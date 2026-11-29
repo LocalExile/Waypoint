@@ -1980,7 +1980,7 @@
     <value>请关闭游戏并停止服务以创建此赛季。表单中的草稿会保留。</value>
   </data>
   <data name="Text_2c14157e57d9" xml:space="preserve">
-    <value>战利品吸附半径（格）</value>
+    <value>战利品吸附半径</value>
   </data>
   <data name="Text_2c2da2a749f0" xml:space="preserve">
     <value>dev host 未能启动（logs\launcher-host.err）：{0}</value>
@@ -3701,7 +3701,7 @@
     <value>最小化 Waypoint</value>
   </data>
   <data name="Text_54ab7e9a2c91" xml:space="preserve">
-    <value>范围拾取半径（格）</value>
+    <value>范围拾取半径</value>
   </data>
   <data name="Text_54c4fa1fb963" xml:space="preserve">
     <value>恢复所选存档备份</value>
@@ -5932,7 +5932,7 @@
     <value>学习</value>
   </data>
   <data name="Text_8b4b9442be3a" xml:space="preserve">
-    <value>战利品合并半径（格）</value>
+    <value>战利品合并半径</value>
   </data>
   <data name="Text_8b54d84a7e03" xml:space="preserve">
     <value>{0} 个模组 · 已安装 {1} 个 · {2} 个更新 · 读取于 {3:t}</value>
@@ -6919,7 +6919,7 @@
     <value>此模块未声明可编辑设置。</value>
   </data>
   <data name="Text_a1957387f6b5" xml:space="preserve">
-    <value>自动合并间隔（秒）</value>
+    <value>自动合并间隔</value>
   </data>
   <data name="Text_a1ac9a887b35" xml:space="preserve">
     <value>正在验证每个必需监听端口的归属。</value>

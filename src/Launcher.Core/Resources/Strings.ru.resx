@@ -1980,7 +1980,7 @@
     <value>Закройте игру и остановите службы, чтобы создать лигу. Черновик сохранён в форме.</value>
   </data>
   <data name="Text_2c14157e57d9" xml:space="preserve">
-    <value>Радиус притягивания добычи (ячейки)</value>
+    <value>Радиус притягивания добычи</value>
   </data>
   <data name="Text_2c2da2a749f0" xml:space="preserve">
     <value>dev host не запустился (logs\launcher-host.err): {0}</value>
@@ -3701,7 +3701,7 @@
     <value>Свернуть Waypoint</value>
   </data>
   <data name="Text_54ab7e9a2c91" xml:space="preserve">
-    <value>Радиус подбора по области (ячейки)</value>
+    <value>Радиус подбора по области</value>
   </data>
   <data name="Text_54c4fa1fb963" xml:space="preserve">
     <value>Восстановить выбранную копию</value>
@@ -5932,7 +5932,7 @@
     <value>Обучение</value>
   </data>
   <data name="Text_8b4b9442be3a" xml:space="preserve">
-    <value>Радиус объединения стопок (ячейки)</value>
+    <value>Радиус объединения стопок</value>
   </data>
   <data name="Text_8b54d84a7e03" xml:space="preserve">
     <value>Модов: {0} · установлено: {1} · обновлений: {2} · прочитано в {3:t}</value>
@@ -6919,7 +6919,7 @@
     <value>Этот модуль не объявляет редактируемых настроек.</value>
   </data>
   <data name="Text_a1957387f6b5" xml:space="preserve">
-    <value>Интервал автоматического объединения (секунды)</value>
+    <value>Интервал автоматического объединения</value>
   </data>
   <data name="Text_a1ac9a887b35" xml:space="preserve">
     <value>Проверка принадлежности каждого необходимого прослушиваемого порта.</value>
