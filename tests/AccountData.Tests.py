@@ -493,7 +493,158 @@ class RelationalLayoutTests(unittest.TestCase):
             db.execute("DELETE FROM characters")
             db.execute("INSERT INTO meta VALUES('relational_saves','1')")
             db.execute("CREATE TABLE future_unknown(id INTEGER PRIMARY KEY)")
-        self.assertFalse(self.run_request({"Action": "List"})["Writable"])
+        unknown_view = self.run_request({"Action": "List"})
+        self.assertFalse(unknown_view["Writable"])
+        # Creating a new account delegates to LocalExile itself and only writes to auth.db, so unfamiliar
+        # characters.db tables do not disable registration while auth.db and accounts_imported are valid.
+        self.assertTrue(unknown_view["CanRegister"])
+
+        # An unfamiliar table in auth.db disables both direct writes and registration.
+        with connect(self.auth) as db:
+            db.execute("CREATE TABLE future_auth(id TEXT PRIMARY KEY)")
+        bad_auth = self.run_request({"Action": "List"})
+        self.assertFalse(bad_auth["Writable"])
+        self.assertFalse(bad_auth["CanRegister"])
+
+    def test_relational_village_tables_list_duplicate_rename_delete_and_collisions(self):
+        village_ddl = '''
+            CREATE TABLE village_towns(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,treasury_gold INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,league)) STRICT;
+            CREATE TABLE village_resources(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,resource_id INTEGER NOT NULL,amount INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,league,resource_id)) STRICT;
+            CREATE TABLE village_farm_plots(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,plot_index INTEGER NOT NULL,crop_resource_id INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,league,plot_index)) STRICT;
+            CREATE TABLE village_workers(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,worker_id INTEGER NOT NULL,name TEXT NOT NULL,PRIMARY KEY(account,league,worker_id)) STRICT;
+            CREATE TABLE village_recruits(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,slot_index INTEGER NOT NULL,name TEXT NOT NULL,PRIMARY KEY(account,league,slot_index)) STRICT;
+            CREATE TABLE village_ships(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,ship_index INTEGER NOT NULL,state INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,league,ship_index)) STRICT;
+            CREATE TABLE village_port_quotas(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,port_id INTEGER NOT NULL,quota_index INTEGER NOT NULL,PRIMARY KEY(account,league,port_id,quota_index)) STRICT;
+            CREATE TABLE village_map_devices(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,device_index INTEGER NOT NULL,state INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,league,device_index)) STRICT;
+            CREATE TABLE village_reward_items(id INTEGER PRIMARY KEY AUTOINCREMENT,account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,item_json TEXT NOT NULL) STRICT;
+            CREATE INDEX village_reward_items_lookup ON village_reward_items(account,league);
+            CREATE TABLE village_disenchant_queue(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,slot_index INTEGER NOT NULL,item_id INTEGER NOT NULL,PRIMARY KEY(account,league,slot_index)) STRICT;
+        '''
+        with connect(self.characters) as db:
+            db.executescript(village_ddl)
+            db.execute("INSERT INTO village_towns VALUES('Alpha','Standard',500),('Alpha','Allflame',900),('Beta','Standard',100)")
+            db.execute("INSERT INTO village_resources VALUES('Alpha','Standard',1,42)")
+            db.execute("INSERT INTO village_workers VALUES('Alpha','Standard',1,'Tujen')")
+            db.execute("INSERT INTO village_reward_items(account,league,item_json) VALUES('Alpha','Standard','{\"Type\":1}'),('Beta','Standard','{\"Type\":2}')")
+            db.execute("INSERT INTO village_disenchant_queue VALUES('Alpha','Standard',0,12)")
+
+        view = self.run_request({"Action": "List"})
+        self.assertTrue(view["Writable"], view["Notice"])
+        self.assertTrue(view["CanRegister"])
+        alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+
+        # Village changes invalidate the account revision token.
+        with connect(self.characters) as db:
+            db.execute("UPDATE village_towns SET treasury_gold=501 WHERE account='Alpha' AND league='Standard'")
+        with self.assertRaisesRegex(data.AccountError, "changed after"):
+            self.run_request({"Action": "Rename", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Gamma"})
+
+        alpha = next(a for a in self.run_request({"Action": "List"})["Accounts"] if a["Id"] == self.account)
+        # Full duplicate clones all village tables including AUTOINCREMENT reward items.
+        dup_view = self.run_request({
+            "Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": alpha["Revision"],
+            "Name": "Copy", "Password": "new-password", "IncludeCharacters": True, "IncludeStash": True,
+            "CharacterNames": {self.char: "CopiedHero"},
+        })
+        with connect(self.characters) as db:
+            self.assertEqual(db.execute("SELECT treasury_gold FROM village_towns WHERE account='Copy' AND league='Standard'").fetchone()[0], 501)
+            self.assertEqual(db.execute("SELECT treasury_gold FROM village_towns WHERE account='Copy' AND league='Allflame'").fetchone()[0], 900)
+            self.assertEqual(db.execute("SELECT amount FROM village_resources WHERE account='Copy'").fetchone()[0], 42)
+            self.assertEqual(db.execute("SELECT name FROM village_workers WHERE account='Copy'").fetchone()[0], "Tujen")
+            self.assertEqual(db.execute("SELECT count(*) FROM village_reward_items WHERE account='Copy'").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT item_id FROM village_disenchant_queue WHERE account='Copy'").fetchone()[0], 12)
+
+        # Start-empty duplicate does not copy village data.
+        alpha = next(a for a in dup_view["Accounts"] if a["Id"] == self.account)
+        empty_view = self.run_request({
+            "Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": alpha["Revision"],
+            "Name": "EmptyCopy", "Password": "new-password", "IncludeCharacters": False, "IncludeStash": False,
+        })
+        with connect(self.characters) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM village_towns WHERE account='EmptyCopy'").fetchone()[0], 0)
+
+        # Orphaned village data at destination blocks Rename and Duplicate.
+        with connect(self.characters) as db:
+            db.execute("INSERT INTO village_towns VALUES('Occupied','Standard',1)")
+        alpha = next(a for a in empty_view["Accounts"] if a["Id"] == self.account)
+        with self.assertRaisesRegex(data.AccountError, "retained village"):
+            self.run_request({"Action": "Rename", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Occupied"})
+
+        # Case-only rename updates village account casing in place.
+        cased_view = self.run_request({"Action": "Rename", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "aLPHA"})
+        with connect(self.characters) as db:
+            self.assertEqual({r[0] for r in db.execute("SELECT account FROM village_towns WHERE account='alpha' COLLATE NOCASE")}, {"aLPHA"})
+
+        # Rename moves village rows to the new account name; Beta and Copy stay untouched.
+        alpha = next(a for a in cased_view["Accounts"] if a["Id"] == self.account)
+        renamed_view = self.run_request({"Action": "Rename", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Gamma"})
+        with connect(self.characters) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM village_towns WHERE account='Gamma'").fetchone()[0], 2)
+            self.assertEqual(db.execute("SELECT count(*) FROM village_towns WHERE account='aLPHA'").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM village_reward_items WHERE account='Gamma'").fetchone()[0], 1)
+
+        # Delete removes all village rows for the deleted account only.
+        gamma = next(a for a in renamed_view["Accounts"] if a["Id"] == self.account)
+        self.run_request({"Action": "Delete", "AccountId": self.account, "ExpectedRevision": gamma["Revision"], "Name": "Gamma"})
+        with connect(self.characters) as db:
+            for table in ("village_towns", "village_resources", "village_workers", "village_reward_items", "village_disenchant_queue"):
+                self.assertEqual(db.execute('SELECT count(*) FROM "' + table + '" WHERE account=\'Gamma\' COLLATE NOCASE').fetchone()[0], 0, table)
+            self.assertEqual(db.execute("SELECT count(*) FROM village_towns WHERE account IN ('Copy','Beta')").fetchone()[0], 3)
+
+    def test_relational_dynamic_fk_child_tables_and_fail_closed_guards(self):
+        with connect(self.characters) as db:
+            db.executescript('''
+                CREATE TABLE character_delve(save INTEGER PRIMARY KEY REFERENCES character_saves(id),depth INTEGER NOT NULL) STRICT;
+                CREATE TABLE stash_affinities(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,affinity TEXT NOT NULL,PRIMARY KEY(stash,tab)) STRICT;
+                CREATE TABLE item_crucible_nodes(id INTEGER PRIMARY KEY AUTOINCREMENT,item INTEGER NOT NULL REFERENCES items(id),node INTEGER NOT NULL) STRICT;
+            ''')
+            save_id = db.execute("SELECT id FROM character_saves WHERE name='Hero' AND deleted_utc IS NULL").fetchone()[0]
+            stash_id = db.execute("SELECT id FROM stash_saves WHERE account='Alpha'").fetchone()[0]
+            char_item_id = db.execute("SELECT id FROM items WHERE character=? ORDER BY id LIMIT 1", (save_id,)).fetchone()[0]
+            stash_item_id = db.execute("SELECT id FROM items WHERE stash=? ORDER BY id LIMIT 1", (stash_id,)).fetchone()[0]
+            db.execute("INSERT INTO character_delve VALUES(?,250)", (save_id,))
+            db.execute("INSERT INTO stash_affinities VALUES(?,0,'currency')", (stash_id,))
+            db.execute("INSERT INTO item_crucible_nodes(item,node) VALUES(?,11),(?,22)", (char_item_id, stash_item_id))
+
+        view = self.run_request({"Action": "List"})
+        self.assertTrue(view["Writable"], view["Notice"])
+        alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+        dup_view = self.run_request({
+            "Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": alpha["Revision"],
+            "Name": "Copy", "Password": "new-password", "IncludeCharacters": True, "IncludeStash": True,
+            "CharacterNames": {self.char: "CopiedHero"},
+        })
+        with connect(self.characters) as db:
+            copy_save = db.execute("SELECT id FROM character_saves WHERE name='CopiedHero' AND deleted_utc IS NULL").fetchone()[0]
+            copy_stash = db.execute("SELECT id FROM stash_saves WHERE account='Copy'").fetchone()[0]
+            self.assertEqual(db.execute("SELECT depth FROM character_delve WHERE save=?", (copy_save,)).fetchone()[0], 250)
+            self.assertEqual(db.execute("SELECT affinity FROM stash_affinities WHERE stash=?", (copy_stash,)).fetchone()[0], "currency")
+            self.assertEqual(db.execute("SELECT count(*) FROM item_crucible_nodes WHERE item IN (SELECT id FROM items WHERE character=?)", (copy_save,)).fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT count(*) FROM item_crucible_nodes WHERE item IN (SELECT id FROM items WHERE stash=?)", (copy_stash,)).fetchone()[0], 1)
+
+        # Delete removes dynamic stash/item child rows cleanly without violating FKs.
+        alpha = next(a for a in dup_view["Accounts"] if a["Id"] == self.account)
+        self.run_request({"Action": "Delete", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Alpha"})
+        with connect(self.characters) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM stash_affinities WHERE stash=?", (stash_id,)).fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM item_crucible_nodes WHERE item=?", (stash_item_id,)).fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT depth FROM character_delve WHERE save=?", (save_id,)).fetchone()[0], 250)
+
+        # Unsafe FK shapes fail closed (grandchild FK, multi-FK, global UNIQUE index omitting FK column).
+        for bad_ddl in (
+            "CREATE TABLE grandchild(node_id INTEGER PRIMARY KEY REFERENCES item_crucible_nodes(id)) STRICT",
+            "CREATE TABLE multi_fk(save INTEGER REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),PRIMARY KEY(save,stash)) STRICT",
+            "CREATE TABLE unique_clash(save INTEGER PRIMARY KEY REFERENCES character_saves(id),token TEXT NOT NULL UNIQUE) STRICT",
+        ):
+            with self.subTest(ddl=bad_ddl):
+                with connect(self.characters) as db:
+                    db.execute(bad_ddl)
+                ro = self.run_request({"Action": "List"})
+                self.assertFalse(ro["Writable"])
+                self.assertTrue(ro["CanRegister"])
+                name = bad_ddl.split()[2].split("(")[0]
+                with connect(self.characters) as db:
+                    db.execute('DROP TABLE "' + name + '"')
 
 
 if __name__ == "__main__":

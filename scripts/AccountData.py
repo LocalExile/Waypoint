@@ -2,9 +2,11 @@
 
 Storage contract: LocalExile main 89b7aa908213ac8eb9b5ac5aa7ae54c14189c3e9 (one saves.db), from the database split on
 (LocalExile/LocalExile#758) characters.db with the accounts in auth.db, and from relational saves on
-(2026_11_11_181109_relational_saves.sql) relational character/item/stash tables in characters.db with accounts in auth.db,
-which this helper attaches as `auth` the way the servers do. A change across both files commits in each file on its own:
-RuntimeBridge backs both up first.
+(2026_11_11_181109_relational_saves.sql and later migrations such as 2026_11_28_074558_settlers_village.sql) relational
+character/item/stash/village tables in characters.db with accounts in auth.db, which this helper attaches as `auth` the
+way the servers do. Additional single-FK child tables of character_saves(id), stash_saves(id) or items(id) are discovered
+from SQLite foreign-key metadata when they are unreferenced and collision-free on clone. A change across both files commits
+in each file on its own: RuntimeBridge backs both up first.
 This helper never initializes schemas, runs emulator code, or manages processes/backups.
 RuntimeBridge supplies ownership checks, writer serialization and the backup policy.
 """
@@ -52,6 +54,10 @@ RELATIONAL_CHARACTER_CHILDREN = (
 )
 RELATIONAL_STASH_CHILDREN = ("stash_tab_headers", "stash_module_data")
 RELATIONAL_ITEM_CHILDREN = (("item_mods", "item"), ("item_skin_transfers", "target"))
+RELATIONAL_ACCOUNT_LEAGUE_TABLES = (
+    "village_towns", "village_resources", "village_farm_plots", "village_workers", "village_recruits",
+    "village_ships", "village_port_quotas", "village_map_devices", "village_reward_items", "village_disenchant_queue",
+)
 RELATIONAL_BROWSE_ACCOUNT_CHARACTERS = ("id", "account_id", "name", "class", "level", "league", "created_utc", "last_played_utc")
 RELATIONAL_BROWSE_CHARACTER_SAVES = ("id", "name", "deleted_utc")
 RELATIONAL_LEGACY_TABLES = ("characters", "deleted_characters", "stashes", "stash_tabs")
@@ -69,6 +75,7 @@ RELATIONAL_KNOWN_MAIN = (
     | set(RELATIONAL_CHARACTER_CHILDREN)
     | set(RELATIONAL_STASH_CHILDREN)
     | {t for t, _ in RELATIONAL_ITEM_CHILDREN}
+    | set(RELATIONAL_ACCOUNT_LEAGUE_TABLES)
     | {"account_characters_json", "account_friends", "characters", "deleted_characters", "stashes", "stash_tabs", "meta", "updates"}
 )
 ACCOUNT_FIELDS = {"Id", "Name", "PasswordHash", "PasswordSalt", "CreatedUtc", "ClientDigestHash"}
@@ -144,8 +151,12 @@ def open_saves(path, auth=None, write=False):
     return db
 
 
+def ident(name):
+    return '"' + name.replace('"', '""') + '"'
+
+
 def table_columns(db, schema, table):
-    return list(db.execute('PRAGMA "' + schema + '".table_info("' + table + '")'))
+    return list(db.execute('PRAGMA ' + ident(schema) + '.table_info(' + ident(table) + ')'))
 
 
 def is_relational(db):
@@ -154,6 +165,160 @@ def is_relational(db):
         return False
     cols = {r[1] for r in table_columns(db, "main", "account_characters")}
     return "character" not in cols and "league" in cols
+
+
+def unique_indexes_cover(db, table, required_col, surrogate_pk=None):
+    for idx in db.execute("PRAGMA main.index_list(" + ident(table) + ")"):
+        if idx[2] != 1:
+            continue
+        idx_cols = [r[2] for r in db.execute("PRAGMA main.index_info(" + ident(idx[1]) + ")")]
+        if not idx_cols or any(c is None for c in idx_cols):
+            return False
+        col_set = set(idx_cols)
+        if surrogate_pk is not None and col_set == {surrogate_pk}:
+            continue
+        if required_col not in col_set:
+            return False
+    return True
+
+
+def is_without_rowid(db, table):
+    row = db.execute("SELECT sql FROM main.sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+    return row is not None and row[0] is not None and "WITHOUT ROWID" in row[0].upper()
+
+
+def discover_relational_tables(db, main_tables, is_split):
+    """Classify relational character/stash/item child tables and account+league tables.
+
+    Known tables are always recognized; additional tables are accepted automatically when they have a single
+    foreign key to character_saves(id), stash_saves(id) or items(id), are not themselves referenced by another
+    table, and have primary/unique keys that remain collision-free on clone. Unrecognized tables are returned
+    in `unknown` so callers fail closed for direct writes.
+    """
+    fks_by_table = {
+        t: list(db.execute("PRAGMA main.foreign_key_list(" + ident(t) + ")"))
+        for t in main_tables
+    }
+    referenced_targets = {fk[2] for fks in fks_by_table.values() for fk in fks}
+    char_children, stash_children, item_children, account_league, unknown = [], [], [], [], set()
+
+    for t in RELATIONAL_CHARACTER_CHILDREN:
+        if t in main_tables:
+            cols = {r[1] for r in table_columns(db, "main", t)}
+            if "save" in cols and all(fk[2] == "character_saves" for fk in fks_by_table[t]):
+                char_children.append((t, "save", None))
+            else:
+                unknown.add(t)
+    for t in RELATIONAL_STASH_CHILDREN:
+        if t in main_tables:
+            cols = {r[1] for r in table_columns(db, "main", t)}
+            if "stash" in cols and all(fk[2] == "stash_saves" for fk in fks_by_table[t]):
+                stash_children.append((t, "stash", None))
+            else:
+                unknown.add(t)
+    for t, fk_col in RELATIONAL_ITEM_CHILDREN:
+        if t in main_tables:
+            cols = {r[1] for r in table_columns(db, "main", t)}
+            if fk_col in cols and all(fk[2] == "items" for fk in fks_by_table[t]):
+                item_children.append((t, fk_col, None))
+            else:
+                unknown.add(t)
+    for t in RELATIONAL_ACCOUNT_LEAGUE_TABLES:
+        if t not in main_tables:
+            continue
+        info = table_columns(db, "main", t)
+        col_types = {r[1]: r[2].upper() for r in info}
+        pk_cols = [r for r in info if r[5] > 0]
+        if col_types.get("account") != "TEXT" or col_types.get("league") != "TEXT" or fks_by_table[t] or t in referenced_targets:
+            unknown.add(t)
+            continue
+        if any(r[1] == "account" for r in pk_cols):
+            surrogate_pk = None
+        elif len(pk_cols) == 1 and pk_cols[0][2].upper() == "INTEGER" and not is_without_rowid(db, t):
+            surrogate_pk = pk_cols[0][1]
+        else:
+            unknown.add(t)
+            continue
+        if unique_indexes_cover(db, t, "account", surrogate_pk):
+            account_league.append((t, surrogate_pk))
+        else:
+            unknown.add(t)
+
+    known_main = RELATIONAL_KNOWN_MAIN if is_split else RELATIONAL_KNOWN_MAIN | {"accounts"}
+    for t in sorted(main_tables - known_main):
+        fks = fks_by_table[t]
+        if len(fks) != 1 or t in referenced_targets:
+            unknown.add(t)
+            continue
+        ref_table, from_col, to_col = fks[0][2], fks[0][3], fks[0][4]
+        if ref_table not in ("character_saves", "stash_saves", "items") or to_col not in (None, "id"):
+            unknown.add(t)
+            continue
+        info = table_columns(db, "main", t)
+        pk_cols = [r for r in info if r[5] > 0]
+        if any(r[1] == from_col for r in pk_cols):
+            surrogate_pk = None
+        elif len(pk_cols) == 1 and pk_cols[0][2].upper() == "INTEGER" and not is_without_rowid(db, t):
+            surrogate_pk = pk_cols[0][1]
+        else:
+            unknown.add(t)
+            continue
+        if not unique_indexes_cover(db, t, from_col, surrogate_pk):
+            unknown.add(t)
+            continue
+        entry = (t, from_col, surrogate_pk)
+        if ref_table == "character_saves":
+            char_children.append(entry)
+        elif ref_table == "stash_saves":
+            stash_children.append(entry)
+        else:
+            item_children.append(entry)
+
+    return {
+        "char_children": char_children,
+        "stash_children": stash_children,
+        "item_children": item_children,
+        "account_league": account_league,
+        "unknown": unknown,
+    }
+
+
+def inspect_auth_schema(db):
+    is_split = split(db)
+    auth_schema = "auth" if is_split else "main"
+    auth_tables = {r[0] for r in db.execute('SELECT name FROM ' + ident(auth_schema) + '.sqlite_master WHERE type=\'table\' AND name NOT LIKE \'sqlite_%\'')}
+    require("accounts" in auth_tables,
+            "This database has no supported account tables. Use Create account to initialize LocalExile's account store.")
+    if is_split:
+        main_tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        require("accounts" not in main_tables, "The account storage layout is not supported.")
+    acct_info = table_columns(db, auth_schema, "accounts")
+    acct_cols = tuple(r[1] for r in acct_info)
+    require(set(SCHEMA["accounts"]) <= set(acct_cols), "The account storage layout is not supported.")
+    compatible = acct_cols == SCHEMA["accounts"] and all(
+        r[2].upper() == "TEXT" and r[5] == KEYS["accounts"].get(r[1], 0) for r in acct_info
+    )
+    if is_split:
+        compatible &= auth_tables == {"accounts", "updates"}
+        if "updates" in auth_tables:
+            upd_info = table_columns(db, "auth", "updates")
+            compatible &= tuple(r[1] for r in upd_info) == UPDATES and all(
+                r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS["updates"].get(r[1], 0)
+                for r in upd_info
+            )
+    compatible &= not bool(db.execute('SELECT 1 FROM ' + ident(auth_schema) + '.sqlite_master WHERE type IN (\'trigger\',\'view\') LIMIT 1').fetchone())
+    return bool(compatible)
+
+
+def can_register_accounts(db, accounts, writable):
+    if writable:
+        return True
+    if not inspect_auth_schema(db):
+        return False
+    if not accounts:
+        return True
+    main_tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+    return "meta" in main_tables and bool(db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported'").fetchone())
 
 
 def inspect_schema(db, check_import=True):
@@ -165,24 +330,9 @@ def inspect_schema(db, check_import=True):
     if is_relational(db):
         require({"accounts", "account_characters", "character_saves"} <= all_tables,
                 "This database has no supported account tables. Use Create account to initialize LocalExile's account store.")
-        require(not is_split or ("accounts" in tables["auth"] and "accounts" not in tables["main"]),
-                "The account storage layout is not supported.")
-        auth_schema = "auth" if is_split else "main"
-        acct_info = table_columns(db, auth_schema, "accounts")
-        acct_cols = tuple(r[1] for r in acct_info)
-        require(set(SCHEMA["accounts"]) <= set(acct_cols), "The account storage layout is not supported.")
-        compatible = acct_cols == SCHEMA["accounts"] and all(
-            r[2].upper() == "TEXT" and r[5] == KEYS["accounts"].get(r[1], 0) for r in acct_info
-        )
-        if is_split:
-            compatible &= tables["auth"] == {"accounts", "updates"}
-            upd_info = table_columns(db, "auth", "updates")
-            compatible &= tuple(r[1] for r in upd_info) == UPDATES and all(
-                r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS["updates"].get(r[1], 0)
-                for r in upd_info
-            )
-        allowed_main = RELATIONAL_KNOWN_MAIN if is_split else RELATIONAL_KNOWN_MAIN | {"accounts"}
-        compatible &= tables["main"] <= allowed_main
+        compatible = inspect_auth_schema(db)
+        layout = discover_relational_tables(db, tables["main"], is_split)
+        compatible &= not layout["unknown"]
         for table, (required_cols, pk_map) in RELATIONAL_REQUIRED.items():
             if table not in tables["main"]:
                 require(table not in ("account_characters", "character_saves"), "The account storage layout is not supported.")
@@ -230,7 +380,8 @@ def inspect_schema(db, check_import=True):
 
 
 def snapshot_relational(db, accounts, owners, by_name, writable):
-    tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table'")}
+    tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+    layout = discover_relational_tables(db, tables, split(db))
     chars = [dict(r) for r in db.execute("SELECT * FROM account_characters ORDER BY created_utc,id LIMIT 48001")]
     require(len(chars) <= 48000, "Too many characters for this version of the account manager.")
     has_asc = "character_ascendancies" in tables
@@ -268,7 +419,18 @@ def snapshot_relational(db, accounts, owners, by_name, writable):
                     headers = [dict(h) for h in db.execute("SELECT * FROM stash_tab_headers WHERE stash=? ORDER BY tab", (row["id"],))]
                     matches[0]["tabs"].extend(headers)
     for a in accounts:
-        revision = {"account": a["account"], "stashes": a["stashes"], "tabs": a["tabs"],
+        a["village"] = {}
+    for table, _ in layout["account_league"]:
+        for row in db.execute("SELECT * FROM " + ident(table)):
+            if not isinstance(row["account"], str):
+                continue
+            owner = by_name.get(fold(row["account"]))
+            if owner is not None:
+                owner["village"].setdefault(table, []).append(dict(row))
+    for a in accounts:
+        for table in a["village"]:
+            a["village"][table].sort(key=lambda r: json.dumps(r, sort_keys=True, ensure_ascii=True))
+        revision = {"account": a["account"], "stashes": a["stashes"], "tabs": a["tabs"], "village": a["village"],
                     "characters": [{"row": {k: ch[k] for k in ch if k not in ("data", "save", "progress", "save_id", "item_count")},
                                     "save": ch["save"], "progress": ch["progress"], "items": ch["item_count"]}
                                    for ch in a["characters"]]}
@@ -409,16 +571,25 @@ def encode(value):
     return json.dumps(value, ensure_ascii=True, separators=(",", ":"))
 
 
-def clone_items(db, tables, owner_col, old_owner_id, new_owner_id):
+def clone_child_rows(db, table, fk_col, old_id, new_id, surrogate_pk=None):
+    cols = [r[1] for r in table_columns(db, "main", table) if r[1] != surrogate_pk]
+    sql_cols = ",".join(ident(c) for c in cols)
+    qs = ",".join("?" for _ in cols)
+    for crow in db.execute("SELECT * FROM " + ident(table) + " WHERE " + ident(fk_col) + "=?", (old_id,)):
+        vals = [new_id if c == fk_col else crow[c] for c in cols]
+        db.execute("INSERT INTO " + ident(table) + "(" + sql_cols + ") VALUES(" + qs + ")", vals)
+
+
+def clone_items(db, tables, owner_col, old_owner_id, new_owner_id, item_children):
     if "items" not in tables:
         return
     item_cols = [r[1] for r in table_columns(db, "main", "items") if r[1] != "id"]
-    rows = [dict(r) for r in db.execute('SELECT * FROM items WHERE "' + owner_col + '"=? ORDER BY CASE WHEN parent IS NULL THEN 0 ELSE 1 END, id', (old_owner_id,))]
+    rows = [dict(r) for r in db.execute('SELECT * FROM items WHERE ' + ident(owner_col) + '=? ORDER BY CASE WHEN parent IS NULL THEN 0 ELSE 1 END, id', (old_owner_id,))]
     if not rows:
         return
     id_map = {}
     remaining = rows
-    cols_sql = ",".join('"' + c + '"' for c in item_cols)
+    cols_sql = ",".join(ident(c) for c in item_cols)
     qs = ",".join("?" for _ in item_cols)
     # Insert parents before children (handles arbitrary nesting such as socketed/original items).
     while remaining:
@@ -442,20 +613,14 @@ def clone_items(db, tables, owner_col, old_owner_id, new_owner_id):
             progressed = True
         require(progressed, "Saved item parent links contain a cycle or missing parent.")
         remaining = next_remaining
-    for child_table, fk_col in RELATIONAL_ITEM_CHILDREN:
-        if child_table not in tables:
-            continue
-        child_cols = [r[1] for r in table_columns(db, "main", child_table)]
-        c_sql = ",".join('"' + c + '"' for c in child_cols)
-        c_qs = ",".join("?" for _ in child_cols)
+    for child_table, fk_col, surrogate_pk in item_children:
         for old_item_id, new_item_id in id_map.items():
-            for crow in db.execute('SELECT * FROM "' + child_table + '" WHERE "' + fk_col + '"=?', (old_item_id,)):
-                vals = [new_item_id if c == fk_col else crow[c] for c in child_cols]
-                db.execute('INSERT INTO "' + child_table + '"(' + c_sql + ') VALUES(' + c_qs + ')', vals)
+            clone_child_rows(db, child_table, fk_col, old_item_id, new_item_id, surrogate_pk)
 
 
 def change_relational(db, a, action, request, old, now, name, hashes):
-    tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table'")}
+    tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+    layout = discover_relational_tables(db, tables, split(db))
     if action == "Delete":
         require(request.get("Name") == old, "Enter the exact account name to confirm deletion.")
         for ch in a["characters"]:
@@ -467,16 +632,16 @@ def change_relational(db, a, action, request, old, now, name, hashes):
         for stash in a["stashes"]:
             sid = stash["id"]
             if "items" in tables:
-                for child_table, fk_col in RELATIONAL_ITEM_CHILDREN:
-                    if child_table in tables:
-                        db.execute('DELETE FROM "' + child_table + '" WHERE "' + fk_col + '" IN (SELECT id FROM items WHERE stash=?)', (sid,))
+                for child_table, fk_col, _ in layout["item_children"]:
+                    db.execute("DELETE FROM " + ident(child_table) + " WHERE " + ident(fk_col) + " IN (SELECT id FROM items WHERE stash=?)", (sid,))
                 # Clear parent links before deleting to satisfy self-referencing FK.
                 db.execute("UPDATE items SET parent=NULL WHERE stash=?", (sid,))
                 db.execute("DELETE FROM items WHERE stash=?", (sid,))
-            for child_table in RELATIONAL_STASH_CHILDREN:
-                if child_table in tables:
-                    db.execute('DELETE FROM "' + child_table + '" WHERE stash=?', (sid,))
+            for child_table, fk_col, _ in layout["stash_children"]:
+                db.execute("DELETE FROM " + ident(child_table) + " WHERE " + ident(fk_col) + "=?", (sid,))
             db.execute("DELETE FROM stash_saves WHERE id=?", (sid,))
+        for table, _ in layout["account_league"]:
+            db.execute("DELETE FROM " + ident(table) + " WHERE account=? COLLATE NOCASE", (old,))
         db.execute("DELETE FROM accounts WHERE id=?", (a["id"],))
         return
 
@@ -500,16 +665,20 @@ def change_relational(db, a, action, request, old, now, name, hashes):
                 continue
             require(not db.execute("SELECT 1 FROM stash_saves WHERE account=?", (dest,)).fetchone(),
                     "The new account name has retained stash data. Choose another name.")
+        if cloning or fold(name) != fold(old):
+            for table, _ in layout["account_league"]:
+                require(not db.execute("SELECT 1 FROM " + ident(table) + " WHERE account=? COLLATE NOCASE LIMIT 1", (name,)).fetchone(),
+                        "The new account name has retained village data. Choose another name.")
     if cloning:
         new_id = str(uuid.uuid4())
         data = dict(a["data"], Id=new_id, Name=name, CreatedUtc=now, **hashes)
         db.execute("INSERT INTO accounts VALUES(?,?,?)", (new_id, name, encode(data)))
         if include_characters:
             ac_cols = [r[1] for r in table_columns(db, "main", "account_characters")]
-            ac_sql = ",".join('"' + c + '"' for c in ac_cols)
+            ac_sql = ",".join(ident(c) for c in ac_cols)
             ac_qs = ",".join("?" for _ in ac_cols)
             cs_cols = [r[1] for r in table_columns(db, "main", "character_saves") if r[1] != "id"]
-            cs_sql = ",".join('"' + c + '"' for c in cs_cols)
+            cs_sql = ",".join(ident(c) for c in cs_cols)
             cs_qs = ",".join("?" for _ in cs_cols)
             for ch in a["characters"]:
                 char_id, char_name = str(uuid.uuid4()), mapping[ch["id"]]
@@ -524,39 +693,34 @@ def change_relational(db, a, action, request, old, now, name, hashes):
                         for c in cs_cols
                     ]
                     new_save_id = db.execute('INSERT INTO character_saves(' + cs_sql + ') VALUES(' + cs_qs + ')', cs_vals).lastrowid
-                    for child_table in RELATIONAL_CHARACTER_CHILDREN:
-                        if child_table not in tables:
-                            continue
-                        ccols = [r[1] for r in table_columns(db, "main", child_table)]
-                        c_sql = ",".join('"' + c + '"' for c in ccols)
-                        c_qs = ",".join("?" for _ in ccols)
-                        for crow in db.execute('SELECT * FROM "' + child_table + '" WHERE save=?', (ch["save_id"],)):
-                            cvals = [new_save_id if c == "save" else crow[c] for c in ccols]
-                            db.execute('INSERT INTO "' + child_table + '"(' + c_sql + ') VALUES(' + c_qs + ')', cvals)
-                    clone_items(db, tables, "character", ch["save_id"], new_save_id)
+                    for child_table, fk_col, surrogate_pk in layout["char_children"]:
+                        clone_child_rows(db, child_table, fk_col, ch["save_id"], new_save_id, surrogate_pk)
+                    clone_items(db, tables, "character", ch["save_id"], new_save_id, layout["item_children"])
         if include_stash:
             ss_cols = [r[1] for r in table_columns(db, "main", "stash_saves") if r[1] != "id"]
-            ss_sql = ",".join('"' + c + '"' for c in ss_cols)
+            ss_sql = ",".join(ident(c) for c in ss_cols)
             ss_qs = ",".join("?" for _ in ss_cols)
             for stash in a["stashes"]:
                 dest = stash_target(stash["account"], old, name)
                 ss_vals = [dest if c == "account" else stash[c] for c in ss_cols]
                 new_stash_id = db.execute('INSERT INTO stash_saves(' + ss_sql + ') VALUES(' + ss_qs + ')', ss_vals).lastrowid
-                for child_table in RELATIONAL_STASH_CHILDREN:
-                    if child_table not in tables:
-                        continue
-                    ccols = [r[1] for r in table_columns(db, "main", child_table)]
-                    c_sql = ",".join('"' + c + '"' for c in ccols)
-                    c_qs = ",".join("?" for _ in ccols)
-                    for crow in db.execute('SELECT * FROM "' + child_table + '" WHERE stash=?', (stash["id"],)):
-                        cvals = [new_stash_id if c == "stash" else crow[c] for c in ccols]
-                        db.execute('INSERT INTO "' + child_table + '"(' + c_sql + ') VALUES(' + c_qs + ')', cvals)
-                clone_items(db, tables, "stash", stash["id"], new_stash_id)
+                for child_table, fk_col, surrogate_pk in layout["stash_children"]:
+                    clone_child_rows(db, child_table, fk_col, stash["id"], new_stash_id, surrogate_pk)
+                clone_items(db, tables, "stash", stash["id"], new_stash_id, layout["item_children"])
+            for table, surrogate_pk in layout["account_league"]:
+                vcols = [r[1] for r in table_columns(db, "main", table) if r[1] != surrogate_pk]
+                v_sql = ",".join(ident(c) for c in vcols)
+                v_qs = ",".join("?" for _ in vcols)
+                for vrow in db.execute("SELECT * FROM " + ident(table) + " WHERE account=? COLLATE NOCASE", (old,)):
+                    vvals = [name if c == "account" else vrow[c] for c in vcols]
+                    db.execute("INSERT INTO " + ident(table) + "(" + v_sql + ") VALUES(" + v_qs + ")", vvals)
     else:
         db.execute("UPDATE accounts SET name=?,account=? WHERE id=?", (name, encode(dict(a["data"], Name=name)), a["id"]))
         for stash in a["stashes"]:
             dest = stash_target(stash["account"], old, name)
             db.execute("UPDATE stash_saves SET account=? WHERE id=?", (dest, stash["id"]))
+        for table, _ in layout["account_league"]:
+            db.execute("UPDATE " + ident(table) + " SET account=? WHERE account=? COLLATE NOCASE", (name, old))
 
 
 def change(db, accounts, request, root):
@@ -665,7 +829,7 @@ def run(path, root, request, auth=None):
                 change(db, accounts, request, root)
                 require(db.execute("PRAGMA quick_check").fetchone()[0] == "ok", "The changed database failed its integrity check.")
                 accounts, writable = snapshot(db)
-            result = catalog(accounts, writable, root, writable or (not accounts and inspect_schema(db, check_import=False)))
+            result = catalog(accounts, writable, root, can_register_accounts(db, accounts, writable))
             db.execute("COMMIT")
             return result
         except BaseException:

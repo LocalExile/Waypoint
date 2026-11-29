@@ -416,6 +416,16 @@ sealed class ModBrowser(Shared shared)
     /// <summary>Whether LECE is both installed on disk and enabled for the current folder.</summary>
     public bool IsLeceReady => NativeModsEnabled && NativeModsExtender.IsInstalledOnDisk(Environment.CurrentDirectory);
 
+    /// <summary>Whether LECE needs to be installed, enabled, or auto-updated to satisfy <paramref name="nativeClient"/>.</summary>
+    public bool NeedsLeceSetupOrUpdate(NativeClientSummary? nativeClient)
+    {
+        if (nativeClient is null) return false;
+        string root = Environment.CurrentDirectory;
+        if (nativeClient.Required)
+            return !IsLeceReady || !NativeModsSdkCompatibility.IsInstalledVersionSatisfied(root, nativeClient.SdkVersionRange);
+        return IsLeceReady && !NativeModsSdkCompatibility.IsInstalledVersionSatisfied(root, nativeClient.SdkVersionRange);
+    }
+
     /// <summary>Returns a blocking error message when a mod requires LECE and LECE is missing or disabled; null when allowed.</summary>
     internal static string? RequiredExtenderError(string modTitle, bool requiresLece, bool leceInstalled, bool leceEnabled)
     {
@@ -426,6 +436,11 @@ sealed class ModBrowser(Shared shared)
             return L.Text("{0} requires LECE (LocalExile Client Extender), which is currently off in Settings. Enable LECE in Settings first.", modTitle);
         return null;
     }
+
+    /// <summary>Returns a blocking error message when an installed LECE version does not satisfy a mod's <c>sdkVersionRange</c>.</summary>
+    internal static string OutdatedExtenderError(string modTitle, string sdkVersionRange, string? installedVersion) =>
+        L.Text("{0} requires LECE SDK {1}, which is not satisfied by installed LECE {2}. Update LECE in Settings first.",
+            modTitle, sdkVersionRange, installedVersion ?? "?");
 
     /// <summary>Returns a blocking error message when a dual-side mod targets a linked Client folder; null when allowed.</summary>
     internal static string? DualSideLinkedClientError(ClientLayout layout) =>
@@ -495,6 +510,10 @@ sealed class ModBrowser(Shared shared)
         if (enabled && RequiredExtenderError(mod.DisplayTitle, mod.NativeClient?.Required == true,
             NativeModsExtender.IsInstalledOnDisk(Environment.CurrentDirectory), NativeModsEnabled) is { } leceError)
             throw new InvalidOperationException(leceError);
+        if (enabled && mod.NativeClient is { Required: true } reqNc && IsLeceReady &&
+            !NativeModsSdkCompatibility.IsInstalledVersionSatisfied(Environment.CurrentDirectory, reqNc.SdkVersionRange))
+            throw new InvalidOperationException(OutdatedExtenderError(
+                mod.DisplayTitle, reqNc.SdkVersionRange, WaypointExtenderManager.ReadState(Environment.CurrentDirectory)?.ExtenderVersion));
         ModCatalog.WriteChoice(environment.Folder, mod.Id, enabled);
         if (mod.HasNativeClient)
         {
@@ -713,7 +732,7 @@ sealed class ModBrowser(Shared shared)
     /// InstallMod, or null when it did not run (one already runs for this mod). Dual-side mods with <c>nativeClient</c>
     /// are audited before install, split-deployed into <c>Mods/Binaries/</c> + <c>Client/Mods/</c>, and rebuild <c>.merged-cache/</c>.</summary>
     public async Task<BridgeResult?> InstallAsync(BrowseItem item, Func<InstallAuditReport, bool>? confirmAudit = null,
-        Func<string, Action<string>, Task<bool>>? ensureExtender = null, CancellationToken stop = default)
+        Func<ModSdkRequirement, Action<string>, Task<bool>>? ensureExtender = null, CancellationToken stop = default)
     {
         RequireModernMods();
         var job = Begin(item.Listing.Id, L.Text("Downloading…"));
@@ -736,7 +755,7 @@ sealed class ModBrowser(Shared shared)
 
     /// <summary>Installs a mod folder from the player's disk: a project's source is installed, not built.</summary>
     public async Task<BridgeResult?> InstallFolderAsync(string folder, Func<InstallAuditReport, bool>? confirmAudit = null,
-        Func<string, Action<string>, Task<bool>>? ensureExtender = null)
+        Func<ModSdkRequirement, Action<string>, Task<bool>>? ensureExtender = null)
     {
         RequireModernMods();
         var staged = ModRepository.StageFolder(folder);
@@ -752,7 +771,7 @@ sealed class ModBrowser(Shared shared)
     }
 
     async Task<BridgeResult?> InstallStagedAsync(ModJob job, StagedMod staged, string operationName,
-        Func<InstallAuditReport, bool>? confirmAudit, Func<string, Action<string>, Task<bool>>? ensureExtender)
+        Func<InstallAuditReport, bool>? confirmAudit, Func<ModSdkRequirement, Action<string>, Task<bool>>? ensureExtender)
     {
         string root = Environment.CurrentDirectory;
         bool restart = ModCatalog.RestartToApply(staged.Folder);
@@ -795,14 +814,16 @@ sealed class ModBrowser(Shared shared)
             throw new InvalidDataException(audit.ToHumanReadableSummary());
         }
 
-        // Mods that require LECE cannot be installed until LECE is installed and enabled.
-        bool requiresLece = NativeModsClientStore.RequiresNativeClient(staged.Folder);
-        if (requiresLece && !IsLeceReady)
+        // Mods that require LECE (or dual-side mods requiring a newer LECE SDK while LECE is enabled) need LECE ready & up to date.
+        var stagedNative = NativeModsClientStore.ReadNativeClientSummary(staged.Folder);
+        bool requiresLece = stagedNative?.Required == true;
+        if (stagedNative is not null && NeedsLeceSetupOrUpdate(stagedNative))
         {
+            var sdkReq = new ModSdkRequirement(staged.Id, audit.ModName, stagedNative.SdkVersionRange, requiresLece);
             if (ensureExtender is not null)
             {
-                bool ready = await ensureExtender(audit.ModName, msg => job.Show(msg, 0, indeterminate: true));
-                if (!ready || !IsLeceReady)
+                bool ready = await ensureExtender(sdkReq, msg => job.Show(msg, 0, indeterminate: true));
+                if (!ready || (requiresLece && !IsLeceReady))
                 {
                     End(job);
                     return new BridgeResult(false, L.Text("Operation cancelled."), null, Cancelled: true);
@@ -811,7 +832,10 @@ sealed class ModBrowser(Shared shared)
             else
             {
                 End(job);
-                throw new InvalidOperationException(RequiredExtenderError(audit.ModName, true, NativeModsExtender.IsInstalledOnDisk(root), NativeModsEnabled)!);
+                if (requiresLece && !IsLeceReady)
+                    throw new InvalidOperationException(RequiredExtenderError(audit.ModName, true, NativeModsExtender.IsInstalledOnDisk(root), NativeModsEnabled)!);
+                throw new InvalidOperationException(OutdatedExtenderError(
+                    audit.ModName, stagedNative.SdkVersionRange, WaypointExtenderManager.ReadState(root)?.ExtenderVersion));
             }
         }
 

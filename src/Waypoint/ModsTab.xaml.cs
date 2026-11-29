@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using Launcher.Core.NativeMods;
 using Microsoft.Win32;
 
 namespace Waypoint;
@@ -253,9 +254,10 @@ public partial class ModsTab : UserControl
         try
         {
             if (entry.Fingerprint.Length == 0) throw new InvalidOperationException(L.Text("Build or install this mod first; its binary manifest is missing."));
-            if (enabled && entry.NativeClient?.Required == true && !_browser.IsLeceReady)
+            if (enabled && entry.NativeClient is { } nc && _browser.NeedsLeceSetupOrUpdate(nc))
             {
-                if (!await EnsureLeceForModAsync(entry.Id, entry.DisplayTitle)) { Render(); return; }
+                var req = new ModSdkRequirement(entry.Id, entry.DisplayTitle, nc.SdkVersionRange, nc.Required);
+                if (!await EnsureLeceForModAsync(req)) { Render(); return; }
             }
             if (!await _browser.SetEnabledAsync(entry, enabled))
                 Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, L.Text("A workspace operation is in progress."));
@@ -365,10 +367,14 @@ public partial class ModsTab : UserControl
         }
         if (!item.Source.IsOfficial && !Dialog.Ask(Owner, DialogKind.Warning, L.Text("Install from {0}", item.Source.Key), ModsText.Untrusted(item), L.Text("Install"), L.Text("Cancel"))) return;
         if (item.Incompatible && !Dialog.Ask(Owner, DialogKind.Warning, item.Title, ModBrowser.IncompatibleQuestion(), L.Text("Install"), L.Text("Cancel"))) return;
-        if (item.RequiresNativeMods && !_browser.IsLeceReady && !await EnsureLeceForModAsync(item.Listing.Id, item.Title)) return;
+        if (item.NativeClient is { } nc && _browser.NeedsLeceSetupOrUpdate(nc))
+        {
+            var req = new ModSdkRequirement(item.Listing.Id, item.Title, nc.SdkVersionRange, nc.Required);
+            if (!await EnsureLeceForModAsync(req)) return;
+        }
         try
         {
-            if (await _browser.InstallAsync(item, ConfirmNativeAudit, (name, report) => EnsureLeceForModAsync(item.Listing.Id, name, report)) is { Ok: false, Cancelled: false }) ShowLog(true);
+            if (await _browser.InstallAsync(item, ConfirmNativeAudit, (req, report) => EnsureLeceForModAsync(req, report)) is { Ok: false, Cancelled: false }) ShowLog(true);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
             or System.Text.Json.JsonException or TaskCanceledException)
@@ -392,7 +398,7 @@ public partial class ModsTab : UserControl
         if (pick.ShowDialog(Owner) != true) return;
         try
         {
-            if (await _browser.InstallFolderAsync(pick.FolderName, ConfirmNativeAudit, (name, report) => EnsureLeceForModAsync(name, name, report)) is { Ok: false, Cancelled: false }) ShowLog(true);
+            if (await _browser.InstallFolderAsync(pick.FolderName, ConfirmNativeAudit, (req, report) => EnsureLeceForModAsync(req, report)) is { Ok: false, Cancelled: false }) ShowLog(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)
         {
@@ -400,13 +406,16 @@ public partial class ModsTab : UserControl
         }
     }
 
-    Task<bool> EnsureLeceForModAsync(string modId, string modTitle, Action<string>? progress = null)
+    async Task<bool> EnsureLeceForModAsync(ModSdkRequirement requirement, Action<string>? progress = null)
     {
-        if (_ensuringLece is { IsCompleted: false } inFlight) return inFlight;
-        return _ensuringLece = RunEnsureLeceAsync(modId, modTitle, progress);
+        if (_ensuringLece is { IsCompleted: false } inFlight)
+            await inFlight;
+        var task = RunEnsureLeceAsync(requirement, progress);
+        _ensuringLece = task;
+        return await task;
     }
 
-    async Task<bool> RunEnsureLeceAsync(string modId, string modTitle, Action<string>? progress)
+    async Task<bool> RunEnsureLeceAsync(ModSdkRequirement requirement, Action<string>? progress)
     {
         try
         {
@@ -414,9 +423,10 @@ public partial class ModsTab : UserControl
             {
                 var (ready, error) = await NativeModsLaunch.EnsureExtenderReadyAsync(
                     _shared,
-                    modTitle,
+                    requirement.ModName,
                     (title, message, primary, cancel) => Dialog.Ask(Owner, DialogKind.Info, title, message, primary, cancel),
-                    report);
+                    report,
+                    requirement);
                 if (!ready && error is not null)
                     Dialog.Tell(Owner, DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), error);
                 Render();
@@ -424,7 +434,7 @@ public partial class ModsTab : UserControl
             }
 
             if (progress is not null) return await RunAsync(progress);
-            return await _browser.RunExtenderSetupAsync(modId, RunAsync);
+            return await _browser.RunExtenderSetupAsync(requirement.ModId, RunAsync);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or System.Text.Json.JsonException or TaskCanceledException)

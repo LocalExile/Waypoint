@@ -355,6 +355,21 @@ class LeagueDataTests(unittest.TestCase):
             db.commit()
         with self.assertRaisesRegex(data.AccountError, "retained stash"):
             data.run(self.modules, self.leagues, self.choices, self.database, self.history, "CreateLeague", self.request(), True, auth)
+        with closing(sqlite3.connect(self.database)) as db:
+            db.execute("DELETE FROM stash_saves")
+            db.executescript('''
+                CREATE TABLE village_towns(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,PRIMARY KEY(account,league)) STRICT;
+                CREATE TABLE village_reward_items(id INTEGER PRIMARY KEY AUTOINCREMENT,account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,item_json TEXT NOT NULL) STRICT;
+                CREATE TABLE character_delve(save INTEGER PRIMARY KEY REFERENCES character_saves(id),depth INTEGER NOT NULL) STRICT;
+                INSERT INTO village_towns VALUES('Fixture','My League');''')
+            db.commit()
+        with self.assertRaisesRegex(data.AccountError, "retained village"):
+            data.run(self.modules, self.leagues, self.choices, self.database, self.history, "CreateLeague", self.request(), True, auth)
+        with closing(sqlite3.connect(self.database)) as db:
+            db.execute("DELETE FROM village_towns")
+            db.commit()
+        data.run(self.modules, self.leagues, self.choices, self.database, self.history, "CreateLeague", self.request(), True, auth)
+        self.assertTrue((self.leagues / "My League/league.json").is_file())
 
     def test_unknown_save_schema_and_pending_import_fail_closed(self):
         self.database_fixture()

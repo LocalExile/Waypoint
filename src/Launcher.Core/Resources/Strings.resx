@@ -3301,6 +3301,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4ccbd3505c23" xml:space="preserve">
     <value>Copy: the folder in use gets its own copy, {0:0.#} GB.</value>
   </data>
+  <data name="Text_4cd7d1942b15" xml:space="preserve">
+    <value>Installed LECE {0} does not satisfy {1}, and GitHub could not be reached to update it: {2}</value>
+  </data>
   <data name="Text_4cda809eee92" xml:space="preserve">
     <value>Building selected revision</value>
   </data>
@@ -3897,6 +3900,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   <data name="Text_5b18a6940649" xml:space="preserve">
     <value>Password again</value>
   </data>
+  <data name="Text_5b50fa24b837" xml:space="preserve">
+    <value>No published LECE release satisfies {0} (latest published: {1}).</value>
+  </data>
   <data name="Text_5b546022750c" xml:space="preserve">
     <value>Error details</value>
   </data>
@@ -3962,6 +3968,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_5cc72d6218d1" xml:space="preserve">
     <value>Accounts, characters and saved progress for this checkout. Save restore and mod choices are separate actions.</value>
+  </data>
+  <data name="Text_5cdbc37b1948" xml:space="preserve">
+    <value>Could not download LECE {0}: {1}</value>
   </data>
   <data name="Text_5d1765a3435c" xml:space="preserve">
     <value>Supply one folder after --repo.</value>
@@ -6015,6 +6024,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8f496f16c1af" xml:space="preserve">
     <value>The shown lines to the clipboard</value>
   </data>
+  <data name="Text_8f8c5673af54" xml:space="preserve">
+    <value>Invalid LECE sdkVersionRange declared by: {0}.</value>
+  </data>
   <data name="Text_8fa0453793e2" xml:space="preserve">
     <value>Choose a plain path: spaces are fine, but not &amp; | &lt; &gt; ^ % ! or quotes.</value>
   </data>
@@ -6189,6 +6201,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_93f25877bb69" xml:space="preserve">
     <value>Settings unavailable before installation</value>
+  </data>
+  <data name="Text_9411c675ea29" xml:space="preserve">
+    <value>Updating LECE to {0}…</value>
   </data>
   <data name="Text_941354e5e8d5" xml:space="preserve">
     <value>In the rooms</value>
@@ -6513,6 +6528,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9acf715d90c1" xml:space="preserve">
     <value>Heist</value>
   </data>
+  <data name="Text_9ae110e1671a" xml:space="preserve">
+    <value>Updated LECE from {0} to {1}.</value>
+  </data>
   <data name="Text_9ae7976ac3c8" xml:space="preserve">
     <value>That program isn't there</value>
   </data>
@@ -6680,6 +6698,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_9e53c1bd5c4a" xml:space="preserve">
     <value>A gameplay system provided by this LocalExile checkout.</value>
+  </data>
+  <data name="Text_9e74c6942218" xml:space="preserve">
+    <value>Checking GitHub for a compatible LECE release…</value>
   </data>
   <data name="Text_9e86248cf235" xml:space="preserve">
     <value>Milestone</value>
@@ -7530,6 +7551,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_b2a131191189" xml:space="preserve">
     <value>Patient order speed</value>
   </data>
+  <data name="Text_b2a8fa36ca9c" xml:space="preserve">
+    <value>Updating LECE to {0} ({1:P0})…</value>
+  </data>
   <data name="Text_b2ab0c098068" xml:space="preserve">
     <value>Another modifier of the same group is on the item: the game would not roll both.</value>
   </data>
@@ -7632,6 +7656,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_b5022456bffb" xml:space="preserve">
     <value>Scroll to each new line</value>
   </data>
+  <data name="Text_b514afd8d166" xml:space="preserve">
+    <value>{0} requires LECE SDK {1}, which is not satisfied by installed LECE {2}. Update LECE in Settings first.</value>
+  </data>
   <data name="Text_b56248bed490" xml:space="preserve">
     <value>{0} requires LECE (LocalExile Client Extender), which is currently off in Settings. Enable LECE now?</value>
   </data>
@@ -7640,6 +7667,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_b588f80b6484" xml:space="preserve">
     <value>Open failed stage log</value>
+  </data>
+  <data name="Text_b592bf7ecf83" xml:space="preserve">
+    <value>Enabled mods require incompatible LECE SDK versions ({0}). No published LECE release satisfies all of them.</value>
   </data>
   <data name="Text_b5c120b316c2" xml:space="preserve">
     <value>Saved</value>
@@ -9213,6 +9243,9 @@ Dependencies: {2}
   <data name="Text_dcd1d5223f73" xml:space="preserve">
     <value>Name</value>
   </data>
+  <data name="Text_dce91f3460c6" xml:space="preserve">
+    <value>Installed LECE {0} is newer than what {1} supports; automatic downgrade is not performed.</value>
+  </data>
   <data name="Text_dcedba2939b9" xml:space="preserve">
     <value>Original client</value>
   </data>
@@ -9420,6 +9453,9 @@ Dependencies: {2}
   </data>
   <data name="Text_e16a630a20a6" xml:space="preserve">
     <value>Adds a Simple | Advanced switch to the sidebar. Advanced replaces Play with Control, and adds Versions, performance and server timings.</value>
+  </data>
+  <data name="Text_e190b604211e" xml:space="preserve">
+    <value>No compatible LECE release was found on GitHub ({0}).</value>
   </data>
   <data name="Text_e191eb56478e" xml:space="preserve">
     <value>Medal</value>
@@ -10416,6 +10452,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f8774f0b8c25" xml:space="preserve">
     <value>Use the LocalExile in {0}.</value>
+  </data>
+  <data name="Text_f87acb46f2c1" xml:space="preserve">
+    <value>Could not reach GitHub to download a compatible LECE release for {0}: {1}</value>
   </data>
   <data name="Text_f87d86195087" xml:space="preserve">
     <value>Commit badge text</value>

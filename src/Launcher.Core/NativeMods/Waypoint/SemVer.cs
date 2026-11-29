@@ -119,13 +119,20 @@ public sealed class SemVerRange
         var clauses = new List<List<Func<SemVer, bool>>>();
         foreach (string orPart in orParts)
         {
-            var tokens = orPart.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
-            if (tokens.Length == 0)
+            var rawTokens = orPart.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
+            if (rawTokens.Length == 0)
                 return false;
 
             var predicates = new List<Func<SemVer, bool>>();
-            foreach (string token in tokens)
+            for (int i = 0; i < rawTokens.Length; i++)
             {
+                string token = rawTokens[i];
+                if (token is ">=" or "<=" or ">" or "<" or "=" or "==" or "^" or "~")
+                {
+                    if (i + 1 >= rawTokens.Length)
+                        return false;
+                    token += rawTokens[++i];
+                }
                 if (!TryParseComparator(token, predicates))
                     return false;
             }
@@ -171,6 +178,12 @@ public sealed class SemVerRange
         {
             if (!SemVer.TryParse(token[1..], out var v)) return false;
             predicates.Add(candidate => candidate < v);
+            return true;
+        }
+        if (token.StartsWith("==", StringComparison.Ordinal))
+        {
+            if (!SemVer.TryParse(token[2..], out var v)) return false;
+            predicates.Add(candidate => candidate.CompareTo(v) == 0);
             return true;
         }
         if (token.StartsWith('='))

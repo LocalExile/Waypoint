@@ -13,7 +13,7 @@ import uuid
 # A release runs this with its own Python, the embeddable one, which does not look for modules beside the script it
 # runs: without this line the import below fails there, and every league change with it.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from AccountData import AccountError, inspect_schema, is_relational, open_saves, physical, record, require
+from AccountData import AccountError, RELATIONAL_ACCOUNT_LEAGUE_TABLES, ident, inspect_schema, is_relational, open_saves, physical, record, require
 
 
 EMPTY_SOURCE = "public sealed class WaypointLeague : League { }\n"
@@ -428,6 +428,13 @@ def unused_saved_name(database, name, auth=None):
             for row in db.execute("SELECT account FROM stash_saves"):
                 require(isinstance(row[0], str) and not row[0].casefold().endswith(" (" + name.casefold() + ")"),
                         "That league name has retained stash data. Choose a new name.")
+            tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+            for table in RELATIONAL_ACCOUNT_LEAGUE_TABLES:
+                if table in tables:
+                    for row in db.execute("SELECT DISTINCT league FROM " + ident(table)):
+                        if row[0] is not None:
+                            require(isinstance(row[0], str) and row[0].casefold() != name.casefold(),
+                                    "That league name has retained village data. Choose a new name.")
         else:
             for table, column in (("account_characters", "character"), ("characters", "save"), ("deleted_characters", "save")):
                 for row in db.execute('SELECT "' + column + '" FROM "' + table + '"'):

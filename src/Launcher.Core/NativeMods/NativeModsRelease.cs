@@ -18,7 +18,9 @@ public sealed record NativeModsReleaseInfo(
     string? HashUrl,
     long ZipBytes,
     string Notes = "",
-    DateTimeOffset? Published = null);
+    DateTimeOffset? Published = null,
+    bool IsPrerelease = false,
+    bool IsDraft = false);
 
 /// <summary>A verified extender bundle staged in Waypoint's data folder (or pointing at an imported local dist directory),
 /// ready for <see cref="NativeModsExtender.InstallAsync"/>.</summary>
@@ -38,6 +40,7 @@ public static partial class NativeModsReleases
 {
     public const string Repository = "LocalExile/LocalExile-ClientExtender";
     public const string LatestUrl = $"https://api.github.com/repos/{Repository}/releases/latest";
+    public const string ReleasesUrl = $"https://api.github.com/repos/{Repository}/releases?per_page=30";
     public const string ReleasesPage = $"https://github.com/{Repository}/releases";
 
     // Self-contained win-x64 .NET 10 runtime + native shims + address tables is ~90-120 MB uncompressed.
@@ -62,7 +65,25 @@ public static partial class NativeModsReleases
     public static NativeModsReleaseInfo? ParseRelease(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
+        return ParseReleaseElement(document.RootElement);
+    }
+
+    /// <summary>Parses GitHub's <c>/releases</c> JSON array into <see cref="NativeModsReleaseInfo"/> records.</summary>
+    public static IReadOnlyList<NativeModsReleaseInfo> ParseReleases(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Array) return [];
+        var list = new List<NativeModsReleaseInfo>();
+        foreach (var item in document.RootElement.EnumerateArray())
+        {
+            if (ParseReleaseElement(item) is { } parsed)
+                list.Add(parsed);
+        }
+        return list;
+    }
+
+    private static NativeModsReleaseInfo? ParseReleaseElement(JsonElement root)
+    {
         if (root.ValueKind != JsonValueKind.Object) return null;
         string tag = root.TryGetProperty("tag_name", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? "" : "";
         if (string.IsNullOrWhiteSpace(tag)) return null;
@@ -98,8 +119,10 @@ public static partial class NativeModsReleases
         string page = root.TryGetProperty("html_url", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? ReleasesPage : ReleasesPage;
         string notes = root.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() ?? "" : "";
         DateTimeOffset? published = root.TryGetProperty("published_at", out var pub) && pub.ValueKind == JsonValueKind.String && pub.TryGetDateTimeOffset(out var at) ? at : null;
+        bool isPrerelease = root.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True;
+        bool isDraft = root.TryGetProperty("draft", out var dr) && dr.ValueKind == JsonValueKind.True;
 
-        return new NativeModsReleaseInfo(version, tag, page, zipName, Url(zip), digest, Url(hashAsset), bytes, notes, published);
+        return new NativeModsReleaseInfo(version, tag, page, zipName, Url(zip), digest, Url(hashAsset), bytes, notes, published, isPrerelease, isDraft);
     }
 
     /// <summary>Queries GitHub for the latest published NativeMods release; null on 404 or missing tag.</summary>
@@ -109,6 +132,47 @@ public static partial class NativeModsReleases
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
         return ParseRelease(await response.Content.ReadAsStringAsync(stop));
+    }
+
+    /// <summary>Queries GitHub for published NativeMods releases; empty on 404.</summary>
+    public static async Task<IReadOnlyList<NativeModsReleaseInfo>> ListAsync(HttpClient client, CancellationToken stop = default)
+    {
+        using var response = await client.GetAsync(ReleasesUrl, stop);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return [];
+        response.EnsureSuccessStatusCode();
+        return ParseReleases(await response.Content.ReadAsStringAsync(stop));
+    }
+
+    /// <summary>
+    /// Selects the highest-version published release with a downloadable zip archive that satisfies every range in
+    /// <paramref name="requiredRanges"/>. Drafts and (by default) prereleases are ignored.
+    /// </summary>
+    public static NativeModsReleaseInfo? SelectLatestCompatible(
+        IEnumerable<NativeModsReleaseInfo> releases,
+        IEnumerable<SemVerRange> requiredRanges,
+        bool includePrereleases = false)
+    {
+        var ranges = requiredRanges as IReadOnlyList<SemVerRange> ?? requiredRanges.ToList();
+        NativeModsReleaseInfo? best = null;
+        SemVer bestVer = default;
+
+        foreach (var release in releases)
+        {
+            if (release.IsDraft) continue;
+            if (!includePrereleases && release.IsPrerelease) continue;
+            if (string.IsNullOrWhiteSpace(release.ZipUrl) || string.IsNullOrWhiteSpace(release.ZipName)) continue;
+            if (!SemVer.TryParse(release.Version, out var ver)) continue;
+            if (!includePrereleases && ver.Prerelease is not null) continue;
+            if (!ranges.All(r => r.IsSatisfiedBy(ver))) continue;
+
+            if (best is null || ver.CompareTo(bestVer) > 0)
+            {
+                best = release;
+                bestVer = ver;
+            }
+        }
+
+        return best;
     }
 
     /// <summary>Downloads a NativeMods GitHub release zip, verifies its SHA-256, extracts it safely, and validates its contents.</summary>

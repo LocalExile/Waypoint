@@ -57,7 +57,9 @@ No LocalExile source changes, DLL references or game assets are added to the pro
 Accounts are stored as JSON in SQLite rows (`auth.db` from the database split on). Character and stash progress are
 supported in both the earlier JSON-row tables (`characters`, `stashes`, `stash_tabs`) and the relational tables
 (`account_characters`, `character_saves`, `character_*`, `stash_saves`, `stash_tab_headers`, `items`, `item_mods`,
-`item_skin_transfers`). Main ascendancy is a durable family/id/revision selection in progress; display names come from
+`item_skin_transfers`, plus the `village_*` Kingsmarch account+league tables and any additional single-foreign-key
+child tables of `character_saves`, `stash_saves` or `items` that are unreferenced and collision-free on clone). Main
+ascendancy is a durable family/id/revision selection in progress; display names come from
 this checkout's extracted `data/tables/Ascendancy.json`, or its `data/client.db` from LocalExile's database split on,
 using Name or LeagueName. Missing display data shows the durable ascendancy ID; absence of a selection falls back to base class.
 
@@ -66,8 +68,10 @@ one immediate transaction, verify identities, recheck the selected account revis
 From the database split on, the accounts are in `auth.db` and the rest in `characters.db`; the helper opens
 characters.db with auth.db attached, as the servers do, and a change commits in each file on its own after the backup of
 both. Known tables, columns, types, keys and JSON metadata are required for direct writes. Unknown layouts, extra
-tables/triggers/views or pending legacy imports remain read-only or are rejected when unreadable. This conservative
-contract can disable edits after an upstream/mod schema change until support is reviewed. Waypoint never initializes
+unrecognized tables/triggers/views or pending legacy imports remain read-only for direct edits or are rejected when
+unreadable; **Create account** (which runs LocalExile's own account service or `LocalExile.exe`) stays available as long
+as the `auth.db` account schema is valid and no legacy account import is pending. This conservative
+contract can disable direct edits after an upstream/mod schema change until support is reviewed. Waypoint never initializes
 or migrates a database directly. Python with SQLite 3.37+ is required. Querying occurs on entry/reload or context
 change, not on every runtime-status poll. Limits are 2,000 accounts, 48,000 characters and 16 MiB per record.
 

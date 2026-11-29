@@ -22,7 +22,17 @@ static class NativeModsLaunch
         string root,
         Settings settings,
         bool isReleaseInstall,
-        Action<string>? log = null)
+        Action<string>? log = null) =>
+        PrepareAsync(root, settings, isReleaseInstall, log, patcher: null, listReleases: null, downloadAndStage: null);
+
+    internal static Task<NativeModsLaunchPlan> PrepareAsync(
+        string root,
+        Settings settings,
+        bool isReleaseInstall,
+        Action<string>? log,
+        IPePatcherBridge? patcher,
+        Func<CancellationToken, Task<IReadOnlyList<NativeModsReleaseInfo>>>? listReleases,
+        Func<NativeModsReleaseInfo, Action<long, long>?, CancellationToken, Task<StagedExtenderBundle>>? downloadAndStage)
     {
         var pref = settings.NativeModsFor(root);
         var mode = NativeModsExtender.ParseMode(pref.Mode);
@@ -41,13 +51,13 @@ static class NativeModsLaunch
                 bool needsDeactivate = proxyPresent;
                 if (ours && !needsDeactivate && File.Exists(patchedExe) && File.Exists(WaypointExtenderManager.GetNativeShimPath(root)))
                 {
-                    var health = await NativeModsExtender.GetHealthAsync(root, optedIn: false, isReleaseInstall, mode);
+                    var health = await NativeModsExtender.GetHealthAsync(root, optedIn: false, isReleaseInstall, mode, patcher);
                     needsDeactivate = health.PeImportVerified;
                 }
 
                 if (needsDeactivate)
                 {
-                    var deactivated = await NativeModsExtender.SetEnabledAsync(root, enabled: false, mode, isReleaseInstall);
+                    var deactivated = await NativeModsExtender.SetEnabledAsync(root, enabled: false, mode, isReleaseInstall, patcher);
                     if (!deactivated.Succeeded)
                         return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), deactivated.Message);
                     log?.Invoke("[nativemods] opted-out: deactivated extender entry point for vanilla launch.");
@@ -56,8 +66,8 @@ static class NativeModsLaunch
                 return new NativeModsLaunchPlan(true, NativeModsExtender.BuildLaunchEnvironment(root, optedIn: false, mode, isLinux, existingWineOverrides));
             }
 
-            // Opt-in ON: verify extender installation, build compatibility, entry point, and .merged-cache freshness.
-            var status = await NativeModsExtender.GetHealthAsync(root, optedIn: true, isReleaseInstall, mode);
+            // Opt-in ON: verify extender installation, build compatibility, SDK compatibility, entry point, and .merged-cache freshness.
+            var status = await NativeModsExtender.GetHealthAsync(root, optedIn: true, isReleaseInstall, mode, patcher);
             if (!status.IsInstalled)
                 return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("LECE is enabled in Settings, but the extender is not installed. Install it in Settings or turn LECE off."));
 
@@ -73,11 +83,58 @@ static class NativeModsLaunch
             if (!status.RuntimeIntegrityOk || !status.NativeShimPresent)
                 return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
 
+            var warnings = new List<string>();
+
+            // Auto-update LECE when any enabled mod's sdkVersionRange requires a newer SDK than currently installed.
+            var sdkRequirements = NativeModsSdkCompatibility.CollectEnabledRequirements(root);
+            if (sdkRequirements.Count > 0 && !string.Equals(status.ExtenderVersion, "local", StringComparison.OrdinalIgnoreCase))
+            {
+                var sdkReport = NativeModsSdkCompatibility.Evaluate(status.ExtenderVersion, sdkRequirements);
+                if (sdkReport.Status == SdkCompatibilityStatus.InvalidRange)
+                {
+                    string invalidMsg = L.Text("Invalid LECE sdkVersionRange declared by: {0}.",
+                        NativeModsSdkCompatibility.FormatRequirements(sdkReport.InvalidRequirements));
+                    log?.Invoke($"[nativemods] {invalidMsg}");
+                    warnings.Add(invalidMsg);
+                }
+                else if (sdkReport.NeedsUpdate)
+                {
+                    using var http = Updates.Client();
+                    var ensured = await NativeModsSdkCompatibility.EnsureCompatibleExtenderAsync(
+                        root,
+                        mode,
+                        optedIn: true,
+                        isReleaseInstall,
+                        http,
+                        incomingMod: null,
+                        progress: line => log?.Invoke($"[nativemods] {line}"),
+                        log: log,
+                        patcher: patcher,
+                        listReleases: listReleases,
+                        downloadAndStage: downloadAndStage);
+
+                    if (ensured.Outcome == SdkEnsureOutcome.Updated)
+                    {
+                        status = await NativeModsExtender.GetHealthAsync(root, optedIn: true, isReleaseInstall, mode, patcher);
+                        NotifyStateChanged();
+                    }
+                    else if (!ensured.Succeeded)
+                    {
+                        var after = await NativeModsExtender.GetHealthAsync(root, optedIn: true, isReleaseInstall, mode, patcher);
+                        if (!IsExtenderIntact(after))
+                            return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(),
+                                ensured.Message ?? L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
+                        if (!string.IsNullOrWhiteSpace(ensured.Message))
+                            warnings.Add(ensured.Message);
+                    }
+                }
+            }
+
             // Ensure the chosen entry point (version.dll or .nmimp) is active on disk before starting the client.
             bool entryReady = mode == ExtenderInstallMode.ProxyVersionDll ? status.ProxyDllPresent : status.PeImportVerified;
             if (!entryReady)
             {
-                var activated = await NativeModsExtender.SetEnabledAsync(root, enabled: true, mode, isReleaseInstall);
+                var activated = await NativeModsExtender.SetEnabledAsync(root, enabled: true, mode, isReleaseInstall, patcher);
                 if (!activated.Succeeded)
                     return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), activated.Message);
                 log?.Invoke($"[nativemods] activated {mode} entry point.");
@@ -86,7 +143,6 @@ static class NativeModsLaunch
             foreach (string failed in NativeModsClientStore.SyncClientHalves(root))
                 log?.Invoke($"[nativemods] could not turn a client half on or off: {failed}");
 
-            string? warning = null;
             if (status.MergedCacheStale)
             {
                 MergedCacheOutcome rebuilt;
@@ -103,9 +159,10 @@ static class NativeModsLaunch
                     log?.Invoke($"[nativemods] rebuilt Client/Mods/.merged-cache ({rebuilt.MergedTables.Count} tables, digest {rebuilt.Digest}).");
                 // The client starts with stock tables (a mismatched cache was removed), so the mods' rows are missing: say so, launch anyway.
                 if (!NativeModsClientStore.IsMergedCacheCurrent(root))
-                    warning = L.Text("The enabled mods' game data could not be built, so they may be missing or wrong in the game: {0}", rebuilt.Diagnostic ?? "?");
+                    warnings.Add(L.Text("The enabled mods' game data could not be built, so they may be missing or wrong in the game: {0}", rebuilt.Diagnostic ?? "?"));
             }
 
+            string? warning = warnings.Count == 0 ? null : string.Join("\n", warnings);
             var env = NativeModsExtender.BuildLaunchEnvironment(root, optedIn: true, mode, isLinux, existingWineOverrides);
             log?.Invoke($"[nativemods] launching with extender v{status.ExtenderVersion ?? "?"} ({mode}).");
             return new NativeModsLaunchPlan(true, env, Warning: warning);
@@ -282,20 +339,58 @@ static class NativeModsLaunch
         return ran ? outcome : null;
     }
 
+    /// <summary>
+    /// Checks all enabled mods (plus an optional <paramref name="incomingMod"/>) against the installed LECE version and,
+    /// when a newer SDK is required, downloads, verifies, and installs the latest compatible non-prerelease LECE release
+    /// under <see cref="Shared.RunExclusiveAsync"/>.
+    /// </summary>
+    public static async Task<SdkEnsureResult?> EnsureSdkCompatibleAsync(
+        Shared shared,
+        ModSdkRequirement? incomingMod,
+        Action<string>? progress = null)
+    {
+        string root = Environment.CurrentDirectory;
+        var pref = shared.Settings.NativeModsFor(root);
+        bool isRelease = Repo.IsInstall;
+        var mode = isRelease ? ExtenderInstallMode.ProxyVersionDll : NativeModsExtender.ParseMode(pref.Mode);
+        SdkEnsureResult? outcome = null;
+        bool ran = await shared.RunExclusiveAsync(L.Text("Update LECE"), async () =>
+        {
+            outcome = await Task.Run(async () =>
+            {
+                using var http = Updates.Client();
+                return await NativeModsSdkCompatibility.EnsureCompatibleExtenderAsync(
+                    root,
+                    mode,
+                    pref.Enabled,
+                    isRelease,
+                    http,
+                    incomingMod,
+                    progress,
+                    line => shared.Logs.Write(line, Severity.Info));
+            });
+        });
+        if (ran && outcome?.Outcome == SdkEnsureOutcome.Updated) StateChanged?.Invoke();
+        return ran ? outcome : null;
+    }
+
     /// <summary>Whether the extender's shim and managed runtime are intact on disk (a lone state record or empty folder is not).</summary>
     internal static bool IsExtenderIntact(NativeModsHealth health) =>
         health.NativeShimPresent && health.RuntimeIntegrityOk;
 
     /// <summary>
-    /// Ensures LECE is installed and enabled before installing or enabling a mod that requires it.
-    /// Prompts the user via <paramref name="confirm"/> (title, message, primary button, cancel button) to install and/or enable LECE.
+    /// Ensures LECE is installed, enabled, and satisfies <paramref name="requirement"/>'s <c>sdkVersionRange</c>
+    /// (together with all other enabled mods) before installing or enabling a mod.
+    /// Prompts the user via <paramref name="confirm"/> when LECE needs to be installed or enabled for the first time,
+    /// and automatically updates an already-installed and enabled LECE when a newer SDK version is required.
     /// Returns <c>(true, null)</c> when LECE is ready, <c>(false, null)</c> when the user declined, or <c>(false, error)</c> on failure.
     /// </summary>
     public static async Task<(bool Ready, string? Error)> EnsureExtenderReadyAsync(
         Shared shared,
         string modTitle,
         Func<string, string, string, string, bool> confirm,
-        Action<string>? progress = null)
+        Action<string>? progress = null,
+        ModSdkRequirement? requirement = null)
     {
         string root = Environment.CurrentDirectory;
         var pref = shared.Settings.NativeModsFor(root);
@@ -303,8 +398,38 @@ static class NativeModsLaunch
         var mode = isRelease ? ExtenderInstallMode.ProxyVersionDll : NativeModsExtender.ParseMode(pref.Mode);
         var health = await Task.Run(() => NativeModsExtender.GetHealthAsync(root, pref.Enabled, isRelease, mode));
         bool installedOnDisk = IsExtenderIntact(health);
+        bool required = requirement is null || requirement.Required;
 
         if (installedOnDisk && pref.Enabled)
+        {
+            if (requirement is null || string.Equals(health.ExtenderVersion, "local", StringComparison.OrdinalIgnoreCase))
+                return (true, null);
+
+            var reqs = NativeModsSdkCompatibility.CollectEnabledRequirements(root, requirement);
+            var report = NativeModsSdkCompatibility.Evaluate(health.ExtenderVersion, reqs);
+            if (report.IsSatisfied)
+                return (true, null);
+
+            if (report.Status == SdkCompatibilityStatus.InvalidRange)
+                return (false, L.Text("Invalid LECE sdkVersionRange declared by: {0}.",
+                    NativeModsSdkCompatibility.FormatRequirements(report.InvalidRequirements)));
+
+            if (CannotMutateNow(shared) is { } blockedUpdate)
+                return (false, blockedUpdate);
+
+            var ensured = await EnsureSdkCompatibleAsync(shared, requirement, progress);
+            if (ensured is null) return (false, L.Text("A workspace operation is in progress."));
+            if (ensured.Succeeded) return (true, null);
+            if (!required && ensured.Outcome == SdkEnsureOutcome.OfflineOrDownloadFailed)
+            {
+                shared.Logs.Write($"[nativemods] {ensured.Message}", Severity.Warning);
+                return (true, null);
+            }
+            return (false, ensured.Message);
+        }
+
+        // Optional dual-side mod when LECE is not installed or off: no need to prompt or install LECE.
+        if (!required)
             return (true, null);
 
         if (health.ClientIsLink)
@@ -324,9 +449,18 @@ static class NativeModsLaunch
 
             if (CannotMutateNow(shared) is { } blocked) return (false, blocked);
 
-            var installed = await InstallFromGitHubAsync(shared, p => progress?.Invoke(p));
-            if (installed is null) return (false, L.Text("A workspace operation is in progress."));
-            if (!installed.Succeeded) return (false, installed.Message);
+            if (requirement is not null)
+            {
+                var installed = await EnsureSdkCompatibleAsync(shared, requirement, progress);
+                if (installed is null) return (false, L.Text("A workspace operation is in progress."));
+                if (!installed.Succeeded) return (false, installed.Message);
+            }
+            else
+            {
+                var installed = await InstallFromGitHubAsync(shared, p => progress?.Invoke(p));
+                if (installed is null) return (false, L.Text("A workspace operation is in progress."));
+                if (!installed.Succeeded) return (false, installed.Message);
+            }
 
             var enabled = await ApplyPreferenceAsync(shared, enabled: true, mode);
             if (enabled is null) return (false, L.Text("A workspace operation is in progress."));
@@ -347,6 +481,14 @@ static class NativeModsLaunch
         var activated = await ApplyPreferenceAsync(shared, enabled: true, mode);
         if (activated is null) return (false, L.Text("A workspace operation is in progress."));
         if (!activated.Succeeded) return (false, activated.Message);
+
+        if (requirement is not null)
+        {
+            var ensured = await EnsureSdkCompatibleAsync(shared, requirement, progress);
+            if (ensured is null) return (false, L.Text("A workspace operation is in progress."));
+            if (!ensured.Succeeded) return (false, ensured.Message);
+        }
+
         return (true, null);
     }
 }

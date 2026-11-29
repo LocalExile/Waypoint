@@ -3301,6 +3301,9 @@
   <data name="Text_4ccbd3505c23" xml:space="preserve">
     <value>Копировать: используемая папка получит собственную копию, {0:0.#} ГБ.</value>
   </data>
+  <data name="Text_4cd7d1942b15" xml:space="preserve">
+    <value>Установленный LECE {0} не соответствует {1}, и не удалось подключиться к GitHub для обновления: {2}</value>
+  </data>
   <data name="Text_4cda809eee92" xml:space="preserve">
     <value>Сборка выбранной ревизии</value>
   </data>
@@ -3897,6 +3900,9 @@
   <data name="Text_5b18a6940649" xml:space="preserve">
     <value>Пароль ещё раз</value>
   </data>
+  <data name="Text_5b50fa24b837" xml:space="preserve">
+    <value>Ни один опубликованный выпуск LECE не удовлетворяет {0} (последний выпуск: {1}).</value>
+  </data>
   <data name="Text_5b546022750c" xml:space="preserve">
     <value>Подробности ошибки</value>
   </data>
@@ -3962,6 +3968,9 @@
   </data>
   <data name="Text_5cc72d6218d1" xml:space="preserve">
     <value>Учётные записи, персонажи и прогресс этой установки. Сохранения и выбор модов восстанавливаются отдельно.</value>
+  </data>
+  <data name="Text_5cdbc37b1948" xml:space="preserve">
+    <value>Не удалось скачать LECE {0}: {1}</value>
   </data>
   <data name="Text_5d1765a3435c" xml:space="preserve">
     <value>После --repo укажите одну папку.</value>
@@ -6015,6 +6024,9 @@
   <data name="Text_8f496f16c1af" xml:space="preserve">
     <value>Показанные строки в буфер обмена</value>
   </data>
+  <data name="Text_8f8c5673af54" xml:space="preserve">
+    <value>Недопустимый диапазон LECE sdkVersionRange указан в: {0}.</value>
+  </data>
   <data name="Text_8fa0453793e2" xml:space="preserve">
     <value>Выберите простой путь: пробелы допустимы, а &amp; | &lt; &gt; ^ % ! и кавычки — нет.</value>
   </data>
@@ -6189,6 +6201,9 @@
   </data>
   <data name="Text_93f25877bb69" xml:space="preserve">
     <value>Настройки недоступны до установки</value>
+  </data>
+  <data name="Text_9411c675ea29" xml:space="preserve">
+    <value>Обновление LECE до {0}…</value>
   </data>
   <data name="Text_941354e5e8d5" xml:space="preserve">
     <value>В комнатах</value>
@@ -6513,6 +6528,9 @@
   <data name="Text_9acf715d90c1" xml:space="preserve">
     <value>Кража</value>
   </data>
+  <data name="Text_9ae110e1671a" xml:space="preserve">
+    <value>LECE обновлён с {0} до {1}.</value>
+  </data>
   <data name="Text_9ae7976ac3c8" xml:space="preserve">
     <value>Этой программы нет</value>
   </data>
@@ -6680,6 +6698,9 @@
   </data>
   <data name="Text_9e53c1bd5c4a" xml:space="preserve">
     <value>Игровая система из выбранной копии исходного кода LocalExile.</value>
+  </data>
+  <data name="Text_9e74c6942218" xml:space="preserve">
+    <value>Проверка совместимого выпуска LECE на GitHub…</value>
   </data>
   <data name="Text_9e86248cf235" xml:space="preserve">
     <value>Этап</value>
@@ -7530,6 +7551,9 @@
   <data name="Text_b2a131191189" xml:space="preserve">
     <value>Скорость отложенных заявок</value>
   </data>
+  <data name="Text_b2a8fa36ca9c" xml:space="preserve">
+    <value>Обновление LECE до {0} ({1:P0})…</value>
+  </data>
   <data name="Text_b2ab0c098068" xml:space="preserve">
     <value>На предмете уже есть свойство той же группы: игра не даёт выпасть обоим.</value>
   </data>
@@ -7632,6 +7656,9 @@
   <data name="Text_b5022456bffb" xml:space="preserve">
     <value>Прокручивать к каждой новой строке</value>
   </data>
+  <data name="Text_b514afd8d166" xml:space="preserve">
+    <value>Для {0} требуется LECE SDK {1}, которому не соответствует установленный LECE {2}. Сначала обновите LECE в «Настройках».</value>
+  </data>
   <data name="Text_b56248bed490" xml:space="preserve">
     <value>Для {0} требуется LECE (LocalExile Client Extender), который сейчас отключён в «Настройках». Включить LECE сейчас?</value>
   </data>
@@ -7640,6 +7667,9 @@
   </data>
   <data name="Text_b588f80b6484" xml:space="preserve">
     <value>Журнал сбойного этапа</value>
+  </data>
+  <data name="Text_b592bf7ecf83" xml:space="preserve">
+    <value>Включённые моды требуют несовместимые версии LECE SDK ({0}). Ни один опубликованный выпуск LECE не удовлетворяет всем требованиям.</value>
   </data>
   <data name="Text_b5c120b316c2" xml:space="preserve">
     <value>Сохранённые</value>
@@ -9213,6 +9243,9 @@
   <data name="Text_dcd1d5223f73" xml:space="preserve">
     <value>Имя</value>
   </data>
+  <data name="Text_dce91f3460c6" xml:space="preserve">
+    <value>Установленный LECE {0} новее версии, поддерживаемой {1}; автоматический откат не выполняется.</value>
+  </data>
   <data name="Text_dcedba2939b9" xml:space="preserve">
     <value>Исходный клиент</value>
   </data>
@@ -9420,6 +9453,9 @@
   </data>
   <data name="Text_e16a630a20a6" xml:space="preserve">
     <value>Добавляет на боковую панель переключатель «Простой | Расширенный». Расширенный режим заменяет «Играть» разделом управления и добавляет версии, производительность и время работы сервера.</value>
+  </data>
+  <data name="Text_e190b604211e" xml:space="preserve">
+    <value>Совместимый выпуск LECE на GitHub ({0}) не найден.</value>
   </data>
   <data name="Text_e191eb56478e" xml:space="preserve">
     <value>Медаль</value>
@@ -10416,6 +10452,9 @@
   </data>
   <data name="Text_f8774f0b8c25" xml:space="preserve">
     <value>Использовать LocalExile из {0}.</value>
+  </data>
+  <data name="Text_f87acb46f2c1" xml:space="preserve">
+    <value>Не удалось подключиться к GitHub для загрузки совместимого выпуска LECE для {0}: {1}</value>
   </data>
   <data name="Text_f87d86195087" xml:space="preserve">
     <value>Текст метки коммита</value>
