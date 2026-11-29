@@ -72,10 +72,12 @@ static class LocalizationChecks
                     $"{tag}: a listed official mod has localized display text and settings while retaining its manifest identity");
             }
             L.Current.SetLanguage("zh-CN");
-            var forge = new ModEntry("crucible", "1.0.0", "project", [], true, "", "", "", "", "", Name: "Crucible");
+            const string crucibleDescription = "Crucible (3.21): channel in-zone Crucible Forges to reveal and level Passive Skill Trees on weapons and shields, sell-bonus rewards, Geodes and Remnants, and the Forge of the Titans combining bench. Includes an optional LECE client plugin restoring the native Forge popup, branch selector, XP preview bar, click-and-hold channelling, completion highlights, and KB/M Orb of Scouring node unallocation.";
+            var forge = new ModEntry("crucible", "1.1.0", "project", [], true, "", "", "", "", "", Name: "Crucible", Description: crucibleDescription);
             check(forge.DisplayTitle == "熔火冥狱" && forge.Id == "crucible"
+                && forge.DisplayDescription.Contains("原生熔炉弹窗", StringComparison.Ordinal)
                 && L.Text("Crucible XP multiplier") == "熔火经验倍率",
-                "the official Crucible mod localizes its title and settings without changing its ID");
+                "the official Crucible mod localizes its title, current description and settings without changing its ID");
             const string importError = "Game.patched.exe import check failed: PE section not found.";
             check(L.Describe(importError) == "Game.patched.exe 导入表检查失败。PE section not found."
                 && L.Describe("Missing managed host bundle in Client/nativemods-host/.")

@@ -8682,6 +8682,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_cf47dcf7cadf" xml:space="preserve">
     <value>此版本管理的内容</value>
   </data>
+  <data name="Text_cf4d5d59292d" xml:space="preserve">
+    <value>熔火冥狱（3.21）。在区域内引导熔炉，揭示并升级武器和盾牌的熔火天赋树。支持出售奖励、精晶、史前遗迹和泰坦族的熔炉合成台。可选 LECE 客户端插件恢复原生熔炉弹窗、天赋分支选择、经验预览条、按住鼠标引导、完成高亮，以及键鼠模式下用重铸石取消天赋点。</value>
+  </data>
   <data name="Text_cf53cb353693" xml:space="preserve">
     <value>没有 {0}，新联赛会沿用“{1}”的模式，但不包含其规则或内容。</value>
   </data>
