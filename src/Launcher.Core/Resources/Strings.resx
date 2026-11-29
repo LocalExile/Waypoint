@@ -60,6 +60,9 @@
   <data name="Text_01846401bd51" xml:space="preserve">
     <value>Scripting</value>
   </data>
+  <data name="Text_018ced37b0b2" xml:space="preserve">
+    <value>Maximum grid-cell radius around the player for Loot Magnet relocation (server-clamped to 80).</value>
+  </data>
   <data name="Text_019c527ea981" xml:space="preserve">
     <value>SERVICES</value>
   </data>
@@ -861,6 +864,9 @@
   <data name="Text_135e912e8905" xml:space="preserve">
     <value>What's new</value>
   </data>
+  <data name="Text_136cbed3d7aa" xml:space="preserve">
+    <value>Loot Tools</value>
+  </data>
   <data name="Text_1379508dcb5b" xml:space="preserve">
     <value>Switch puzzle</value>
   </data>
@@ -1540,6 +1546,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_236e3338110d" xml:space="preserve">
     <value>{0}: does not fit</value>
   </data>
+  <data name="Text_237891b88317" xml:space="preserve">
+    <value>Minimum elapsed seconds between automatic ground stack merge passes.</value>
+  </data>
   <data name="Text_2379bac67a0d" xml:space="preserve">
     <value>{0}, {1:0.#} GB, is deleted for good. The version in use is not touched.</value>
   </data>
@@ -1970,6 +1979,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2bf6b86144e2" xml:space="preserve">
     <value>Close the game and stop services to create this league. Your draft is kept.</value>
   </data>
+  <data name="Text_2c14157e57d9" xml:space="preserve">
+    <value>Loot Magnet Radius (Cells)</value>
+  </data>
   <data name="Text_2c2da2a749f0" xml:space="preserve">
     <value>the dev host did not start (logs\launcher-host.err): {0}</value>
   </data>
@@ -2035,6 +2047,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2dcb950944f5" xml:space="preserve">
     <value>Runtime status has not been confirmed.</value>
+  </data>
+  <data name="Text_2ddb065697fb" xml:space="preserve">
+    <value>Automatically merges nearby compatible partial ground stacks on a throttled area tick.</value>
   </data>
   <data name="Text_2deddd866f78" xml:space="preserve">
     <value>Waypoint offers to install it when you use direct console commands, live mod controls or walk maps.</value>
@@ -2333,6 +2348,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_34a4bac9ef24" xml:space="preserve">
     <value>Checking setup</value>
+  </data>
+  <data name="Text_34accde51761" xml:space="preserve">
+    <value>Scope Manual Merge To Filter-Visible Items</value>
   </data>
   <data name="Text_34ada7568b73" xml:space="preserve">
     <value>Following Windows: {0}</value>
@@ -3682,6 +3700,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_54941e76228c" xml:space="preserve">
     <value>Minimize Waypoint</value>
   </data>
+  <data name="Text_54ab7e9a2c91" xml:space="preserve">
+    <value>AoE Pickup Radius (Cells)</value>
+  </data>
   <data name="Text_54c4fa1fb963" xml:space="preserve">
     <value>Restore selected save backup</value>
   </data>
@@ -3890,6 +3911,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_59e1f415bf9d" xml:space="preserve">
     <value>PREVIEW</value>
+  </data>
+  <data name="Text_59e3408ef750" xml:space="preserve">
+    <value>Filter-aware Loot Magnet, AoE Pickup, atomic Ground Loot Merger, and quick Item Filter reload with optional LECE HUD/keybinds and /loottools chat commands.</value>
   </data>
   <data name="Text_59e693cdbc2c" xml:space="preserve">
     <value>Skip setup</value>
@@ -4926,6 +4950,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_730840dd1dd4" xml:space="preserve">
     <value>Shared settings: changes affect every league using this module.</value>
   </data>
+  <data name="Text_730b75d276f1" xml:space="preserve">
+    <value>Max Entities Per Trigger</value>
+  </data>
   <data name="Text_734ad2daafa5" xml:space="preserve">
     <value>Keep the Atlas passive tree</value>
   </data>
@@ -5724,6 +5751,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_87a0a889ad35" xml:space="preserve">
     <value>Fast Campaign</value>
   </data>
+  <data name="Text_87a5d15f06b5" xml:space="preserve">
+    <value>Auto-Merge Nearby Stacks</value>
+  </data>
   <data name="Text_87bb59ba2f92" xml:space="preserve">
     <value>Workspace</value>
   </data>
@@ -5900,6 +5930,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8b45bb20e077" xml:space="preserve">
     <value>Learning</value>
+  </data>
+  <data name="Text_8b4b9442be3a" xml:space="preserve">
+    <value>Loot Merger Radius (Cells)</value>
   </data>
   <data name="Text_8b54d84a7e03" xml:space="preserve">
     <value>{0} mods · {1} installed · {2} updates · read {3:t}</value>
@@ -6884,6 +6917,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a18f084c69b0" xml:space="preserve">
     <value>This module declares no editable settings.</value>
+  </data>
+  <data name="Text_a1957387f6b5" xml:space="preserve">
+    <value>Auto-Merge Tick Interval (Seconds)</value>
   </data>
   <data name="Text_a1ac9a887b35" xml:space="preserve">
     <value>Verifying ownership of every required listening port.</value>
@@ -7959,6 +7995,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_ba9068ab94ec" xml:space="preserve">
     <value>Extra Backpack</value>
   </data>
+  <data name="Text_baa72d72c001" xml:space="preserve">
+    <value>Maximum grid-cell radius around the player for AoE Pickup (server-clamped to 80).</value>
+  </data>
   <data name="Text_baaddf70fb5d" xml:space="preserve">
     <value>Type</value>
   </data>
@@ -8246,6 +8285,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_c1c1009d3f37" xml:space="preserve">
     <value>Update</value>
+  </data>
+  <data name="Text_c1d2110d1576" xml:space="preserve">
+    <value>Maximum grid-cell radius around the player for ground stack merging (server-clamped to 80).</value>
   </data>
   <data name="Text_c1dbdf2cd909" xml:space="preserve">
     <value>Izaro, fight {0}: {1}</value>
@@ -9095,6 +9137,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d70ce91b2381" xml:space="preserve">
     <value>A new bot every</value>
+  </data>
+  <data name="Text_d71d7a76343c" xml:space="preserve">
+    <value>When true, manual Loot Merge from LECE only merges stackables currently visible under the client's active item filter.</value>
   </data>
   <data name="Text_d72e311c4dda" xml:space="preserve">
     <value>Minimize</value>
@@ -10518,6 +10563,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f6f4688ff23d" xml:space="preserve">
     <value>Send</value>
+  </data>
+  <data name="Text_f7109e217509" xml:space="preserve">
+    <value>Hard server-enforced cap on ground item entities processed per trigger.</value>
   </data>
   <data name="Text_f73bbf129e06" xml:space="preserve">
     <value>Play, mods and accounts. Waypoint keeps LocalExile up to date.</value>

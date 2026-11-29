@@ -60,6 +60,9 @@
   <data name="Text_01846401bd51" xml:space="preserve">
     <value>Скрипты</value>
   </data>
+  <data name="Text_018ced37b0b2" xml:space="preserve">
+    <value>Максимальный радиус вокруг персонажа для перемещения добычи. Сервер ограничивает его 80 ячейками.</value>
+  </data>
   <data name="Text_019c527ea981" xml:space="preserve">
     <value>СЛУЖБЫ</value>
   </data>
@@ -861,6 +864,9 @@
   <data name="Text_135e912e8905" xml:space="preserve">
     <value>Что нового</value>
   </data>
+  <data name="Text_136cbed3d7aa" xml:space="preserve">
+    <value>Инструменты добычи</value>
+  </data>
   <data name="Text_1379508dcb5b" xml:space="preserve">
     <value>Головоломка с рычагами</value>
   </data>
@@ -1540,6 +1546,9 @@
   <data name="Text_236e3338110d" xml:space="preserve">
     <value>{0}: не подходит</value>
   </data>
+  <data name="Text_237891b88317" xml:space="preserve">
+    <value>Минимальное число секунд между автоматическими объединениями стопок на земле.</value>
+  </data>
   <data name="Text_2379bac67a0d" xml:space="preserve">
     <value>{0}, {1:0.#} ГБ, будет удалена безвозвратно. Используемая версия не затрагивается.</value>
   </data>
@@ -1970,6 +1979,9 @@
   <data name="Text_2bf6b86144e2" xml:space="preserve">
     <value>Закройте игру и остановите службы, чтобы создать лигу. Черновик сохранён в форме.</value>
   </data>
+  <data name="Text_2c14157e57d9" xml:space="preserve">
+    <value>Радиус притягивания добычи (ячейки)</value>
+  </data>
   <data name="Text_2c2da2a749f0" xml:space="preserve">
     <value>dev host не запустился (logs\launcher-host.err): {0}</value>
   </data>
@@ -2035,6 +2047,9 @@
   </data>
   <data name="Text_2dcb950944f5" xml:space="preserve">
     <value>Состояние в игре не подтверждено.</value>
+  </data>
+  <data name="Text_2ddb065697fb" xml:space="preserve">
+    <value>С заданным интервалом автоматически объединяет совместимые неполные стопки на земле поблизости.</value>
   </data>
   <data name="Text_2deddd866f78" xml:space="preserve">
     <value>Waypoint предложит установить её при отправке команд из консоли, управлении модами в игре или записи карт проходимости.</value>
@@ -2333,6 +2348,9 @@
   </data>
   <data name="Text_34a4bac9ef24" xml:space="preserve">
     <value>Проверка подготовки</value>
+  </data>
+  <data name="Text_34accde51761" xml:space="preserve">
+    <value>Вручную объединять только видимые по фильтру предметы</value>
   </data>
   <data name="Text_34ada7568b73" xml:space="preserve">
     <value>По настройке Windows: {0}</value>
@@ -3682,6 +3700,9 @@
   <data name="Text_54941e76228c" xml:space="preserve">
     <value>Свернуть Waypoint</value>
   </data>
+  <data name="Text_54ab7e9a2c91" xml:space="preserve">
+    <value>Радиус подбора по области (ячейки)</value>
+  </data>
   <data name="Text_54c4fa1fb963" xml:space="preserve">
     <value>Восстановить выбранную копию</value>
   </data>
@@ -3890,6 +3911,9 @@
   </data>
   <data name="Text_59e1f415bf9d" xml:space="preserve">
     <value>ПРЕДПРОСМОТР</value>
+  </data>
+  <data name="Text_59e3408ef750" xml:space="preserve">
+    <value>Притягивание добычи с учётом фильтра, подбор по области, атомарное объединение стопок на земле и быстрая перезагрузка фильтра. Доступны дополнительные панель и горячие клавиши LECE, а также команды /loottools в чате.</value>
   </data>
   <data name="Text_59e693cdbc2c" xml:space="preserve">
     <value>Пропустить настройку</value>
@@ -4926,6 +4950,9 @@
   <data name="Text_730840dd1dd4" xml:space="preserve">
     <value>Общие настройки: изменения влияют на все лиги, использующие этот модуль.</value>
   </data>
+  <data name="Text_730b75d276f1" xml:space="preserve">
+    <value>Предел предметов за одно срабатывание</value>
+  </data>
   <data name="Text_734ad2daafa5" xml:space="preserve">
     <value>Сохранить древо Атласа</value>
   </data>
@@ -5724,6 +5751,9 @@
   <data name="Text_87a0a889ad35" xml:space="preserve">
     <value>Ускоренная кампания</value>
   </data>
+  <data name="Text_87a5d15f06b5" xml:space="preserve">
+    <value>Автоматически объединять стопки поблизости</value>
+  </data>
   <data name="Text_87bb59ba2f92" xml:space="preserve">
     <value>Рабочая папка</value>
   </data>
@@ -5900,6 +5930,9 @@
   </data>
   <data name="Text_8b45bb20e077" xml:space="preserve">
     <value>Обучение</value>
+  </data>
+  <data name="Text_8b4b9442be3a" xml:space="preserve">
+    <value>Радиус объединения стопок (ячейки)</value>
   </data>
   <data name="Text_8b54d84a7e03" xml:space="preserve">
     <value>Модов: {0} · установлено: {1} · обновлений: {2} · прочитано в {3:t}</value>
@@ -6884,6 +6917,9 @@
   </data>
   <data name="Text_a18f084c69b0" xml:space="preserve">
     <value>Этот модуль не объявляет редактируемых настроек.</value>
+  </data>
+  <data name="Text_a1957387f6b5" xml:space="preserve">
+    <value>Интервал автоматического объединения (секунды)</value>
   </data>
   <data name="Text_a1ac9a887b35" xml:space="preserve">
     <value>Проверка принадлежности каждого необходимого прослушиваемого порта.</value>
@@ -7959,6 +7995,9 @@
   <data name="Text_ba9068ab94ec" xml:space="preserve">
     <value>Дополнительный рюкзак</value>
   </data>
+  <data name="Text_baa72d72c001" xml:space="preserve">
+    <value>Максимальный радиус подбора по области вокруг персонажа. Сервер ограничивает его 80 ячейками.</value>
+  </data>
   <data name="Text_baaddf70fb5d" xml:space="preserve">
     <value>Тип</value>
   </data>
@@ -8246,6 +8285,9 @@
   </data>
   <data name="Text_c1c1009d3f37" xml:space="preserve">
     <value>Обновить</value>
+  </data>
+  <data name="Text_c1d2110d1576" xml:space="preserve">
+    <value>Максимальный радиус объединения стопок на земле вокруг персонажа. Сервер ограничивает его 80 ячейками.</value>
   </data>
   <data name="Text_c1dbdf2cd909" xml:space="preserve">
     <value>Изаро, бой {0}: {1}</value>
@@ -9095,6 +9137,9 @@
   </data>
   <data name="Text_d70ce91b2381" xml:space="preserve">
     <value>Интервал появления ботов</value>
+  </data>
+  <data name="Text_d71d7a76343c" xml:space="preserve">
+    <value>При включении ручное объединение добычи через LECE затрагивает только стопки, которые видны с активным фильтром предметов клиента.</value>
   </data>
   <data name="Text_d72e311c4dda" xml:space="preserve">
     <value>Свернуть</value>
@@ -10518,6 +10563,9 @@
   </data>
   <data name="Text_f6f4688ff23d" xml:space="preserve">
     <value>Отправить</value>
+  </data>
+  <data name="Text_f7109e217509" xml:space="preserve">
+    <value>Строгое ограничение сервера на число объектов предметов на земле, обрабатываемых за одно срабатывание.</value>
   </data>
   <data name="Text_f73bbf129e06" xml:space="preserve">
     <value>Игра, моды и аккаунты. Waypoint сам обновляет LocalExile.</value>

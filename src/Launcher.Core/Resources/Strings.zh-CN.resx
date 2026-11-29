@@ -60,6 +60,9 @@
   <data name="Text_01846401bd51" xml:space="preserve">
     <value>脚本</value>
   </data>
+  <data name="Text_018ced37b0b2" xml:space="preserve">
+    <value>以角色为中心，吸附地面战利品的最大半径。服务器上限为 80 格。</value>
+  </data>
   <data name="Text_019c527ea981" xml:space="preserve">
     <value>服务</value>
   </data>
@@ -861,6 +864,9 @@
   <data name="Text_135e912e8905" xml:space="preserve">
     <value>更新内容</value>
   </data>
+  <data name="Text_136cbed3d7aa" xml:space="preserve">
+    <value>拾取工具</value>
+  </data>
   <data name="Text_1379508dcb5b" xml:space="preserve">
     <value>开关谜题</value>
   </data>
@@ -1540,6 +1546,9 @@
   <data name="Text_236e3338110d" xml:space="preserve">
     <value>{0}：不匹配</value>
   </data>
+  <data name="Text_237891b88317" xml:space="preserve">
+    <value>两次自动合并地面堆叠之间至少间隔的秒数。</value>
+  </data>
   <data name="Text_2379bac67a0d" xml:space="preserve">
     <value>{0}（{1:0.#} GB）将被永久删除。正在使用的版本不受影响。</value>
   </data>
@@ -1970,6 +1979,9 @@
   <data name="Text_2bf6b86144e2" xml:space="preserve">
     <value>请关闭游戏并停止服务以创建此赛季。表单中的草稿会保留。</value>
   </data>
+  <data name="Text_2c14157e57d9" xml:space="preserve">
+    <value>战利品吸附半径（格）</value>
+  </data>
   <data name="Text_2c2da2a749f0" xml:space="preserve">
     <value>dev host 未能启动（logs\launcher-host.err）：{0}</value>
   </data>
@@ -2035,6 +2047,9 @@
   </data>
   <data name="Text_2dcb950944f5" xml:space="preserve">
     <value>尚未确认运行状态。</value>
+  </data>
+  <data name="Text_2ddb065697fb" xml:space="preserve">
+    <value>按设定间隔自动合并附近可叠放且未满的地面物品。</value>
   </data>
   <data name="Text_2deddd866f78" xml:space="preserve">
     <value>使用直接发送控制台命令、实时模组控制或行走地图功能时，Waypoint 会提示安装。</value>
@@ -2333,6 +2348,9 @@
   </data>
   <data name="Text_34a4bac9ef24" xml:space="preserve">
     <value>正在检查安装</value>
+  </data>
+  <data name="Text_34accde51761" xml:space="preserve">
+    <value>手动合并仅处理过滤器显示的物品</value>
   </data>
   <data name="Text_34ada7568b73" xml:space="preserve">
     <value>跟随 Windows：{0}</value>
@@ -3682,6 +3700,9 @@
   <data name="Text_54941e76228c" xml:space="preserve">
     <value>最小化 Waypoint</value>
   </data>
+  <data name="Text_54ab7e9a2c91" xml:space="preserve">
+    <value>范围拾取半径（格）</value>
+  </data>
   <data name="Text_54c4fa1fb963" xml:space="preserve">
     <value>恢复所选存档备份</value>
   </data>
@@ -3890,6 +3911,9 @@
   </data>
   <data name="Text_59e1f415bf9d" xml:space="preserve">
     <value>预览</value>
+  </data>
+  <data name="Text_59e3408ef750" xml:space="preserve">
+    <value>按物品过滤器吸附战利品、范围拾取、整批合并地面堆叠和快速重载物品过滤器。支持可选的 LECE 界面和快捷键，以及聊天命令 /loottools。</value>
   </data>
   <data name="Text_59e693cdbc2c" xml:space="preserve">
     <value>跳过安装</value>
@@ -4926,6 +4950,9 @@
   <data name="Text_730840dd1dd4" xml:space="preserve">
     <value>共用设置：更改会影响使用此模块的所有联盟。</value>
   </data>
+  <data name="Text_730b75d276f1" xml:space="preserve">
+    <value>每次触发处理的物品上限</value>
+  </data>
   <data name="Text_734ad2daafa5" xml:space="preserve">
     <value>保留异界天赋树</value>
   </data>
@@ -5724,6 +5751,9 @@
   <data name="Text_87a0a889ad35" xml:space="preserve">
     <value>快速剧情</value>
   </data>
+  <data name="Text_87a5d15f06b5" xml:space="preserve">
+    <value>自动合并附近的堆叠</value>
+  </data>
   <data name="Text_87bb59ba2f92" xml:space="preserve">
     <value>工作区</value>
   </data>
@@ -5900,6 +5930,9 @@
   </data>
   <data name="Text_8b45bb20e077" xml:space="preserve">
     <value>学习</value>
+  </data>
+  <data name="Text_8b4b9442be3a" xml:space="preserve">
+    <value>战利品合并半径（格）</value>
   </data>
   <data name="Text_8b54d84a7e03" xml:space="preserve">
     <value>{0} 个模组 · 已安装 {1} 个 · {2} 个更新 · 读取于 {3:t}</value>
@@ -6884,6 +6917,9 @@
   </data>
   <data name="Text_a18f084c69b0" xml:space="preserve">
     <value>此模块未声明可编辑设置。</value>
+  </data>
+  <data name="Text_a1957387f6b5" xml:space="preserve">
+    <value>自动合并间隔（秒）</value>
   </data>
   <data name="Text_a1ac9a887b35" xml:space="preserve">
     <value>正在验证每个必需监听端口的归属。</value>
@@ -7959,6 +7995,9 @@
   <data name="Text_ba9068ab94ec" xml:space="preserve">
     <value>额外背包</value>
   </data>
+  <data name="Text_baa72d72c001" xml:space="preserve">
+    <value>以角色为中心，范围拾取的最大半径。服务器上限为 80 格。</value>
+  </data>
   <data name="Text_baaddf70fb5d" xml:space="preserve">
     <value>类型</value>
   </data>
@@ -8246,6 +8285,9 @@
   </data>
   <data name="Text_c1c1009d3f37" xml:space="preserve">
     <value>更新</value>
+  </data>
+  <data name="Text_c1d2110d1576" xml:space="preserve">
+    <value>以角色为中心，合并地面堆叠的最大半径。服务器上限为 80 格。</value>
   </data>
   <data name="Text_c1dbdf2cd909" xml:space="preserve">
     <value>伊泽洛，第 {0} 战：{1}</value>
@@ -9095,6 +9137,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d70ce91b2381" xml:space="preserve">
     <value>机器人生成间隔</value>
+  </data>
+  <data name="Text_d71d7a76343c" xml:space="preserve">
+    <value>启用后，通过 LECE 手动合并战利品时，只合并客户端当前物品过滤器显示的可堆叠物品。</value>
   </data>
   <data name="Text_d72e311c4dda" xml:space="preserve">
     <value>最小化</value>
@@ -10518,6 +10563,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f6f4688ff23d" xml:space="preserve">
     <value>发送</value>
+  </data>
+  <data name="Text_f7109e217509" xml:space="preserve">
+    <value>服务器强制限制每次触发可处理的地面物品实体数量。</value>
   </data>
   <data name="Text_f73bbf129e06" xml:space="preserve">
     <value>“开始游戏”、模组和账号。Waypoint 会让 LocalExile 保持最新。</value>
