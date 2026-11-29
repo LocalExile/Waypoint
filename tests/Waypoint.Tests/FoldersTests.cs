@@ -67,6 +67,26 @@ public sealed class FoldersTests
     }
 
     [Fact]
+    public void Startup_falls_back_when_the_data_root_is_writable_but_the_adapter_is_blocked()
+    {
+        string root = Temp(), requested = Path.Combine(root, "requested"), fallback = Path.Combine(root, "fallback");
+        string blocked = Path.Combine(requested, "adapter");
+        try
+        {
+            Directory.CreateDirectory(requested);
+            File.WriteAllText(blocked, "keep");
+            Assert.Null(Folders.Unusable(requested));
+
+            List<string> warnings = [];
+            Assert.Equal(fallback, Settings.ResolveDataFolder([requested, requested, fallback], warnings));
+            Assert.Contains(fallback, Assert.Single(warnings));
+            Assert.True(File.Exists(BridgeScripts.Extract(fallback)));
+            Assert.Equal("keep", File.ReadAllText(blocked));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void Chosen_tools_go_first_on_PATH_each_once_and_the_rest_keeps_its_order()
     {
         char s = Path.PathSeparator;

@@ -44,7 +44,19 @@ sealed class App : Avalonia.Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        Prepare();
+        try { Prepare(); }
+        catch (IOException ex) when (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktopStartup)
+        {
+            SessionLog.Current?.Write("Could not open Waypoint: " + ex, "ERROR");
+            desktopStartup.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
+            Dispatcher.UIThread.Post(() =>
+            {
+                Dialog.Tell(null, DialogKind.Error, L.Text("Could not open Waypoint"), ex.Message);
+                desktopStartup.Shutdown(1);
+            });
+            base.OnFrameworkInitializationCompleted();
+            return;
+        }
         // As on Windows: a failed click is reported and Waypoint keeps running.
         Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
         {

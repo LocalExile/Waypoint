@@ -6404,6 +6404,9 @@
   <data name="Text_986739fa4712" xml:space="preserve">
     <value>窗口行为</value>
   </data>
+  <data name="Text_987d9adbe812" xml:space="preserve">
+    <value>Waypoint 无法解包适配器脚本。</value>
+  </data>
   <data name="Text_989176ed75d6" xml:space="preserve">
     <value>停止采集</value>
   </data>

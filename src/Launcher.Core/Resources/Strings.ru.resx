@@ -6404,6 +6404,9 @@
   <data name="Text_986739fa4712" xml:space="preserve">
     <value>Поведение окна</value>
   </data>
+  <data name="Text_987d9adbe812" xml:space="preserve">
+    <value>Waypoint не удалось распаковать сценарии адаптера.</value>
+  </data>
   <data name="Text_989176ed75d6" xml:space="preserve">
     <value>Остановить запись</value>
   </data>
