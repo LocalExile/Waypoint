@@ -249,6 +249,9 @@
   <data name="Text_05b29e057577" xml:space="preserve">
     <value>State Control</value>
   </data>
+  <data name="Text_05bf5b37b1f4" xml:space="preserve">
+    <value>Custom Stash Affinity Routes</value>
+  </data>
   <data name="Text_05d3ec58206c" xml:space="preserve">
     <value>Keyboard focus</value>
   </data>
@@ -456,6 +459,9 @@
   <data name="Text_0b092f15c64b" xml:space="preserve">
     <value>Restart the game?</value>
   </data>
+  <data name="Text_0b41f142bb40" xml:space="preserve">
+    <value>Optional inclusive maximum area or monster level for natural drops; 0 imposes no upper bound.</value>
+  </data>
   <data name="Text_0b592089b24d" xml:space="preserve">
     <value>Builds and starts the account service (the Accounts section starts it too)</value>
   </data>
@@ -533,6 +539,9 @@
   </data>
   <data name="Text_0c77fe09ab33" xml:space="preserve">
     <value>Client</value>
+  </data>
+  <data name="Text_0c7823e8c759" xml:space="preserve">
+    <value>Container</value>
   </data>
   <data name="Text_0c79a9c22284" xml:space="preserve">
     <value>Applied</value>
@@ -821,6 +830,9 @@
   </data>
   <data name="Text_126b8d3e1100" xml:space="preserve">
     <value>Reload accounts</value>
+  </data>
+  <data name="Text_12c24c96deb5" xml:space="preserve">
+    <value>Relative currency pool weight for Empty Orbs of Siphoning (higher drops more frequently).</value>
   </data>
   <data name="Text_12c439264448" xml:space="preserve">
     <value>Izaro, fight {0}</value>
@@ -1288,6 +1300,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_1e38f7b99036" xml:space="preserve">
     <value>Requested checkout</value>
   </data>
+  <data name="Text_1e39a6c63b70" xml:space="preserve">
+    <value>Allow Cross-Slot Replacement When Capacity Permits</value>
+  </data>
   <data name="Text_1e6e04fa8a3c" xml:space="preserve">
     <value>The files could not be moved, and nothing was changed: {0}</value>
   </data>
@@ -1674,6 +1689,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_26639e783252" xml:space="preserve">
     <value>Change account</value>
+  </data>
+  <data name="Text_26674779bcde" xml:space="preserve">
+    <value>Max Regex Roll Attempts</value>
   </data>
   <data name="Text_2671e49fda78" xml:space="preserve">
     <value>Forgotten Reliquary</value>
@@ -2207,6 +2225,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_32287b2cedcb" xml:space="preserve">
     <value> · Mod history recorded</value>
   </data>
+  <data name="Text_323159be7445" xml:space="preserve">
+    <value>Auto-Apply PoB Passives On Level Up</value>
+  </data>
   <data name="Text_324b134f57c7" xml:space="preserve">
     <value>Preview</value>
   </data>
@@ -2267,6 +2288,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_338e02304930" xml:space="preserve">
     <value>Seed {0} was replaced with {1}.</value>
+  </data>
+  <data name="Text_33a032f53c59" xml:space="preserve">
+    <value>World drop sources eligible to roll Empty Orbs of Siphoning.</value>
   </data>
   <data name="Text_33a4a7386c6d" xml:space="preserve">
     <value>Open {0} client</value>
@@ -2507,6 +2531,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_39d2600b7211" xml:space="preserve">
     <value>Use it as it is</value>
+  </data>
+  <data name="Text_3a0805f7365e" xml:space="preserve">
+    <value>When false (default), corrupted maps are skipped during Map Stash 3-to-1 tier upgrades.</value>
   </data>
   <data name="Text_3a0f7b919840" xml:space="preserve">
     <value>Changing account data</value>
@@ -2977,6 +3004,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_45a0bbd1d5c2" xml:space="preserve">
     <value>Anarchy</value>
   </data>
+  <data name="Text_45ae3b526890" xml:space="preserve">
+    <value>BossBonus</value>
+  </data>
   <data name="Text_45afac004fa5" xml:space="preserve">
     <value>Global mods</value>
   </data>
@@ -3397,6 +3427,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4e8d1a726078" xml:space="preserve">
     <value>Markers</value>
   </data>
+  <data name="Text_4e8d682dada4" xml:space="preserve">
+    <value>When true, clicking Vendor All (or running /stashqol vendor) once prompts for confirmation before selling eligible items in the active stash tab.</value>
+  </data>
   <data name="Text_4e9f8db8242b" xml:space="preserve">
     <value>Night</value>
   </data>
@@ -3526,6 +3559,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_51b0451ee87b" xml:space="preserve">
     <value>Close game</value>
   </data>
+  <data name="Text_51e1bc5e1345" xml:space="preserve">
+    <value>Include Corrupted Maps In 3-to-1 Upgrade</value>
+  </data>
   <data name="Text_51e7c752f8e6" xml:space="preserve">
     <value>Verifying the selected SQLite backup.</value>
   </data>
@@ -3594,6 +3630,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_53345a30f314" xml:space="preserve">
     <value>Escort gauntlet</value>
+  </data>
+  <data name="Text_533c239a1a7b" xml:space="preserve">
+    <value>When true, a stored Prefix may replace a Suffix (or vice versa) if the target item still stays within its Prefix/Suffix caps.</value>
   </data>
   <data name="Text_5355e8288662" xml:space="preserve">
     <value>Missing DLL</value>
@@ -4644,6 +4683,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_6d7beeefb57a" xml:space="preserve">
     <value>Create a profile</value>
   </data>
+  <data name="Text_6d848be29553" xml:space="preserve">
+    <value>Natural Drop Weight</value>
+  </data>
   <data name="Text_6d896b67ee96" xml:space="preserve">
     <value>Client preparation did not produce a complete executable. Previous client files were preserved.</value>
   </data>
@@ -5025,6 +5067,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_76eb7f69d808" xml:space="preserve">
     <value>Path of Exile {0} was found on this PC. Waypoint updates LocalExile, then copies it over your current client.</value>
   </data>
+  <data name="Text_76eda81a82ee" xml:space="preserve">
+    <value>Maximum number of item uses executed per Ctrl+Shift+RMB bulk stack trigger.</value>
+  </data>
   <data name="Text_76f58af7c518" xml:space="preserve">
     <value>The one client becomes the other version. Only what differs is downloaded and it needs no more room, but the version it was is gone.</value>
   </data>
@@ -5336,6 +5381,12 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_7e9975b1f2e4" xml:space="preserve">
     <value>Flag appearance saved in Waypoint. LocalExile was not changed.</value>
+  </data>
+  <data name="Text_7ea978d77adf" xml:space="preserve">
+    <value>Confirm Before Vendor All</value>
+  </data>
+  <data name="Text_7ebf26f702bc" xml:space="preserve">
+    <value>Default /siphon give Count</value>
   </data>
   <data name="Text_7ec064d1790d" xml:space="preserve">
     <value>live.ps1 -Stop failed (exit {0}); the output below says why. This version's live.ps1 may have no -Stop (older than the launcher hooks). Switch anyway, with the servers still running? A watched Gateway may rebuild or restart on its own; Stop all works again on a version that has -Stop.</value>
@@ -5745,6 +5796,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_88fccfb10a8d" xml:space="preserve">
     <value>Running {0} …</value>
   </data>
+  <data name="Text_89128d68f031" xml:space="preserve">
+    <value>Minimum Area Level</value>
+  </data>
   <data name="Text_893aee79287a" xml:space="preserve">
     <value>Steam: signed in as {0}</value>
   </data>
@@ -5780,6 +5834,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_89d29dccbe1f" xml:space="preserve">
     <value>Adds a Simple | Advanced switch to the sidebar. On a release install, Advanced adds the status strip, performance and server timings; the other sections need a source checkout.</value>
+  </data>
+  <data name="Text_89eab1f14e3b" xml:space="preserve">
+    <value>Legacy of Phrecia's Idols: items with map modifiers that affect every map you open while they lie in the Idol inventory, with an optional LECE 32-cell Idol Board.</value>
   </data>
   <data name="Text_8a05d3c65b24" xml:space="preserve">
     <value>Double-click a command to put it in the line.</value>
@@ -6193,6 +6250,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_93adccb219af" xml:space="preserve">
     <value>LocalExile is still running</value>
   </data>
+  <data name="Text_93b94b945388" xml:space="preserve">
+    <value>Automatically allocates the next connected planned passive skill nodes whenever the character levels up.</value>
+  </data>
   <data name="Text_93bcc3510b6f" xml:space="preserve">
     <value>Treasure chest</value>
   </data>
@@ -6201,6 +6261,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_93f25877bb69" xml:space="preserve">
     <value>Settings unavailable before installation</value>
+  </data>
+  <data name="Text_9405f22c1a59" xml:space="preserve">
+    <value>Enable Natural World Drops</value>
   </data>
   <data name="Text_9411c675ea29" xml:space="preserve">
     <value>Updating LECE to {0}…</value>
@@ -6258,6 +6321,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_95582a588b34" xml:space="preserve">
     <value>PR #{0} (fetched when activated)</value>
+  </data>
+  <data name="Text_95733164806d" xml:space="preserve">
+    <value>Max Bulk Stack Actions</value>
   </data>
   <data name="Text_9575a529260a" xml:space="preserve">
     <value>Appearance and accessibility</value>
@@ -6804,6 +6870,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a0c561f9ecd0" xml:space="preserve">
     <value>Opening game</value>
   </data>
+  <data name="Text_a0cdb7305ada" xml:space="preserve">
+    <value>MonsterKill</value>
+  </data>
   <data name="Text_a0e63d7c7125" xml:space="preserve">
     <value>Not now</value>
   </data>
@@ -6866,6 +6935,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a3337d964fce" xml:space="preserve">
     <value>Global Chat</value>
+  </data>
+  <data name="Text_a337277a13c3" xml:space="preserve">
+    <value>Number of empty Orbs of Siphoning granted by '/siphon give' when no explicit count is provided.</value>
   </data>
   <data name="Text_a34d444917a5" xml:space="preserve">
     <value>{0} could not be read. Close the game and try again.</value>
@@ -7445,6 +7517,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_b02009e44201" xml:space="preserve">
     <value>Not declared</value>
+  </data>
+  <data name="Text_b02714ee3224" xml:space="preserve">
+    <value>Eligible Monster Rarities</value>
   </data>
   <data name="Text_b03f0885df1b" xml:space="preserve">
     <value>{0} is not inside the release's LocalExile folder; nothing was changed</value>
@@ -8100,6 +8175,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_c057cbc9d604" xml:space="preserve">
     <value>An older version of LocalExile's source, which doesn't update. Its characters are its own.</value>
   </data>
+  <data name="Text_c06ebfe76d4a" xml:space="preserve">
+    <value>Keep the exact integer stat values stolen from the source item when imbuing the target item.</value>
+  </data>
   <data name="Text_c0862201e27e" xml:space="preserve">
     <value>Flask</value>
   </data>
@@ -8144,6 +8222,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_c141faa80e43" xml:space="preserve">
     <value>Fire</value>
+  </data>
+  <data name="Text_c15c7175c10b" xml:space="preserve">
+    <value>Stash QoL</value>
   </data>
   <data name="Text_c176bcfe0c3f" xml:space="preserve">
     <value>LocalExile has no release to download yet.</value>
@@ -8352,6 +8433,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_c6fae2f09ede" xml:space="preserve">
     <value>
 Last reported Gateway event. Open Gateway output for details.</value>
+  </data>
+  <data name="Text_c6fea81ca6b5" xml:space="preserve">
+    <value>Maximum Area Level (0 = Unbounded)</value>
   </data>
   <data name="Text_c7025246b9e8" xml:space="preserve">
     <value>Wizard hat</value>
@@ -8673,6 +8757,9 @@ Client: {2}</value>
   <data name="Text_ce29b7f85b9e" xml:space="preserve">
     <value>Up to date</value>
   </data>
+  <data name="Text_ce2da36ffd8e" xml:space="preserve">
+    <value>Hard upper limit on currency rolls executed in a single Roll Until Regex Match request.</value>
+  </data>
   <data name="Text_ce3547e6f5b5" xml:space="preserve">
     <value>Scales crop growth speed across all Kingsmarch farm plots.</value>
   </data>
@@ -8702,6 +8789,9 @@ Client: {2}</value>
   </data>
   <data name="Text_cf037a497023" xml:space="preserve">
     <value>The copy was stopped, and nothing was changed. It goes on from there next time.</value>
+  </data>
+  <data name="Text_cf03dcb51bee" xml:space="preserve">
+    <value>Preserve Exact Rolled Values</value>
   </data>
   <data name="Text_cf051d46df67" xml:space="preserve">
     <value>game data not extracted yet (step 7)</value>
@@ -8834,6 +8924,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d2b98fb53714" xml:space="preserve">
     <value>Travel</value>
+  </data>
+  <data name="Text_d31a3f2d75d3" xml:space="preserve">
+    <value>When true, Empty Orbs of Siphoning enter LocalExile's natural currency drop pool via DropDataProvider overlays.</value>
   </data>
   <data name="Text_d3300305864e" xml:space="preserve">
     <value>Character lifecycle</value>
@@ -9210,6 +9303,9 @@ Dependencies: {2}
   <data name="Text_dc0a0a26052e" xml:space="preserve">
     <value>Browse for a different location…</value>
   </data>
+  <data name="Text_dc4341a35952" xml:space="preserve">
+    <value>Adds Orb of Siphoning and Charged Orb of Siphoning custom currencies with a native Recombinator-style modifier picker UI (and /siphon chat fallback) to steal an explicit modifier from one Magic or Rare item and imbue it onto another.</value>
+  </data>
   <data name="Text_dc62d4bb4fb1" xml:space="preserve">
     <value>Creating local account</value>
   </data>
@@ -9417,6 +9513,9 @@ Dependencies: {2}
   <data name="Text_e0d1b68224bf" xml:space="preserve">
     <value>Current</value>
   </data>
+  <data name="Text_e0d1dd307999" xml:space="preserve">
+    <value>MapCurrency</value>
+  </data>
   <data name="Text_e0e8742c4ca9" xml:space="preserve">
     <value>Blight encounters, defence towers and oils.</value>
   </data>
@@ -9583,6 +9682,9 @@ Dependencies: {2}
   <data name="Text_e3ba7472396e" xml:space="preserve">
     <value>{0} holds the rules of a game mode. Turned on here, they apply to every character in this league from the next server start, without that mode's own skills, vendors and quest rewards, and the game still shows the league as it is. Untick it to go back.</value>
   </data>
+  <data name="Text_e3c125b0b8e9" xml:space="preserve">
+    <value>Natural Drop Sources</value>
+  </data>
   <data name="Text_e3e6dafb5393" xml:space="preserve">
     <value>The versions of the game this LocalExile holds: get one from Steam, keep several, switch between them</value>
   </data>
@@ -9639,6 +9741,9 @@ Dependencies: {2}
   </data>
   <data name="Text_e54674967f90" xml:space="preserve">
     <value>Your new copy is in {0}. Press Play in Waypoint to start it.</value>
+  </data>
+  <data name="Text_e548ff655025" xml:space="preserve">
+    <value>Orb of Siphoning</value>
   </data>
   <data name="Text_e5839f96c2e3" xml:space="preserve">
     <value>Tell me in chat</value>
@@ -10420,6 +10525,9 @@ Mods at backup: </value>
   <data name="Text_f75fb17e58b6" xml:space="preserve">
     <value>Choose a mod folder (with its mod.json)</value>
   </data>
+  <data name="Text_f76baf302d5e" xml:space="preserve">
+    <value>Adds stash and inventory QoL actions (Deposit All, Vendor All, 12x5 Inventory Sort, Map 3-to-1 Upgrade, Blight Oil Cascade, Regex Item Roller, Ctrl+Shift+RMB Bulk Stack Use, PoB Passive Auto-Apply, and custom stash affinities) with optional LECE native UI and /stashqol chat fallback.</value>
+  </data>
   <data name="Text_f76ea921edc2" xml:space="preserve">
     <value>Wall</value>
   </data>
@@ -10552,6 +10660,9 @@ Mods at backup: </value>
   <data name="Text_fa77a5252d38" xml:space="preserve">
     <value>Gate</value>
   </data>
+  <data name="Text_fa984651d8b3" xml:space="preserve">
+    <value>Minimum area or monster level required for Empty Orbs of Siphoning to drop naturally.</value>
+  </data>
   <data name="Text_faa0f28e0c5b" xml:space="preserve">
     <value>Don't offer again</value>
   </data>
@@ -10563,6 +10674,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fab505904d81" xml:space="preserve">
     <value>Ask me when I close the window</value>
+  </data>
+  <data name="Text_fabdaca1bbb0" xml:space="preserve">
+    <value>Monster rarities and boss archetypes eligible to drop Empty Orbs of Siphoning.</value>
   </data>
   <data name="Text_fac215487bcb" xml:space="preserve">
     <value>Hide to tray</value>
@@ -10764,6 +10878,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fefcc7a6858a" xml:space="preserve">
     <value>Installing Waypoint Tools …</value>
+  </data>
+  <data name="Text_ff0b0a7f77fb" xml:space="preserve">
+    <value>Optional extra affinity routes formatted as ClassOrBaseName=TabIndex (for example Helmets=4, Rings=5, Metadata/Items/Armours/Boots/=6). Applied by Deposit All and LECE Ctrl+Click routing.</value>
   </data>
   <data name="Text_ff6c6bc8e40c" xml:space="preserve">
     <value>Server checkout</value>

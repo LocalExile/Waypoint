@@ -249,6 +249,9 @@
   <data name="Text_05b29e057577" xml:space="preserve">
     <value>Управление сохранениями</value>
   </data>
+  <data name="Text_05bf5b37b1f4" xml:space="preserve">
+    <value>Свои правила распределения по вкладкам тайника</value>
+  </data>
   <data name="Text_05d3ec58206c" xml:space="preserve">
     <value>Фокус клавиатуры</value>
   </data>
@@ -456,6 +459,9 @@
   <data name="Text_0b092f15c64b" xml:space="preserve">
     <value>Перезапустить игру?</value>
   </data>
+  <data name="Text_0b41f142bb40" xml:space="preserve">
+    <value>Необязательный максимальный уровень области или монстра для обычного выпадения, включительно. Значение 0 снимает ограничение.</value>
+  </data>
   <data name="Text_0b592089b24d" xml:space="preserve">
     <value>Собирает и запускает службу аккаунтов (её также запускает раздел «Аккаунты»)</value>
   </data>
@@ -533,6 +539,9 @@
   </data>
   <data name="Text_0c77fe09ab33" xml:space="preserve">
     <value>Клиент</value>
+  </data>
+  <data name="Text_0c7823e8c759" xml:space="preserve">
+    <value>Контейнер</value>
   </data>
   <data name="Text_0c79a9c22284" xml:space="preserve">
     <value>Применено</value>
@@ -821,6 +830,9 @@
   </data>
   <data name="Text_126b8d3e1100" xml:space="preserve">
     <value>Обновить аккаунты</value>
+  </data>
+  <data name="Text_12c24c96deb5" xml:space="preserve">
+    <value>Относительный вес пустых сфер поглощения в пуле валюты. Чем выше значение, тем чаще они выпадают.</value>
   </data>
   <data name="Text_12c439264448" xml:space="preserve">
     <value>Изаро, бой {0}</value>
@@ -1288,6 +1300,9 @@
   <data name="Text_1e38f7b99036" xml:space="preserve">
     <value>Запрошенный репозиторий</value>
   </data>
+  <data name="Text_1e39a6c63b70" xml:space="preserve">
+    <value>Заменять префикс суффиксом и наоборот при наличии места</value>
+  </data>
   <data name="Text_1e6e04fa8a3c" xml:space="preserve">
     <value>Файлы не удалось перенести, ничего не изменено: {0}</value>
   </data>
@@ -1674,6 +1689,9 @@
   </data>
   <data name="Text_26639e783252" xml:space="preserve">
     <value>Изменить аккаунт</value>
+  </data>
+  <data name="Text_26674779bcde" xml:space="preserve">
+    <value>Максимум попыток перековки по регулярному выражению</value>
   </data>
   <data name="Text_2671e49fda78" xml:space="preserve">
     <value>Забытый Реликварий</value>
@@ -2207,6 +2225,9 @@
   <data name="Text_32287b2cedcb" xml:space="preserve">
     <value> · история модов записана</value>
   </data>
+  <data name="Text_323159be7445" xml:space="preserve">
+    <value>Автоматически распределять умения из PoB при повышении уровня</value>
+  </data>
   <data name="Text_324b134f57c7" xml:space="preserve">
     <value>Предпросмотр</value>
   </data>
@@ -2267,6 +2288,9 @@
   </data>
   <data name="Text_338e02304930" xml:space="preserve">
     <value>Сид {0} заменён на {1}.</value>
+  </data>
+  <data name="Text_33a032f53c59" xml:space="preserve">
+    <value>Источники, из которых могут выпасть пустые сферы поглощения.</value>
   </data>
   <data name="Text_33a4a7386c6d" xml:space="preserve">
     <value>Открыть клиент {0}</value>
@@ -2507,6 +2531,9 @@
   </data>
   <data name="Text_39d2600b7211" xml:space="preserve">
     <value>Использовать как есть</value>
+  </data>
+  <data name="Text_3a0805f7365e" xml:space="preserve">
+    <value>Если отключено (по умолчанию), при повышении уровня карт обменом трёх на одну осквернённые карты пропускаются.</value>
   </data>
   <data name="Text_3a0f7b919840" xml:space="preserve">
     <value>Изменение данных аккаунта</value>
@@ -2977,6 +3004,9 @@
   <data name="Text_45a0bbd1d5c2" xml:space="preserve">
     <value>Анархия</value>
   </data>
+  <data name="Text_45ae3b526890" xml:space="preserve">
+    <value>Награда за босса</value>
+  </data>
   <data name="Text_45afac004fa5" xml:space="preserve">
     <value>Общие моды</value>
   </data>
@@ -3397,6 +3427,9 @@
   <data name="Text_4e8d1a726078" xml:space="preserve">
     <value>Метки</value>
   </data>
+  <data name="Text_4e8d682dada4" xml:space="preserve">
+    <value>Если включено, кнопка продажи всех предметов или команда /stashqol vendor запрашивает подтверждение перед продажей подходящих предметов в открытой вкладке тайника.</value>
+  </data>
   <data name="Text_4e9f8db8242b" xml:space="preserve">
     <value>Ночь</value>
   </data>
@@ -3526,6 +3559,9 @@
   <data name="Text_51b0451ee87b" xml:space="preserve">
     <value>Закрыть игру</value>
   </data>
+  <data name="Text_51e1bc5e1345" xml:space="preserve">
+    <value>Учитывать осквернённые карты при обмене трёх на одну</value>
+  </data>
   <data name="Text_51e7c752f8e6" xml:space="preserve">
     <value>Проверка выбранной резервной копии SQLite.</value>
   </data>
@@ -3594,6 +3630,9 @@
   </data>
   <data name="Text_53345a30f314" xml:space="preserve">
     <value>Сопровождение</value>
+  </data>
+  <data name="Text_533c239a1a7b" xml:space="preserve">
+    <value>Если включено, сохранённый префикс может заменить суффикс и наоборот, если после замены не будет превышен предел числа префиксов или суффиксов предмета.</value>
   </data>
   <data name="Text_5355e8288662" xml:space="preserve">
     <value>Нет DLL</value>
@@ -4644,6 +4683,9 @@
   <data name="Text_6d7beeefb57a" xml:space="preserve">
     <value>Создать профиль</value>
   </data>
+  <data name="Text_6d848be29553" xml:space="preserve">
+    <value>Вес обычного выпадения</value>
+  </data>
   <data name="Text_6d896b67ee96" xml:space="preserve">
     <value>При подготовке клиента не был создан полный исполняемый файл. Прежние файлы клиента сохранены.</value>
   </data>
@@ -5025,6 +5067,9 @@
   <data name="Text_76eb7f69d808" xml:space="preserve">
     <value>На этом ПК найден Path of Exile {0}. Waypoint обновит LocalExile, а затем скопирует его поверх вашего текущего клиента.</value>
   </data>
+  <data name="Text_76eda81a82ee" xml:space="preserve">
+    <value>Сколько раз можно применить предмет за одну массовую операцию по Ctrl+Shift+ПКМ.</value>
+  </data>
   <data name="Text_76f58af7c518" xml:space="preserve">
     <value>Единственный клиент становится другой версией. Загружаются только отличия, дополнительное место не нужно, но прежняя версия не сохраняется.</value>
   </data>
@@ -5336,6 +5381,12 @@
   </data>
   <data name="Text_7e9975b1f2e4" xml:space="preserve">
     <value>Внешний вид флага сохранён в Waypoint. LocalExile не изменён.</value>
+  </data>
+  <data name="Text_7ea978d77adf" xml:space="preserve">
+    <value>Подтверждать продажу всех предметов</value>
+  </data>
+  <data name="Text_7ebf26f702bc" xml:space="preserve">
+    <value>Количество по умолчанию для /siphon give</value>
   </data>
   <data name="Text_7ec064d1790d" xml:space="preserve">
     <value>live.ps1 -Stop завершился с ошибкой (код {0}); причина — в выводе ниже. В live.ps1 этой версии может не быть -Stop (она старше хуков Waypoint). Всё равно переключить при работающих серверах? Отслеживаемый Gateway может сам пересобраться или перезапуститься; «Остановить всё» снова заработает на версии с -Stop.</value>
@@ -5745,6 +5796,9 @@
   <data name="Text_88fccfb10a8d" xml:space="preserve">
     <value>Выполняется {0} …</value>
   </data>
+  <data name="Text_89128d68f031" xml:space="preserve">
+    <value>Минимальный уровень области</value>
+  </data>
   <data name="Text_893aee79287a" xml:space="preserve">
     <value>Steam: вход выполнен как {0}</value>
   </data>
@@ -5780,6 +5834,9 @@
   </data>
   <data name="Text_89d29dccbe1f" xml:space="preserve">
     <value>Добавляет на боковую панель переключатель «Простой | Расширенный». В установленном выпуске расширенный режим добавляет строку состояния, производительность и время работы сервера; остальным разделам нужен исходный код.</value>
+  </data>
+  <data name="Text_89eab1f14e3b" xml:space="preserve">
+    <value>Идолы Наследия Фрекии. Пока идолы лежат в инвентаре идолов, их свойства действуют на каждую открываемую карту. Можно использовать панель идолов LECE на 32 ячейки.</value>
   </data>
   <data name="Text_8a05d3c65b24" xml:space="preserve">
     <value>Дважды щёлкните команду, чтобы подставить её в строку.</value>
@@ -6193,6 +6250,9 @@
   <data name="Text_93adccb219af" xml:space="preserve">
     <value>LocalExile ещё работает</value>
   </data>
+  <data name="Text_93b94b945388" xml:space="preserve">
+    <value>При повышении уровня автоматически распределяет следующие связанные пассивные умения из плана PoB.</value>
+  </data>
   <data name="Text_93bcc3510b6f" xml:space="preserve">
     <value>Сундук с сокровищами</value>
   </data>
@@ -6201,6 +6261,9 @@
   </data>
   <data name="Text_93f25877bb69" xml:space="preserve">
     <value>Настройки недоступны до установки</value>
+  </data>
+  <data name="Text_9405f22c1a59" xml:space="preserve">
+    <value>Разрешить обычное выпадение</value>
   </data>
   <data name="Text_9411c675ea29" xml:space="preserve">
     <value>Обновление LECE до {0}…</value>
@@ -6258,6 +6321,9 @@
   </data>
   <data name="Text_95582a588b34" xml:space="preserve">
     <value>PR #{0} (будет получен при активации)</value>
+  </data>
+  <data name="Text_95733164806d" xml:space="preserve">
+    <value>Максимум применений за одну массовую операцию</value>
   </data>
   <data name="Text_9575a529260a" xml:space="preserve">
     <value>Оформление и доступность</value>
@@ -6804,6 +6870,9 @@
   <data name="Text_a0c561f9ecd0" xml:space="preserve">
     <value>Запуск игры</value>
   </data>
+  <data name="Text_a0cdb7305ada" xml:space="preserve">
+    <value>Убийство монстра</value>
+  </data>
   <data name="Text_a0e63d7c7125" xml:space="preserve">
     <value>Не сейчас</value>
   </data>
@@ -6866,6 +6935,9 @@
   </data>
   <data name="Text_a3337d964fce" xml:space="preserve">
     <value>Общий чат</value>
+  </data>
+  <data name="Text_a337277a13c3" xml:space="preserve">
+    <value>Сколько пустых сфер поглощения выдаёт команда /siphon give, если количество не указано.</value>
   </data>
   <data name="Text_a34d444917a5" xml:space="preserve">
     <value>Не удалось прочитать {0}. Закройте игру и повторите попытку.</value>
@@ -7445,6 +7517,9 @@
   </data>
   <data name="Text_b02009e44201" xml:space="preserve">
     <value>Не указана</value>
+  </data>
+  <data name="Text_b02714ee3224" xml:space="preserve">
+    <value>Подходящая редкость монстров</value>
   </data>
   <data name="Text_b03f0885df1b" xml:space="preserve">
     <value>{0} находится вне папки LocalExile в выпуске; ничего не изменено</value>
@@ -8100,6 +8175,9 @@
   <data name="Text_c057cbc9d604" xml:space="preserve">
     <value>Старая версия исходного кода LocalExile, которая не обновляется. Персонажи у неё свои.</value>
   </data>
+  <data name="Text_c06ebfe76d4a" xml:space="preserve">
+    <value>При переносе свойства сохраняются точные целочисленные значения исходного предмета.</value>
+  </data>
   <data name="Text_c0862201e27e" xml:space="preserve">
     <value>Флакон</value>
   </data>
@@ -8144,6 +8222,9 @@
   </data>
   <data name="Text_c141faa80e43" xml:space="preserve">
     <value>Огонь</value>
+  </data>
+  <data name="Text_c15c7175c10b" xml:space="preserve">
+    <value>Удобства тайника</value>
   </data>
   <data name="Text_c176bcfe0c3f" xml:space="preserve">
     <value>У LocalExile пока нет выпуска для загрузки.</value>
@@ -8352,6 +8433,9 @@
   <data name="Text_c6fae2f09ede" xml:space="preserve">
     <value>
 Последнее событие Gateway. Подробности — в выводе Gateway.</value>
+  </data>
+  <data name="Text_c6fea81ca6b5" xml:space="preserve">
+    <value>Максимальный уровень области (0 — без ограничений)</value>
   </data>
   <data name="Text_c7025246b9e8" xml:space="preserve">
     <value>Шляпа волшебника</value>
@@ -8673,6 +8757,9 @@
   <data name="Text_ce29b7f85b9e" xml:space="preserve">
     <value>Актуальна</value>
   </data>
+  <data name="Text_ce2da36ffd8e" xml:space="preserve">
+    <value>Предельное число применений валюты за один запрос перековки до совпадения с регулярным выражением.</value>
+  </data>
   <data name="Text_ce3547e6f5b5" xml:space="preserve">
     <value>Изменяет скорость роста посевов на всех полях Кингсмарша.</value>
   </data>
@@ -8702,6 +8789,9 @@
   </data>
   <data name="Text_cf037a497023" xml:space="preserve">
     <value>Копирование остановлено, ничего не изменилось. В следующий раз оно продолжится с этого места.</value>
+  </data>
+  <data name="Text_cf03dcb51bee" xml:space="preserve">
+    <value>Сохранять исходные значения свойств</value>
   </data>
   <data name="Text_cf051d46df67" xml:space="preserve">
     <value>игровые данные ещё не извлечены (шаг 7)</value>
@@ -8834,6 +8924,9 @@
   </data>
   <data name="Text_d2b98fb53714" xml:space="preserve">
     <value>Перемещение</value>
+  </data>
+  <data name="Text_d31a3f2d75d3" xml:space="preserve">
+    <value>Если включено, пустые сферы поглощения добавляются в обычный пул валюты LocalExile через дополнения к данным о выпадении.</value>
   </data>
   <data name="Text_d3300305864e" xml:space="preserve">
     <value>Жизненный цикл персонажа</value>
@@ -9210,6 +9303,9 @@
   <data name="Text_dc0a0a26052e" xml:space="preserve">
     <value>Выбрать другую папку…</value>
   </data>
+  <data name="Text_dc4341a35952" xml:space="preserve">
+    <value>Добавляет сферы поглощения и заряженные сферы поглощения. Через окно выбора свойств в стиле рекомбинатора или команду /siphon можно извлечь явное свойство из волшебного или редкого предмета и перенести его на другой предмет.</value>
+  </data>
   <data name="Text_dc62d4bb4fb1" xml:space="preserve">
     <value>Создание учётной записи</value>
   </data>
@@ -9417,6 +9513,9 @@
   <data name="Text_e0d1b68224bf" xml:space="preserve">
     <value>Текущая</value>
   </data>
+  <data name="Text_e0d1dd307999" xml:space="preserve">
+    <value>Валюта на картах</value>
+  </data>
   <data name="Text_e0e8742c4ca9" xml:space="preserve">
     <value>Сражения Скверны, защитные башни и масла.</value>
   </data>
@@ -9583,6 +9682,9 @@
   <data name="Text_e3ba7472396e" xml:space="preserve">
     <value>{0} содержит правила режима игры. Если включить его здесь, они будут действовать для всех персонажей этой лиги со следующего запуска сервера, без собственных умений, торговцев и наград за задания этого режима, а игра по-прежнему будет показывать лигу как есть. Снимите флажок, чтобы вернуть всё назад.</value>
   </data>
+  <data name="Text_e3c125b0b8e9" xml:space="preserve">
+    <value>Источники обычного выпадения</value>
+  </data>
   <data name="Text_e3e6dafb5393" xml:space="preserve">
     <value>Версии игры в этом LocalExile: получить из Steam, хранить несколько, переключаться между ними</value>
   </data>
@@ -9639,6 +9741,9 @@
   </data>
   <data name="Text_e54674967f90" xml:space="preserve">
     <value>Новая копия находится в {0}. Нажмите «Играть» в Waypoint, чтобы запустить её.</value>
+  </data>
+  <data name="Text_e548ff655025" xml:space="preserve">
+    <value>Сфера поглощения</value>
   </data>
   <data name="Text_e5839f96c2e3" xml:space="preserve">
     <value>Уведомлять в чате</value>
@@ -10420,6 +10525,9 @@
   <data name="Text_f75fb17e58b6" xml:space="preserve">
     <value>Выберите папку мода (с его mod.json)</value>
   </data>
+  <data name="Text_f76baf302d5e" xml:space="preserve">
+    <value>Добавляет для тайника и инвентаря перенос и продажу всех предметов, сортировку инвентаря 12×5, обмен трёх карт на одну, последовательное улучшение масел Скверны, перековку по регулярному выражению, массовое использование по Ctrl+Shift+ПКМ, автоназначение умений из PoB и свои правила распределения по вкладкам. Доступны необязательный интерфейс LECE и команда /stashqol.</value>
+  </data>
   <data name="Text_f76ea921edc2" xml:space="preserve">
     <value>Стена</value>
   </data>
@@ -10552,6 +10660,9 @@
   <data name="Text_fa77a5252d38" xml:space="preserve">
     <value>Врата</value>
   </data>
+  <data name="Text_fa984651d8b3" xml:space="preserve">
+    <value>Минимальный уровень области или монстра для обычного выпадения пустых сфер поглощения.</value>
+  </data>
   <data name="Text_faa0f28e0c5b" xml:space="preserve">
     <value>Больше не предлагать</value>
   </data>
@@ -10563,6 +10674,9 @@
   </data>
   <data name="Text_fab505904d81" xml:space="preserve">
     <value>Спрашивать при закрытии окна</value>
+  </data>
+  <data name="Text_fabdaca1bbb0" xml:space="preserve">
+    <value>Редкость монстров и категории боссов, из которых могут выпасть пустые сферы поглощения.</value>
   </data>
   <data name="Text_fac215487bcb" xml:space="preserve">
     <value>Скрыть в трей</value>
@@ -10764,6 +10878,9 @@
   </data>
   <data name="Text_fefcc7a6858a" xml:space="preserve">
     <value>Установка Waypoint Tools …</value>
+  </data>
+  <data name="Text_ff0b0a7f77fb" xml:space="preserve">
+    <value>Дополнительные правила в формате ClassOrBaseName=TabIndex, например Helmets=4, Rings=5 или Metadata/Items/Armours/Boots/=6. Действуют при переносе всех предметов и переносе через Ctrl+щелчок в LECE.</value>
   </data>
   <data name="Text_ff6c6bc8e40c" xml:space="preserve">
     <value>Репозиторий сервера</value>
