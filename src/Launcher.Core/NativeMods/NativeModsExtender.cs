@@ -133,8 +133,9 @@ public static class NativeModsExtender
                 continue;
             if (!optedIn && diag.Contains("import check failed", StringComparison.OrdinalIgnoreCase))
                 continue;
-            if (!diagnostics.Contains(diag, StringComparer.Ordinal))
-                diagnostics.Add(diag);
+            string display = L.Describe(diag);
+            if (!diagnostics.Contains(display, StringComparer.Ordinal))
+                diagnostics.Add(display);
         }
 
         bool activeOnDisk = status.ProxyDllPresent || status.PeImportVerified;
@@ -268,7 +269,7 @@ public static class NativeModsExtender
         if (!result.Succeeded)
         {
             var health = await GetHealthAsync(root, optedIn, isReleaseInstall, mode, patcher, stop);
-            return new(false, result.Message, health);
+            return new(false, L.Describe(result.Message), health);
         }
 
         // Preserve a backup copy of version.dll inside nativemods-host/ so switching between modes works offline.
@@ -475,7 +476,7 @@ public static class NativeModsExtender
         if (File.Exists(parked)) File.Delete(parked);
 
         var finalHealth = await GetHealthAsync(root, optedIn: false, isReleaseInstall, null, patcher, stop);
-        return new(result.Succeeded, result.Succeeded ? L.Text("LECE uninstalled cleanly.") : result.Message, finalHealth);
+        return new(result.Succeeded, result.Succeeded ? L.Text("LECE uninstalled cleanly.") : L.Describe(result.Message), finalHealth);
     }
 
     /// <summary>

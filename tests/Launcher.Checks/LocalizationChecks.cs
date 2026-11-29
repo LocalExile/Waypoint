@@ -72,6 +72,15 @@ static class LocalizationChecks
                     $"{tag}: a listed official mod has localized display text and settings while retaining its manifest identity");
             }
             L.Current.SetLanguage("zh-CN");
+            var forge = new ModEntry("crucible", "1.0.0", "project", [], true, "", "", "", "", "", Name: "Crucible");
+            check(forge.DisplayTitle == "熔火冥狱" && forge.Id == "crucible"
+                && L.Text("Crucible XP multiplier") == "熔火经验倍率",
+                "the official Crucible mod localizes its title and settings without changing its ID");
+            const string importError = "Game.patched.exe import check failed: PE section not found.";
+            check(L.Describe(importError) == "Game.patched.exe 导入表检查失败。PE section not found."
+                && L.Describe("Missing managed host bundle in Client/nativemods-host/.")
+                    == "Client/nativemods-host/ 中缺少托管宿主文件。",
+                "LECE explains known errors in the selected language and preserves technical details");
             var exchange = new GameSystem("CurrencyExchange", "Core/NPC/CurrencyExchange", "CurrencyExchange", "", [], "");
             check(exchange.DisplayTitle == "通货交易所" && exchange.DisplayDescription == "通货兑换与交易订单。"
                 && exchange.SearchText.Contains("通货兑换") && exchange.SearchText.Contains("Currency Exchange")
