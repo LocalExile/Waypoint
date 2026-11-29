@@ -284,6 +284,96 @@ public class NativeModsTests : IDisposable
         Assert.Contains("1.2.4", msg, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void InstalledRow_and_Notice_flag_missing_LECE_client_half_when_LECE_is_enabled()
+    {
+        var summary = new NativeClientSummary(Required: false, HasClientAssembly: true, ClientAssembly: "loottools.Client.dll");
+        var sourceEntry = new ModEntry("loottools", "1.0.0", "feature", [], true, "Gateway stopped", "", "", "Mods/Source/loottools/loottools.csproj", "hash", "Loot Tools")
+        {
+            NativeClient = summary,
+            ClientPayloadInstalled = false,
+        };
+
+        // When LECE is ON, a built source mod missing its client half shows a warning, Problem, and Build action.
+        var rowOn = new InstalledRow(sourceEntry, null) { NativeModsDisabled = false };
+        Assert.True(rowOn.MissingClientPayload);
+        Assert.True(rowOn.ShowNativeModsWarning);
+        Assert.Equal(RowAction.Build, rowOn.Action);
+        Assert.True(rowOn.CanAct);
+        Assert.Equal(L.Text("LECE client half not built"), rowOn.Problem);
+        Assert.Equal(L.Text("LECE client half not built"), rowOn.PackageStatus);
+        Assert.NotNull(rowOn.NativeModsWarningTip);
+        Assert.NotEmpty(ModsText.NativeModsNotice([sourceEntry], nativeModsEnabled: true));
+
+        // When LECE is OFF, MissingClientPayload is false so it does not force Build or report missing client half.
+        var rowOff = new InstalledRow(sourceEntry, null) { NativeModsDisabled = true };
+        Assert.False(rowOff.MissingClientPayload);
+        Assert.True(rowOff.ShowNativeModsWarning);
+        Assert.Equal(RowAction.UpToDate, rowOff.Action);
+        Assert.Equal("", rowOff.Problem);
+
+        // Once deployed, the warning and Build button clear.
+        var deployedEntry = sourceEntry with { ClientPayloadInstalled = true };
+        var rowReady = new InstalledRow(deployedEntry, null) { NativeModsDisabled = false };
+        Assert.False(rowReady.MissingClientPayload);
+        Assert.False(rowReady.ShowNativeModsWarning);
+        Assert.Equal(RowAction.UpToDate, rowReady.Action);
+        Assert.Equal("", rowReady.Problem);
+        Assert.Empty(ModsText.NativeModsNotice([deployedEntry], nativeModsEnabled: true));
+    }
+
+    [Fact]
+    public async Task Preflight_warns_when_enabled_dual_side_mod_is_missing_its_LECE_client_half()
+    {
+        string dist130 = CreateSyntheticLeceDist("1.3.0");
+        string clientDir = Path.Combine(_root, "Client");
+        Directory.CreateDirectory(clientDir);
+
+        var prevOverride = ClientLocator.BuildOverride;
+        ClientLocator.BuildOverride = _ => "3.29.3d";
+        try
+        {
+            var patcher = new LocalExile.Client.Waypoint.ClientPatcherBridge(allowSynthetic: true);
+            var init = await NativeModsExtender.InstallAsync(_root, NativeModsReleases.StageLocalDirectory(dist130),
+                ExtenderInstallMode.ProxyVersionDll, optedIn: true, isReleaseInstall: false, patcher);
+            Assert.True(init.Succeeded);
+
+            // Enabled server binary with nativeClient, but Client/Mods/loottools is absent.
+            string binDir = Path.Combine(_root, "Mods", "Binaries", "loottools");
+            Directory.CreateDirectory(binDir);
+            File.WriteAllText(Path.Combine(binDir, "mod.json"), """
+            { "id": "loottools", "name": "Loot Tools", "version": "1.0.0", "enabled": true,
+              "nativeClient": { "required": false, "sdkVersionRange": ">=1.2.3 <2.0.0", "assembly": "loottools.Client.dll" } }
+            """);
+
+            var settings = new Settings();
+            settings.SetNativeMods(new NativeModsPreference(true, nameof(ExtenderInstallMode.ProxyVersionDll)), _root);
+
+            var logs = new List<string>();
+            var plan = await NativeModsLaunch.PrepareAsync(_root, settings, isReleaseInstall: false, logs.Add, patcher,
+                listReleases: null, downloadAndStage: null);
+            Assert.True(plan.Ok);
+            Assert.NotNull(plan.Warning);
+            Assert.Contains("Loot Tools", plan.Warning!, StringComparison.Ordinal);
+            Assert.Contains(logs, l => l.Contains("missing LECE client half", StringComparison.OrdinalIgnoreCase));
+
+            // Deploy Client/Mods/loottools with mod.json + loottools.Client.dll -> warning clears.
+            string clientModDir = Path.Combine(clientDir, "Mods", "loottools");
+            Directory.CreateDirectory(clientModDir);
+            File.Copy(Path.Combine(binDir, "mod.json"), Path.Combine(clientModDir, "mod.json"));
+            File.WriteAllText(Path.Combine(clientModDir, "loottools.Client.dll"), "dll");
+
+            var cleanPlan = await NativeModsLaunch.PrepareAsync(_root, settings, isReleaseInstall: false, log: null, patcher,
+                listReleases: null, downloadAndStage: null);
+            Assert.True(cleanPlan.Ok);
+            Assert.Null(cleanPlan.Warning);
+        }
+        finally
+        {
+            ClientLocator.BuildOverride = prevOverride;
+        }
+    }
+
     string CreateSyntheticLeceDist(string version)
     {
         string dir = Path.Combine(_root, "dist-" + version);

@@ -321,6 +321,9 @@
   <data name="Text_072da57facdc" xml:space="preserve">
     <value>Модификаторы</value>
   </data>
+  <data name="Text_073b8cce21dd" xml:space="preserve">
+    <value>Клиентская часть LECE отсутствует в Client/Mods. Переустановите мод, чтобы восстановить её.</value>
+  </data>
   <data name="Text_07607d609f9a" xml:space="preserve">
     <value>Освещение</value>
   </data>
@@ -930,6 +933,9 @@
   <data name="Text_14d7c23a4bfa" xml:space="preserve">
     <value>Выпавший предмет получает дополнительное собственное свойство уникального предмета.</value>
   </data>
+  <data name="Text_14e4872ee88d" xml:space="preserve">
+    <value>Сборка клиента…</value>
+  </data>
   <data name="Text_1509f561f241" xml:space="preserve">
     <value>Сохранить</value>
   </data>
@@ -953,6 +959,9 @@
   </data>
   <data name="Text_157d59dc4b73" xml:space="preserve">
     <value>{0} скопирован не полностью.</value>
+  </data>
+  <data name="Text_1586ed12b1a4" xml:space="preserve">
+    <value>В {0} найдено несколько клиентских проектов.</value>
   </data>
   <data name="Text_158b8358f7e4" xml:space="preserve">
     <value>Поиск не удалось завершить: </value>
@@ -1073,6 +1082,9 @@
   </data>
   <data name="Text_1842c8d229bc" xml:space="preserve">
     <value>Gateway снова принимает подключения после перезагрузки. Войдите повторно, если игра вернулась на экран входа.</value>
+  </data>
+  <data name="Text_18599085ee57" xml:space="preserve">
+    <value>У некоторых включённых модов LECE не установлена клиентская часть ({0}). Соберите или переустановите их в разделе «Моды», чтобы LECE смог их загрузить.</value>
   </data>
   <data name="Text_18c4b2ee4ff8" xml:space="preserve">
     <value>Локальный порт HTTP для внешних клиентов ИИ.</value>
@@ -2117,6 +2129,9 @@
   <data name="Text_2f1395cf5579" xml:space="preserve">
     <value>Задать пароль…</value>
   </data>
+  <data name="Text_2f23d34fe873" xml:space="preserve">
+    <value>Для сборки клиентской части {0} требуется LECE (LocalExile Client Extender). Сначала установите LECE в Настройках.</value>
+  </data>
   <data name="Text_2f35055d7f7e" xml:space="preserve">
     <value>Приветствие</value>
   </data>
@@ -2393,6 +2408,9 @@
   </data>
   <data name="Text_35a86201334e" xml:space="preserve">
     <value>Проверка Python 3.9+ и Frida без установки пакетов.</value>
+  </data>
+  <data name="Text_35c9cf2ac6be" xml:space="preserve">
+    <value>Серверная часть {0} собрана; клиентская часть LECE пропущена, так как LECE не установлен.</value>
   </data>
   <data name="Text_35dd8b832082" xml:space="preserve">
     <value>Показать Waypoint</value>
@@ -2718,6 +2736,9 @@
   </data>
   <data name="Text_3d31dc6f3ec1" xml:space="preserve">
     <value>Это имя не используется существующими лигами.</value>
+  </data>
+  <data name="Text_3d36dfc66495" xml:space="preserve">
+    <value>Не удалось собрать клиентскую часть LECE для {0}: {1}</value>
   </data>
   <data name="Text_3d487cea417c" xml:space="preserve">
     <value> · файлы не изменены</value>
@@ -3259,6 +3280,9 @@
   <data name="Text_4a84639bfc72" xml:space="preserve">
     <value>Настроить остальное сейчас, а клиент добавить позже</value>
   </data>
+  <data name="Text_4a8bfaf243f0" xml:space="preserve">
+    <value>Недопустимое имя клиентской сборки «{0}» в {1}.</value>
+  </data>
   <data name="Text_4a963bc2fea4" xml:space="preserve">
     <value>Бестиарий</value>
   </data>
@@ -3417,6 +3441,9 @@
   </data>
   <data name="Text_4df57ea533cf" xml:space="preserve">
     <value>Проверка восстановления</value>
+  </data>
+  <data name="Text_4df8187f0b8a" xml:space="preserve">
+    <value>Клиентская часть LECE не собрана</value>
   </data>
   <data name="Text_4df9939944a7" xml:space="preserve">
     <value>Размещение</value>
@@ -3920,6 +3947,9 @@
   </data>
   <data name="Text_59f006d63bd0" xml:space="preserve">
     <value>секунды</value>
+  </data>
+  <data name="Text_59f526fe617f" xml:space="preserve">
+    <value>Перенаправленные пути модов не поддерживаются.</value>
   </data>
   <data name="Text_59fc6e9d24f1" xml:space="preserve">
     <value>Игра запущена. Закройте её перед остановкой или перезапуском служб.</value>
@@ -4569,6 +4599,9 @@
   <data name="Text_68fce9b8e435" xml:space="preserve">
     <value>Светлая, тёмная или системная тема; цветовые схемы, свои цвета и параметры чтения.</value>
   </data>
+  <data name="Text_690749fdd0a7" xml:space="preserve">
+    <value>У {0} включённых модов LECE отсутствует клиентская часть. Нажмите «Сборка» (или «Ещё → Собрать все моды»), чтобы скомпилировать и установить их.</value>
+  </data>
   <data name="Text_691145a11e9f" xml:space="preserve">
     <value>Секций тайника: {0}</value>
   </data>
@@ -4670,6 +4703,9 @@
   </data>
   <data name="Text_6bb4fd6d399a" xml:space="preserve">
     <value>Удалить выбранную копию</value>
+  </data>
+  <data name="Text_6bcc57656e43" xml:space="preserve">
+    <value>Не удалось собрать клиентскую часть LECE для {0}.</value>
   </data>
   <data name="Text_6be75605dc98" xml:space="preserve">
     <value>Припасы</value>
@@ -5072,6 +5108,9 @@
   </data>
   <data name="Text_76900f1bfd16" xml:space="preserve">
     <value>Назад</value>
+  </data>
+  <data name="Text_76a37b2e6ab8" xml:space="preserve">
+    <value>{0} объявляет клиентскую сборку {1}, но клиентский проект не найден в Mods/Source/{2}/Client.</value>
   </data>
   <data name="Text_76b01c51cc02" xml:space="preserve">
     <value>Восхождение</value>
@@ -5946,6 +5985,9 @@
   <data name="Text_8b5d98ae5103" xml:space="preserve">
     <value>Число ботов-посетителей в вашем городе в ручном режиме, не более 25.</value>
   </data>
+  <data name="Text_8b6cc0dbabb7" xml:space="preserve">
+    <value>Сборка клиентской части LECE</value>
+  </data>
   <data name="Text_8b78b90078b1" xml:space="preserve">
     <value>Укажите идентификатор свойства или его начало (LevelRequirementOverride), фрагмент идентификатора характеристики с stat: (stat:in_radius) либо класс с class: (class:UtilityFlask), чтобы ограничить свойства своим типом. По умолчанию исключены привязанные к предмету эффекты: радиусы, дерево, камни поддержки по индексу, особые уникальные эффекты и свойства флаконов, настоек, карт и идолов.</value>
   </data>
@@ -6240,6 +6282,9 @@
   <data name="Text_92f0131f4770" xml:space="preserve">
     <value>Вернуть все настройки, которые меняет Waypoint, к значениям по умолчанию?</value>
   </data>
+  <data name="Text_92f224a1cae1" xml:space="preserve">
+    <value>Клиентская часть LECE для {0} пропущена: папка Client является ссылкой.</value>
+  </data>
   <data name="Text_92fef4d42c37" xml:space="preserve">
     <value>Соберите мод или установите его DLL.</value>
   </data>
@@ -6390,6 +6435,9 @@
   </data>
   <data name="Text_95fdf5d70d75" xml:space="preserve">
     <value>Перекраска</value>
+  </data>
+  <data name="Text_9623a9ebdc09" xml:space="preserve">
+    <value>Клиентская часть LECE отсутствует</value>
   </data>
   <data name="Text_962ebe576545" xml:space="preserve">
     <value>Первая локальная учётная запись</value>
@@ -6722,6 +6770,9 @@
   </data>
   <data name="Text_9caf4f258c84" xml:space="preserve">
     <value>Собрать этот проект из исходников.</value>
+  </data>
+  <data name="Text_9ce6564e9d7d" xml:space="preserve">
+    <value>Клиентская часть LECE ещё не собрана. Нажмите «Сборка», чтобы скомпилировать и установить её.</value>
   </data>
   <data name="Text_9cea69fd345a" xml:space="preserve">
     <value>Кнопки окна</value>
@@ -10078,6 +10129,9 @@
   <data name="Text_eb9a7331b71c" xml:space="preserve">
     <value>Игроки-боты</value>
   </data>
+  <data name="Text_ebd8e04d9bc4" xml:space="preserve">
+    <value>Не удалось прочитать mod.json для {0}: {1}</value>
+  </data>
   <data name="Text_ebe1b4195ee4" xml:space="preserve">
     <value>Закончить позже</value>
   </data>
@@ -10818,6 +10872,9 @@
   </data>
   <data name="Text_fc1c076ae7f5" xml:space="preserve">
     <value>Аккаунтов: {0}.</value>
+  </data>
+  <data name="Text_fc3bb9d013f3" xml:space="preserve">
+    <value>Сборка клиентского проекта LECE для {0} не создала {1}.</value>
   </data>
   <data name="Text_fc3ea4ecc38b" xml:space="preserve">
     <value>Waypoint не смог прочитать версии, с которыми работает этот LocalExile. Откройте это окно снова.</value>

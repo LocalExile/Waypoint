@@ -16,7 +16,8 @@ public sealed record NativeClientSummary(
     int ReplacesCount = 0,
     bool HasClientAssembly = false,
     int DatPatchCount = 0,
-    IReadOnlyList<string>? SupportedBuilds = null);
+    IReadOnlyList<string>? SupportedBuilds = null,
+    string? ClientAssembly = null);
 
 /// <summary>Result of rebuilding or cleaning <c>Client/Mods/.merged-cache/</c>.</summary>
 public sealed record MergedCacheOutcome(
@@ -63,9 +64,11 @@ public static class NativeModsClientStore
             : null;
         int replacesCount = field.TryGetProperty("replacesCount", out _) ? Int("replacesCount") : ArrayCount("replaces");
         int datPatchCount = field.TryGetProperty("datPatchesCount", out _) ? Int("datPatchesCount") : ArrayCount("datPatches");
+        string rawAsm = Text("assembly");
+        string? clientAsm = string.IsNullOrWhiteSpace(rawAsm) ? null : rawAsm;
         bool hasAsm = field.TryGetProperty("hasClientAssembly", out _)
             ? Bool("hasClientAssembly")
-            : !string.IsNullOrWhiteSpace(Text("assembly"));
+            : clientAsm is not null;
         string[] builds = field.TryGetProperty("supportedBuilds", out var b) && b.ValueKind == JsonValueKind.Array
             ? b.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).Where(s => s.Length > 0).ToArray()
             : ["3.29.3d", "3.29.3c"];
@@ -78,7 +81,8 @@ public static class NativeModsClientStore
             ReplacesCount: replacesCount,
             HasClientAssembly: hasAsm,
             DatPatchCount: datPatchCount,
-            SupportedBuilds: builds);
+            SupportedBuilds: builds,
+            ClientAssembly: clientAsm);
     }
 
     /// <summary>Returns true if <paramref name="folder"/> contains a <c>mod.json</c> declaring a <c>nativeClient</c> block.</summary>
@@ -250,6 +254,49 @@ public static class NativeModsClientStore
         && ClientVersions.Layout(root) != ClientLayout.Link
         && (Directory.Exists(Path.Combine(WaypointModInstaller.GetClientModsRoot(root), modId))
             || WaypointModInstaller.ReadLedger(root).Mods.Any(m => m.Id.Equals(modId, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Whether a dual-side mod's client half is deployed in <c>Client/Mods/&lt;id&gt;/</c> with its
+    /// <c>mod.json</c> and declared client assembly (if any).</summary>
+    public static bool IsClientHalfInstalled(string root, string modId, NativeClientSummary? summary)
+    {
+        if (summary is null || !ModCatalog.ValidId(modId)) return false;
+        string dir = Path.Combine(WaypointModInstaller.GetClientModsRoot(root), modId);
+        if (!File.Exists(Path.Combine(dir, "mod.json"))) return false;
+        if (!string.IsNullOrWhiteSpace(summary.ClientAssembly))
+            return DualModManifest.IsSafeAssemblyFileName(summary.ClientAssembly)
+                && File.Exists(Path.Combine(dir, summary.ClientAssembly));
+        return true;
+    }
+
+    /// <summary>Returns the display names of enabled dual-side mods in <c>Mods/Binaries/</c> whose LECE client half is
+    /// not deployed in <c>Client/Mods/&lt;id&gt;/</c>.</summary>
+    public static IReadOnlyList<string> FindMissingClientHalves(string root)
+    {
+        var missing = new List<string>();
+        string serverModsRoot = Path.Combine(root, "Mods", "Binaries");
+        if (!Directory.Exists(serverModsRoot) || !ModCatalog.Physical(serverModsRoot)) return missing;
+
+        var choices = ModCatalog.ReadChoices(serverModsRoot);
+        foreach (string dir in Directory.EnumerateDirectories(serverModsRoot).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+        {
+            string id = Path.GetFileName(dir);
+            if (string.IsNullOrEmpty(id) || id.StartsWith('.') || !ModCatalog.ValidId(id)) continue;
+            string manifestPath = Path.Combine(dir, "mod.json");
+            if (!File.Exists(manifestPath) || !ModCatalog.Physical(manifestPath)) continue;
+
+            try
+            {
+                var manifest = DualModManifest.LoadFromFile(manifestPath);
+                if (manifest.NativeClient is null) continue;
+                if (!choices.GetValueOrDefault(id, manifest.Enabled)) continue;
+                var summary = ReadNativeClientSummary(dir);
+                if (!IsClientHalfInstalled(root, id, summary))
+                    missing.Add(manifest.DisplayName);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException) { }
+        }
+        return missing;
+    }
 
     /// <summary>After an install whose <c>mod.json</c> declares no <c>nativeClient</c>: moves an earlier version's
     /// <c>Client/Mods/&lt;id&gt;/</c> into <c>Mods/.replaced/</c> (as ModBridge does on uninstall) and drops its ledger record,

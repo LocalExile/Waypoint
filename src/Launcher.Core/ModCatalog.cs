@@ -190,7 +190,7 @@ public static class ModCatalog
                         {
                             Listed = manifest.Listed,
                             NativeClient = manifest.NativeClient,
-                            ClientPayloadInstalled = manifest.NativeClient is not null && Directory.Exists(Path.Combine(LocalExile.Client.Waypoint.WaypointModInstaller.GetClientModsRoot(snapshot.Root), manifest.Id)),
+                            ClientPayloadInstalled = NativeModsClientStore.IsClientHalfInstalled(snapshot.Root, manifest.Id, manifest.NativeClient),
                         };
                     }
                     catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or InvalidOperationException or ArgumentException)
@@ -228,7 +228,7 @@ public static class ModCatalog
                         Leagues = LeaguesIn(folder),
                         RestartToApply = RestartToApply(folder),
                         NativeClient = manifest.NativeClient,
-                        ClientPayloadInstalled = manifest.NativeClient is not null && Directory.Exists(Path.Combine(LocalExile.Client.Waypoint.WaypointModInstaller.GetClientModsRoot(snapshot.Root), id)),
+                        ClientPayloadInstalled = NativeModsClientStore.IsClientHalfInstalled(snapshot.Root, id, manifest.NativeClient),
                     };
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or InvalidOperationException or ArgumentException)

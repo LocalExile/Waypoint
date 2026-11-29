@@ -315,20 +315,32 @@ public partial class ModsTab : UserControl
         else if (row.Action == Waypoint.RowAction.Build && row.Offer is { } listed) await InstallItemAsync(listed);
     }
 
-    /// <summary>Builds a mod's source project; its row shows the build, and the log opens when it fails.</summary>
+    /// <summary>Builds a mod's source project (and its LECE client half when present); its row shows the build, and the log opens when it fails.</summary>
     async Task BuildAsync(ModEntry entry)
     {
         if (!CanUse) return;
         if (new InstalledRow(entry, _offers.GetValueOrDefault(entry.Id)).Incompatible
             && !Dialog.Ask(Owner, DialogKind.Warning, entry.DisplayTitle, ModBrowser.IncompatibleQuestion(), L.Text("Build"), L.Text("Cancel"))) return;
+        if (entry.NativeClient is { } nc && _browser.NeedsLeceSetupOrUpdate(nc))
+        {
+            var req = new ModSdkRequirement(entry.Id, entry.DisplayTitle, nc.SdkVersionRange, nc.Required);
+            if (!await EnsureLeceForModAsync(req)) return;
+        }
         try
         {
-            if (await _browser.BuildAsync(entry) is { Ok: false }) ShowLog(true);
+            var result = await _browser.BuildAsync(entry, ConfirmNativeAudit, (req, report) => EnsureLeceForModAsync(req, report));
+            if (result is { Ok: false, Cancelled: false })
+            {
+                ShowLog(true);
+                if (!string.IsNullOrWhiteSpace(result.FailedStage) && !string.IsNullOrWhiteSpace(result.Message))
+                    Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, result.Message);
+            }
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
             Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, ex.Message);
         }
+        Render();
     }
 
     /// <summary>Starts every update at once: they download side by side, then install one after another.</summary>
@@ -455,7 +467,25 @@ public partial class ModsTab : UserControl
 
     async void CheckMods(object sender, RoutedEventArgs e) => await _shared.Workspace.OperateAsync("QueryMods", L.Text("Check live status"));
 
-    async void BuildAll(object sender, RoutedEventArgs e) => await _shared.Workspace.OperateAsync("BuildMods", L.Text("Build all mods"));
+    async void BuildAll(object sender, RoutedEventArgs e)
+    {
+        if (!CanUse) return;
+        try
+        {
+            var result = await _browser.BuildAllAsync(ConfirmNativeAudit, (req, report) => EnsureLeceForModAsync(req, report));
+            if (result is { Ok: false, Cancelled: false })
+            {
+                ShowLog(true);
+                if (!string.IsNullOrWhiteSpace(result.FailedStage) && !string.IsNullOrWhiteSpace(result.Message))
+                    Dialog.Tell(Owner, DialogKind.Warning, L.Text("Build all mods"), result.Message);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            Dialog.Tell(Owner, DialogKind.Warning, L.Text("Build all mods"), ex.Message);
+        }
+        Render();
+    }
 
     void GatewayLog(object sender, RoutedEventArgs e) => ShowGatewayLog?.Invoke();
 

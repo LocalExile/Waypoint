@@ -1683,6 +1683,13 @@ When a monitored server or the client stops, Waypoint checks the current workspa
   `nativeClient` moves the earlier `Client/Mods/<id>/` to `Mods/.replaced/` and drops it from the ledger and the cache.
   Turning a mod off in My Mods (or `/mod_disable` in game, from the next launch) also turns its client half off: `enabled`
   in `Client/Mods/<id>/mod.json`, with its `files/` set aside as `files.off/`.
+- **Source-built dual-side mods:** When a dual-side mod is installed from source (`Mods/Source/<id>/`) and built via **Build**
+  or **More → Build all mods**, Waypoint also compiles its client project (`Mods/Source/<id>/Client/*.csproj`, if declared in
+  `nativeClient.assembly`) offline against the installed `Client/nativemods-host/LocalExile.Client.Sdk.dll` (via an isolated
+  local SDK NuGet feed), validates the assembled client payload (including `.ui` overlays, `.datpatch.json`, and `rawAccess`/replace
+  confirmations), and deploys it into `Client/Mods/<id>/` with its ledger entry and `.merged-cache/` rebuild. When LECE is
+  enabled and a built dual-side mod is missing its client half in `Client/Mods/<id>/`, My Mods flags it with a warning and
+  offers **Build** (or **Reinstall** for release mods), and pre-launch preflight logs a non-blocking warning.
 - **Launch environment:** When opted in, Waypoint passes `LECE_HOST_DIR`/`NATIVEMODS_HOST_DIR`, `LECE_ADDRESSES_DIR`/`NATIVEMODS_ADDRESSES_DIR`,
   `LECE_MODS_DIR`/`NATIVEMODS_MODS_DIR`, `LECE_LOG_PATH`/`NATIVEMODS_LOG_PATH` (converted to `Z:\...` on Linux/Proton) and `WINEDLLOVERRIDES=version=n,b`
   (in proxy mode) to `live.ps1` and `LocalExile.exe --json`. When opted out, those variables are stripped.

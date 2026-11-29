@@ -143,6 +143,14 @@ static class NativeModsLaunch
             foreach (string failed in NativeModsClientStore.SyncClientHalves(root))
                 log?.Invoke($"[nativemods] could not turn a client half on or off: {failed}");
 
+            var missingClientHalves = NativeModsClientStore.FindMissingClientHalves(root);
+            if (missingClientHalves.Count > 0)
+            {
+                string missingList = string.Join(", ", missingClientHalves);
+                log?.Invoke($"[nativemods] missing LECE client half for enabled mod(s): {missingList}.");
+                warnings.Add(L.Text("Some enabled LECE mods have no client half installed ({0}). Build or reinstall them in Mods so LECE can load them.", missingList));
+            }
+
             if (status.MergedCacheStale)
             {
                 MergedCacheOutcome rebuilt;

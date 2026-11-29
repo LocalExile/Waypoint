@@ -443,6 +443,154 @@ static class NativeModsChecks
 
         // 6. LECE SDK SemVer range evaluation, release selection, and automatic LECE update pipeline
         await RunSdkAutoUpdateChecksAsync(nmRoot, check);
+
+        // 7. Source-installed dual-side mod client build, offline SDK feed packing, and deployment
+        await RunSourceClientBuildChecksAsync(nmRoot, check);
+    }
+
+    private static async Task RunSourceClientBuildChecksAsync(string nmRoot, Action<bool, string> check)
+    {
+        string root = Path.Combine(nmRoot, "source-build-checkout");
+        string clientDir = Path.Combine(root, "Client");
+        string hostDir = Path.Combine(clientDir, "nativemods-host");
+        Directory.CreateDirectory(hostDir);
+
+        // Create a dual-side source mod under Mods/Source/loottools/ with Client/LootTools.Client.csproj and client-assets/.
+        string srcMod = Path.Combine(root, "Mods", "Source", "loottools");
+        Directory.CreateDirectory(Path.Combine(srcMod, "Client"));
+        Directory.CreateDirectory(Path.Combine(srcMod, "client-assets", "Metadata", "UI", "Mods", "LootTools"));
+        File.WriteAllText(Path.Combine(srcMod, "Client", "LootTools.Client.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        File.WriteAllText(Path.Combine(srcMod, "client-assets", "Metadata", "UI", "Mods", "LootTools", "Panel.ui"),
+            "\n<DEFINITIONS>\nbegin Frame\n    id = \"loottools_root\";\nend\n");
+        const string optionalManifest = """
+        {
+          "id": "loottools",
+          "name": "Loot Tools",
+          "version": "1.0.0",
+          "kind": "feature",
+          "compatibleClientVersions": ["0.7.1-beta"],
+          "nativeClient": {
+            "required": false,
+            "sdkVersionRange": ">=1.2.3 <2.0.0",
+            "supportedBuilds": ["3.29.3d", "3.29.3c"],
+            "assembly": "loottools.Client.dll",
+            "payloadDir": "client-assets",
+            "overlays": ["Metadata/UI/Mods/LootTools/Panel.ui"]
+          }
+        }
+        """;
+        File.WriteAllText(Path.Combine(srcMod, "mod.json"), optionalManifest);
+
+        // Without LECE SDK installed on disk: optional mod skips cleanly, required mod fails clearly.
+        using (var skipped = await NativeModsSourceBuilder.StageBuiltSourceClientAsync(root, "loottools"))
+            check(skipped.Status == ClientBuildStatus.Skipped, "Optional dual-side source mod skips client build when LECE SDK is not installed");
+
+        File.WriteAllText(Path.Combine(srcMod, "mod.json"), optionalManifest.Replace("\"required\": false", "\"required\": true"));
+        using (var requiredFail = await NativeModsSourceBuilder.StageBuiltSourceClientAsync(root, "loottools"))
+            check(requiredFail.Status == ClientBuildStatus.Failed, "Required dual-side source mod fails client build when LECE SDK is not installed");
+        File.WriteAllText(Path.Combine(srcMod, "mod.json"), optionalManifest);
+
+        // Install synthetic SDK DLL + .extender-state.json (v1.3.0)
+        File.WriteAllText(Path.Combine(hostDir, NativeModsSourceBuilder.SdkAssemblyFileName), "synthetic-sdk-dll");
+        File.WriteAllText(Path.Combine(hostDir, NativeModsSourceBuilder.SdkXmlDocFileName), "<doc />");
+        Directory.CreateDirectory(Path.Combine(clientDir, "Mods"));
+        File.WriteAllText(Path.Combine(clientDir, "Mods", WaypointExtenderManager.StateFileName),
+            """{"extenderVersion":"1.3.0","mode":"ProxyVersionDll","installedUtc":"2026-11-29T00:00:00Z","nativeShimSha256":"00","managedHostFileCount":4}""");
+
+        // Verify offline SDK feed packing
+        string testFeed = Path.Combine(nmRoot, "sdk-feed-check");
+        string nupkg = NativeModsSourceBuilder.CreateSdkFeedPackage(
+            NativeModsSourceBuilder.GetSdkAssemblyPath(root),
+            NativeModsSourceBuilder.ResolveInstalledSdkVersion(root),
+            testFeed);
+        using (var zip = ZipFile.OpenRead(nupkg))
+        {
+            check(Path.GetFileName(nupkg) == "LocalExile.Client.Sdk.1.3.0.nupkg"
+                && zip.GetEntry("LocalExile.Client.Sdk.nuspec") is not null
+                && zip.GetEntry("lib/net10.0/LocalExile.Client.Sdk.dll") is not null
+                && zip.GetEntry("lib/net10.0/LocalExile.Client.Sdk.xml") is not null,
+                "CreateSdkFeedPackage packs installed LocalExile.Client.Sdk.dll into a valid local .nupkg feed");
+        }
+
+        // Stub dotnet runner verifies MSBuild args and emits loottools.Client.dll into ModClientOutput.
+        IReadOnlyList<string>? capturedArgs = null;
+        using var staged = await NativeModsSourceBuilder.StageBuiltSourceClientAsync(root, "loottools", runDotnet: (_, args, _) =>
+        {
+            capturedArgs = args;
+            string? outArg = args.FirstOrDefault(a => a.StartsWith("-p:ModClientOutput=", StringComparison.Ordinal));
+            string outDir = outArg!["-p:ModClientOutput=".Length..];
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, "loottools.Client.dll"), "compiled-client-dll");
+            return Task.FromResult((0, "Build succeeded."));
+        });
+
+        check(staged.Status == ClientBuildStatus.Staged
+            && staged.StagedPackageDir is not null
+            && capturedArgs is not null
+            && capturedArgs.Any(a => a.StartsWith("-p:ClientSdkFeed=", StringComparison.Ordinal))
+            && capturedArgs.Any(a => a.StartsWith("-p:RestoreAdditionalProjectSources=", StringComparison.Ordinal))
+            && capturedArgs.Contains("-p:NoWarn=NU1603")
+            && File.Exists(Path.Combine(staged.StagedPackageDir!, "loottools.Client.dll"))
+            && File.Exists(Path.Combine(staged.StagedPackageDir!, "client-assets", "Metadata", "UI", "Mods", "LootTools", "Panel.ui")),
+            "StageBuiltSourceClientAsync compiles Client/*.csproj via local SDK feed and stages assembly + payloadDir");
+
+        // Deploy staged client half into Client/Mods/loottools/ and verify ledger + IsClientHalfInstalled + FindMissingClientHalves
+        string binDir = Path.Combine(root, "Mods", "Binaries", "loottools");
+        Directory.CreateDirectory(binDir);
+        File.Copy(Path.Combine(srcMod, "mod.json"), Path.Combine(binDir, "mod.json"));
+        File.WriteAllText(Path.Combine(binDir, "loottools.dll"), "server-dll");
+        check(NativeModsClientStore.FindMissingClientHalves(root).SequenceEqual(["Loot Tools"]),
+            "FindMissingClientHalves detects enabled dual-side mod before client half is deployed");
+
+        var deploy = NativeModsClientStore.DeployClientHalf(staged.StagedPackageDir!, root);
+        var summary = NativeModsClientStore.ReadNativeClientSummary(binDir);
+        check(deploy.Succeeded
+            && NativeModsClientStore.IsClientHalfInstalled(root, "loottools", summary)
+            && File.Exists(Path.Combine(clientDir, "Mods", "loottools", "loottools.Client.dll"))
+            && File.Exists(Path.Combine(clientDir, "Mods", "loottools", "files", "metadata", "ui", "mods", "loottools", "panel.ui"))
+            && WaypointModInstaller.ReadLedger(root).Mods.Any(m => m.Id == "loottools")
+            && NativeModsClientStore.FindMissingClientHalves(root).Count == 0,
+            "Deploying source-built client half populates Client/Mods/<id>/, overlays, ledger, and clears missing-client detection");
+
+        // Mod without payloadDir where default "client" collides with C# "Client/" project folder must NOT stage .csproj/.cs as payload.
+        string asmOnlySrc = Path.Combine(root, "Mods", "Source", "asmonly");
+        Directory.CreateDirectory(Path.Combine(asmOnlySrc, "Client"));
+        File.WriteAllText(Path.Combine(asmOnlySrc, "Client", "AsmOnly.Client.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        File.WriteAllText(Path.Combine(asmOnlySrc, "Client", "Mod.cs"), "// source");
+        File.WriteAllText(Path.Combine(asmOnlySrc, "mod.json"), """
+        {
+          "id": "asmonly",
+          "name": "Assembly Only",
+          "version": "1.0.0",
+          "kind": "feature",
+          "compatibleClientVersions": ["0.7.1-beta"],
+          "nativeClient": {
+            "required": false,
+            "sdkVersionRange": ">=1.2.3 <2.0.0",
+            "assembly": "asmonly.Client.dll"
+          }
+        }
+        """);
+        using var asmOnlyStaged = await NativeModsSourceBuilder.StageBuiltSourceClientAsync(root, "asmonly", runDotnet: (_, args, _) =>
+        {
+            string outDir = args.First(a => a.StartsWith("-p:ModClientOutput=", StringComparison.Ordinal))["-p:ModClientOutput=".Length..];
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, "asmonly.Client.dll"), "compiled-asmonly-dll");
+            return Task.FromResult((0, "Build succeeded."));
+        });
+        var asmAudit = NativeModsClientStore.AuditPackage(asmOnlyStaged.StagedPackageDir!, root);
+        check(asmOnlyStaged.Status == ClientBuildStatus.Staged
+            && !Directory.Exists(Path.Combine(asmOnlyStaged.StagedPackageDir!, "client"))
+            && asmAudit.Succeeded,
+            "Default payloadDir 'client' does not copy C# Client/ project files as raw client payload");
+
+        // Compiler failure returns Failed with captured BuildOutput.
+        using var failedBuild = await NativeModsSourceBuilder.StageBuiltSourceClientAsync(root, "loottools", runDotnet: (_, _, _) =>
+            Task.FromResult((1, "error CS1002: ; expected")));
+        check(failedBuild.Status == ClientBuildStatus.Failed
+            && failedBuild.BuildOutput is not null
+            && failedBuild.BuildOutput.Contains("CS1002", StringComparison.Ordinal),
+            "Failed client dotnet build surfaces Failed status and preserves compiler output");
     }
 
     private static async Task RunSdkAutoUpdateChecksAsync(string nmRoot, Action<bool, string> check)

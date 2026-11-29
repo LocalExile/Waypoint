@@ -321,6 +321,9 @@
   <data name="Text_072da57facdc" xml:space="preserve">
     <value>词缀</value>
   </data>
+  <data name="Text_073b8cce21dd" xml:space="preserve">
+    <value>Client/Mods 中缺少 LECE 客户端部分。请重新安装此模组以恢复。</value>
+  </data>
   <data name="Text_07607d609f9a" xml:space="preserve">
     <value>照明</value>
   </data>
@@ -930,6 +933,9 @@
   <data name="Text_14d7c23a4bfa" xml:space="preserve">
     <value>掉落物品获得一条源自传奇物品词缀的额外固定词缀。</value>
   </data>
+  <data name="Text_14e4872ee88d" xml:space="preserve">
+    <value>正在构建客户端…</value>
+  </data>
   <data name="Text_1509f561f241" xml:space="preserve">
     <value>保存</value>
   </data>
@@ -953,6 +959,9 @@
   </data>
   <data name="Text_157d59dc4b73" xml:space="preserve">
     <value>{0} 没有完整复制。</value>
+  </data>
+  <data name="Text_1586ed12b1a4" xml:space="preserve">
+    <value>在 {0} 中找到多个客户端项目。</value>
   </data>
   <data name="Text_158b8358f7e4" xml:space="preserve">
     <value>搜索未能完成：</value>
@@ -1073,6 +1082,9 @@
   </data>
   <data name="Text_1842c8d229bc" xml:space="preserve">
     <value>Gateway 在上一次重载事件后重新开始监听。如果游戏回到了登录界面，请重新登录。</value>
+  </data>
+  <data name="Text_18599085ee57" xml:space="preserve">
+    <value>部分已启用的 LECE 模组尚未安装客户端部分（{0}）。请在“模组”中构建或重新安装它们，以便 LECE 加载。</value>
   </data>
   <data name="Text_18c4b2ee4ff8" xml:space="preserve">
     <value>供外部 AI 客户端连接的本机 HTTP 端口。</value>
@@ -2117,6 +2129,9 @@
   <data name="Text_2f1395cf5579" xml:space="preserve">
     <value>设置密码…</value>
   </data>
+  <data name="Text_2f23d34fe873" xml:space="preserve">
+    <value>{0} 需要 LECE（LocalExile 客户端扩展）才能构建其客户端部分。请先在“设置”中安装 LECE。</value>
+  </data>
   <data name="Text_2f35055d7f7e" xml:space="preserve">
     <value>问候</value>
   </data>
@@ -2393,6 +2408,9 @@
   </data>
   <data name="Text_35a86201334e" xml:space="preserve">
     <value>正在检查 Python 3.9+ 和 Frida，不会安装任何包。</value>
+  </data>
+  <data name="Text_35c9cf2ac6be" xml:space="preserve">
+    <value>已构建 {0} 的服务端部分；由于未安装 LECE，已跳过 LECE 客户端部分。</value>
   </data>
   <data name="Text_35dd8b832082" xml:space="preserve">
     <value>显示 Waypoint</value>
@@ -2718,6 +2736,9 @@
   </data>
   <data name="Text_3d31dc6f3ec1" xml:space="preserve">
     <value>当前赛季尚未使用此名称。</value>
+  </data>
+  <data name="Text_3d36dfc66495" xml:space="preserve">
+    <value>构建 {0} 的 LECE 客户端部分失败：{1}</value>
   </data>
   <data name="Text_3d487cea417c" xml:space="preserve">
     <value> · 已跟踪的文件无修改</value>
@@ -3259,6 +3280,9 @@
   <data name="Text_4a84639bfc72" xml:space="preserve">
     <value>先安装其余部分，稍后再添加客户端</value>
   </data>
+  <data name="Text_4a8bfaf243f0" xml:space="preserve">
+    <value>{1} 中的客户端程序集名称“{0}”无效。</value>
+  </data>
   <data name="Text_4a963bc2fea4" xml:space="preserve">
     <value>猎魔</value>
   </data>
@@ -3417,6 +3441,9 @@
   </data>
   <data name="Text_4df57ea533cf" xml:space="preserve">
     <value>正在检查恢复</value>
+  </data>
+  <data name="Text_4df8187f0b8a" xml:space="preserve">
+    <value>LECE 客户端部分未构建</value>
   </data>
   <data name="Text_4df9939944a7" xml:space="preserve">
     <value>摆放</value>
@@ -3920,6 +3947,9 @@
   </data>
   <data name="Text_59f006d63bd0" xml:space="preserve">
     <value>秒</value>
+  </data>
+  <data name="Text_59f526fe617f" xml:space="preserve">
+    <value>不支持重定向的模组路径。</value>
   </data>
   <data name="Text_59fc6e9d24f1" xml:space="preserve">
     <value>游戏正在运行。请先关闭游戏，再停止或重启服务。</value>
@@ -4569,6 +4599,9 @@
   <data name="Text_68fce9b8e435" xml:space="preserve">
     <value>浅色、深色或跟随 Windows 的外观；配色方案、自定义颜色和阅读偏好。</value>
   </data>
+  <data name="Text_690749fdd0a7" xml:space="preserve">
+    <value>有 {0} 个已启用的 LECE 模组缺少客户端部分。请点击“构建”（或“更多 → 构建全部模组”）进行编译和安装。</value>
+  </data>
   <data name="Text_691145a11e9f" xml:space="preserve">
     <value>{0} 个仓库页</value>
   </data>
@@ -4670,6 +4703,9 @@
   </data>
   <data name="Text_6bb4fd6d399a" xml:space="preserve">
     <value>删除所选备份</value>
+  </data>
+  <data name="Text_6bcc57656e43" xml:space="preserve">
+    <value>构建 {0} 的 LECE 客户端部分失败。</value>
   </data>
   <data name="Text_6be75605dc98" xml:space="preserve">
     <value>补给</value>
@@ -5072,6 +5108,9 @@
   </data>
   <data name="Text_76900f1bfd16" xml:space="preserve">
     <value>返回</value>
+  </data>
+  <data name="Text_76a37b2e6ab8" xml:space="preserve">
+    <value>{0} 声明了客户端程序集 {1}，但在 Mods/Source/{2}/Client 中未找到客户端项目。</value>
   </data>
   <data name="Text_76b01c51cc02" xml:space="preserve">
     <value>升华</value>
@@ -5946,6 +5985,9 @@
   <data name="Text_8b5d98ae5103" xml:space="preserve">
     <value>自定义模式下，你所在城镇保留的访客机器人数，最多 25 名。</value>
   </data>
+  <data name="Text_8b6cc0dbabb7" xml:space="preserve">
+    <value>构建 LECE 客户端部分</value>
+  </data>
   <data name="Text_8b78b90078b1" xml:space="preserve">
     <value>可填写 Mods ID 或其开头，如 LevelRequirementOverride；用 stat: 匹配属性 ID 片段，如 stat:in_radius；用 class: 指定词缀仅适用于原类别的装备，如 class:UtilityFlask。默认排除与原物品绑定的效果，包括范围珠宝、天赋树、按索引授予的辅助技能、特定传奇效果，以及药剂、魔法符、地图和遗物的专属词缀。</value>
   </data>
@@ -6240,6 +6282,9 @@
   <data name="Text_92f0131f4770" xml:space="preserve">
     <value>将 Waypoint 可编辑的所有设置恢复为默认值吗？</value>
   </data>
+  <data name="Text_92f224a1cae1" xml:space="preserve">
+    <value>已跳过 {0} 的 LECE 客户端部分：Client 文件夹是一个链接。</value>
+  </data>
   <data name="Text_92fef4d42c37" xml:space="preserve">
     <value>请构建此模组或安装其 DLL。</value>
   </data>
@@ -6390,6 +6435,9 @@
   </data>
   <data name="Text_95fdf5d70d75" xml:space="preserve">
     <value>染色</value>
+  </data>
+  <data name="Text_9623a9ebdc09" xml:space="preserve">
+    <value>缺少 LECE 客户端部分</value>
   </data>
   <data name="Text_962ebe576545" xml:space="preserve">
     <value>首个本地账号</value>
@@ -6722,6 +6770,9 @@
   </data>
   <data name="Text_9caf4f258c84" xml:space="preserve">
     <value>构建此源码项目。</value>
+  </data>
+  <data name="Text_9ce6564e9d7d" xml:space="preserve">
+    <value>LECE 客户端部分尚未构建。点击“构建”以编译并安装它。</value>
   </data>
   <data name="Text_9cea69fd345a" xml:space="preserve">
     <value>窗口控制按钮</value>
@@ -10078,6 +10129,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_eb9a7331b71c" xml:space="preserve">
     <value>机器人玩家</value>
   </data>
+  <data name="Text_ebd8e04d9bc4" xml:space="preserve">
+    <value>无法读取 {0} 的 mod.json：{1}</value>
+  </data>
   <data name="Text_ebe1b4195ee4" xml:space="preserve">
     <value>稍后完成</value>
   </data>
@@ -10818,6 +10872,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fc1c076ae7f5" xml:space="preserve">
     <value>{0} 个账号。</value>
+  </data>
+  <data name="Text_fc3bb9d013f3" xml:space="preserve">
+    <value>构建 {0} 的 LECE 客户端项目未生成 {1}。</value>
   </data>
   <data name="Text_fc3ea4ecc38b" xml:space="preserve">
     <value>Waypoint 无法读取这个 LocalExile 支持的版本。请重新打开此窗口。</value>

@@ -413,3 +413,9 @@ the game client is running, and refuse linked `Client` folders.
   enabled `datPatches` mods cannot be built (for example on a standalone `Content.ggpk`) still starts, with a warning. `ModBridge.ps1 UninstallMod` moves any
   `Client/Mods/<id>/` directory into `Mods/.replaced/<stamp>/Client/<id>` alongside the server folder (skipping linked `Client` folders); Waypoint does the same
   after an update whose `mod.json` no longer declares `nativeClient`, and drops that mod's ledger record and cache rows.
+- Dual-side mods installed from source (`Mods/Source/<id>/`) compile and deploy their client half after `BuildMod` and
+  `BuildMods`: Waypoint packs the installed `Client/nativemods-host/LocalExile.Client.Sdk.dll` into an isolated temporary
+  local NuGet feed (`ClientSdkFeed`) and builds `Mods/Source/<id>/Client/*.csproj` offline into temporary staging, then runs
+  the same audit, confirmation, `Client/Mods/<id>/` deployment, ledger update, and `.merged-cache/` rebuild as release installs
+  (skipping optional client builds cleanly when LECE is not installed). Pre-launch preflight warns if any enabled dual-side
+  mod in `Mods/Binaries/` is missing its deployed client half.
