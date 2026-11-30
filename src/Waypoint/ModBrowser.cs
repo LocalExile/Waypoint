@@ -37,6 +37,9 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public bool NeedsBuild => Release is null && Listing.IsProject;
 
     public string Title => L.Text(Listing.Name);
+    public long? TotalDownloads { get; init; }
+    public bool HasDownloadCount => TotalDownloads.HasValue;
+    public string DownloadText => ModsText.Downloads(TotalDownloads);
     public string Byline => L.Text("by {0}", Listing.Author.Length > 0 ? Listing.Author : Source.Owner);
     public string VersionText => Offer switch
     {
@@ -102,6 +105,8 @@ sealed record VersionRow(BrowseItem Item, ModRelease Release)
     public string Version => Release.Version.ToString();
     public string Date => Release.Published?.ToLocalTime().ToString("d") ?? "";
     public string Size => Release.ZipBytes > 0 ? L.Text("{0:N0} KB", Math.Max(1, Release.ZipBytes / 1024)) : "";
+    public bool HasDownloadCount => Release.DownloadCount.HasValue;
+    public string DownloadText => ModsText.Downloads(Release.DownloadCount);
     public string Notes
     {
         get
@@ -380,6 +385,7 @@ sealed class ModBrowser(Shared shared)
     readonly HttpClient _http = Updates.Client();
     readonly Dictionary<string, ModRepositoryView> _views = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, string> _errors = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, Task<ModRepositoryView?>> _reads = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The official repository, then the player's own, in the order they were added.</summary>
     public IReadOnlyList<ModSource> Sources =>
@@ -391,7 +397,16 @@ sealed class ModBrowser(Shared shared)
     /// <summary>Reads a repository's index and releases; with <paramref name="again"/> false, only the first time.</summary>
     public async Task<ModRepositoryView?> ReadAsync(ModSource source, bool again)
     {
+        // Opening Browse during My Mods' refresh shares the same release pages and icon refresh.
+        if (_reads.TryGetValue(source.Key, out var reading)) return await reading;
         if (!again && _views.TryGetValue(source.Key, out var known)) return known;
+        var refresh = _reads[source.Key] = ReadSourceAsync(source);
+        try { return await refresh; }
+        finally { _reads.Remove(source.Key); }
+    }
+
+    async Task<ModRepositoryView?> ReadSourceAsync(ModSource source)
+    {
         try
         {
             var view = await ModRepository.ReadAsync(_http, source);
@@ -478,7 +493,7 @@ sealed class ModBrowser(Shared shared)
         var byId = installed.ToDictionary(e => e.Id, StringComparer.Ordinal);
         bool disabled = !NativeModsEnabled;
         return view.Mods.Select(m => new BrowseItem(source, m, view.Releases.GetValueOrDefault(m.Id), byId.GetValueOrDefault(m.Id))
-            { Job = Job(m.Id), NativeModsDisabled = disabled })
+            { Job = Job(m.Id), NativeModsDisabled = disabled, TotalDownloads = view.TotalDownloads(m.Id) })
             .OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
@@ -1252,7 +1267,7 @@ static class ModsText
         return tags;
     }
 
-    /// <summary>A mod page's numbers: installed and latest versions, the release's date and size.</summary>
+    /// <summary>A mod page's versions, release details and repository download total.</summary>
     public static string Stats(BrowseItem? item, ModEntry? installed)
     {
         var parts = new List<string>();
@@ -1262,6 +1277,7 @@ static class ModsText
         parts.Add(L.Text("Client version {0}", ClientText(client)));
         if (item?.Release?.Published is { } published) parts.Add(published.ToLocalTime().ToString("d"));
         if (item?.Release is { ZipBytes: > 0 } release) parts.Add(L.Text("{0:N0} KB", Math.Max(1, release.ZipBytes / 1024)));
+        if (item?.HasDownloadCount == true) parts.Add(item.DownloadText);
         return string.Join("   ·   ", parts);
     }
 
@@ -1347,6 +1363,13 @@ static class ModsText
 
     public static string SourceName(ModSource source) => source.IsOfficial ? L.Text("Official mods ({0})", source.Key) : source.Key;
 
+    public static string Downloads(long? count) => count switch
+    {
+        null => "",
+        1 => L.Text("1 download"),
+        _ => L.Text("{0:N0} downloads", count),
+    };
+
     public static string BrowseStatus(ModBrowser browser, ModSource source, IReadOnlyList<BrowseItem> items)
     {
         var view = browser.View(source);
@@ -1354,13 +1377,17 @@ static class ModsText
         if (view is null) return L.Text("Not read yet.");
         string status = L.Text("{0} mods · {1} installed · {2} updates · read {3:t}", items.Count, items.Count(i => i.Installed is not null),
             items.Count(i => i.Offer == ModOffer.Update), view.Read);
-        return view.ReleasesError is null ? status : status + "\n" + L.Text("Releases could not be read ({0}); mods install from source until they can.", view.ReleasesError);
+        return ReleaseProblem(view) is { } problem ? status + "\n" + problem : status;
     }
 
     /// <summary>What went wrong reading a repository, or null: Browse shows a line only then.</summary>
     public static string? BrowseProblem(ModBrowser browser, ModSource source) =>
         browser.Error(source) is { } error ? L.Text("Could not read {0}: {1}", source.Key, error)
-        : browser.View(source)?.ReleasesError is { } releases ? L.Text("Releases could not be read ({0}); mods install from source until they can.", releases)
+        : ReleaseProblem(browser.View(source));
+
+    static string? ReleaseProblem(ModRepositoryView? view) =>
+        view?.ReleasesError is { } releases ? L.Text("Releases could not be read ({0}); mods install from source until they can.", releases)
+        : view is { HistoryComplete: false } ? L.Text("Only part of the release history is available. Refresh to retry.")
         : null;
 
     public static string AddRefused(ModSource? source) => source is null
