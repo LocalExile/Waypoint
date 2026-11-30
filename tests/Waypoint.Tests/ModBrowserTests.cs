@@ -11,6 +11,24 @@ public class ModBrowserTests : IDisposable
         new("bossloot", "Boss Loot", "Repository description", "Repository author", version, "feature", true, "mods/bossloot", [], true), null, entry);
 
     [Fact]
+    public void Browse_shows_the_repository_total_and_each_version_shows_its_own_count()
+    {
+        var release = new ModRelease("bossloot", ReleaseVersion.Parse("1.0.0")!, "bossloot-v1.0.0", "", "", "", 0, null, null);
+        var item = Offer(Installed()) with { TotalDownloads = 1210 };
+        Assert.True(item.HasDownloadCount);
+        Assert.Equal(L.Text("{0:N0} downloads", 1210), item.DownloadText);
+        Assert.Contains(item.DownloadText, ModsText.Stats(item, item.Installed));
+        var version = new VersionRow(item, release with { DownloadCount = 1 });
+        Assert.True(version.HasDownloadCount);
+        Assert.Equal(L.Text("1 download"), version.DownloadText);
+        Assert.Equal(L.Text("{0:N0} downloads", 0), new VersionRow(item, release with { DownloadCount = 0 }).DownloadText);
+        Assert.False(new VersionRow(item, release).HasDownloadCount);
+        Assert.Empty(new VersionRow(item, release).DownloadText);
+        Assert.False(Offer(Installed()).HasDownloadCount);
+        Assert.Empty(Offer(Installed()).DownloadText);
+    }
+
+    [Fact]
     public void Friendly_presentation_uses_available_metadata_without_changing_the_mod_identity()
     {
         var entry = Installed(); var row = new InstalledRow(entry, Offer(entry));

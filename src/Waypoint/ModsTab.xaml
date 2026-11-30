@@ -198,7 +198,11 @@
                         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="130" /><ColumnDefinition Width="156" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
                             <Button Style="{StaticResource ModLink}" Click="OpenRowDetails" Content="{Binding}" ContentTemplate="{StaticResource ModIdentity}" AutomationProperties.Name="{Binding Title}" />
                             <ContentControl Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource ClientCell}" VerticalAlignment="Center" Focusable="False" />
-                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0"><TextBlock Text="{Binding PackageStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" /><TextBlock Text="{Binding VersionChange}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" Margin="0,3,0,0" Visibility="{Binding HasVersionChange, Converter={StaticResource BooleanToVisibilityConverter}}" /></StackPanel>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding PackageStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" />
+                                <TextBlock Text="{Binding VersionChange}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" Margin="0,3,0,0" Visibility="{Binding HasVersionChange, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                <TextBlock Text="{Binding DownloadText}" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" FontSize="11" Margin="0,3,0,0" Visibility="{Binding HasDownloadCount, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            </StackPanel>
                             <Button Grid.Column="3" Style="{StaticResource OfferButton}" Content="{Binding ActionText}" IsEnabled="{Binding CanAct}" Click="InstallFromBrowse" Visibility="{Binding ShowOfferAction, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             <Button Grid.Column="3" Style="{StaticResource RowButton}" Content="{l:Loc 'Details'}" Click="OpenRowDetails" Visibility="{Binding ShowDetails, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             <ContentControl Grid.Column="3" Content="{Binding Job}" ContentTemplate="{StaticResource JobBox}" VerticalAlignment="Center" Visibility="{Binding HasJob, Converter={StaticResource BooleanToVisibilityConverter}}" />
@@ -255,7 +259,11 @@
                     </DockPanel></TabItem>
                     <TabItem x:Name="ModVersionsPage" Header="{l:Loc 'Versions'}"><ListBox x:Name="VersionList" Style="{StaticResource ModTable}" ScrollViewer.VerticalScrollBarVisibility="Disabled" Margin="0,12,0,0"><ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel><ListBox.ItemTemplate><DataTemplate>
                         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="100" /><ColumnDefinition Width="100" /><ColumnDefinition Width="80" /><ColumnDefinition Width="*" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding Version}" Style="{StaticResource Shell.Cell}" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding Date}" Style="{StaticResource Shell.Cell}" /><TextBlock Grid.Column="2" Text="{Binding Size}" Style="{StaticResource Shell.Cell}" /><TextBlock Grid.Column="3" Text="{Binding Notes}" Style="{StaticResource Shell.Cell}" Foreground="{DynamicResource Shell.TextSecondary}" ToolTip="{Binding Notes}" Margin="0,0,12,0" /><Button Grid.Column="4" Style="{StaticResource RowButton}" Content="{Binding ActionText}" IsEnabled="{Binding CanAct}" Click="InstallVersion" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding Version}" Style="{StaticResource Shell.Cell}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding DownloadText}" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" FontSize="11" Margin="0,3,0,0" Visibility="{Binding HasDownloadCount, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding Date}" Style="{StaticResource Shell.Cell}" /><TextBlock Grid.Column="2" Text="{Binding Size}" Style="{StaticResource Shell.Cell}" /><TextBlock Grid.Column="3" Text="{Binding Notes}" Style="{StaticResource Shell.Cell}" Foreground="{DynamicResource Shell.TextSecondary}" ToolTip="{Binding Notes}" Margin="0,0,12,0" /><Button Grid.Column="4" Style="{StaticResource RowButton}" Content="{Binding ActionText}" IsEnabled="{Binding CanAct}" Click="InstallVersion" />
                         </Grid>
                     </DataTemplate></ListBox.ItemTemplate></ListBox></TabItem>
                 </TabControl>

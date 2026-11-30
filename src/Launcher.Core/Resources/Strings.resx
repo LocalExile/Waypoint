@@ -4833,6 +4833,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_76eb7f69d808" xml:space="preserve">
     <value>Path of Exile {0} was found on this PC. Waypoint updates LocalExile, then copies it over your current client.</value>
   </data>
+  <data name="Text_76f3c91d1fe6" xml:space="preserve">
+    <value>Only part of the release history is available. Refresh to retry.</value>
+  </data>
   <data name="Text_76f58af7c518" xml:space="preserve">
     <value>The one client becomes the other version. Only what differs is downloaded and it needs no more room, but the version it was is gone.</value>
   </data>
@@ -5489,6 +5492,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_88259cd6f621" xml:space="preserve">
     <value>Register an account</value>
+  </data>
+  <data name="Text_883857f16bd9" xml:space="preserve">
+    <value>{0:N0} downloads</value>
   </data>
   <data name="Text_883c6a4d10b7" xml:space="preserve">
     <value>Enter a color as #RRGGBB, for example #2584D7.</value>
@@ -8429,6 +8435,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d07a6262689c" xml:space="preserve">
     <value>your fork</value>
+  </data>
+  <data name="Text_d0a4757afac1" xml:space="preserve">
+    <value>1 download</value>
   </data>
   <data name="Text_d0b9cd97fa22" xml:space="preserve">
     <value>Sword</value>

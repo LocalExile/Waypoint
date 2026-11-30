@@ -70,14 +70,32 @@ public static class ClientCompatibility
 
 /// <summary>A mod's published release: its zip and the SHA-256 GitHub records for it (or a ".sha256" file beside it).</summary>
 public sealed record ModRelease(string Id, ReleaseVersion Version, string Tag, string Page, string ZipName, string ZipUrl, long ZipBytes,
-    string? Sha256, string? HashUrl, DateTimeOffset? Published = null, string Notes = "");
+    string? Sha256, string? HashUrl, DateTimeOffset? Published = null, string Notes = "", long? DownloadCount = null);
 
 /// <summary>A repository's mods as Browse shows them: the index, and each mod's releases, newest first.</summary>
 public sealed record ModRepositoryView(ModSource Source, IReadOnlyList<ModListing> Mods, IReadOnlyDictionary<string, IReadOnlyList<ModRelease>> History,
-    DateTimeOffset Read, string? ReleasesError = null)
+    DateTimeOffset Read, string? ReleasesError = null, bool PartialHistory = false)
 {
     /// <summary>The newest release of each mod that has one.</summary>
     public IReadOnlyDictionary<string, ModRelease> Releases { get; } = History.Where(h => h.Value.Count > 0).ToDictionary(h => h.Key, h => h.Value[0], StringComparer.Ordinal);
+    public bool HistoryComplete => ReleasesError is null && !PartialHistory;
+
+    readonly Dictionary<string, long?> _downloads = History.ToDictionary(h => h.Key, h => SumDownloads(h.Value), StringComparer.Ordinal);
+
+    /// <summary>The sum for a mod with a known ZIP download count for every published version.</summary>
+    public long? TotalDownloads(string id) => HistoryComplete ? _downloads.GetValueOrDefault(id) : null;
+
+    static long? SumDownloads(IReadOnlyList<ModRelease> releases)
+    {
+        if (releases.Count == 0) return null;
+        long total = 0;
+        foreach (var release in releases)
+        {
+            if (release.DownloadCount is not long count || count < 0 || count > long.MaxValue - total) return null;
+            total += count;
+        }
+        return total;
+    }
 }
 
 /// <summary>A downloaded mod, checked and waiting in Waypoint's own folder for the adapter to put it in the checkout:
@@ -90,6 +108,8 @@ public static class ModRepository
 {
     public const string IndexName = "mods.json";
     const long MaxIndexBytes = 1024 * 1024;
+    const long MaxReleasePageBytes = 8L * 1024 * 1024;
+    const int MaxReleasePages = 50; // 5,000 releases per refresh, including for third-party mod repositories.
     const long MaxZipBytes = 64L * 1024 * 1024;
     const long MaxModBytes = 64L * 1024 * 1024;
     const int MaxFiles = 2000;
@@ -138,9 +158,16 @@ public static class ModRepository
     public static IReadOnlyDictionary<string, IReadOnlyList<ModRelease>> ParseHistory(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var all = new Dictionary<string, List<ModRelease>>(StringComparer.Ordinal);
-        if (document.RootElement.ValueKind != JsonValueKind.Array) return new Dictionary<string, IReadOnlyList<ModRelease>>();
-        foreach (var release in document.RootElement.EnumerateArray())
+        return GroupHistory(document.RootElement.ValueKind == JsonValueKind.Array ? ReadReleases(document.RootElement) : []);
+    }
+
+    static IReadOnlyDictionary<string, IReadOnlyList<ModRelease>> GroupHistory(IEnumerable<ModRelease> releases) =>
+        releases.GroupBy(r => r.Id, StringComparer.Ordinal).ToDictionary(g => g.Key,
+            g => (IReadOnlyList<ModRelease>)g.DistinctBy(r => r.Version).OrderByDescending(r => r.Version).ToArray(), StringComparer.Ordinal);
+
+    static IEnumerable<ModRelease> ReadReleases(JsonElement page)
+    {
+        foreach (var release in page.EnumerateArray())
         {
             if (release.ValueKind != JsonValueKind.Object) continue;
             if (release.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) continue;
@@ -157,16 +184,14 @@ public static class ModRepository
             string? digest = zip.TryGetProperty("digest", out var dg) && dg.GetString() is { } text && text.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
                 && text.Length == 71 && text[7..].All(Uri.IsHexDigit) ? text[7..].ToLowerInvariant() : null;
             var hash = assets.FirstOrDefault(a => Name(a) == zipName + ".sha256");
-            var candidate = new ModRelease(id, version, tag, release.TryGetProperty("html_url", out var page) ? page.GetString() ?? "" : "",
+            yield return new ModRelease(id, version, tag, release.TryGetProperty("html_url", out var url) ? url.GetString() ?? "" : "",
                 zipName, zipUrl, zip.TryGetProperty("size", out var size) && size.TryGetInt64(out long bytes) ? bytes : 0,
                 digest, hash.ValueKind == JsonValueKind.Object ? Url(hash) : null,
                 release.TryGetProperty("published_at", out var at) && at.ValueKind == JsonValueKind.String && at.TryGetDateTimeOffset(out var when) ? when : null,
-                release.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() ?? "" : "");
-            if (!all.TryGetValue(id, out var list2)) all[id] = list2 = [];
-            if (!list2.Any(r => !r.Version.IsNewerThan(version) && !version.IsNewerThan(r.Version))) list2.Add(candidate);
+                release.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() ?? "" : "",
+                zip.TryGetProperty("download_count", out var count) && count.ValueKind == JsonValueKind.Number &&
+                    count.TryGetInt64(out long downloads) && downloads >= 0 ? downloads : null);
         }
-        return all.ToDictionary(a => a.Key, a => (IReadOnlyList<ModRelease>)[.. a.Value.OrderByDescending(r => r.Version, Comparer<ReleaseVersion>.Create((x, y) => x.IsNewerThan(y) ? 1 : y.IsNewerThan(x) ? -1 : 0))],
-            StringComparer.Ordinal);
     }
 
     /// <summary>A mod's README.md from its repository, or "" when it has none.</summary>
@@ -232,27 +257,48 @@ public static class ModRepository
     }
 
     /// <summary>The repository's index and releases. The index comes from raw.githubusercontent.com; the releases from
-    /// GitHub's API, whose hourly limit without an account is low, so a failure there leaves Browse with the index alone.</summary>
+    /// GitHub's API. If a later page fails, Browse keeps the releases already available for installation.</summary>
     public static async Task<ModRepositoryView> ReadAsync(HttpClient client, ModSource source, CancellationToken stop = default)
     {
-        using var response = await client.GetAsync(source.IndexUrl, HttpCompletionOption.ResponseHeadersRead, stop);
+        using var response = await client.GetAsync(source.IndexUrl, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound) throw new InvalidDataException(L.Text("{0} has no {1} on its {2} branch", source.Key, IndexName, source.Branch));
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > MaxIndexBytes) throw new InvalidDataException(L.Text("{0} is larger than 1 MB", IndexName));
-        var mods = ParseIndex(await response.Content.ReadAsStringAsync(stop));
-        IReadOnlyDictionary<string, IReadOnlyList<ModRelease>> releases = new Dictionary<string, IReadOnlyList<ModRelease>>();
+        var mods = ParseIndex(await response.Content.ReadAsStringAsync(stop).ConfigureAwait(false));
+        var releases = new List<ModRelease>();
         string? releasesError = null;
+        int page = 1;
+        bool partial = false;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(client.Timeout);
         try
         {
-            using var list = await client.GetAsync(source.ReleasesUrl, stop);
-            list.EnsureSuccessStatusCode();
-            releases = ParseHistory(await list.Content.ReadAsStringAsync(stop));
+            for (;; page++)
+            {
+                // GitHub can use its numeric repository URL in Link. Request the next page of our known endpoint.
+                string url = page == 1 ? source.ReleasesUrl : $"{source.ReleasesUrl}&page={page}";
+                using var list = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+                list.EnsureSuccessStatusCode();
+                await list.Content.LoadIntoBufferAsync(MaxReleasePageBytes, deadline.Token).ConfigureAwait(false);
+                using var stream = await list.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
+                using var document = JsonDocument.Parse(stream);
+                if (document.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException();
+                releases.AddRange(ReadReleases(document.RootElement));
+                if (!list.Headers.TryGetValues("Link", out var links) ||
+                    !links.Any(link => link.Contains("rel=\"next\"", StringComparison.OrdinalIgnoreCase))) break;
+                if (page == MaxReleasePages)
+                {
+                    partial = true;
+                    break;
+                }
+            }
         }
-        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException && !stop.IsCancellationRequested)
+        catch (Exception e) when (!stop.IsCancellationRequested && (e is HttpRequestException or JsonException or IOException or OperationCanceledException))
         {
-            releasesError = e.Message;
+            if (page == 1) releasesError = e.Message;
+            else partial = true;
         }
-        return new(source, mods, releases, DateTimeOffset.Now, releasesError);
+        return new(source, mods, GroupHistory(releases), DateTimeOffset.Now, releasesError, partial);
     }
 
     /// <summary>Downloads a release, checks its SHA-256 and the folder it holds, and leaves it in <see cref="DownloadsFolder"/>
