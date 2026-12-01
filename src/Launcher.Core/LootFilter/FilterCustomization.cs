@@ -117,11 +117,11 @@ public sealed partial class FilterLibrary(string folder)
     {
         id ??= Guid.NewGuid().ToString("N")[..12];
         var all = All();
-        var taken = all.Where(e => e.Id != id).Select(e => FilterEditorServer.OutputName(e.Filter.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string? own = all.FirstOrDefault(e => e.Id == id)?.Filter.Name is { } before ? FilterEditorServer.OutputName(before) : null;
+        var taken = all.Where(e => e.Id != id).Select(e => FilterEditor.OutputName(e.Filter.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string? own = all.FirstOrDefault(e => e.Id == id)?.Filter.Name is { } before ? FilterEditor.OutputName(before) : null;
         bool Taken(string file) => taken.Contains(file) || !file.Equals(own, StringComparison.OrdinalIgnoreCase) && written?.Invoke(file) == true;
         string name = filter.Name;
-        for (int n = 2; Taken(FilterEditorServer.OutputName(filter.Name)); n++) filter.Name = $"{name} {n}";
+        for (int n = 2; Taken(FilterEditor.OutputName(filter.Name)); n++) filter.Name = $"{name} {n}";
         string file = FileOf(id), temp = file + ".tmp";
         Directory.CreateDirectory(folder);
         File.WriteAllText(temp, filter.ToJson());

@@ -59,7 +59,7 @@
                         <StackPanel>
                             <TextBlock Text="{l:Loc 'Loot filter'}" FontSize="15" FontWeight="SemiBold" />
                             <TextBlock Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                       Text="{l:Loc 'Make your own loot filter from NeverSink\'s, at the strictness you like. Opens in your browser and saves where the game finds it.'}" />
+                                       Text="{l:Loc 'Make your own loot filter from NeverSink\'s, at the strictness you like, and save it where the game finds it.'}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>

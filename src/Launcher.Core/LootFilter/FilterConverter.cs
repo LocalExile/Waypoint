@@ -247,7 +247,7 @@ public static partial class FilterConverter
 /// <summary>The player's own sound files, which sit in the game's filter folder: <c>CustomAlertSound "file" volume</c>.</summary>
 public static class CustomSounds
 {
-    static readonly HashSet<string> Types = new([".mp3", ".wav", ".ogg"], StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> Types = new([".mp3", ".wav"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The sound files in the filter folder and below it, by the path a filter names them with.</summary>
     public static List<string> In(string folder) => !Directory.Exists(folder) ? [] :

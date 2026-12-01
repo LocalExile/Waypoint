@@ -416,4 +416,59 @@ public class LootFilterTests
         }
         finally { Directory.Delete(checkout, true); }
     }
+
+    /// <summary>The editor's engine over its own small base, options and catalog, without the network.</summary>
+    static EditorRule RuleOver(string filter, string id, out FilterEditor editor)
+    {
+        editor = new FilterEditor(Path.GetTempPath, Path.GetTempPath(), new HttpClient(), () => null);
+        var blocks = FilterDocument.Parse(filter).ByKey();
+        var option = OptionFile.Rules(OptionFile.Parse(Options)).First(r => r.Id == id);
+        return new EditorRule(editor, option, blocks[option.Key]);
+    }
+
+    [Fact]
+    public void A_rule_keeps_only_what_differs_from_its_base_and_says_when_it_changes()
+    {
+        var rule = RuleOver(Filter, "Currency God Tier 1", out var editor);
+        int told = 0, edits = 0;
+        rule.PropertyChanged += (_, _) => told++;
+        editor.Changed += () => edits++;
+        Assert.Equal((45, "Red", "Show", false), (rule.Look.FontSize, rule.Look.Beam, rule.Action, rule.IsChanged));
+
+        rule.Set("SetFontSize", "40");
+        Assert.Equal((40, true, 1, 1), (rule.Look.FontSize, rule.IsChanged, told, edits));
+        rule.Set("SetFontSize", "45");
+        Assert.False(rule.IsChanged);
+        rule.Set("SetFontSize", "45");
+        Assert.Equal(2, told);   // nothing changed, nothing said
+
+        // The player's file takes the place of the game's sound, and the other way round.
+        rule.SetSound("6", null, 200);
+        Assert.Equal(("6", 200, null), (rule.Look.Sound, rule.Look.Volume, rule.Look.OwnSound));
+        rule.SetSound(null, "pack/orb.mp3", 150);
+        Assert.Equal((null, 150, "pack/orb.mp3"), (rule.Look.Sound, rule.Look.Volume, rule.Look.OwnSound));
+        rule.SetSound(null, null, 150);
+        Assert.False(rule.IsChanged);
+
+        rule.SetColor("SetTextColor", new FilterColor(1, 2, 3, 4));
+        Assert.Equal(new FilterColor(1, 2, 3, 4), rule.Look.Text);
+        rule.AddItem("divine orb");   // it has Divine Orb
+        rule.AddItem("Exalted Orb");
+        Assert.Equal(["Divine Orb", "Mirror of Kalandra", "Exalted Orb"], rule.Items);
+        rule.RemoveItems(["Exalted Orb"]);
+        rule.Action = "Hide";
+        rule.Reset();
+        Assert.Equal((false, "Show", 0), (rule.IsChanged, rule.Action, editor.Custom.Rules.Count));
+    }
+
+    [Fact]
+    public void An_empty_tier_shows_on_with_its_first_item()
+    {
+        var rule = RuleOver("#Show # $type->currency $tier->t2divine\n#\tClass == \"Stackable Currency\"\n", "Currency God Tier 2", out _);
+        Assert.True(rule.IsOff);
+        rule.AddItem("Exalted Orb");
+        Assert.Equal((true, "Show"), (rule.IsShown, rule.Action));
+        rule.RemoveItems(["Exalted Orb"]);
+        Assert.True(rule.IsOff);
+    }
 }

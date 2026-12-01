@@ -309,6 +309,9 @@
   <data name="Text_0762f1ab76ee" xml:space="preserve">
     <value>Fixed argument list. Build codes are sent through stdin.</value>
   </data>
+  <data name="Text_07726fb3dc76" xml:space="preserve">
+    <value>{0} items</value>
+  </data>
   <data name="Text_07a72f39e37a" xml:space="preserve">
     <value>{0} has no settings object</value>
   </data>
@@ -519,6 +522,9 @@
   <data name="Text_0c7f86506b86" xml:space="preserve">
     <value>Install dependency</value>
   </data>
+  <data name="Text_0c9b18bb8669" xml:space="preserve">
+    <value>Choose a rule to change how its items look and sound.</value>
+  </data>
   <data name="Text_0c9e7b062660" xml:space="preserve">
     <value>Casting</value>
   </data>
@@ -636,9 +642,6 @@
   <data name="Text_0ee67faf52dd" xml:space="preserve">
     <value>Authored anchors only; actual spawns may differ. Scattered monsters are not shown.</value>
   </data>
-  <data name="Text_0ef29477702e" xml:space="preserve">
-    <value>{0} rules</value>
-  </data>
   <data name="Text_0ef5f0485db2" xml:space="preserve">
     <value>Live mod switches could not be verified for this server. Choices are saved; restart Gateway to apply them.</value>
   </data>
@@ -683,6 +686,9 @@
   </data>
   <data name="Text_1026d509da03" xml:space="preserve">
     <value>{0} has no GameServer.slnx and scripts\dev\live.ps1.</value>
+  </data>
+  <data name="Text_102e3677e45d" xml:space="preserve">
+    <value>Make your own loot filter from NeverSink's, at the strictness you like, and save it where the game finds it.</value>
   </data>
   <data name="Text_10384cde3c85" xml:space="preserve">
     <value>Choose and check a workspace to see its mods.</value>
@@ -1116,6 +1122,9 @@
   <data name="Text_1aee4597ab3b" xml:space="preserve">
     <value>Create account…</value>
   </data>
+  <data name="Text_1af851907331" xml:space="preserve">
+    <value>Size</value>
+  </data>
   <data name="Text_1af867a6888d" xml:space="preserve">
     <value>Faustus speaks</value>
   </data>
@@ -1294,9 +1303,6 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_1f88699e6094" xml:space="preserve">
     <value>Previous map</value>
   </data>
-  <data name="Text_1f8a9f61467e" xml:space="preserve">
-    <value>Paste an item copied in game with Ctrl+C (Ctrl+Alt+C adds the mod names), or press Ctrl+V anywhere on this page.</value>
-  </data>
   <data name="Text_1f8d6be4b386" xml:space="preserve">
     <value>Keep Waypoint running in the tray</value>
   </data>
@@ -1380,9 +1386,6 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_217526d30143" xml:space="preserve">
     <value>Building / restarting</value>
-  </data>
-  <data name="Text_21797b370c4b" xml:space="preserve">
-    <value>Play alert sounds</value>
   </data>
   <data name="Text_2199e82af3a9" xml:space="preserve">
     <value>Ritual</value>
@@ -1859,9 +1862,6 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2aec579f9e4a" xml:space="preserve">
     <value>git failed</value>
   </data>
-  <data name="Text_2aef67fd4995" xml:space="preserve">
-    <value>The base filter could not be downloaded; it is needed once. Check the connection and load the page again. ({0})</value>
-  </data>
   <data name="Text_2b065c7c9ce4" xml:space="preserve">
     <value>Today</value>
   </data>
@@ -1870,9 +1870,6 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2b4048cd80c1" xml:space="preserve">
     <value>Nothing matches the search.</value>
-  </data>
-  <data name="Text_2b505597daa7" xml:space="preserve">
-    <value>Any</value>
   </data>
   <data name="Text_2b5e770c2b3b" xml:space="preserve">
     <value>The minimize button still uses the taskbar. When hidden, click the Waypoint icon beside the clock to return. You may find it under the hidden-icons arrow.</value>
@@ -2018,9 +2015,6 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2eda866504a2" xml:space="preserve">
     <value>Use it anyway</value>
   </data>
-  <data name="Text_2ee22969e9c1" xml:space="preserve">
-    <value>Make your own loot filter from NeverSink's, at the strictness you like. Opens in your browser and saves where the game finds it.</value>
-  </data>
   <data name="Text_2ee7e02cbde9" xml:space="preserve">
     <value>Building checkout</value>
   </data>
@@ -2119,6 +2113,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_30b596760dc1" xml:space="preserve">
     <value>Frida was installed but could not be loaded. Check the installation output and try again.</value>
+  </data>
+  <data name="Text_30b783c80464" xml:space="preserve">
+    <value>Other file…</value>
   </data>
   <data name="Text_30cc92d87a1e" xml:space="preserve">
     <value>Monochrome</value>
@@ -3502,6 +3499,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_52510d5bd892" xml:space="preserve">
     <value>This folder is a LocalExile release: it comes built, and has no source code to build.</value>
   </data>
+  <data name="Text_5263293fc202" xml:space="preserve">
+    <value>Small</value>
+  </data>
   <data name="Text_52656e8104ee" xml:space="preserve">
     <value>Branch</value>
   </data>
@@ -3681,6 +3681,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_5663485b8c0d" xml:space="preserve">
     <value>DisableMod completed.</value>
+  </data>
+  <data name="Text_566755855c8c" xml:space="preserve">
+    <value>Paste an item copied in game with Ctrl+C. Ctrl+Alt+C adds the mod names.</value>
   </data>
   <data name="Text_5679daa7c55d" xml:space="preserve">
     <value>Dagger</value>
@@ -3924,6 +3927,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   <data name="Text_5d9389cbbeb3" xml:space="preserve">
     <value>DETAIL</value>
   </data>
+  <data name="Text_5dca45bb8160" xml:space="preserve">
+    <value>This filter is gone.</value>
+  </data>
   <data name="Text_5dd4cef18a27" xml:space="preserve">
     <value>live.ps1 output</value>
   </data>
@@ -3962,9 +3968,6 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_5f08e07b3e2b" xml:space="preserve">
     <value>This repository lists no mods.</value>
-  </data>
-  <data name="Text_5f0bdd80ad3b" xml:space="preserve">
-    <value>Find its rule</value>
   </data>
   <data name="Text_5f1211a139b0" xml:space="preserve">
     <value>Show…</value>
@@ -4026,6 +4029,12 @@ Search limits reached; other checkouts may exist. Browse to any location.</value
   </data>
   <data name="Text_60540eaada37" xml:space="preserve">
     <value>LocalExile.exe: starts the servers, then the game</value>
+  </data>
+  <data name="Text_6062652e10dd" xml:space="preserve">
+    <value>Opacity</value>
+  </data>
+  <data name="Text_6070906b553d" xml:space="preserve">
+    <value>No program to play sounds was found: install ffplay, pw-play or paplay.</value>
   </data>
   <data name="Text_6073ce437aaa" xml:space="preserve">
     <value>This DepotDownloader is not the release Waypoint expects, so it was not used.</value>
@@ -4164,9 +4173,6 @@ Search limits reached; other checkouts may exist. Browse to any location.</value
   </data>
   <data name="Text_6300ef800bb8" xml:space="preserve">
     <value>Never</value>
-  </data>
-  <data name="Text_63191563e351" xml:space="preserve">
-    <value>{0} rules turned off; names this client does not have: {1}</value>
   </data>
   <data name="Text_632b9f9cf723" xml:space="preserve">
     <value>Patient orders</value>
@@ -4835,6 +4841,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_738060ca8527" xml:space="preserve">
     <value>Account changes are read-only while any LocalExile login, Gateway or account-service process is running. Stop those services and close the game, then refresh. Nothing was changed.</value>
+  </data>
+  <data name="Text_7383d6dc80ff" xml:space="preserve">
+    <value>Search rules and items</value>
   </data>
   <data name="Text_738e4bcc0aee" xml:space="preserve">
     <value>client: {0}, {1}</value>
@@ -5580,6 +5589,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_865fa5f68659" xml:space="preserve">
     <value>Settings not exposed to Waypoint</value>
   </data>
+  <data name="Text_866956901fd1" xml:space="preserve">
+    <value>All files</value>
+  </data>
   <data name="Text_86a8e432b7e3" xml:space="preserve">
     <value>No saved items yet. Make one and press Save.</value>
   </data>
@@ -5772,6 +5784,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8ad920a3b55b" xml:space="preserve">
     <value>Shaper</value>
   </data>
+  <data name="Text_8af27af8c4ed" xml:space="preserve">
+    <value>The base filter could not be downloaded; it is needed once. Check the connection and try again. ({0})</value>
+  </data>
   <data name="Text_8b10a3945dee" xml:space="preserve">
     <value>League content</value>
   </data>
@@ -5847,9 +5862,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8c767879fec5" xml:space="preserve">
     <value>Update LECE cache</value>
   </data>
-  <data name="Text_8c7c65099e9e" xml:space="preserve">
-    <value>FilterBlade has more options here that this editor does not.</value>
-  </data>
   <data name="Text_8c9e70a32535" xml:space="preserve">
     <value>Open lab layout</value>
   </data>
@@ -5922,6 +5934,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8e5407e6fdc9" xml:space="preserve">
     <value>Rename a profile</value>
   </data>
+  <data name="Text_8e588cd18774" xml:space="preserve">
+    <value>Medium</value>
+  </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>Step</value>
   </data>
@@ -5978,9 +5993,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8fa9011c3472" xml:space="preserve">
     <value>Your normal settings</value>
-  </data>
-  <data name="Text_8fc1265aab3f" xml:space="preserve">
-    <value>Your sound files</value>
   </data>
   <data name="Text_8fe8781e5cbe" xml:space="preserve">
     <value>Currency Loot</value>
@@ -6095,6 +6107,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_92fef4d42c37" xml:space="preserve">
     <value>Build this mod or install its DLL.</value>
+  </data>
+  <data name="Text_93259e897470" xml:space="preserve">
+    <value>{0} rules turned off: this client does not have what they are for.</value>
   </data>
   <data name="Text_9329251b6993" xml:space="preserve">
     <value>All classes</value>
@@ -6564,9 +6579,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9caf4f258c84" xml:space="preserve">
     <value>Build this source project.</value>
   </data>
-  <data name="Text_9ce205b50585" xml:space="preserve">
-    <value>Put in this tier by a mod</value>
-  </data>
   <data name="Text_9ce6564e9d7d" xml:space="preserve">
     <value>LECE client half is not built yet. Click Build to compile and install it.</value>
   </data>
@@ -6617,6 +6629,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_9dc3902589e5" xml:space="preserve">
     <value>Settings saved. Each setting shows when it takes effect.</value>
+  </data>
+  <data name="Text_9dd3dffd54c4" xml:space="preserve">
+    <value>Choose a loot filter</value>
   </data>
   <data name="Text_9dee1c0ed39e" xml:space="preserve">
     <value>Atlas</value>
@@ -6741,6 +6756,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a0c561f9ecd0" xml:space="preserve">
     <value>Opening game</value>
   </data>
+  <data name="Text_a0de5719f595" xml:space="preserve">
+    <value>Look</value>
+  </data>
   <data name="Text_a0e63d7c7125" xml:space="preserve">
     <value>Not now</value>
   </data>
@@ -6770,9 +6788,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>MEMORY</value>
-  </data>
-  <data name="Text_a28f733a99d6" xml:space="preserve">
-    <value>This filter is gone. Load the page again.</value>
   </data>
   <data name="Text_a29c13b95838" xml:space="preserve">
     <value>Temporary</value>
@@ -7071,9 +7086,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a7edf82e783a" xml:space="preserve">
     <value>Sound {0}</value>
   </data>
-  <data name="Text_a7f8e4eedd28" xml:space="preserve">
-    <value>Waypoint closed this editor. Open it again from Tools.</value>
-  </data>
   <data name="Text_a80983dbe5df" xml:space="preserve">
     <value>Needs Gateway running, an enabled built mod, and a client in a playable area (Python + Frida).</value>
   </data>
@@ -7185,6 +7197,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_ab744cb0b649" xml:space="preserve">
     <value>Waypoint couldn't delete your old LocalExile: {0}</value>
   </data>
+  <data name="Text_ab80540d98d2" xml:space="preserve">
+    <value>Large</value>
+  </data>
   <data name="Text_ab87e80fe726" xml:space="preserve">
     <value>Enter your password and Steam Guard code in the window that opened. Waypoint does not see them.</value>
   </data>
@@ -7235,6 +7250,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_acb4bce11dae" xml:space="preserve">
     <value>A workspace operation is in progress.</value>
+  </data>
+  <data name="Text_acb6e5cc77f7" xml:space="preserve">
+    <value>Rules in the game's own words, for what the sections do not offer. New ones come first, before every other rule.</value>
   </data>
   <data name="Text_acd55603f697" xml:space="preserve">
     <value>Choose a LECE dist/win-x64 folder</value>
@@ -7863,6 +7881,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_bb5e603fa102" xml:space="preserve">
     <value>Next, choose modules and review your league.</value>
   </data>
+  <data name="Text_bb5e6ee5e7fd" xml:space="preserve">
+    <value>Close without saving</value>
+  </data>
   <data name="Text_bb612d263d60" xml:space="preserve">
     <value>AUTHOR</value>
   </data>
@@ -7907,6 +7928,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_bc31a9393a79" xml:space="preserve">
     <value>live.ps1 -Only {0}: builds and starts it</value>
+  </data>
+  <data name="Text_bc4c25e7fa02" xml:space="preserve">
+    <value>Minimap icon and beam</value>
   </data>
   <data name="Text_bc5cf0efe679" xml:space="preserve">
     <value>network mode Predictive</value>
@@ -8006,6 +8030,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_bed8374efd88" xml:space="preserve">
     <value>Gateway is running without a watcher. Stop servers to change launch mode.</value>
+  </data>
+  <data name="Text_bef0f6f28c5f" xml:space="preserve">
+    <value>Loot filters</value>
   </data>
   <data name="Text_bef228d2176d" xml:space="preserve">
     <value>Copy the game client</value>
@@ -8238,9 +8265,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_c5132d954d7b" xml:space="preserve">
     <value>Remember this for next time</value>
   </data>
-  <data name="Text_c517bdf71d86" xml:space="preserve">
-    <value>Or from a file:</value>
-  </data>
   <data name="Text_c533559f1887" xml:space="preserve">
     <value>{0} allows only the modules and mods it names, not {1}.</value>
   </data>
@@ -8338,9 +8362,6 @@ Last reported Gateway event. Open Gateway output for details.</value>
   <data name="Text_c74950bf4f08" xml:space="preserve">
     <value>Verified process and listening ports</value>
   </data>
-  <data name="Text_c7532bcb4d28" xml:space="preserve">
-    <value>Your own sounds (.mp3, .wav or .ogg) go in {0}. Load this page again to see new ones.</value>
-  </data>
   <data name="Text_c75b3ea942d7" xml:space="preserve">
     <value>Search branches and PRs</value>
   </data>
@@ -8421,9 +8442,6 @@ Last reported Gateway event. Open Gateway output for details.</value>
   </data>
   <data name="Text_c8d6b52dde33" xml:space="preserve">
     <value>T{0} · level {1}</value>
-  </data>
-  <data name="Text_c8de9786460e" xml:space="preserve">
-    <value>Search rules and items: a name, a tier, a class (press / to come back here)</value>
   </data>
   <data name="Text_c8f6940914be" xml:space="preserve">
     <value>Back to {0}</value>
@@ -9063,9 +9081,6 @@ Client: {2}</value>
   <data name="Text_d958fa43d8ce" xml:space="preserve">
     <value>Not switched: no backup.</value>
   </data>
-  <data name="Text_d97a35aef0b5" xml:space="preserve">
-    <value>Rules in the game's own words, for what the tabs do not offer. New ones come first, before every other rule.</value>
-  </data>
   <data name="Text_d9fe67c04cb0" xml:space="preserve">
     <value>Elder</value>
   </data>
@@ -9353,6 +9368,9 @@ Dependencies: {2}
   </data>
   <data name="Text_e0d1b68224bf" xml:space="preserve">
     <value>Current</value>
+  </data>
+  <data name="Text_e0e492707f85" xml:space="preserve">
+    <value>Shape</value>
   </data>
   <data name="Text_e0e8742c4ca9" xml:space="preserve">
     <value>Blight encounters, defence towers and oils.</value>
@@ -9655,9 +9673,6 @@ Dependencies: {2}
   <data name="Text_e813bed21649" xml:space="preserve">
     <value>Choose a client outside this LocalExile folder.</value>
   </data>
-  <data name="Text_e829a8e9e095" xml:space="preserve">
-    <value>This editor is open in a newer tab. Load this page again to go on here.</value>
-  </data>
   <data name="Text_e8353f44f2c9" xml:space="preserve">
     <value>shares another LocalExile folder's client</value>
   </data>
@@ -9813,6 +9828,9 @@ Dependencies: {2}
   </data>
   <data name="Text_eb1f230afa51" xml:space="preserve">
     <value>LocalExile's newest changes; things can break. You update it yourself from Versions.</value>
+  </data>
+  <data name="Text_eb1fa11281bc" xml:space="preserve">
+    <value>Nothing found.</value>
   </data>
   <data name="Text_eb24997abb6c" xml:space="preserve">
     <value>Select a LocalExile checkout in Settings.</value>
@@ -10017,6 +10035,9 @@ Dependencies: {2}
   </data>
   <data name="Text_eff6e90ea93a" xml:space="preserve">
     <value>Running executable</value>
+  </data>
+  <data name="Text_effc63c77c66" xml:space="preserve">
+    <value>Your own sounds (.mp3 or .wav) go in {0}.</value>
   </data>
   <data name="Text_f013cc16ddca" xml:space="preserve">
     <value>Setup needs attention. See the checks below.</value>

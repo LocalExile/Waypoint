@@ -6,7 +6,7 @@ namespace Launcher.Core.LootFilter;
 
 /// <summary>
 /// The game's item filter sounds for the editor, from the client the checkout runs: they are FMOD samples in the loose file
-/// FMOD/Desktop/ItemFilter.bank (FSB5, Vorbis without its setup headers, which no browser plays). vgmstream decodes them to
+/// FMOD/Desktop/ItemFilter.bank (FSB5, Vorbis without its setup headers, which nothing plays as it is). vgmstream decodes them to
 /// WAV once per bank into Waypoint's own data; it is downloaded from one pinned release (vgmstream/vgmstream, ISC-style
 /// licence) and checked against its SHA-256. A standalone client keeps the bank inside Content.ggpk, which this does not read.
 /// </summary>

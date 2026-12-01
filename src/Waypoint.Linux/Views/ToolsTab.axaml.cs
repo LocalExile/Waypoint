@@ -1,4 +1,3 @@
-using System.Net;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -26,7 +25,7 @@ partial class ToolsTab : UserControl
         CrafterText.Text = L.Text("Make any item: a base, its rarity, modifiers with their values, sockets and influences. Save it to come back to it, and give it to the character in game.");
         LootFilterButton.Content = L.Text("Open loot filter editor");
         LootFilterTitle.Text = L.Text("Loot filter");
-        LootFilterText.Text = L.Text("Make your own loot filter from NeverSink's, at the strictness you like. Opens in your browser and saves where the game finds it.");
+        LootFilterText.Text = L.Text("Make your own loot filter from NeverSink's, at the strictness you like, and save it where the game finds it.");
         ConsoleButton.Content = L.Text("Open console");
         ConsoleTitle.Text = L.Text("Console");
         ConsoleText.Text = L.Text("Look up the server's commands and use one in the game.");
@@ -93,13 +92,20 @@ partial class ToolsTab : UserControl
 
     void OpenConsole(object? sender, RoutedEventArgs e) => ConsoleRequested?.Invoke();
 
+    LootFilterWindow? _lootFilter;
+
+    /// <summary>The loot filter editor's window, or the one already open brought forward.</summary>
     void OpenLootFilter(object? sender, RoutedEventArgs e)
     {
-        try { Ui.Open(LootFilterEditor.Url()); }
-        catch (Exception ex) when (ex is HttpListenerException or IOException)
+        if (_lootFilter is { IsVisible: true })
         {
-            Dialog.Tell(TopLevel.GetTopLevel(this) as Window, DialogKind.Warning, L.Text("Loot filter"), ex.Message);
+            if (_lootFilter.WindowState == WindowState.Minimized) _lootFilter.WindowState = WindowState.Normal;
+            _lootFilter.Activate();
+            return;
         }
+        _lootFilter = new LootFilterWindow { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        _lootFilter.Closed += (_, _) => _lootFilter = null;
+        _lootFilter.Show();
     }
 
     void OpenLogs(object? sender, RoutedEventArgs e) => LogsRequested?.Invoke();

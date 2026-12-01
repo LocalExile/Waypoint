@@ -309,6 +309,9 @@
   <data name="Text_0762f1ab76ee" xml:space="preserve">
     <value>Фиксированный список аргументов. Код сборки передаётся через стандартный ввод.</value>
   </data>
+  <data name="Text_07726fb3dc76" xml:space="preserve">
+    <value>Предметов: {0}</value>
+  </data>
   <data name="Text_07a72f39e37a" xml:space="preserve">
     <value>В {0} нет объекта settings</value>
   </data>
@@ -519,6 +522,9 @@
   <data name="Text_0c7f86506b86" xml:space="preserve">
     <value>Установить зависимость</value>
   </data>
+  <data name="Text_0c9b18bb8669" xml:space="preserve">
+    <value>Выберите правило, чтобы изменить вид и звук его предметов.</value>
+  </data>
   <data name="Text_0c9e7b062660" xml:space="preserve">
     <value>Сотворение чар</value>
   </data>
@@ -636,9 +642,6 @@
   <data name="Text_0ee67faf52dd" xml:space="preserve">
     <value>Показаны только точки из комнат; реальные появления могут отличаться. Случайно размещённые монстры не показаны.</value>
   </data>
-  <data name="Text_0ef29477702e" xml:space="preserve">
-    <value>Правил: {0}</value>
-  </data>
   <data name="Text_0ef5f0485db2" xml:space="preserve">
     <value>Не удалось проверить, поддерживает ли этот сервер переключение модов на ходу. Выбор сохранён; перезапустите Gateway, чтобы применить его.</value>
   </data>
@@ -683,6 +686,9 @@
   </data>
   <data name="Text_1026d509da03" xml:space="preserve">
     <value>В {0} нет GameServer.slnx и scripts\dev\live.ps1.</value>
+  </data>
+  <data name="Text_102e3677e45d" xml:space="preserve">
+    <value>Создайте свой фильтр предметов на основе NeverSink с нужной строгостью и сохраните его там, где его найдёт игра.</value>
   </data>
   <data name="Text_10384cde3c85" xml:space="preserve">
     <value>Выберите и проверьте рабочую папку, чтобы увидеть её моды.</value>
@@ -1116,6 +1122,9 @@
   <data name="Text_1aee4597ab3b" xml:space="preserve">
     <value>Создать аккаунт…</value>
   </data>
+  <data name="Text_1af851907331" xml:space="preserve">
+    <value>Размер</value>
+  </data>
   <data name="Text_1af867a6888d" xml:space="preserve">
     <value>Реплики Фауста</value>
   </data>
@@ -1294,9 +1303,6 @@
   <data name="Text_1f88699e6094" xml:space="preserve">
     <value>Предыдущая карта</value>
   </data>
-  <data name="Text_1f8a9f61467e" xml:space="preserve">
-    <value>Вставьте предмет, скопированный в игре через Ctrl+C (Ctrl+Alt+C добавляет названия модов), или нажмите Ctrl+V в любом месте страницы.</value>
-  </data>
   <data name="Text_1f8d6be4b386" xml:space="preserve">
     <value>Оставить Waypoint работать в трее</value>
   </data>
@@ -1380,9 +1386,6 @@
   </data>
   <data name="Text_217526d30143" xml:space="preserve">
     <value>Сборка / перезапуск</value>
-  </data>
-  <data name="Text_21797b370c4b" xml:space="preserve">
-    <value>Проигрывать звуки оповещения</value>
   </data>
   <data name="Text_2199e82af3a9" xml:space="preserve">
     <value>Ритуал</value>
@@ -1859,9 +1862,6 @@
   <data name="Text_2aec579f9e4a" xml:space="preserve">
     <value>ошибка git</value>
   </data>
-  <data name="Text_2aef67fd4995" xml:space="preserve">
-    <value>Не удалось скачать основной фильтр; он нужен один раз. Проверьте подключение и перезагрузите страницу. ({0})</value>
-  </data>
   <data name="Text_2b065c7c9ce4" xml:space="preserve">
     <value>Сегодня</value>
   </data>
@@ -1870,9 +1870,6 @@
   </data>
   <data name="Text_2b4048cd80c1" xml:space="preserve">
     <value>По запросу ничего не найдено.</value>
-  </data>
-  <data name="Text_2b505597daa7" xml:space="preserve">
-    <value>Любой</value>
   </data>
   <data name="Text_2b5e770c2b3b" xml:space="preserve">
     <value>Кнопка сворачивания по-прежнему сворачивает окно на панель задач. Чтобы открыть скрытое окно, нажмите на значок Waypoint рядом с часами. Он может находиться под стрелкой скрытых значков.</value>
@@ -2018,9 +2015,6 @@
   <data name="Text_2eda866504a2" xml:space="preserve">
     <value>Всё равно использовать</value>
   </data>
-  <data name="Text_2ee22969e9c1" xml:space="preserve">
-    <value>Создайте свой фильтр предметов на основе NeverSink с нужной строгостью. Открывается в браузере и сохраняется там, где его найдёт игра.</value>
-  </data>
   <data name="Text_2ee7e02cbde9" xml:space="preserve">
     <value>Сборка репозитория</value>
   </data>
@@ -2119,6 +2113,9 @@
   </data>
   <data name="Text_30b596760dc1" xml:space="preserve">
     <value>Frida установлена, но не загружается. Проверьте вывод установки и попробуйте снова.</value>
+  </data>
+  <data name="Text_30b783c80464" xml:space="preserve">
+    <value>Другой файл…</value>
   </data>
   <data name="Text_30cc92d87a1e" xml:space="preserve">
     <value>Монохромная</value>
@@ -3502,6 +3499,9 @@
   <data name="Text_52510d5bd892" xml:space="preserve">
     <value>Эта папка — релиз LocalExile: он уже собран, и исходного кода для сборки в нём нет.</value>
   </data>
+  <data name="Text_5263293fc202" xml:space="preserve">
+    <value>Маленький</value>
+  </data>
   <data name="Text_52656e8104ee" xml:space="preserve">
     <value>Ветка</value>
   </data>
@@ -3681,6 +3681,9 @@
   </data>
   <data name="Text_5663485b8c0d" xml:space="preserve">
     <value>Мод отключён.</value>
+  </data>
+  <data name="Text_566755855c8c" xml:space="preserve">
+    <value>Вставьте предмет, скопированный в игре через Ctrl+C. Ctrl+Alt+C добавляет названия свойств.</value>
   </data>
   <data name="Text_5679daa7c55d" xml:space="preserve">
     <value>Кинжал</value>
@@ -3924,6 +3927,9 @@
   <data name="Text_5d9389cbbeb3" xml:space="preserve">
     <value>ПОДРОБНОСТИ</value>
   </data>
+  <data name="Text_5dca45bb8160" xml:space="preserve">
+    <value>Этого фильтра больше нет.</value>
+  </data>
   <data name="Text_5dd4cef18a27" xml:space="preserve">
     <value>Вывод live.ps1</value>
   </data>
@@ -3962,9 +3968,6 @@
   </data>
   <data name="Text_5f08e07b3e2b" xml:space="preserve">
     <value>В этом репозитории нет модов.</value>
-  </data>
-  <data name="Text_5f0bdd80ad3b" xml:space="preserve">
-    <value>Найти правило</value>
   </data>
   <data name="Text_5f1211a139b0" xml:space="preserve">
     <value>Показать…</value>
@@ -4026,6 +4029,12 @@
   </data>
   <data name="Text_60540eaada37" xml:space="preserve">
     <value>LocalExile.exe: запускает серверы, затем игру</value>
+  </data>
+  <data name="Text_6062652e10dd" xml:space="preserve">
+    <value>Непрозрачность</value>
+  </data>
+  <data name="Text_6070906b553d" xml:space="preserve">
+    <value>Не найдена программа для воспроизведения звуков: установите ffplay, pw-play или paplay.</value>
   </data>
   <data name="Text_6073ce437aaa" xml:space="preserve">
     <value>Этот DepotDownloader не совпадает с выпуском, который ожидает Waypoint, поэтому он не использован.</value>
@@ -4164,9 +4173,6 @@
   </data>
   <data name="Text_6300ef800bb8" xml:space="preserve">
     <value>Никогда</value>
-  </data>
-  <data name="Text_63191563e351" xml:space="preserve">
-    <value>Отключено правил: {0}; имена, которых нет в этом клиенте: {1}</value>
   </data>
   <data name="Text_632b9f9cf723" xml:space="preserve">
     <value>Отложенные заявки</value>
@@ -4835,6 +4841,9 @@
   </data>
   <data name="Text_738060ca8527" xml:space="preserve">
     <value>Пока работает служба входа, Gateway или служба аккаунтов LocalExile, доступен только просмотр. Остановите службы, закройте игру и обновите данные. Ничего не изменено.</value>
+  </data>
+  <data name="Text_7383d6dc80ff" xml:space="preserve">
+    <value>Поиск правил и предметов</value>
   </data>
   <data name="Text_738e4bcc0aee" xml:space="preserve">
     <value>клиент: {0}, {1}</value>
@@ -5580,6 +5589,9 @@
   <data name="Text_865fa5f68659" xml:space="preserve">
     <value>Настройки не предоставлены для Waypoint</value>
   </data>
+  <data name="Text_866956901fd1" xml:space="preserve">
+    <value>Все файлы</value>
+  </data>
   <data name="Text_86a8e432b7e3" xml:space="preserve">
     <value>Сохранённых предметов пока нет. Соберите предмет и нажмите «Сохранить».</value>
   </data>
@@ -5772,6 +5784,9 @@
   <data name="Text_8ad920a3b55b" xml:space="preserve">
     <value>Создатель</value>
   </data>
+  <data name="Text_8af27af8c4ed" xml:space="preserve">
+    <value>Не удалось скачать основной фильтр; он нужен один раз. Проверьте подключение и попробуйте снова. ({0})</value>
+  </data>
   <data name="Text_8b10a3945dee" xml:space="preserve">
     <value>Контент лиги</value>
   </data>
@@ -5847,9 +5862,6 @@
   <data name="Text_8c767879fec5" xml:space="preserve">
     <value>Обновить кэш LECE</value>
   </data>
-  <data name="Text_8c7c65099e9e" xml:space="preserve">
-    <value>В FilterBlade здесь есть ещё настройки, которых нет в этом редакторе.</value>
-  </data>
   <data name="Text_8c9e70a32535" xml:space="preserve">
     <value>Открыть карту лабиринта</value>
   </data>
@@ -5922,6 +5934,9 @@
   <data name="Text_8e5407e6fdc9" xml:space="preserve">
     <value>Переименовать профиль</value>
   </data>
+  <data name="Text_8e588cd18774" xml:space="preserve">
+    <value>Средний</value>
+  </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>Шаг</value>
   </data>
@@ -5978,9 +5993,6 @@
   </data>
   <data name="Text_8fa9011c3472" xml:space="preserve">
     <value>Ваши обычные настройки</value>
-  </data>
-  <data name="Text_8fc1265aab3f" xml:space="preserve">
-    <value>Ваши звуковые файлы</value>
   </data>
   <data name="Text_8fe8781e5cbe" xml:space="preserve">
     <value>Дополнительная валюта</value>
@@ -6095,6 +6107,9 @@
   </data>
   <data name="Text_92fef4d42c37" xml:space="preserve">
     <value>Соберите мод или установите его DLL.</value>
+  </data>
+  <data name="Text_93259e897470" xml:space="preserve">
+    <value>Отключено правил: {0}. В этом клиенте нет того, для чего они.</value>
   </data>
   <data name="Text_9329251b6993" xml:space="preserve">
     <value>Все классы</value>
@@ -6564,9 +6579,6 @@
   <data name="Text_9caf4f258c84" xml:space="preserve">
     <value>Собрать этот проект из исходников.</value>
   </data>
-  <data name="Text_9ce205b50585" xml:space="preserve">
-    <value>Помещён в этот уровень модом</value>
-  </data>
   <data name="Text_9ce6564e9d7d" xml:space="preserve">
     <value>Клиентская часть LECE ещё не собрана. Нажмите «Сборка», чтобы скомпилировать и установить её.</value>
   </data>
@@ -6617,6 +6629,9 @@
   </data>
   <data name="Text_9dc3902589e5" xml:space="preserve">
     <value>Настройки сохранены. У каждой настройки указано, когда она применяется.</value>
+  </data>
+  <data name="Text_9dd3dffd54c4" xml:space="preserve">
+    <value>Выберите фильтр предметов</value>
   </data>
   <data name="Text_9dee1c0ed39e" xml:space="preserve">
     <value>Атлас</value>
@@ -6741,6 +6756,9 @@
   <data name="Text_a0c561f9ecd0" xml:space="preserve">
     <value>Запуск игры</value>
   </data>
+  <data name="Text_a0de5719f595" xml:space="preserve">
+    <value>Вид</value>
+  </data>
   <data name="Text_a0e63d7c7125" xml:space="preserve">
     <value>Не сейчас</value>
   </data>
@@ -6770,9 +6788,6 @@
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>ПАМЯТЬ</value>
-  </data>
-  <data name="Text_a28f733a99d6" xml:space="preserve">
-    <value>Этого фильтра больше нет. Перезагрузите страницу.</value>
   </data>
   <data name="Text_a29c13b95838" xml:space="preserve">
     <value>Временный</value>
@@ -7071,9 +7086,6 @@
   <data name="Text_a7edf82e783a" xml:space="preserve">
     <value>Звук {0}</value>
   </data>
-  <data name="Text_a7f8e4eedd28" xml:space="preserve">
-    <value>Waypoint закрыл этот редактор. Откройте его снова в разделе «Инструменты».</value>
-  </data>
   <data name="Text_a80983dbe5df" xml:space="preserve">
     <value>Нужны запущенный Gateway, включённый собранный мод и клиент в игровой области (Python + Frida).</value>
   </data>
@@ -7185,6 +7197,9 @@
   <data name="Text_ab744cb0b649" xml:space="preserve">
     <value>Waypoint не удалось удалить старый LocalExile: {0}</value>
   </data>
+  <data name="Text_ab80540d98d2" xml:space="preserve">
+    <value>Большой</value>
+  </data>
   <data name="Text_ab87e80fe726" xml:space="preserve">
     <value>Введите пароль и код Steam Guard в открывшемся окне. Waypoint их не видит.</value>
   </data>
@@ -7235,6 +7250,9 @@
   </data>
   <data name="Text_acb4bce11dae" xml:space="preserve">
     <value>Выполняется операция с рабочей папкой.</value>
+  </data>
+  <data name="Text_acb6e5cc77f7" xml:space="preserve">
+    <value>Правила на языке фильтров игры — для того, чего нет в разделах. Новые идут первыми, раньше всех остальных.</value>
   </data>
   <data name="Text_acd55603f697" xml:space="preserve">
     <value>Выберите папку LECE dist/win-x64</value>
@@ -7863,6 +7881,9 @@
   <data name="Text_bb5e603fa102" xml:space="preserve">
     <value>Далее выберите модули и проверьте свою лигу.</value>
   </data>
+  <data name="Text_bb5e6ee5e7fd" xml:space="preserve">
+    <value>Закрыть без сохранения</value>
+  </data>
   <data name="Text_bb612d263d60" xml:space="preserve">
     <value>АВТОР</value>
   </data>
@@ -7907,6 +7928,9 @@
   </data>
   <data name="Text_bc31a9393a79" xml:space="preserve">
     <value>live.ps1 -Only {0}: собирает и запускает</value>
+  </data>
+  <data name="Text_bc4c25e7fa02" xml:space="preserve">
+    <value>Значок на миникарте и луч</value>
   </data>
   <data name="Text_bc5cf0efe679" xml:space="preserve">
     <value>режим работы сети «Рассинхронизация»</value>
@@ -8006,6 +8030,9 @@
   </data>
   <data name="Text_bed8374efd88" xml:space="preserve">
     <value>Gateway работает без отслеживания изменений. Остановите серверы, чтобы изменить режим запуска.</value>
+  </data>
+  <data name="Text_bef0f6f28c5f" xml:space="preserve">
+    <value>Фильтры предметов</value>
   </data>
   <data name="Text_bef228d2176d" xml:space="preserve">
     <value>Скопировать игровой клиент</value>
@@ -8238,9 +8265,6 @@
   <data name="Text_c5132d954d7b" xml:space="preserve">
     <value>Запомнить для следующего раза</value>
   </data>
-  <data name="Text_c517bdf71d86" xml:space="preserve">
-    <value>Или из файла:</value>
-  </data>
   <data name="Text_c533559f1887" xml:space="preserve">
     <value>{0} допускает только названные в нём модули и моды, а {1} среди них нет.</value>
   </data>
@@ -8338,9 +8362,6 @@
   <data name="Text_c74950bf4f08" xml:space="preserve">
     <value>Процесс и прослушиваемые порты проверены</value>
   </data>
-  <data name="Text_c7532bcb4d28" xml:space="preserve">
-    <value>Свои звуки (.mp3, .wav или .ogg) кладите в {0}. Перезагрузите страницу, чтобы увидеть новые.</value>
-  </data>
   <data name="Text_c75b3ea942d7" xml:space="preserve">
     <value>Поиск веток и PR</value>
   </data>
@@ -8421,9 +8442,6 @@
   </data>
   <data name="Text_c8d6b52dde33" xml:space="preserve">
     <value>T{0} · уровень {1}</value>
-  </data>
-  <data name="Text_c8de9786460e" xml:space="preserve">
-    <value>Поиск правил и предметов: название, уровень, класс (нажмите /, чтобы вернуться сюда)</value>
   </data>
   <data name="Text_c8f6940914be" xml:space="preserve">
     <value>Назад на {0}</value>
@@ -9063,9 +9081,6 @@
   <data name="Text_d958fa43d8ce" xml:space="preserve">
     <value>Не переключено: нет резервной копии.</value>
   </data>
-  <data name="Text_d97a35aef0b5" xml:space="preserve">
-    <value>Правила на языке фильтров игры — для того, чего нет во вкладках. Новые идут первыми, раньше всех остальных.</value>
-  </data>
   <data name="Text_d9fe67c04cb0" xml:space="preserve">
     <value>Древний</value>
   </data>
@@ -9353,6 +9368,9 @@
   </data>
   <data name="Text_e0d1b68224bf" xml:space="preserve">
     <value>Текущая</value>
+  </data>
+  <data name="Text_e0e492707f85" xml:space="preserve">
+    <value>Форма</value>
   </data>
   <data name="Text_e0e8742c4ca9" xml:space="preserve">
     <value>Сражения Скверны, защитные башни и масла.</value>
@@ -9655,9 +9673,6 @@
   <data name="Text_e813bed21649" xml:space="preserve">
     <value>Выберите клиент вне этой папки LocalExile.</value>
   </data>
-  <data name="Text_e829a8e9e095" xml:space="preserve">
-    <value>Редактор открыт в более новой вкладке. Перезагрузите страницу, чтобы продолжить здесь.</value>
-  </data>
   <data name="Text_e8353f44f2c9" xml:space="preserve">
     <value>общий клиент с другой папкой LocalExile</value>
   </data>
@@ -9813,6 +9828,9 @@
   </data>
   <data name="Text_eb1f230afa51" xml:space="preserve">
     <value>Последние изменения LocalExile; что-то может сломаться. Обновлять копию вы будете сами в разделе «Версии».</value>
+  </data>
+  <data name="Text_eb1fa11281bc" xml:space="preserve">
+    <value>Ничего не найдено.</value>
   </data>
   <data name="Text_eb24997abb6c" xml:space="preserve">
     <value>Выберите репозиторий LocalExile в настройках.</value>
@@ -10017,6 +10035,9 @@
   </data>
   <data name="Text_eff6e90ea93a" xml:space="preserve">
     <value>Запущенный файл</value>
+  </data>
+  <data name="Text_effc63c77c66" xml:space="preserve">
+    <value>Свои звуки (.mp3 или .wav) кладите в {0}.</value>
   </data>
   <data name="Text_f013cc16ddca" xml:space="preserve">
     <value>Нужно завершить подготовку. Проверьте пункты ниже.</value>

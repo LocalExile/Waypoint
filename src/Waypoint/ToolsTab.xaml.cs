@@ -1,19 +1,17 @@
-using System.ComponentModel;
-using System.Diagnostics;
-using System.Net;
 using System.Windows;
 using System.Windows.Controls;
 
 namespace Waypoint;
 
-/// <summary>Tools for the game itself, each in its own window: the map viewer, the item crafter, the lab layout; the loot
-/// filter editor in the browser.</summary>
+/// <summary>Tools for the game itself, each in its own window: the map viewer, the item crafter, the lab layout, the loot
+/// filter editor.</summary>
 public partial class ToolsTab : UserControl
 {
     Shared _shared = null!;
     ItemCrafterWindow? _crafter;
     MapViewerWindow? _mapViewer;
     LabLayoutWindow? _labLayout;
+    LootFilterWindow? _lootFilter;
 
     /// <summary>Simple mode's way to the Console and Logs sections, which its list leaves out.</summary>
     internal event Action? ConsoleRequested, LogsRequested;
@@ -36,13 +34,18 @@ public partial class ToolsTab : UserControl
 
     void OpenConsole(object sender, RoutedEventArgs e) => ConsoleRequested?.Invoke();
 
+    /// <summary>The loot filter editor's window, or the one already open brought forward.</summary>
     void OpenLootFilter(object sender, RoutedEventArgs e)
     {
-        try { Process.Start(new ProcessStartInfo(LootFilterEditor.Url()) { UseShellExecute = true })?.Dispose(); }
-        catch (Exception ex) when (ex is HttpListenerException or Win32Exception or IOException)
+        if (_lootFilter is { IsLoaded: true })
         {
-            Dialog.Tell(Window.GetWindow(this), DialogKind.Warning, L.Text("Loot filter"), ex.Message);
+            if (_lootFilter.WindowState == WindowState.Minimized) _lootFilter.WindowState = WindowState.Normal;
+            _lootFilter.Activate();
+            return;
         }
+        _lootFilter = new LootFilterWindow { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        _lootFilter.Closed += (_, _) => _lootFilter = null;
+        _lootFilter.Show();
     }
 
     void OpenLogs(object sender, RoutedEventArgs e) => LogsRequested?.Invoke();
