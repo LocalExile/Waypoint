@@ -7,6 +7,11 @@ namespace Launcher.Core.LootFilter;
 /// the line is unchanged so an untouched filter is written back byte for byte.</summary>
 public sealed record FilterLine(string Keyword, string Value, string? Raw = null)
 {
+    /// <summary>The value's operator and words, read once: a filter is matched against many items (<see cref="FilterMatcher"/>).</summary>
+    internal (string Operator, List<string> Words)? Read { get; set; }
+    /// <summary>Whether it is an action rather than a condition.</summary>
+    internal bool IsAction { get; } = FilterSyntax.IsAction(Keyword);
+
     public string Text => Value.Length == 0 ? Keyword : $"{Keyword} {Value}";
     /// <summary>A blank or comment line inside a rule, kept as read: it neither ends the rule nor tests anything.</summary>
     public bool IsBlank => Keyword.Length == 0;
@@ -27,10 +32,28 @@ public sealed partial class FilterBlock
     internal string? RawHeader { get; set; }
     internal (string Action, bool Disabled) Original { get; set; }
 
-    public string? Type => TypeTag().Match(HeaderRest) is { Success: true } m ? m.Groups[1].Value : null;
-    public string? Tier => TierTag().Match(HeaderRest) is { Success: true } m ? m.Groups[1].Value : null;
+    // The header does not change, so its tags are read once.
+    (string? Type, string? Tier, string? Key)? _tags;
+    (string? Type, string? Tier, string? Key) Tags => _tags ??= ReadTags();
+
+    (string? Type, string? Tier, string? Key) ReadTags()
+    {
+        string? type = TypeTag().Match(HeaderRest) is { Success: true } t ? t.Groups[1].Value : null, tier = TierTag().Match(HeaderRest) is { Success: true } r ? r.Groups[1].Value : null;
+        return (type, tier, type is not null && tier is not null ? $"{type};{tier}" : null);
+    }
+
+    public string? Type => Tags.Type;
+    public string? Tier => Tags.Tier;
     /// <summary>"type;tier", as FilterBlade names a rule; null for a rule without both tags.</summary>
-    public string? Key => Type is { } type && Tier is { } tier ? $"{type};{tier}" : null;
+    public string? Key => Tags.Key;
+
+    /// <summary>A copy to change on its own; the lines, which do not change, are shared.</summary>
+    internal FilterBlock Copy()
+    {
+        var copy = new FilterBlock { Action = Action, Disabled = Disabled, HeaderRest = HeaderRest, RawHeader = RawHeader, Original = Original, _tags = _tags };
+        copy.Lines.AddRange(Lines);
+        return copy;
+    }
 
     public FilterLine? Find(string keyword) => Lines.FirstOrDefault(l => l.Keyword.Equals(keyword, StringComparison.OrdinalIgnoreCase));
 
@@ -67,6 +90,14 @@ public sealed partial class FilterDocument
     public IEnumerable<FilterBlock> Blocks => Parts.OfType<FilterBlock>();
     public string NewLine { get; private init; } = "\r\n";
     bool _endsWithNewLine = true;
+
+    /// <summary>A copy to change on its own, as reading this one's text again would give, without the text.</summary>
+    public FilterDocument Copy()
+    {
+        var copy = new FilterDocument { NewLine = NewLine, _endsWithNewLine = _endsWithNewLine };
+        copy.Parts.AddRange(Parts.Select(p => p is FilterBlock block ? block.Copy() : p));
+        return copy;
+    }
 
     public static FilterDocument Parse(string text)
     {

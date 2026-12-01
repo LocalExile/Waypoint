@@ -108,47 +108,37 @@ public sealed partial class FilterEditor
         var loaded = await Background(() => LoadAsync(id, strictness, delete));
         (Id, Custom, Filters, ModProblems, SoundFiles) = (loaded.Id, loaded.Custom, loaded.Filters, loaded.Problems, loaded.Sounds);
         _saved = _edits;
-        Build(loaded.Prepared.Filter, loaded.Chapters);
+        (Sections, Rules, _byId, _byKey) = loaded.Built;
     }
 
     sealed record Loaded(string Id, FilterCustomization Custom, IReadOnlyList<KeyValuePair<string, string>> Filters, (string Key, FilterDocument Filter) Prepared,
-        IReadOnlyList<OptionChapter> Chapters, List<string> Problems, List<string> Sounds);
+        BuiltRules Built, List<string> Problems, List<string> Sounds);
+
+    sealed record BuiltRules(IReadOnlyList<EditorSection> Sections, IReadOnlyList<EditorRule> Rules, Dictionary<string, EditorRule> ById, Dictionary<string, EditorRule> ByKey);
 
     async Task<Loaded> LoadAsync(string? id, string? strictness, string? delete)
     {
-        var all = _library.All();
-        var entry = id is null ? all.FirstOrDefault() : all.FirstOrDefault(e => e.Id == id) ?? throw new InvalidDataException(L.Text("This filter is gone."));
-        if (entry is null)
-        {
-            var first = new FilterCustomization();
-            entry = new FilterLibrary.Entry(_library.Save(null, first, Written), first);
-            all.Add(entry);
-        }
-        var custom = entry.Filter;
+        id ??= _library.Names().FirstOrDefault().Key ?? _library.Save(null, new FilterCustomization(), Written);
+        var custom = _library.Read(id) ?? throw new InvalidDataException(L.Text("This filter is gone."));
         if (strictness is not null) custom.Strictness = strictness;
         if (!FilterSources.Strictness.Any(s => s.Id == custom.Strictness)) custom.Strictness = new FilterCustomization().Strictness;
         var (mods, problems) = Mods();
         try
         {
-            _prepared = null;
+            (_prepared, _applied) = (null, null);
             var prepared = await PreparedAsync(custom.Strictness, mods, problems);
             var chapters = await ChaptersAsync(mods);
             await CatalogAsync();
-            if (strictness is not null) _library.Save(entry.Id, custom, Written);
-            if (delete is not null)
-            {
-                _library.Delete(delete);
-                all.RemoveAll(e => e.Id == delete);
-            }
-            return new Loaded(entry.Id, custom, Names(all), prepared, chapters, problems, CustomSounds.In(GameFolder));
+            if (strictness is not null) _library.Save(id, custom, Written);
+            if (delete is not null) _library.Delete(delete);
+            // The rules are made here, off the window's thread; nothing has them yet.
+            return new Loaded(id, custom, _library.Names(), prepared, Build(prepared.Filter, chapters), problems, CustomSounds.In(GameFolder));
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
             throw new IOException(L.Text("The base filter could not be downloaded; it is needed once. Check the connection and try again. ({0})", e.Message), e);
         }
     }
-
-    static List<KeyValuePair<string, string>> Names(IEnumerable<FilterLibrary.Entry> all) => [.. all.Select(e => KeyValuePair.Create(e.Id, e.Filter.Name))];
 
     /// <summary>The open filter at another strictness: the changes apply to each.</summary>
     public Task SetStrictnessAsync(string strictness) => OpenAsync(Id.Length > 0 ? Id : null, strictness);
@@ -159,7 +149,7 @@ public sealed partial class FilterEditor
         Custom.Name = name.Trim();
         Touch();
         await SaveAsync();
-        Filters = await Background(() => Task.FromResult(Names(_library.All())));
+        Filters = await Background(() => Task.FromResult(_library.Names()));
     }
 
     public async Task NewAsync(bool copy)
@@ -207,7 +197,7 @@ public sealed partial class FilterEditor
         }
     }
 
-    FilterCustomization Snapshot() => FilterCustomization.FromJson(Custom.ToJson());
+    FilterCustomization Snapshot() => Custom.Copy();
     bool Written(string file) => File.Exists(Path.Combine(GameFolder, file));
 
     /// <summary>One thing at a time off the window's thread: the caches and the files are not for two.</summary>
@@ -220,7 +210,7 @@ public sealed partial class FilterEditor
 
     // ---- Sections and rules ----------------------------------------------------------------------------------------
 
-    void Build(FilterDocument prepared, IReadOnlyList<OptionChapter> chapters)
+    BuiltRules Build(FilterDocument prepared, IReadOnlyList<OptionChapter> chapters)
     {
         var blocks = prepared.ByKey();
         var sections = new List<EditorSection>();
@@ -250,9 +240,8 @@ public sealed partial class FilterEditor
                         }
                 }
             }
-        (Sections, Rules) = (sections, rules);
-        _byId = rules.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.First());
-        _byKey = rules.GroupBy(r => r.Option.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        return new BuiltRules(sections, rules, rules.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.First()),
+            rules.GroupBy(r => r.Option.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase));
     }
 
     public EditorRule? Rule(string? id) => id is not null ? _byId.GetValueOrDefault(id) : null;
@@ -342,12 +331,12 @@ public sealed partial class FilterEditor
 
     async Task<IReadOnlyList<EditorDrop>> Drops(FilterCustomization custom, int areaLevel, Func<FilterDocument, ItemCatalog, IEnumerable<SimItem>> sample)
     {
-        var rules = _byKey;
+        var (rules, edit) = (_byKey, Edit);
         return await Background(async () =>
         {
             var mods = Mods().Mods;
             var catalog = ModFilters.Catalog(await CatalogAsync(), mods);
-            var filter = await AppliedAsync(custom, mods);
+            var filter = await AppliedAsync(custom, edit, mods);
             var items = sample((await PreparedAsync(custom.Strictness, mods, [])).Filter, catalog).ToList();
             return (IReadOnlyList<EditorDrop>)[.. items.Select(i => Drop(i, FilterMatcher.Match(filter, i, areaLevel), rules))];
         });
@@ -372,13 +361,13 @@ public sealed partial class FilterEditor
     {
         if (!ItemText.Looks(text)) throw new InvalidDataException(L.Text("An item copied in game starts with \"Item Class:\"; this text does not."));
         var custom = Snapshot();
-        var rules = _byKey;
+        var (rules, edit) = (_byKey, Edit);
         return await Background(async () =>
         {
             var mods = Mods().Mods;
             var read = ItemText.Parse(text, ModFilters.Catalog(await CatalogAsync(), mods));
             var item = read.Item;
-            var match = FilterMatcher.Match(await AppliedAsync(custom, mods), item, areaLevel);
+            var match = FilterMatcher.Match(await AppliedAsync(custom, edit, mods), item, areaLevel);
             var facts = new List<string> { item.Class, item.Rarity };
             if (item.ItemLevel > 1) facts.Add(L.Text("Item level {0}", item.ItemLevel));
             if (item.StackSize > 1) facts.Add(L.Text("Stack {0}", item.StackSize));
@@ -552,9 +541,12 @@ public sealed partial class FilterEditor
         return (_prepared = (key, filter)).Value;
     }
 
-    async Task<FilterDocument> AppliedAsync(FilterCustomization custom, IReadOnlyList<ModFilter> mods)
+    /// <summary>Which state of which filter: every edit has a number of its own.</summary>
+    string Edit => $"{Id} {_edits} {Custom.Strictness}\n";
+
+    async Task<FilterDocument> AppliedAsync(FilterCustomization custom, string edit, IReadOnlyList<ModFilter> mods)
     {
-        string key = custom.ToJson() + JsonSerializer.Serialize(mods);
+        string key = edit + JsonSerializer.Serialize(mods);
         if (_applied?.Key != key) _applied = (key, (await ApplyAsync(custom, mods)).Filter);
         return _applied.Value.Filter;
     }
@@ -573,7 +565,7 @@ public sealed partial class FilterEditor
                     items.Remove(item);
                     left.Add(item);
                 }
-        var filter = FilterDocument.Parse((await PreparedAsync(custom.Strictness, mods, [])).Filter.ToString());
+        var filter = (await PreparedAsync(custom.Strictness, mods, [])).Filter.Copy();
         var skipped = custom.ApplyTo(filter, rules);
         ModFilters.Restore(filter, mods);
         LegacyItems.KeepShown(filter, names);

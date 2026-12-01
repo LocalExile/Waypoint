@@ -69,7 +69,7 @@ public static partial class FilterMatcher
                 && Matches(block.Lines.Where(l => !item.Unknown.Contains(l.Keyword)), item, areaLevel)) unsure.Add(block);
             if (!Matches(block.Lines, item, areaLevel)) continue;
             matched.Add(block);
-            foreach (var line in block.Lines.Where(l => FilterSyntax.IsAction(l.Keyword) && l.Keyword != "Continue"))
+            foreach (var line in block.Lines.Where(l => l.IsAction && l.Keyword != "Continue"))
                 actions[line.Keyword] = line.Value;
             if (block.Find("Continue") is null) return new FilterMatch(block.Action, actions, matched, unsure);
         }
@@ -77,13 +77,18 @@ public static partial class FilterMatcher
     }
 
     static bool Matches(IEnumerable<FilterLine> lines, SimItem item, int areaLevel) =>
-        lines.Where(l => !l.IsBlank && !FilterSyntax.IsAction(l.Keyword)).All(l => Condition(l.Keyword, l.Value, item, areaLevel));
+        lines.Where(l => !l.IsBlank && !l.IsAction).All(l => Condition(l, item, areaLevel));
 
-    static bool Condition(string keyword, string value, SimItem item, int areaLevel)
+    static (string, List<string>) Read(FilterLine line)
     {
-        var m = Operator().Match(value);
-        string op = m.Groups[1].Value;
-        var values = Values(m.Groups[2].Value);
+        var m = Operator().Match(line.Value);
+        return (m.Groups[1].Value, Values(m.Groups[2].Value));
+    }
+
+    static bool Condition(FilterLine line, SimItem item, int areaLevel)
+    {
+        string keyword = line.Keyword;
+        var (op, values) = line.Read ??= Read(line);
         bool negate = op is "!=" or "!";
         switch (keyword)
         {

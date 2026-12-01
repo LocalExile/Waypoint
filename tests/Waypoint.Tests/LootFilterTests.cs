@@ -303,10 +303,15 @@ public class LootFilterTests
             var library = new FilterLibrary(folder);
             string first = library.Save(null, new FilterCustomization { Name = "Leveling", Strictness = "0-SOFT" });
             string second = library.Save(null, new FilterCustomization { Name = "Leveling!" });
-            Assert.Equal("Leveling! 2", library.All().Single(e => e.Id == second).Filter.Name);
-            Assert.Equal("0-SOFT", library.All().Single(e => e.Id == first).Filter.Strictness);
+            Assert.Equal("Leveling! 2", library.Read(second)!.Name);
+            Assert.Equal("0-SOFT", library.Read(first)!.Strictness);
+            Assert.Equal([KeyValuePair.Create(first, "Leveling"), KeyValuePair.Create(second, "Leveling! 2")], new FilterLibrary(folder).Names());
+            // Another program changed a file: its new name is seen.
+            File.WriteAllText(Path.Combine(folder, first + ".json"), new FilterCustomization { Name = "Acts" }.ToJson());
+            Assert.Contains(KeyValuePair.Create(first, "Acts"), library.Names());
             library.Delete(second);
-            Assert.Equal(first, Assert.Single(library.All()).Id);
+            Assert.Equal(first, Assert.Single(library.Names()).Key);
+            Assert.Null(library.Read(second));
             Assert.Throws<ArgumentException>(() => library.Delete(@"..\x"));
         }
         finally { Directory.Delete(folder, true); }
@@ -502,5 +507,53 @@ public class LootFilterTests
         editor.SaveNow();
         await Assert.ThrowsAsync<InvalidOperationException>(editor.WriteAsync);
         Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public void A_copy_of_a_filter_is_its_own_and_reads_the_same()
+    {
+        var doc = FilterDocument.Parse(Filter);
+        var copy = doc.Copy();
+        Assert.Equal(Filter, copy.ToString());
+        copy.ByKey()["currency;t1exalted"].Set("SetFontSize", "20");
+        copy.ByKey()["currency;t2divine"].Disabled = false;
+        Assert.Equal(Filter, doc.ToString());
+        Assert.Contains("SetFontSize 20", copy.ToString());
+
+        var custom = new FilterCustomization { Name = "A", TemporaryBeams = true, OwnRules = [new OwnRule { Text = "Show", Before = "x" }] };
+        custom.For("r").Items = ["Divine Orb"];
+        custom.For("r").Lines["SetFontSize"] = null;
+        var other = custom.Copy();
+        Assert.Equal(custom.ToJson(), other.ToJson());
+        other.For("r").Items!.Add("Exalted Orb");
+        other.For("r").Lines["PlayEffect"] = "Red";
+        other.OwnRules[0].Text = "Hide";
+        Assert.Equal(["Divine Orb"], custom.For("r").Items);
+        Assert.Equal(("Show", 1), (custom.OwnRules[0].Text, custom.For("r").Lines.Count));
+    }
+
+    [Fact]
+    public void A_keyword_is_found_across_the_pieces_the_client_is_read_in()
+    {
+        string checkout = Path.Combine(Path.GetTempPath(), "lf-exe-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(checkout, "sql", "updates", "client"), client = Path.Combine(checkout, "Client");
+        Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(client);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "1_ItemClasses.sql"), "INSERT INTO \"ItemClasses\" (\"_row\", \"Name\", \"ItemClassCategory\") VALUES\n(0, 'Rings', 1);\n");
+            File.WriteAllText(Path.Combine(folder, "1_BaseItemTypes.sql"), "INSERT INTO \"BaseItemTypes\" (\"_row\", \"X\", \"ItemClassesKey\", \"Name\") VALUES\n(0, '[1,2)',  0, 'It''s, a (Ring)');\n");
+            byte[] word = System.Text.Encoding.Unicode.GetBytes("\0Fated\0");
+            // Cut in two by the end of the first piece, at every place it can be.
+            foreach (int before in Enumerable.Range((1 << 16) - word.Length - 1, word.Length + 2))
+            {
+                File.WriteAllBytes(Path.Combine(client, "Game.exe"), [.. Enumerable.Repeat((byte)7, before), .. word, 7, 7, 7]);
+                var names = ClientItemNames.Load(checkout, []);
+                Assert.True(names.ClientHas("Fated"), $"at {before}");
+                Assert.False(names.ClientHas("Fate"));
+                Assert.Equal(["It's, a (Ring)"], names.Unlisted);
+            }
+        }
+        finally { Directory.Delete(checkout, true); }
     }
 }

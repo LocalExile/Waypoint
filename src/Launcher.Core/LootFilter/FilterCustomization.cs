@@ -53,6 +53,14 @@ public sealed class FilterCustomization
 
     public static FilterCustomization FromJson(string json) => JsonSerializer.Deserialize<FilterCustomization>(json, Json) ?? new();
 
+    /// <summary>A copy to save, apply or preview while this one is edited on.</summary>
+    public FilterCustomization Copy() => new()
+    {
+        Name = Name, Strictness = Strictness, TemporaryBeams = TemporaryBeams,
+        Rules = Rules.ToDictionary(r => r.Key, r => new RuleChange { Visibility = r.Value.Visibility, Lines = new(r.Value.Lines), Items = r.Value.Items is { } items ? [.. items] : null }),
+        OwnRules = [.. OwnRules.Select(o => new OwnRule { Text = o.Text, Before = o.Before })],
+    };
+
     public RuleChange For(string id) => Rules.TryGetValue(id, out var change) ? change : Rules[id] = new RuleChange();
 
     /// <summary>
@@ -98,20 +106,33 @@ public sealed class FilterCustomization
 /// <summary>The player's filters, each a file of its own in Waypoint's data, opened again by its id.</summary>
 public sealed partial class FilterLibrary(string folder)
 {
-    public sealed record Entry(string Id, FilterCustomization Filter);
-
     readonly Lock _files = new();
+    // Each file's name for its filter, good while the file is as it was: a save needs the others' names, not their rules.
+    readonly Dictionary<string, (DateTime Written, long Length, string Name)> _names = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The saved filters by name. A file that cannot be read is left where it is.</summary>
-    public List<Entry> All()
+    /// <summary>The saved filters' ids and names, by name, reading only the files that changed. One that cannot be read is left
+    /// where it is.</summary>
+    public List<KeyValuePair<string, string>> Names()
     {
         using var _ = _files.EnterScope();
-        var all = new List<Entry>();
-        if (!Directory.Exists(folder)) return all;
-        foreach (string file in Directory.EnumerateFiles(folder, "*.json"))
-            try { all.Add(new Entry(Path.GetFileNameWithoutExtension(file), FilterCustomization.FromJson(File.ReadAllText(file)))); }
+        var all = new List<KeyValuePair<string, string>>();
+        foreach (var file in new DirectoryInfo(folder) is { Exists: true } directory ? directory.EnumerateFiles("*.json") : [])
+            try
+            {
+                if (!_names.TryGetValue(file.FullName, out var known) || known.Written != file.LastWriteTimeUtc || known.Length != file.Length)
+                    _names[file.FullName] = known = (file.LastWriteTimeUtc, file.Length, FilterCustomization.FromJson(File.ReadAllText(file.FullName)).Name);
+                all.Add(KeyValuePair.Create(Path.GetFileNameWithoutExtension(file.Name), known.Name));
+            }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
-        return [.. all.OrderBy(e => e.Filter.Name, StringComparer.CurrentCultureIgnoreCase)];
+        return [.. all.OrderBy(e => e.Value, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    /// <summary>One filter, null when it is gone or cannot be read.</summary>
+    public FilterCustomization? Read(string id)
+    {
+        using var _ = _files.EnterScope();
+        try { return File.Exists(FileOf(id)) ? FilterCustomization.FromJson(File.ReadAllText(FileOf(id))) : null; }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Saves a filter under its id, a new one without. A name gets a number when another filter has its game file,
@@ -120,9 +141,9 @@ public sealed partial class FilterLibrary(string folder)
     {
         using var _ = _files.EnterScope();
         id ??= Guid.NewGuid().ToString("N")[..12];
-        var all = All();
-        var taken = all.Where(e => e.Id != id).Select(e => FilterEditor.OutputName(e.Filter.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string? own = all.FirstOrDefault(e => e.Id == id)?.Filter.Name is { } before ? FilterEditor.OutputName(before) : null;
+        var all = Names();
+        var taken = all.Where(e => e.Key != id).Select(e => FilterEditor.OutputName(e.Value)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string? own = all.FirstOrDefault(e => e.Key == id).Value is { } before ? FilterEditor.OutputName(before) : null;
         bool Taken(string file) => taken.Contains(file) || !file.Equals(own, StringComparison.OrdinalIgnoreCase) && written?.Invoke(file) == true;
         string name = filter.Name;
         for (int n = 2; Taken(FilterEditor.OutputName(filter.Name)); n++) filter.Name = $"{name} {n}";
@@ -130,6 +151,8 @@ public sealed partial class FilterLibrary(string folder)
         Directory.CreateDirectory(folder);
         File.WriteAllText(temp, filter.ToJson());
         File.Move(temp, file, overwrite: true);
+        var saved = new FileInfo(file);
+        _names[saved.FullName] = (saved.LastWriteTimeUtc, saved.Length, filter.Name);
         return id;
     }
 

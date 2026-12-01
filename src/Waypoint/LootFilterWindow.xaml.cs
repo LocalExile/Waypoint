@@ -22,7 +22,8 @@ namespace Waypoint;
 public partial class LootFilterWindow : FormWindow
 {
     readonly FilterEditor _editor;
-    readonly MediaPlayer _player = new();
+    // Made for the first sound: it brings the whole media stack with it.
+    MediaPlayer? _player;
     readonly DispatcherTimer _save = new() { Interval = TimeSpan.FromMilliseconds(500) }, _search = new() { Interval = TimeSpan.FromMilliseconds(150) },
         _refresh = new() { Interval = TimeSpan.FromMilliseconds(200) }, _pasted = new() { Interval = TimeSpan.FromMilliseconds(250) };
     EditorRule? _rule;
@@ -59,7 +60,6 @@ public partial class LootFilterWindow : FormWindow
         _search.Tick += (_, _) => { _search.Stop(); ShowRules(); };
         _refresh.Tick += (_, _) => { _refresh.Stop(); if (_page == "preview" && _preset is not null) _ = PreviewAsync(); if (_page == "check") _ = CheckItemAsync(); };
         _pasted.Tick += (_, _) => { _pasted.Stop(); _ = CheckItemAsync(); };
-        _player.MediaFailed += (_, e) => Say(e.ErrorException.Message, true);
         L.Current.PropertyChanged += LanguageChanged;
         Loaded += async (_, _) => { KeepOnScreen(); await OpenAsync(() => _editor.OpenAsync()); };
         Closed += (_, _) =>
@@ -72,7 +72,7 @@ public partial class LootFilterWindow : FormWindow
             Choose(null);
             SectionList.ItemsSource = RuleList.ItemsSource = GroundDrops.ItemsSource = null;
             ItemResult.Children.Clear();
-            _player.Close();
+            _player?.Close();
         };
     }
 
@@ -522,6 +522,11 @@ public partial class LootFilterWindow : FormWindow
         {
             string? file = look.OwnSound is { } own ? _editor.OwnSound(own) : look.Sound is { } id ? await _editor.SoundAsync(id) : null;
             if (file is null || run != _soundRun) return;
+            if (_player is null)
+            {
+                _player = new MediaPlayer();
+                _player.MediaFailed += (_, e) => Say(e.ErrorException.Message, true);
+            }
             _player.Open(new Uri(file));
             _player.Volume = Math.Clamp(look.Volume / (double)FilterLook.MaxVolume, 0, 1);
             _player.Play();

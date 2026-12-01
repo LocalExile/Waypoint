@@ -27,9 +27,25 @@ public sealed class ClientItemNames
     public bool ClientHas(string keyword)
     {
         if (_words.TryGetValue(keyword, out bool known)) return known;
-        try { known = _client is not null && File.Exists(_client) && File.ReadAllBytes(_client).AsSpan().IndexOf(Encoding.Unicode.GetBytes($"\0{keyword}\0")) >= 0; }
+        try { known = _client is not null && File.Exists(_client) && Holds(_client, Encoding.Unicode.GetBytes($"\0{keyword}\0")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return _words[keyword] = known;
+    }
+
+    /// <summary>Whether a file holds these bytes, read in pieces that overlap by what could be cut between two.</summary>
+    static bool Holds(string path, byte[] bytes)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+        byte[] buffer = new byte[1 << 16];
+        int kept = 0;
+        for (int read; (read = file.Read(buffer, kept, buffer.Length - kept)) > 0;)
+        {
+            var piece = buffer.AsSpan(0, kept + read);
+            if (piece.IndexOf(bytes) >= 0) return true;
+            kept = Math.Min(bytes.Length - 1, piece.Length);
+            piece[^kept..].CopyTo(buffer);
+        }
+        return false;
     }
 
     /// <summary>Whether the client's tables were there to read. Without them every name counts as known.</summary>
@@ -77,7 +93,31 @@ public sealed class ClientItemNames
     public bool Has(FilterNames kind, string value, bool exact) =>
         !_names.TryGetValue(kind, out var n) || (exact ? n.Set.Contains(value) : n.Joined.Contains(value, StringComparison.OrdinalIgnoreCase));
 
-    static readonly Regex Cell = new(@"\s*('(?:[^']|'')*'|[^,)]*)\s*([,)]|$)", RegexOptions.Compiled);
+    /// <summary>These columns of a row <c>(1, 'It''s', NULL, '[2,3]')</c>: only they become strings, and the row is read no
+    /// further than the last of them.</summary>
+    static string?[] Cells(string line, int[] columns)
+    {
+        var found = new string?[columns.Length];
+        int at = 1, last = columns.Max();
+        for (int column = 0; column <= last && at < line.Length; column++)
+        {
+            while (at < line.Length && line[at] == ' ') at++;
+            int start = at;
+            bool text = at < line.Length && line[at] == '\'';
+            if (text)
+                for (at++; at < line.Length; at++)
+                    if (line[at] == '\'')
+                        if (at + 1 < line.Length && line[at + 1] == '\'') at++;
+                        else break;
+            int end = line.AsSpan(at).IndexOfAny(',', ')');
+            int stop = end < 0 ? line.Length : at + end;
+            for (int i = 0; i < columns.Length; i++)
+                if (columns[i] == column)
+                    found[i] = text ? line[(start + 1)..Math.Min(at, line.Length)].Replace("''", "'") : line.AsSpan(start, stop - start).TrimEnd() is "NULL" ? null : line[start..stop].TrimEnd();
+            at = stop + 1;
+        }
+        return found;
+    }
 
     /// <summary>A table's rows, these columns of each: <c>INSERT INTO "T" ("_row", ..., "Name", ...) VALUES</c>, then a row per line.</summary>
     static IEnumerable<string?[]> Rows(string folder, string table, params string[] columns)
@@ -96,14 +136,7 @@ public sealed class ClientItemNames
                     continue;
                 }
                 if (at.Length == 0 || at.Min() < 0 || !line.StartsWith('(')) continue;
-                var cells = new List<string>();
-                for (int from = 1; cells.Count <= at.Max();)
-                {
-                    var m = Cell.Match(line, from);
-                    cells.Add(m.Groups[1].Value);
-                    from = m.Index + m.Length;
-                }
-                yield return [.. at.Select(i => cells[i] is "NULL" ? null : cells[i].StartsWith('\'') ? cells[i][1..^1].Replace("''", "'") : cells[i])];
+                yield return Cells(line, at);
             }
         }
     }
@@ -233,9 +266,15 @@ public static partial class FilterConverter
     }
 
     /// <summary>The line's first word outside a comment, "" for a blank or comment line.</summary>
-    static string Word(string line) => FirstWord().Match(line).Groups[1].Value;
+    static string Word(string line)
+    {
+        int start = 0;
+        while (start < line.Length && char.IsWhiteSpace(line[start])) start++;
+        int end = start;
+        while (end < line.Length && char.IsAsciiLetter(line[end])) end++;
+        return end == start ? "" : line[start..end];
+    }
 
-    [GeneratedRegex(@"^\s*([A-Za-z]+)")] private static partial Regex FirstWord();
     [GeneratedRegex(@"^(Set|Play|Custom|Enable|Disable|Minimap)")] private static partial Regex Style();
     [GeneratedRegex("""^(?<head>\s*[A-Za-z]+\s*(?<op>==|!=|<=|>=|=|<|>|!)?\s*((?<count>\d+)(?=\s))?)(?<values>("[^"]*"|[^#"])*)(?<comment>#.*)?$""")]
     private static partial Regex List();
@@ -360,11 +399,15 @@ public static class LegacyItems
             names.Unlisted.Where(n => !named.Contains(n)).Chunk(150).Select(c => Rule("items", $"BaseType == {FilterSyntax.Quote("", c)}"))
                 .Concat(States.Select(s => s == "AlternateQuality" ? Rule("states", $"{s} True") : Rule("states", $"{s} True", "Rarity <= Rare"))));
 
-        void Insert(int at, IEnumerable<string> rules)
+        void Insert(int at, IEnumerable<FilterBlock> rules)
         {
-            if (at >= 0) filter.Parts.InsertRange(at, FilterDocument.Parse(string.Join("\n", rules)).Parts);
+            if (at >= 0) filter.Parts.InsertRange(at, rules.SelectMany((r, i) => i == 0 ? new object[] { r } : [new FilterText(""), r]));
         }
-        static string Rule(string tier, params string[] conditions) =>
-            $"Show # LocalExile: not a drop this filter knows, kept in sight $type->localexile $tier->{tier}\n" + string.Concat(conditions.Concat(Look).Select(l => $"\t{l}\n"));
+        static FilterBlock Rule(string tier, params string[] conditions)
+        {
+            var block = new FilterBlock { HeaderRest = $" # LocalExile: not a drop this filter knows, kept in sight $type->localexile $tier->{tier}" };
+            block.Lines.AddRange(conditions.Concat(Look).Select(l => l.Split(' ', 2)).Select(l => new FilterLine(l[0], l[1])));
+            return block;
+        }
     }
 }
