@@ -54,6 +54,12 @@
   <data name="Text_0135b37a077c" xml:space="preserve">
     <value>Нет модов, подходящих под поиск.</value>
   </data>
+  <data name="Text_014292057452" xml:space="preserve">
+    <value>Значок на миникарте</value>
+  </data>
+  <data name="Text_017e4fd8b59b" xml:space="preserve">
+    <value>Проиграть звук</value>
+  </data>
   <data name="Text_01846401bd51" xml:space="preserve">
     <value>Скрипты</value>
   </data>
@@ -92,6 +98,9 @@
   </data>
   <data name="Text_01fc520500a2" xml:space="preserve">
     <value>Будут удалены этот аккаунт, все его персонажи и прогресс, а также его личные и гильдейские тайники во всех лигах. Другие аккаунты не изменятся.</value>
+  </data>
+  <data name="Text_020375d0e5c4" xml:space="preserve">
+    <value>Сохранить в игру</value>
   </data>
   <data name="Text_020b463b53f2" xml:space="preserve">
     <value>Старый LocalExile удалён. Старые сохранения остались в {0}.</value>
@@ -261,6 +270,9 @@
   <data name="Text_069d94390a6c" xml:space="preserve">
     <value>Проверить Frida</value>
   </data>
+  <data name="Text_06a5c0387ba8" xml:space="preserve">
+    <value>Импортировано; выполняется перед {0}</value>
+  </data>
   <data name="Text_06aa70c4cbc2" xml:space="preserve">
     <value>LECE успешно удалён.</value>
   </data>
@@ -296,6 +308,9 @@
   </data>
   <data name="Text_0762f1ab76ee" xml:space="preserve">
     <value>Фиксированный список аргументов. Код сборки передаётся через стандартный ввод.</value>
+  </data>
+  <data name="Text_07726fb3dc76" xml:space="preserve">
+    <value>Предметов: {0}</value>
   </data>
   <data name="Text_07a72f39e37a" xml:space="preserve">
     <value>В {0} нет объекта settings</value>
@@ -507,6 +522,9 @@
   <data name="Text_0c7f86506b86" xml:space="preserve">
     <value>Установить зависимость</value>
   </data>
+  <data name="Text_0c9b18bb8669" xml:space="preserve">
+    <value>Выберите правило, чтобы изменить вид и звук его предметов.</value>
+  </data>
   <data name="Text_0c9e7b062660" xml:space="preserve">
     <value>Сотворение чар</value>
   </data>
@@ -669,6 +687,9 @@
   <data name="Text_1026d509da03" xml:space="preserve">
     <value>В {0} нет GameServer.slnx и scripts\dev\live.ps1.</value>
   </data>
+  <data name="Text_102e3677e45d" xml:space="preserve">
+    <value>Создайте свой фильтр предметов на основе NeverSink с нужной строгостью и сохраните его там, где его найдёт игра.</value>
+  </data>
   <data name="Text_10384cde3c85" xml:space="preserve">
     <value>Выберите и проверьте рабочую папку, чтобы увидеть её моды.</value>
   </data>
@@ -740,6 +761,9 @@
   </data>
   <data name="Text_11a6767d5674" xml:space="preserve">
     <value>Готово</value>
+  </data>
+  <data name="Text_11bc449b8f55" xml:space="preserve">
+    <value>Не сохранено в игру: она отклонит такой фильтр. Сначала исправьте это.</value>
   </data>
   <data name="Text_11d3f9b625c9" xml:space="preserve">
     <value>Готово к записи новых загружаемых областей.</value>
@@ -924,8 +948,14 @@
   <data name="Text_1640b0da3e69" xml:space="preserve">
     <value>Проверить сведения</value>
   </data>
+  <data name="Text_16bf144aa29f" xml:space="preserve">
+    <value>Изменения сохранены</value>
+  </data>
   <data name="Text_16cd278f7e3d" xml:space="preserve">
     <value>Всё готово к созданию. Существующие лиги и сохранения будут сохранены.</value>
+  </data>
+  <data name="Text_16ce173795bb" xml:space="preserve">
+    <value>Пятиугольник</value>
   </data>
   <data name="Text_16d36906164f" xml:space="preserve">
     <value>Начать заново с пустого предмета? Изменения в текущем не сохранены.</value>
@@ -1011,6 +1041,12 @@
   <data name="Text_18dd785c42a8" xml:space="preserve">
     <value>{0} · {1} · текст {2}%</value>
   </data>
+  <data name="Text_18f285592896" xml:space="preserve">
+    <value>Коричневый</value>
+  </data>
+  <data name="Text_18fdd549b2ed" xml:space="preserve">
+    <value>Новый</value>
+  </data>
   <data name="Text_1900b478a586" xml:space="preserve">
     <value>Запись областей</value>
   </data>
@@ -1034,6 +1070,12 @@
   </data>
   <data name="Text_19c29440bac8" xml:space="preserve">
     <value>У этого мода нет исходного проекта в выбранном репозитории.</value>
+  </data>
+  <data name="Text_19c810c78191" xml:space="preserve">
+    <value>Каждый предмет выпадает без модов, влияния и гнёзд. Нажмите на подпись, чтобы открыть правило, которое её определяет.</value>
+  </data>
+  <data name="Text_19dd83f11752" xml:space="preserve">
+    <value>Жёлтый</value>
   </data>
   <data name="Text_19f501e2834b" xml:space="preserve">
     <value>Выпадение предметов</value>
@@ -1089,6 +1131,9 @@
   <data name="Text_1aee4597ab3b" xml:space="preserve">
     <value>Создать аккаунт…</value>
   </data>
+  <data name="Text_1af851907331" xml:space="preserve">
+    <value>Размер</value>
+  </data>
   <data name="Text_1af867a6888d" xml:space="preserve">
     <value>Реплики Фауста</value>
   </data>
@@ -1125,6 +1170,9 @@
   </data>
   <data name="Text_1b87fafd9ff1" xml:space="preserve">
     <value>Серверы готовы. «Играть» откроет подготовленный клиент.</value>
+  </data>
+  <data name="Text_1ba974cbad36" xml:space="preserve">
+    <value>Импорт фильтра</value>
   </data>
   <data name="Text_1bcd7cf47289" xml:space="preserve">
     <value>Найдено на этом ПК: {0}.</value>
@@ -1219,6 +1267,9 @@
   <data name="Text_1e13df1c692e" xml:space="preserve">
     <value>Пока без аккаунтов и персонажей. В конце вы создадите аккаунт.</value>
   </data>
+  <data name="Text_1e3332304d9c" xml:space="preserve">
+    <value>Скрывает и дешёвую валюту. Для быстрого фарма.</value>
+  </data>
   <data name="Text_1e38f7b99036" xml:space="preserve">
     <value>Запрошенный репозиторий</value>
   </data>
@@ -1263,6 +1314,9 @@
   </data>
   <data name="Text_1f8d6be4b386" xml:space="preserve">
     <value>Оставить Waypoint работать в трее</value>
+  </data>
+  <data name="Text_1fc0e7076bb4" xml:space="preserve">
+    <value>Крест</value>
   </data>
   <data name="Text_1fca71f81e8b" xml:space="preserve">
     <value>Серебряный ключ</value>
@@ -1796,6 +1850,9 @@
   <data name="Text_2a43880cee01" xml:space="preserve">
     <value>Сохраняет существующие сохранения и параметры из config/runtime.local.ps1. Адаптер v1 поддерживает буквальные присваивания Game_* и стандартные локальные порты. Неподдерживаемые профили отклоняются с пояснением.</value>
   </data>
+  <data name="Text_2a6141e43be0" xml:space="preserve">
+    <value>Изменено</value>
+  </data>
   <data name="Text_2a78025de6aa" xml:space="preserve">
     <value>Выбрать</value>
   </data>
@@ -1934,6 +1991,9 @@
   <data name="Text_2e07253d4cbb" xml:space="preserve">
     <value>Извлечение данных игры</value>
   </data>
+  <data name="Text_2e1a4c07ce94" xml:space="preserve">
+    <value>Строгий</value>
+  </data>
   <data name="Text_2e22ad395b03" xml:space="preserve">
     <value>Перейти на релиз…</value>
   </data>
@@ -1945,6 +2005,9 @@
   </data>
   <data name="Text_2e3e57537a8b" xml:space="preserve">
     <value>Установка Frida в отдельное окружение. Глобальные пакеты не изменяются.</value>
+  </data>
+  <data name="Text_2e5b0ef5b121" xml:space="preserve">
+    <value>Луч</value>
   </data>
   <data name="Text_2e985979a4b9" xml:space="preserve">
     <value>В этой папке LocalExile нет сохранений.</value>
@@ -2062,6 +2125,9 @@
   </data>
   <data name="Text_30b596760dc1" xml:space="preserve">
     <value>Frida установлена, но не загружается. Проверьте вывод установки и попробуйте снова.</value>
+  </data>
+  <data name="Text_30b783c80464" xml:space="preserve">
+    <value>Другой файл…</value>
   </data>
   <data name="Text_30cc92d87a1e" xml:space="preserve">
     <value>Монохромная</value>
@@ -2193,6 +2259,9 @@
   <data name="Text_348e16b56997" xml:space="preserve">
     <value>Waypoint (сборка из исходников)</value>
   </data>
+  <data name="Text_3495e757855a" xml:space="preserve">
+    <value>Белый</value>
+  </data>
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>Отсутствует модуль: {0}. Восстановите его перед изменением этой лиги.</value>
   </data>
@@ -2238,6 +2307,9 @@
   <data name="Text_354dc95ba6ca" xml:space="preserve">
     <value>В PATH есть Python {0}; нужен 3.9 или новее.</value>
   </data>
+  <data name="Text_35583e7c37ff" xml:space="preserve">
+    <value>Открыто, изменено правил: {0}.</value>
+  </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>Играть в LocalExile можно будет только после завершения настройки. Этот мастер можно запустить снова позже.</value>
   </data>
@@ -2279,6 +2351,9 @@
   </data>
   <data name="Text_3680fcad01f4" xml:space="preserve">
     <value>Купели</value>
+  </data>
+  <data name="Text_36cd64ea942f" xml:space="preserve">
+    <value>Преобразовать и сохранить в игру</value>
   </data>
   <data name="Text_36dd3350eceb" xml:space="preserve">
     <value>Загрузка версии игры</value>
@@ -2391,6 +2466,9 @@
   <data name="Text_396d95b10e6a" xml:space="preserve">
     <value>Множитель опыта за каждое убийство (/fast_xp).</value>
   </data>
+  <data name="Text_3984d40c86ba" xml:space="preserve">
+    <value>Фильтр предметов</value>
+  </data>
   <data name="Text_39921a740bf2" xml:space="preserve">
     <value>Перейти</value>
   </data>
@@ -2472,6 +2550,9 @@
   <data name="Text_3b484ad8c5ae" xml:space="preserve">
     <value>Тайный проход</value>
   </data>
+  <data name="Text_3b4bdff339e9" xml:space="preserve">
+    <value>Рамка</value>
+  </data>
   <data name="Text_3b5d8715cb2a" xml:space="preserve">
     <value>Перезапустить Gateway с записью областей? Игра должна быть закрыта. Gateway корректно остановится, затем инструмент будет ждать следующего запуска игры.</value>
   </data>
@@ -2511,6 +2592,9 @@
   </data>
   <data name="Text_3bff23baae1b" xml:space="preserve">
     <value>Выберите папку с клиентом Path of Exile</value>
+  </data>
+  <data name="Text_3c04f76896c5" xml:space="preserve">
+    <value>Моды: {0}</value>
   </data>
   <data name="Text_3c1e7be1b5a0" xml:space="preserve">
     <value>Пароль (не менее 4 символов; Waypoint его не сохраняет)</value>
@@ -2569,6 +2653,9 @@
   <data name="Text_3d502d9e88cc" xml:space="preserve">
     <value>В лиге «Стандарт»; другие лиги доступны на экране создания персонажа в игре</value>
   </data>
+  <data name="Text_3d66893fa3bb" xml:space="preserve">
+    <value>Капля</value>
+  </data>
   <data name="Text_3da865c1058e" xml:space="preserve">
     <value>Настраивает второй LocalExile из исходного кода, который можно менять и собирать самому. Вы можете перенести своих персонажей.</value>
   </data>
@@ -2595,6 +2682,9 @@
   </data>
   <data name="Text_3e0da3007715" xml:space="preserve">
     <value>у {0} нет ни {1}, ни скриптов; ничего не установлено</value>
+  </data>
+  <data name="Text_3e11af69b3c3" xml:space="preserve">
+    <value>Только то, ради чего стоит остановиться. Для сильных сборок.</value>
   </data>
   <data name="Text_3e2d24eda853" xml:space="preserve">
     <value>Git скачивает LocalExile и переключает его ветки</value>
@@ -2890,6 +2980,9 @@
   <data name="Text_46124e023603" xml:space="preserve">
     <value>Звук</value>
   </data>
+  <data name="Text_4644ac536e76" xml:space="preserve">
+    <value>Откройте фильтр FilterBlade или NeverSink, чтобы продолжить его правку здесь. Любой другой фильтр копируется в игру без того, чего этот клиент не знает.</value>
+  </data>
   <data name="Text_464848ad8a15" xml:space="preserve">
     <value>Проверка требований и выбранной установки.</value>
   </data>
@@ -3112,6 +3205,9 @@
   <data name="Text_4b3207d58add" xml:space="preserve">
     <value>Waypoint скачает {0:0} МБ, проверит их и установит поверх текущей версии. Персонажи, ключи и клиент игры сохранятся, а если включено автоматическое резервное копирование, сначала будет сделана копия сохранений. При следующем запуске данные игры могут извлекаться заново.</value>
   </data>
+  <data name="Text_4b62964bf211" xml:space="preserve">
+    <value>Проверить предмет</value>
+  </data>
   <data name="Text_4b6c92ba89e3" xml:space="preserve">
     <value>Порт {0} занят программой {1} (PID {2}). Этот порт нужен {3}.</value>
   </data>
@@ -3295,6 +3391,9 @@
   <data name="Text_4f0424e48178" xml:space="preserve">
     <value>Сохранено: {0}</value>
   </data>
+  <data name="Text_4f1e0bb7ffdd" xml:space="preserve">
+    <value>Убер-строгий</value>
+  </data>
   <data name="Text_4f2210bd5b55" xml:space="preserve">
     <value>Усиленное свойство</value>
   </data>
@@ -3418,6 +3517,9 @@
   <data name="Text_52510d5bd892" xml:space="preserve">
     <value>Эта папка — релиз LocalExile: он уже собран, и исходного кода для сборки в нём нет.</value>
   </data>
+  <data name="Text_5263293fc202" xml:space="preserve">
+    <value>Маленький</value>
+  </data>
   <data name="Text_52656e8104ee" xml:space="preserve">
     <value>Ветка</value>
   </data>
@@ -3499,6 +3601,9 @@
   <data name="Text_547915ae4a87" xml:space="preserve">
     <value>Множитель шанса получить магическое, редкое и уникальное снаряжение.</value>
   </data>
+  <data name="Text_54809688a8ed" xml:space="preserve">
+    <value>Правила, через которые он проходит, по порядку:</value>
+  </data>
   <data name="Text_5493a9520726" xml:space="preserve">
     <value>Буфер обмена занят — повторите</value>
   </data>
@@ -3565,6 +3670,9 @@
   <data name="Text_55f68b111c40" xml:space="preserve">
     <value>Дать LocalExile собственные настройки игры, а у вашей обычной игры останутся свои.</value>
   </data>
+  <data name="Text_5610cd54cfe1" xml:space="preserve">
+    <value>Скрывает слабое снаряжение. Для ранних карт.</value>
+  </data>
   <data name="Text_56115a76823f" xml:space="preserve">
     <value>Шанс дополнительной карты с волшебного монстра</value>
   </data>
@@ -3591,6 +3699,9 @@
   </data>
   <data name="Text_5663485b8c0d" xml:space="preserve">
     <value>Мод отключён.</value>
+  </data>
+  <data name="Text_566755855c8c" xml:space="preserve">
+    <value>Вставьте предмет, скопированный в игре через Ctrl+C. Ctrl+Alt+C добавляет названия свойств.</value>
   </data>
   <data name="Text_5679daa7c55d" xml:space="preserve">
     <value>Кинжал</value>
@@ -3686,6 +3797,9 @@
   </data>
   <data name="Text_595d778513d6" xml:space="preserve">
     <value>Waypoint остаётся в этой папке. Папка мастера настройки, {0}, добавлена в список папок вверху боковой панели: выберите её там, чтобы открыть.</value>
+  </data>
+  <data name="Text_5964d4672956" xml:space="preserve">
+    <value>Мягкий</value>
   </data>
   <data name="Text_59976865a56d" xml:space="preserve">
     <value>Установите .NET 10 SDK; проверка: dotnet --list-sdks</value>
@@ -3831,6 +3945,9 @@
   <data name="Text_5d9389cbbeb3" xml:space="preserve">
     <value>ПОДРОБНОСТИ</value>
   </data>
+  <data name="Text_5dca45bb8160" xml:space="preserve">
+    <value>Этого фильтра больше нет.</value>
+  </data>
   <data name="Text_5dd4cef18a27" xml:space="preserve">
     <value>Вывод live.ps1</value>
   </data>
@@ -3842,6 +3959,9 @@
   </data>
   <data name="Text_5e1858ba70e7" xml:space="preserve">
     <value>Правила для отдельных предметов</value>
+  </data>
+  <data name="Text_5e24fd7f469c" xml:space="preserve">
+    <value>Скрывает явный мусор. Для кампании и первых карт.</value>
   </data>
   <data name="Text_5e72e95aaebe" xml:space="preserve">
     <value>Выбор модов действует во всех лигах. Сохранённый выбор не подтверждает их загрузку на сервере.</value>
@@ -3928,6 +4048,12 @@
   <data name="Text_60540eaada37" xml:space="preserve">
     <value>LocalExile.exe: запускает серверы, затем игру</value>
   </data>
+  <data name="Text_6062652e10dd" xml:space="preserve">
+    <value>Непрозрачность</value>
+  </data>
+  <data name="Text_6070906b553d" xml:space="preserve">
+    <value>Не найдена программа для воспроизведения звуков: установите ffplay, pw-play или paplay.</value>
+  </data>
   <data name="Text_6073ce437aaa" xml:space="preserve">
     <value>Этот DepotDownloader не совпадает с выпуском, который ожидает Waypoint, поэтому он не использован.</value>
   </data>
@@ -4008,6 +4134,9 @@
   </data>
   <data name="Text_61b04b5fb05f" xml:space="preserve">
     <value>Перезапустить игру</value>
+  </data>
+  <data name="Text_61c6bde84f02" xml:space="preserve">
+    <value>Открыть редактор фильтра</value>
   </data>
   <data name="Text_61d64d38cb24" xml:space="preserve">
     <value>Добавляет на боковую панель переключатель «Простой | Расширенный». В расширенном режиме есть серверы, ветки и запросы на слияние, резервные копии, производительность, журналы и консоль.</value>
@@ -4215,6 +4344,9 @@
   <data name="Text_667f64085762" xml:space="preserve">
     <value>Выбрать PR</value>
   </data>
+  <data name="Text_66a37eb59f1a" xml:space="preserve">
+    <value>Сохранено: {0}.</value>
+  </data>
   <data name="Text_66b06e996553" xml:space="preserve">
     <value>Рост</value>
   </data>
@@ -4328,6 +4460,9 @@
   </data>
   <data name="Text_68a30385dbf5" xml:space="preserve">
     <value>Для любой схемы доступны светлая, тёмная и системная темы.</value>
+  </data>
+  <data name="Text_68d50a81934f" xml:space="preserve">
+    <value>Полустрогий</value>
   </data>
   <data name="Text_68e7e2420b8e" xml:space="preserve">
     <value>Пароль аккаунта: с ним dev host выполняет вход</value>
@@ -4443,6 +4578,9 @@
   <data name="Text_6c6d375befb8" xml:space="preserve">
     <value>Некоторые ваши папки или программы недоступны</value>
   </data>
+  <data name="Text_6c776020c4ae" xml:space="preserve">
+    <value>В основном ценные предметы. Для красных карт.</value>
+  </data>
   <data name="Text_6cc01aa057db" xml:space="preserve">
     <value>Больше не предлагать этих персонажей?</value>
   </data>
@@ -4460,6 +4598,9 @@
   </data>
   <data name="Text_6d3add9cf2ef" xml:space="preserve">
     <value>значения вне тира</value>
+  </data>
+  <data name="Text_6d784d95c638" xml:space="preserve">
+    <value>Размер шрифта</value>
   </data>
   <data name="Text_6d7beeefb57a" xml:space="preserve">
     <value>Создать профиль</value>
@@ -4632,6 +4773,9 @@
   <data name="Text_718c45696575" xml:space="preserve">
     <value>Новее</value>
   </data>
+  <data name="Text_71988c4d8e08" xml:space="preserve">
+    <value>Текст</value>
+  </data>
   <data name="Text_71c4cf22a93b" xml:space="preserve">
     <value>Без проверки данных</value>
   </data>
@@ -4671,6 +4815,9 @@
   <data name="Text_726c2b850161" xml:space="preserve">
     <value>Меняется интерфейс Waypoint. Названия репозиториев, пути, хеши коммитов, игровые команды и необработанные журналы остаются без перевода.</value>
   </data>
+  <data name="Text_726e03f09bb4" xml:space="preserve">
+    <value>Воздушный змей</value>
+  </data>
   <data name="Text_7296e5b27d37" xml:space="preserve">
     <value>{0} больше не существует.</value>
   </data>
@@ -4682,6 +4829,9 @@
   </data>
   <data name="Text_72e9a59f5a1d" xml:space="preserve">
     <value>Порт</value>
+  </data>
+  <data name="Text_72ef75b753c6" xml:space="preserve">
+    <value>В Waypoint ещё нет копии LocalExile с клиентом.</value>
   </data>
   <data name="Text_72f399f8decf" xml:space="preserve">
     <value>{0} (только прибытие)</value>
@@ -4712,6 +4862,9 @@
   </data>
   <data name="Text_738060ca8527" xml:space="preserve">
     <value>Пока работает служба входа, Gateway или служба аккаунтов LocalExile, доступен только просмотр. Остановите службы, закройте игру и обновите данные. Ничего не изменено.</value>
+  </data>
+  <data name="Text_7383d6dc80ff" xml:space="preserve">
+    <value>Поиск правил и предметов</value>
   </data>
   <data name="Text_738e4bcc0aee" xml:space="preserve">
     <value>клиент: {0}, {1}</value>
@@ -4767,6 +4920,9 @@
   <data name="Text_750af77aa42e" xml:space="preserve">
     <value>Используется</value>
   </data>
+  <data name="Text_7514d556c2e3" xml:space="preserve">
+    <value>Ценная валюта</value>
+  </data>
   <data name="Text_7528568ac56b" xml:space="preserve">
     <value>Не удалось собрать игровые данные включённых модов, поэтому в игре они могут отсутствовать или работать неправильно: {0}</value>
   </data>
@@ -4775,6 +4931,9 @@
   </data>
   <data name="Text_7564fc0c0253" xml:space="preserve">
     <value>Импорт папки dist…</value>
+  </data>
+  <data name="Text_758588c3e1a5" xml:space="preserve">
+    <value>В вашем правиле {0} есть то, чего игра не знает: {1}</value>
   </data>
   <data name="Text_758f487fe8e9" xml:space="preserve">
     <value>Инвентарь</value>
@@ -4788,11 +4947,17 @@
   <data name="Text_75adbad9edb8" xml:space="preserve">
     <value>1 мин</value>
   </data>
+  <data name="Text_75bed758de0b" xml:space="preserve">
+    <value>Гадальные карты</value>
+  </data>
   <data name="Text_75d79f0a2f2e" xml:space="preserve">
     <value>Нет несохранённых изменений.</value>
   </data>
   <data name="Text_76087b2f89df" xml:space="preserve">
     <value>Получать последние изменения?</value>
+  </data>
+  <data name="Text_76248e287650" xml:space="preserve">
+    <value>Возможно, {0}?</value>
   </data>
   <data name="Text_762be0980f1c" xml:space="preserve">
     <value>LocalExile получит собственные в {0}: это копия ваших обычных настроек без данных для входа, с режимом работы сети «Синхронизация». Файлы вашей обычной игры не изменятся.</value>
@@ -4844,6 +5009,9 @@
   </data>
   <data name="Text_76f82c7438fc" xml:space="preserve">
     <value>Команды проходят через игровой клиент (scripts/dev/client_control.py): сначала запустите игру и войдите в область.</value>
+  </data>
+  <data name="Text_77042e79beef" xml:space="preserve">
+    <value>Предмет, скопированный в игре, начинается с «Item Class:», а этот текст нет.</value>
   </data>
   <data name="Text_770cd9979c26" xml:space="preserve">
     <value>Игровые данные</value>
@@ -4908,6 +5076,9 @@
   <data name="Text_78d97e1e27cc" xml:space="preserve">
     <value>Горгульи</value>
   </data>
+  <data name="Text_78e7771b8b46" xml:space="preserve">
+    <value>Оранжевый</value>
+  </data>
   <data name="Text_78f253f7422a" xml:space="preserve">
     <value>ключи входа (шаг 4)</value>
   </data>
@@ -4940,6 +5111,9 @@
   </data>
   <data name="Text_798ca2ce18bf" xml:space="preserve">
     <value>Создать аккаунт</value>
+  </data>
+  <data name="Text_79a6546ed325" xml:space="preserve">
+    <value>Уровень камня {0}</value>
   </data>
   <data name="Text_79c2f38c55c2" xml:space="preserve">
     <value>Копировать сведения о карте</value>
@@ -5055,6 +5229,9 @@
   <data name="Text_7c5cd03233bd" xml:space="preserve">
     <value>{0}: выберите от {1} до {2}</value>
   </data>
+  <data name="Text_7c6267882922" xml:space="preserve">
+    <value>Только временные лучи</value>
+  </data>
   <data name="Text_7c6e4479d407" xml:space="preserve">
     <value>Не отображается при создании персонажа</value>
   </data>
@@ -5096,6 +5273,9 @@
   </data>
   <data name="Text_7d457621ab87" xml:space="preserve">
     <value>Лигу, входящую в этот релиз, здесь нельзя скрыть или показать: обновление LocalExile отменит это изменение.</value>
+  </data>
+  <data name="Text_7d465fb9b931" xml:space="preserve">
+    <value>Фиолетовый</value>
   </data>
   <data name="Text_7d9eb7acb13e" xml:space="preserve">
     <value>Закрыть</value>
@@ -5310,6 +5490,9 @@
   <data name="Text_8374df636073" xml:space="preserve">
     <value>Тайники контрабандистов и их добыча.</value>
   </data>
+  <data name="Text_83803e58e024" xml:space="preserve">
+    <value>У Waypoint ещё нет папки LocalExile с названиями предметов клиента, поэтому проверить другой фильтр нельзя.</value>
+  </data>
   <data name="Text_838557924a5c" xml:space="preserve">
     <value>Резервное копирование</value>
   </data>
@@ -5357,6 +5540,9 @@
   </data>
   <data name="Text_8451b0247817" xml:space="preserve">
     <value>Нужен клиент Path of Exile, с которым работает LocalExile: ваша автономная установка или установка Steam, либо клиент, загруженный из Steam после этого мастера.</value>
+  </data>
+  <data name="Text_84652e44df2e" xml:space="preserve">
+    <value>Предпросмотр выпадения</value>
   </data>
   <data name="Text_848e96567d6b" xml:space="preserve">
     <value>Мощь</value>
@@ -5429,6 +5615,9 @@
   </data>
   <data name="Text_865fa5f68659" xml:space="preserve">
     <value>Настройки не предоставлены для Waypoint</value>
+  </data>
+  <data name="Text_866956901fd1" xml:space="preserve">
+    <value>Все файлы</value>
   </data>
   <data name="Text_86a8e432b7e3" xml:space="preserve">
     <value>Сохранённых предметов пока нет. Соберите предмет и нажмите «Сохранить».</value>
@@ -5514,6 +5703,9 @@
   <data name="Text_887d20992895" xml:space="preserve">
     <value>Красный цвет темы</value>
   </data>
+  <data name="Text_889063757ff8" xml:space="preserve">
+    <value>Часть фильтра от мода не используется: {0}</value>
+  </data>
   <data name="Text_889cb7596e7f" xml:space="preserve">
     <value>Выбрать цвет…</value>
   </data>
@@ -5540,6 +5732,9 @@
   </data>
   <data name="Text_88ebcf1f69a8" xml:space="preserve">
     <value>Подготовить существующую копию клиента средствами Auth и Patch из LocalExile. Текущие ключи входа сохраняются. Проверенный поддерживаемый PathOfExile.exe (в Steam: PathOfExileSteam.exe) может обновить устаревшие Game.exe и его исправленную копию; сначала создаются резервные копии прежних исполняемых файлов. Клиенты, подключённые ссылкой, не изменяются.</value>
+  </data>
+  <data name="Text_88ee90bc2e34" xml:space="preserve">
+    <value>Показывать скрытые</value>
   </data>
   <data name="Text_88fccfb10a8d" xml:space="preserve">
     <value>Выполняется {0} …</value>
@@ -5607,11 +5802,17 @@
   <data name="Text_8a91c3ae834f" xml:space="preserve">
     <value>Случайное зерно</value>
   </data>
+  <data name="Text_8aae8854ecda" xml:space="preserve">
+    <value>Звуки оповещения недоступны: {0}</value>
+  </data>
   <data name="Text_8ad2eaa716dc" xml:space="preserve">
     <value>Для доступной для игры лиги необходим модуль Game.</value>
   </data>
   <data name="Text_8ad920a3b55b" xml:space="preserve">
     <value>Создатель</value>
+  </data>
+  <data name="Text_8af27af8c4ed" xml:space="preserve">
+    <value>Не удалось скачать основной фильтр; он нужен один раз. Проверьте подключение и попробуйте снова. ({0})</value>
   </data>
   <data name="Text_8b10a3945dee" xml:space="preserve">
     <value>Контент лиги</value>
@@ -5657,6 +5858,9 @@
   </data>
   <data name="Text_8b9d213abe27" xml:space="preserve">
     <value>Лига Выживших. Выдержите натиск чудовищ: умения применяются автоматически, а каждый уровень забега позволяет выбрать улучшение.</value>
+  </data>
+  <data name="Text_8bb27b6b5a37" xml:space="preserve">
+    <value>Уровень карты {0}</value>
   </data>
   <data name="Text_8bc9335f3b83" xml:space="preserve">
     <value>Восстановить выбор модов…</value>
@@ -5756,6 +5960,9 @@
   </data>
   <data name="Text_8e5407e6fdc9" xml:space="preserve">
     <value>Переименовать профиль</value>
+  </data>
+  <data name="Text_8e588cd18774" xml:space="preserve">
+    <value>Средний</value>
   </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>Шаг</value>
@@ -5928,11 +6135,17 @@
   <data name="Text_92fef4d42c37" xml:space="preserve">
     <value>Соберите мод или установите его DLL.</value>
   </data>
+  <data name="Text_93259e897470" xml:space="preserve">
+    <value>Отключено правил: {0}. В этом клиенте нет того, для чего они.</value>
+  </data>
   <data name="Text_9329251b6993" xml:space="preserve">
     <value>Все классы</value>
   </data>
   <data name="Text_932fe5163220" xml:space="preserve">
     <value>Журналы операций и резервные копии сохранений</value>
+  </data>
+  <data name="Text_9330a8301f5c" xml:space="preserve">
+    <value>Не наверняка: по скопированному тексту нельзя понять, сработают ли в игре эти правила:</value>
   </data>
   <data name="Text_933894a8dd7d" xml:space="preserve">
     <value>Набор предметов</value>
@@ -6030,6 +6243,9 @@
   </data>
   <data name="Text_95582a588b34" xml:space="preserve">
     <value>PR #{0} (будет получен при активации)</value>
+  </data>
+  <data name="Text_957064d14820" xml:space="preserve">
+    <value>Название фильтра</value>
   </data>
   <data name="Text_9575a529260a" xml:space="preserve">
     <value>Оформление и доступность</value>
@@ -6158,6 +6374,9 @@
   <data name="Text_97bc1cb9f0ad" xml:space="preserve">
     <value>Перенести персонажей в «Новейшую»?</value>
   </data>
+  <data name="Text_97d4be896069" xml:space="preserve">
+    <value>Условия</value>
+  </data>
   <data name="Text_9814c443a469" xml:space="preserve">
     <value>При выходе Waypoint сначала остановит службы этой рабочей копии. Если игра открыта, можно отменить выход или оставить всё работающим.</value>
   </data>
@@ -6190,6 +6409,9 @@
   </data>
   <data name="Text_989176ed75d6" xml:space="preserve">
     <value>Остановить запись</value>
+  </data>
+  <data name="Text_989ca362f8b0" xml:space="preserve">
+    <value>Выберите его в списке фильтров предметов в настройках игры; если он уже выбран, перезагрузите его там.</value>
   </data>
   <data name="Text_98a95c9d60d7" xml:space="preserve">
     <value>Для функции «{0}» нужна Frida, чтобы взаимодействовать с запущенной игрой. Для обычной игры Frida не требуется. Установить её в эту папку LocalExile? Глобальные пакеты Python не изменятся.</value>
@@ -6303,6 +6525,9 @@
   <data name="Text_9b252a463c86" xml:space="preserve">
     <value>{0} всё ещё выполняется. Дождитесь завершения.</value>
   </data>
+  <data name="Text_9b3f542ba70a" xml:space="preserve">
+    <value>Скрывает очень мало. Для нового персонажа или чтобы видеть почти всё.</value>
+  </data>
   <data name="Text_9b41ba20b8a3" xml:space="preserve">
     <value>Не загружен</value>
   </data>
@@ -6326,6 +6551,9 @@
   </data>
   <data name="Text_9bd7a07b82a0" xml:space="preserve">
     <value>Данные Waypoint</value>
+  </data>
+  <data name="Text_9be4c2cc5bfe" xml:space="preserve">
+    <value>Удалить «{0}» из Waypoint? Копия, уже сохранённая в игру, останется.</value>
   </data>
   <data name="Text_9bf1a4ccdf90" xml:space="preserve">
     <value>Выберите область.</value>
@@ -6429,6 +6657,9 @@
   <data name="Text_9dc3902589e5" xml:space="preserve">
     <value>Настройки сохранены. У каждой настройки указано, когда она применяется.</value>
   </data>
+  <data name="Text_9dd3dffd54c4" xml:space="preserve">
+    <value>Выберите фильтр предметов</value>
+  </data>
   <data name="Text_9dee1c0ed39e" xml:space="preserve">
     <value>Атлас</value>
   </data>
@@ -6528,6 +6759,9 @@
   <data name="Text_a01e3a76d9b3" xml:space="preserve">
     <value>Обновление игровых данных</value>
   </data>
+  <data name="Text_a0252691b5dc" xml:space="preserve">
+    <value>Треугольник</value>
+  </data>
   <data name="Text_a03efc4496c5" xml:space="preserve">
     <value>Проверки выполняются локально. Данные игры и учётных записей не отправляются.</value>
   </data>
@@ -6551,6 +6785,9 @@
   </data>
   <data name="Text_a0c561f9ecd0" xml:space="preserve">
     <value>Запуск игры</value>
+  </data>
+  <data name="Text_a0de5719f595" xml:space="preserve">
+    <value>Вид</value>
   </data>
   <data name="Text_a0e63d7c7125" xml:space="preserve">
     <value>Не сейчас</value>
@@ -6581,6 +6818,9 @@
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>ПАМЯТЬ</value>
+  </data>
+  <data name="Text_a29c13b95838" xml:space="preserve">
+    <value>Временный</value>
   </data>
   <data name="Text_a2b0e1cca90c" xml:space="preserve">
     <value>Перезагрузить включённый мод и зависимые от него моды.</value>
@@ -6629,6 +6869,9 @@
   </data>
   <data name="Text_a390f2eec6ba" xml:space="preserve">
     <value>{0} теперь полная и сохранена в этой папке.</value>
+  </data>
+  <data name="Text_a3958ccda27a" xml:space="preserve">
+    <value>Ни одно правило не подходит; игра покажет предмет без оформления.</value>
   </data>
   <data name="Text_a3986c49db0d" xml:space="preserve">
     <value>PowerShell 7 выполняет скрипты сборки и настройки LocalExile</value>
@@ -6726,6 +6969,9 @@
   <data name="Text_a52a8ef55340" xml:space="preserve">
     <value>Переключиться на #{0}</value>
   </data>
+  <data name="Text_a537b0002d62" xml:space="preserve">
+    <value>Очень строгий</value>
+  </data>
   <data name="Text_a540e34f130b" xml:space="preserve">
     <value>Область: {0} ({1})</value>
   </data>
@@ -6764,6 +7010,9 @@
   </data>
   <data name="Text_a5eeb9656c5c" xml:space="preserve">
     <value>Подготовка локальной службы учётных записей для этой установки.</value>
+  </data>
+  <data name="Text_a5f17fa7132b" xml:space="preserve">
+    <value>Перевёрнутый дом</value>
   </data>
   <data name="Text_a5f1e44d94f8" xml:space="preserve">
     <value>Древо умений</value>
@@ -6866,6 +7115,9 @@
   </data>
   <data name="Text_a7ea0fd7015f" xml:space="preserve">
     <value>Резервная копия создана.</value>
+  </data>
+  <data name="Text_a7edf82e783a" xml:space="preserve">
+    <value>Звук {0}</value>
   </data>
   <data name="Text_a80983dbe5df" xml:space="preserve">
     <value>Нужны запущенный Gateway, включённый собранный мод и клиент в игровой области (Python + Frida).</value>
@@ -6978,6 +7230,9 @@
   <data name="Text_ab744cb0b649" xml:space="preserve">
     <value>Waypoint не удалось удалить старый LocalExile: {0}</value>
   </data>
+  <data name="Text_ab80540d98d2" xml:space="preserve">
+    <value>Большой</value>
+  </data>
   <data name="Text_ab87e80fe726" xml:space="preserve">
     <value>Введите пароль и код Steam Guard в открывшемся окне. Waypoint их не видит.</value>
   </data>
@@ -7008,6 +7263,9 @@
   <data name="Text_ac15c0c9a3e0" xml:space="preserve">
     <value>Показаны первые 1000 открытых PR. Введите номер другого PR, чтобы получить его.</value>
   </data>
+  <data name="Text_ac20a57bfde0" xml:space="preserve">
+    <value>Скрыть</value>
+  </data>
   <data name="Text_ac23ab480ba3" xml:space="preserve">
     <value>При включении погибший персонаж Безжалостного режима с одной жизнью отправляется в Бездну и становится недоступен. При отключении он переходит в родительскую лигу.</value>
   </data>
@@ -7025,6 +7283,9 @@
   </data>
   <data name="Text_acb4bce11dae" xml:space="preserve">
     <value>Выполняется операция с рабочей папкой.</value>
+  </data>
+  <data name="Text_acb6e5cc77f7" xml:space="preserve">
+    <value>Правила на языке фильтров игры — для того, чего нет в разделах. Новые идут первыми, раньше всех остальных.</value>
   </data>
   <data name="Text_acd55603f697" xml:space="preserve">
     <value>Выберите папку LECE dist/win-x64</value>
@@ -7203,6 +7464,9 @@
   <data name="Text_b0ebcb44a8da" xml:space="preserve">
     <value>Настройки не сохранены</value>
   </data>
+  <data name="Text_b10fb966d720" xml:space="preserve">
+    <value>Громкость</value>
+  </data>
   <data name="Text_b11ebb313cb0" xml:space="preserve">
     <value>Нужен перезапуск Gateway</value>
   </data>
@@ -7260,6 +7524,9 @@
   <data name="Text_b2879dfbe9a4" xml:space="preserve">
     <value>Множитель скорости следования, сбора и возвращения. 1 — обычная скорость, 2 — двойная.</value>
   </data>
+  <data name="Text_b29095c0eebf" xml:space="preserve">
+    <value>Куда попадают эти предметы при обычном выпадении на уровне области {0}</value>
+  </data>
   <data name="Text_b291f6978e5e" xml:space="preserve">
     <value>Гнёзда по умолчанию; например RRGB — 4 связанных, RR GB — две пары</value>
   </data>
@@ -7280,6 +7547,9 @@
   </data>
   <data name="Text_b2cc39e00968" xml:space="preserve">
     <value>Службы запущены.</value>
+  </data>
+  <data name="Text_b2cc431672b1" xml:space="preserve">
+    <value>Постоянный луч издаёт тихий зацикленный звук рядом с предметом, пока его не подберут. Временный луч виден только в момент выпадения и не звучит.</value>
   </data>
   <data name="Text_b2d54e04976a" xml:space="preserve">
     <value>Клиент подготовлен.</value>
@@ -7334,6 +7604,9 @@
   </data>
   <data name="Text_b43c089ad433" xml:space="preserve">
     <value>LocalExile {0} не найден среди выпусков.</value>
+  </data>
+  <data name="Text_b455784ab530" xml:space="preserve">
+    <value>Обычный</value>
   </data>
   <data name="Text_b45a804aa67c" xml:space="preserve">
     <value>Не запускайте игру и службы LocalExile до завершения изменения.</value>
@@ -7401,6 +7674,9 @@
   <data name="Text_b629ab907e2a" xml:space="preserve">
     <value>По одному в строке.</value>
   </data>
+  <data name="Text_b639c243cebd" xml:space="preserve">
+    <value>Ромб</value>
+  </data>
   <data name="Text_b63f1f48f79d" xml:space="preserve">
     <value>60 мин</value>
   </data>
@@ -7430,6 +7706,9 @@
   </data>
   <data name="Text_b6b099ac3763" xml:space="preserve">
     <value>Цветовое восприятие</value>
+  </data>
+  <data name="Text_b6b1a30f08c7" xml:space="preserve">
+    <value>Смесь с карты</value>
   </data>
   <data name="Text_b6cd626295f1" xml:space="preserve">
     <value>Предмет: {0}</value>
@@ -7469,6 +7748,9 @@
   </data>
   <data name="Text_b7d1e0571f80" xml:space="preserve">
     <value>Не удалось проверить рабочую папку. Устраните проблему в настройках и обновите состояние.</value>
+  </data>
+  <data name="Text_b7e3e4aa4257" xml:space="preserve">
+    <value>Отключить</value>
   </data>
   <data name="Text_b7ef99f143b7" xml:space="preserve">
     <value>Игровой модуль · {0}</value>
@@ -7548,6 +7830,9 @@
   <data name="Text_b92ac53c0758" xml:space="preserve">
     <value>{0} — не папка, которую Waypoint может прочитать</value>
   </data>
+  <data name="Text_b93d3bcecff5" xml:space="preserve">
+    <value>Круг</value>
+  </data>
   <data name="Text_b949c922b6ef" xml:space="preserve">
     <value>Git</value>
   </data>
@@ -7571,6 +7856,9 @@
   </data>
   <data name="Text_ba183803c449" xml:space="preserve">
     <value>Ваши учётные записи, персонажи и тайник из {0} копируются сюда; та папка только читается. Собственные данные этого релиза сначала сохраняются в резервную копию и откладываются.</value>
+  </data>
+  <data name="Text_ba19e9c3d5f4" xml:space="preserve">
+    <value>Красный</value>
   </data>
   <data name="Text_ba2cad95033e" xml:space="preserve">
     <value>#{0} — из форка</value>
@@ -7629,8 +7917,14 @@
   <data name="Text_bb213b706609" xml:space="preserve">
     <value>Сейчас ни одна лига не использует этот модуль.</value>
   </data>
+  <data name="Text_bb4f5d64a99b" xml:space="preserve">
+    <value>«{0}» — неизвестный редактору базовый тип; фильтр видит его как написано.</value>
+  </data>
   <data name="Text_bb5e603fa102" xml:space="preserve">
     <value>Далее выберите модули и проверьте свою лигу.</value>
+  </data>
+  <data name="Text_bb5e6ee5e7fd" xml:space="preserve">
+    <value>Закрыть без сохранения</value>
   </data>
   <data name="Text_bb612d263d60" xml:space="preserve">
     <value>АВТОР</value>
@@ -7677,6 +7971,9 @@
   <data name="Text_bc31a9393a79" xml:space="preserve">
     <value>live.ps1 -Only {0}: собирает и запускает</value>
   </data>
+  <data name="Text_bc4c25e7fa02" xml:space="preserve">
+    <value>Значок на миникарте и луч</value>
+  </data>
   <data name="Text_bc5cf0efe679" xml:space="preserve">
     <value>режим работы сети «Рассинхронизация»</value>
   </data>
@@ -7712,6 +8009,9 @@
   </data>
   <data name="Text_bd37103a446e" xml:space="preserve">
     <value>Перенаправленные пути настроек не поддерживаются.</value>
+  </data>
+  <data name="Text_bd38ed773240" xml:space="preserve">
+    <value>Розовый</value>
   </data>
   <data name="Text_bd44702b0d22" xml:space="preserve">
     <value>Ссылка: используемая папка запускает игру из папки этого клиента. Ничего не копируется, и что меняется там, меняется и здесь.</value>
@@ -7761,11 +8061,23 @@
   <data name="Text_be8d6dcfc5d9" xml:space="preserve">
     <value>Открыть «Клиент игры»</value>
   </data>
+  <data name="Text_be9fe3b7112e" xml:space="preserve">
+    <value>Большая часть этого фильтра — для того, чего нет в этом клиенте. Возможно, это фильтр для Path of Exile 2.</value>
+  </data>
   <data name="Text_bea0d2e14dfa" xml:space="preserve">
     <value>Время бездействия в секундах, после которого управление возвращается обычному ИИ.</value>
   </data>
+  <data name="Text_beb8194bc458" xml:space="preserve">
+    <value>Переместить в</value>
+  </data>
+  <data name="Text_bed79361ea53" xml:space="preserve">
+    <value>Добавить правило</value>
+  </data>
   <data name="Text_bed8374efd88" xml:space="preserve">
     <value>Gateway работает без отслеживания изменений. Остановите серверы, чтобы изменить режим запуска.</value>
+  </data>
+  <data name="Text_bef0f6f28c5f" xml:space="preserve">
+    <value>Фильтры предметов</value>
   </data>
   <data name="Text_bef228d2176d" xml:space="preserve">
     <value>Скопировать игровой клиент</value>
@@ -7781,6 +8093,9 @@
   </data>
   <data name="Text_bf0983d8b412" xml:space="preserve">
     <value>Отслеживаемые файлы не изменены</value>
+  </data>
+  <data name="Text_bf6124f24491" xml:space="preserve">
+    <value>Строгость</value>
   </data>
   <data name="Text_bf79e7f0c6d3" xml:space="preserve">
     <value>Файл Client/version.dll отсутствует. Переустановите LECE.</value>
@@ -7836,6 +8151,9 @@
   <data name="Text_c0fa1dcd67a3" xml:space="preserve">
     <value>Готовое останется готовым, а незавершённая копия сохранена. «Продолжить» начнёт с этого места — сейчас или в другой день.</value>
   </data>
+  <data name="Text_c11092bc0861" xml:space="preserve">
+    <value>Квадрат</value>
+  </data>
   <data name="Text_c11b0d3fa16e" xml:space="preserve">
     <value>Сбор золота питомцем</value>
   </data>
@@ -7856,6 +8174,9 @@
   </data>
   <data name="Text_c141faa80e43" xml:space="preserve">
     <value>Огонь</value>
+  </data>
+  <data name="Text_c168ad395cd7" xml:space="preserve">
+    <value>В копии нет названий модов: копируйте через Ctrl+Alt+C для правил, проверяющих моды.</value>
   </data>
   <data name="Text_c176bcfe0c3f" xml:space="preserve">
     <value>У LocalExile пока нет выпуска для загрузки.</value>
@@ -7979,6 +8300,9 @@
   </data>
   <data name="Text_c4f598c6c316" xml:space="preserve">
     <value>Шаг 2 из 2 · Модули и проверка</value>
+  </data>
+  <data name="Text_c4fd0e46ae2d" xml:space="preserve">
+    <value>Пропущено, в этой игре их нет: {0}</value>
   </data>
   <data name="Text_c50440e0e411" xml:space="preserve">
     <value>Мебель</value>
@@ -8155,6 +8479,9 @@
   <data name="Text_c8b5d313ef89" xml:space="preserve">
     <value>Эта копия уйдёт с проверенной версии на последние изменения LocalExile, и «Играть» будет обновлять её каждый день. Новые изменения не проверены, и что-то может сломаться. Сначала будет создана резервная копия ваших сохранений.</value>
   </data>
+  <data name="Text_c8b71c545d0e" xml:space="preserve">
+    <value>Открыть в редакторе</value>
+  </data>
   <data name="Text_c8d3fc567bbc" xml:space="preserve">
     <value>Защита</value>
   </data>
@@ -8303,6 +8630,12 @@
   </data>
   <data name="Text_cc60bacb8e65" xml:space="preserve">
     <value>Общие для всех лиг, в которых работает этот мод.</value>
+  </data>
+  <data name="Text_cc813a147bc7" xml:space="preserve">
+    <value>Определяется правилом, которого нет в редакторе: {0}</value>
+  </data>
+  <data name="Text_cc8c6921190f" xml:space="preserve">
+    <value>Этот файл — не фильтр предметов.</value>
   </data>
   <data name="Text_cc94d46f213b" xml:space="preserve">
     <value>Удалить старый…</value>
@@ -8472,6 +8805,9 @@
   <data name="Text_d198ed30d09b" xml:space="preserve">
     <value>Отпечаток</value>
   </data>
+  <data name="Text_d1a0b329a72b" xml:space="preserve">
+    <value>Добавить предмет</value>
+  </data>
   <data name="Text_d1a239232b1f" xml:space="preserve">
     <value>Смерть в Беспощадном режиме отправляет в Бездну</value>
   </data>
@@ -8514,6 +8850,9 @@
   <data name="Text_d2501e49d43a" xml:space="preserve">
     <value>Сколько заявок игрок может держать открытыми одновременно.</value>
   </data>
+  <data name="Text_d25b4f9d54c0" xml:space="preserve">
+    <value>Уникальные</value>
+  </data>
   <data name="Text_d28f5e178579" xml:space="preserve">
     <value>Папка клиента</value>
   </data>
@@ -8553,6 +8892,9 @@
   <data name="Text_d3d8d0a92084" xml:space="preserve">
     <value>Настройки лиги</value>
   </data>
+  <data name="Text_d3ed59cb8331" xml:space="preserve">
+    <value>Убер+ строгий</value>
+  </data>
   <data name="Text_d40afb35e5e4" xml:space="preserve">
     <value>Входит в собственный набор этой лиги. Перед отключением будет запрошено подтверждение.</value>
   </data>
@@ -8574,6 +8916,9 @@
   <data name="Text_d47d7cb0e4f8" xml:space="preserve">
     <value>Ещё</value>
   </data>
+  <data name="Text_d486dfbd5fb5" xml:space="preserve">
+    <value>Зелёный</value>
+  </data>
   <data name="Text_d48776dd109e" xml:space="preserve">
     <value>95-й перцентиль худшей секунды за период (сервер публикует квантили посекундно)</value>
   </data>
@@ -8582,6 +8927,9 @@
   </data>
   <data name="Text_d4a64eb66e6c" xml:space="preserve">
     <value>Отключить инструмент сейчас. Пока опция включена, запись возобновится при следующем нажатии «Играть».</value>
+  </data>
+  <data name="Text_d4ac58091b02" xml:space="preserve">
+    <value>Серый</value>
   </data>
   <data name="Text_d4b1ea5708dd" xml:space="preserve">
     <value>Обзор</value>
@@ -8726,6 +9074,9 @@
   </data>
   <data name="Text_d82d265d278c" xml:space="preserve">
     <value>Устанавливает или открывает опубликованный релиз LocalExile. Персонажи у него свои; те, что есть здесь, остаются в этой папке.</value>
+  </data>
+  <data name="Text_d83696c88df7" xml:space="preserve">
+    <value>продолжает</value>
   </data>
   <data name="Text_d8385b4d9377" xml:space="preserve">
     <value>Множитель числа предметов за каждое убийство.</value>
@@ -8880,6 +9231,9 @@
   <data name="Text_dc6f1e6e5f8d" xml:space="preserve">
     <value>Редкость свойств зависит от редкости предмета</value>
   </data>
+  <data name="Text_dc80a67dcee1" xml:space="preserve">
+    <value>Этих звуковых файлов нет в папке фильтров игры, поэтому они не прозвучат: {0}</value>
+  </data>
   <data name="Text_dc917e8febb2" xml:space="preserve">
     <value>Святилища</value>
   </data>
@@ -8894,6 +9248,9 @@
   </data>
   <data name="Text_dcb3e1c00e79" xml:space="preserve">
     <value>Знания</value>
+  </data>
+  <data name="Text_dcc5c442d966" xml:space="preserve">
+    <value>Скрыто: {0}</value>
   </data>
   <data name="Text_dcd1d5223f73" xml:space="preserve">
     <value>Имя</value>
@@ -8925,6 +9282,9 @@
   <data name="Text_dd543c81626e" xml:space="preserve">
     <value>Frida не обязательна; её функции управления игрой пока не поддерживаются в Linux.</value>
   </data>
+  <data name="Text_dd599b167532" xml:space="preserve">
+    <value>Неопознанный</value>
+  </data>
   <data name="Text_dd78b6f9dc9e" xml:space="preserve">
     <value>Варианты режимов: {0}</value>
   </data>
@@ -8936,6 +9296,9 @@
   </data>
   <data name="Text_ddcaf13eaf4f" xml:space="preserve">
     <value>Содержит клиентскую часть LECE. Включите LECE в «Настройках» для доступа ко всем клиентским функциям.</value>
+  </data>
+  <data name="Text_ddcc1ac4a538" xml:space="preserve">
+    <value>Шестиугольник</value>
   </data>
   <data name="Text_ddeb42b088c7" xml:space="preserve">
     <value>В Steam есть {0}.</value>
@@ -9062,6 +9425,9 @@
   </data>
   <data name="Text_e0d1b68224bf" xml:space="preserve">
     <value>Текущая</value>
+  </data>
+  <data name="Text_e0e492707f85" xml:space="preserve">
+    <value>Форма</value>
   </data>
   <data name="Text_e0e8742c4ca9" xml:space="preserve">
     <value>Сражения Скверны, защитные башни и масла.</value>
@@ -9196,11 +9562,17 @@
   <data name="Text_e349e3c41efc" xml:space="preserve">
     <value>В этой папке пока нет игрового клиента.</value>
   </data>
+  <data name="Text_e357d396871d" xml:space="preserve">
+    <value>Звезда</value>
+  </data>
   <data name="Text_e36274578842" xml:space="preserve">
     <value>Папка {0} не пуста. Выберите для загрузки пустую папку.</value>
   </data>
   <data name="Text_e36bc30435af" xml:space="preserve">
     <value>Вулкан</value>
+  </data>
+  <data name="Text_e37ad03c2650" xml:space="preserve">
+    <value>Гнёзда {0}</value>
   </data>
   <data name="Text_e3a640bd65b5" xml:space="preserve">
     <value>Выберите модули для каждой лиги. Изменения состава требуют перезапуска серверов.</value>
@@ -9331,6 +9703,9 @@
   <data name="Text_e721e319e5f9" xml:space="preserve">
     <value>Амулет</value>
   </data>
+  <data name="Text_e723d0d4f5fa" xml:space="preserve">
+    <value>Ни один фильтр не открыт.</value>
+  </data>
   <data name="Text_e74cca36ea73" xml:space="preserve">
     <value>МБ, МБ/с</value>
   </data>
@@ -9409,6 +9784,9 @@
   <data name="Text_e945c22b369d" xml:space="preserve">
     <value>Случайная длительность выполнения задания в указанном диапазоне, пока бот вне поля зрения.</value>
   </data>
+  <data name="Text_e95bb222e07f" xml:space="preserve">
+    <value>Голубой</value>
+  </data>
   <data name="Text_e96c43c358a6" xml:space="preserve">
     <value>Софткор</value>
   </data>
@@ -9463,6 +9841,9 @@
   <data name="Text_ea2772aa96dc" xml:space="preserve">
     <value>Уровень области: {0}</value>
   </data>
+  <data name="Text_ea2b8a878841" xml:space="preserve">
+    <value>Фон</value>
+  </data>
   <data name="Text_ea41ce555d5c" xml:space="preserve">
     <value>Выберите страницу стрелками. Ctrl+1–8 — выбор страницы; Ctrl+Tab — следующая страница.</value>
   </data>
@@ -9514,6 +9895,9 @@
   <data name="Text_eb1f230afa51" xml:space="preserve">
     <value>Последние изменения LocalExile; что-то может сломаться. Обновлять копию вы будете сами в разделе «Версии».</value>
   </data>
+  <data name="Text_eb1fa11281bc" xml:space="preserve">
+    <value>Ничего не найдено.</value>
+  </data>
   <data name="Text_eb24997abb6c" xml:space="preserve">
     <value>Выберите репозиторий LocalExile в настройках.</value>
   </data>
@@ -9561,6 +9945,9 @@
   </data>
   <data name="Text_ec42c86a9adb" xml:space="preserve">
     <value>Точка магической группы</value>
+  </data>
+  <data name="Text_ec7d56a01607" xml:space="preserve">
+    <value>Синий</value>
   </data>
   <data name="Text_ec7ec1f4944b" xml:space="preserve">
     <value>Имя учётной записи: от 3 до 32 латинских букв, цифр, _ или -.</value>
@@ -9718,6 +10105,9 @@
   <data name="Text_eff6e90ea93a" xml:space="preserve">
     <value>Запущенный файл</value>
   </data>
+  <data name="Text_effc63c77c66" xml:space="preserve">
+    <value>Свои звуки (.mp3 или .wav) кладите в {0}.</value>
+  </data>
   <data name="Text_f013cc16ddca" xml:space="preserve">
     <value>Нужно завершить подготовку. Проверьте пункты ниже.</value>
   </data>
@@ -9744,6 +10134,9 @@
   </data>
   <data name="Text_f09e7cb492ee" xml:space="preserve">
     <value>Обмен валюты</value>
+  </data>
+  <data name="Text_f0a3464c4e52" xml:space="preserve">
+    <value>Мои фильтры</value>
   </data>
   <data name="Text_f0adaf010eb5" xml:space="preserve">
     <value>Выберите папку LocalExile, из которой нужно перенести сохранения.</value>
@@ -9843,6 +10236,9 @@
   <data name="Text_f2b4f43625b6" xml:space="preserve">
     <value>Усиливает контрастность текста; при необходимости меняет фон кнопок.</value>
   </data>
+  <data name="Text_f2babca68587" xml:space="preserve">
+    <value>Свои правила</value>
+  </data>
   <data name="Text_f2c5815e6b8b" xml:space="preserve">
     <value>Esc → Настройки → Игра → Режим работы сети → Рассинхронизация (Options → Game → Networking Mode → Predictive), затем выйдите на экран персонажей и снова нажмите «Играть»</value>
   </data>
@@ -9898,6 +10294,9 @@
     <value>
 Моды при копировании: </value>
   </data>
+  <data name="Text_f489ae2272ac" xml:space="preserve">
+    <value>Почти только лучшее. Для самого быстрого фарма.</value>
+  </data>
   <data name="Text_f4a54a4c8d08" xml:space="preserve">
     <value>Завершить эту копию</value>
   </data>
@@ -9939,6 +10338,9 @@
   </data>
   <data name="Text_f5387f9bb6ed" xml:space="preserve">
     <value>Тип</value>
+  </data>
+  <data name="Text_f548da9e4a23" xml:space="preserve">
+    <value>Стопка {0}</value>
   </data>
   <data name="Text_f549a65bb648" xml:space="preserve">
     <value>Выбранная лига: {0} · {1}</value>
@@ -10219,6 +10621,9 @@
   <data name="Text_fb781dacfb3e" xml:space="preserve">
     <value>В лигах с этим модом Несса продаёт пробуждённые и исключительные камни, карты, карты Создателей и уникальные карты.</value>
   </data>
+  <data name="Text_fb8e7a1a3cb7" xml:space="preserve">
+    <value>Предметы</value>
+  </data>
   <data name="Text_fb9cf75606b4" xml:space="preserve">
     <value>включён</value>
   </data>
@@ -10239,6 +10644,9 @@
   </data>
   <data name="Text_fbf3bddb72fa" xml:space="preserve">
     <value>Аккаунтов: {0}. Персонажей: {1}.</value>
+  </data>
+  <data name="Text_fc0c9ceb0551" xml:space="preserve">
+    <value>В игре нет предмета «{0}».</value>
   </data>
   <data name="Text_fc1c076ae7f5" xml:space="preserve">
     <value>Аккаунтов: {0}.</value>

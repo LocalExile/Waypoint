@@ -3,13 +3,15 @@ using System.Windows.Controls;
 
 namespace Waypoint;
 
-/// <summary>Tools for the game itself, each in its own window: the map viewer, the item crafter, the lab layout.</summary>
+/// <summary>Tools for the game itself, each in its own window: the map viewer, the item crafter, the lab layout, the loot
+/// filter editor.</summary>
 public partial class ToolsTab : UserControl
 {
     Shared _shared = null!;
     ItemCrafterWindow? _crafter;
     MapViewerWindow? _mapViewer;
     LabLayoutWindow? _labLayout;
+    LootFilterWindow? _lootFilter;
 
     /// <summary>Simple mode's way to the Console and Logs sections, which its list leaves out.</summary>
     internal event Action? ConsoleRequested, LogsRequested;
@@ -31,6 +33,20 @@ public partial class ToolsTab : UserControl
         ConsoleCard.Visibility = LogsCard.Visibility = simple ? Visibility.Visible : Visibility.Collapsed;
 
     void OpenConsole(object sender, RoutedEventArgs e) => ConsoleRequested?.Invoke();
+
+    /// <summary>The loot filter editor's window, or the one already open brought forward.</summary>
+    void OpenLootFilter(object sender, RoutedEventArgs e)
+    {
+        if (_lootFilter is { IsLoaded: true })
+        {
+            if (_lootFilter.WindowState == WindowState.Minimized) _lootFilter.WindowState = WindowState.Normal;
+            _lootFilter.Activate();
+            return;
+        }
+        _lootFilter = new LootFilterWindow { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        _lootFilter.Closed += (_, _) => _lootFilter = null;
+        _lootFilter.Show();
+    }
 
     void OpenLogs(object sender, RoutedEventArgs e) => LogsRequested?.Invoke();
 
