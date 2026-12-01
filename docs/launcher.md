@@ -540,7 +540,7 @@ A link to a section Simple mode's list lacks (a log, from a failure) shows that 
 | Logs | every server's `logs\live-*.log` with its `.err`, the walk-map recorder, the dev host, the client's `Client\logs\Client.txt`, the launcher's own lines, and "All errors" from all of them | follows each file twice a second; a file `live.ps1` recreates starts over; a large file from its last 512 KB |
 | Accounts | the accounts and their characters, searchable; registering an account; creating a character; creating, duplicating, renaming, setting a password and deleting with everything stopped | the list and those changes are the adapter's (`QueryAccounts`, `Register`, `ManageAccount`, `AccountData.py`; [account-management.md](account-management.md)); Register and Create go through the server's dev account service (`GameServer.Host`, its `Agents/docs/dev-server.md`): `register`, `create_character`; Waypoint builds and starts it when needed |
 | Console | the Gateway's chat commands for the character in game, with suggestions, usages, pinned lines and history | the server's client control bridge (`scripts/dev/client_control.py --stdio`); the lists come from the built Gateway (`GameServer.Gateway commands` and `values`) |
-| Tools | tools for the game itself, each in its own window: the map viewer, the item crafter, the lab layout | the server's item crafter hook (its `Agents/docs/dev/item-crafter.md`): `GameServer.Gateway crafter`, and items given through the Waypoint Tools mod; the Gateway's `labyrinth <yyyy-mm-dd>` mode for the lab layout |
+| Tools | tools for the game itself, each in its own window: the map viewer, the item crafter, the lab layout, the loot filter editor | the server's item crafter hook (its `Agents/docs/dev/item-crafter.md`): `GameServer.Gateway crafter`, and items given through the Waypoint Tools mod; the Gateway's `labyrinth <yyyy-mm-dd>` mode for the lab layout; nothing from the server for the loot filter |
 | Settings | the appearance, the language, what closing the window does, updates, the checkout and its local launch profile (Advanced mode only) | saved as chosen; `Settings.cs` |
 
 ### No longer reached
@@ -1638,6 +1638,121 @@ client's own layout builder for the day's seed, the areas the official server pi
 When the server's seed is fixed (`Game_LAB_SEED`), its layout is the same on every day, and the window says so.
 A Gateway built before the mode would start for real, so Waypoint first asks `commands` and goes on only if
 `/lab_layout` takes a date, which came with the mode.
+
+### Tools: the loot filter
+
+**Open loot filter editor** opens a window of its own (one at a time), on Windows and Linux. It makes a loot filter from
+NeverSink's the way FilterBlade does, for the 3.29 client LocalExile serves. NeverSink's 8.20.2 is the starting point, not a
+dependency: later NeverSink releases follow the live game, so none is taken after it. The base filter changes only for a client
+build LocalExile allows, a mod's `loot-filter.json`, or our own re-tiering.
+
+- **Filters**: the player's filters, each a file in `loot-filter/filters` of Waypoint's data, picked from the list at the
+  top; **New**, **Duplicate** and **Delete** (a copy saved to the game stays there). Two never have the same file name.
+- **Strictness**: Soft, Regular, Semi-strict, Strict, Very strict, Uber strict, Uber+ strict: NeverSink's seven filters.
+  It picks the base file; the player's changes apply to any of them.
+- **Import a filter** lists the filters in the game's folder and its `OnlineFilters`, and takes any file. **Open in the
+  editor** works for a filter with NeverSink's rule tags (FilterBlade's and NeverSink's, any recent patch): it takes over
+  the strictness, Show/Hide, looks, sounds and item tiers that differ from the base (`FilterImport`), and the player's own
+  rules at their place; items the file's patch does not have stay in their 3.29 tiers. Not taken over: conditions changed on
+  NeverSink's own rules, and tags the base does not have. **Convert and save to game**, and any filter without the tags,
+  writes a copy straight into the game's folder (never over a file) with what the client would refuse taken out
+  (`FilterConverter`): the item, class and modifier names it lacks, by the checkout's `sql/updates/client` tables; a rule
+  with an empty list or an unknown condition is commented out. A filter that is mostly unknown (Path of Exile 2) is refused.
+- **Your own rules**: rules typed as the game reads them, placed before all others; imported ones keep their place.
+- **Items retail 3.29 does not drop** stay in sight in every filter the editor writes, converted ones included
+  (`LegacyItems`): a mod can drop an earlier league's item, which NeverSink has no rule for and its presets then hide as
+  ordinary gear (talismans, for one). Before the first rule that hides anything go Show rules, purple, for every item of the
+  client's tables that FilterBlade's 3.29 catalog does not have, and for the states of earlier leagues (Synthesised, Crucible
+  tree, Scourged, Shaped and Elder maps, alternate gem quality). A Hide rule that names such an item itself still hides it.
+  A newer client's items, which this base does not know, stay in sight the same way.
+  Not told apart: an earlier league's unique or modifier on a base that 3.29 does drop, and items the client's tables lack; a
+  mod names those in its `loot-filter.json`.
+- What it is built from: NeverSink's filter 8.20.2 (the last before 3.30, whose filters name items 3.29 does not have)
+  and FilterBlade's option file of the same league, the file that lays out FilterBlade's Customize screen
+  (`NeverSinkDev/FilterBlade-Public-Assets`, `FbPoe1Configs/CustomizerDefault.options`, with `BaseTypes.csv` from the same
+  commit for the drop preview's item classes and sizes). Both are MIT. They are
+  downloaded on first use from the commits `FilterSources` pins, checked against their SHA-256, and kept in
+  `%LOCALAPPDATA%\Waypoint\loot-filter`. FilterBlade's site itself is not open source; only its option files are used.
+- The window: the option file's sections on the left, by chapter; the section's rules in the middle, each with its label, how
+  many items it has and Show, Hide or Off; the chosen rule on the right: Show, Hide and Off (those the option file offers for
+  it), font size, text, border and background colours with their opacity, alert sound and volume, minimap icon, beam, the
+  number conditions the option file offers (ItemLevel, StackSize, AreaLevel …), and for a tier list its items: each can be
+  moved to another tier of the list or removed, and items can be added by name; a name the game does not have is refused, with
+  the nearest it has. A dot marks a changed rule, and **Reset** takes its changes back.
+- The search (Ctrl+F) finds rules whose title, place, description or items hold every word typed, and for item names it also
+  shows where each item goes: a plain drop of it run through the filter as it is now, with the rule that decides it.
+- **Drop preview** drops a sample through the filter as it is now and draws the labels,
+  beams and minimap icons, and plays the alert sounds: currency, valuable currency (NeverSink's top four currency
+  tiers), uniques, divination cards, or a map drop mix, at an area level. The sample comes from NeverSink's own tier
+  lists, not the player's, and is redrawn after each change. Items are plain drops (no mods, influence or sockets).
+- **Check an item** takes an item copied in game (Ctrl+C over it; Ctrl+Alt+C adds the mod names), runs it through the filter as it is now, and opens the rule that shows or hides it, with every rule it
+  passed on the way (Continue rules first). It reads the class, rarity, name and base type, item level, stack size,
+  quality, sockets and links, map tier, gem level, influences, the prefix and suffix names, and states such as
+  Corrupted, Mirrored, Unidentified, Fractured or Synthesised; the base type's drop level, size and defences come from
+  `BaseTypes.csv`. Enchantment names and cluster jewel passives are not read; rules that turn on something the copy does
+  not say are named as not certain, and then no rule is opened.
+- The alert sounds are the client's own: `PlayAlertSound` 1 to 16 and the named ones (ShDivine …) are FMOD samples in
+  `Client/FMOD/Desktop/ItemFilter.bank` (FSB5 Vorbis without its setup headers, which nothing plays as it is). The editor
+  decodes them once per bank with vgmstream, downloaded from a pinned release and checked by SHA-256, into
+  `loot-filter/sounds/<hash of the bank>`, as WAV files. On Linux ffplay, pw-play or paplay plays them. Every sound control has a play button, and choosing a
+  sound plays it. The player's own sounds (.mp3,
+  .wav) are offered beside them from the game's filter folder and its subfolders (`CustomSounds`), and an imported filter keeps
+  its own. They are written as `CustomAlertSoundOptional`, since the client refuses a filter over a missing
+  `CustomAlertSound`; Save names the files that are missing. A standalone client keeps the bank
+  inside `Content.ggpk`, which the editor does not read, so it has no sounds there. The same bank holds the beam
+  sounds: `ItemFilter_1` to `_9` as the beam appears and `Loop_1` to `_9` while it stays.
+- **Temporary beams only** makes every beam `Temp`. A beam that stays also keeps the client's `ItemFilterEffect/LoopSG`
+  sound (3D, 45 units) playing near the item until it is picked up; a temporary one has no loop.
+- Only the changes are kept, by FilterBlade's rule names, and saved as they are made. **Save to game** refuses a filter with
+  item names the client does not have, or an own rule it cannot read, and leaves the last one as it is; else it writes `LocalExile - <name>.filter` into the folder the game reads filters from: Documents\My
+  Games\Path of Exile on Windows, which retail and Steam share, so the name says it is LocalExile's; the Wine prefix's
+  on Linux. The game lists a new filter without a restart (the server's login sends the account name). A tier list
+  emptied by the player disables its rule, since a rule without its list would match every item.
+- **Mods** take part through a `loot-filter.json` beside their `mod.json` (`ModFilters`), read for every mod the
+  checkout has on (`Mods/Binaries`, `mod-state.txt`). `items` names base types the mod drops or makes worth more, each
+  with the NeverSink tier it belongs in (`"tier": "currency;t2divine"`, the rule's `$type` and `$tier` tags); a base the
+  catalog does not have also gives its `class` (and `width`, `height`, `dropLevel`). The items go into their tier before
+  the player's changes, out of the other tiers of the same type, so the player sees them and moves them like
+  NeverSink's; one the player's own lists leave out of every tier of its type goes back to the mod's. `rules` are whole
+  rules (`id`, `title`, `description`, `lines` as in a .filter file) written at the top of the filter between
+  `# >>> <mod> (LocalExile mod, from its loot-filter.json) >>>` and `# <<< <mod> <<<`, and shown in the editor's Mods
+  chapter, where the player restyles or turns each off like any rule. A mod that writes its rule into .filter files
+  itself between `# >>> <mod> … >>>` and `# <<< <mod> <<<` (Exciting Items does) keeps it: Write carries such blocks over
+  to the top of the new file. A file the editor cannot use is named in the window and left out. For example, Exciting
+  Items as a `loot-filter.json`:
+
+  ```json
+  {
+    "rules": [
+      { "id": "exciting", "title": "Exciting items", "description": "Drops the mod changed: they have the synthesised look.",
+        "lines": [ "Show", "    SynthesisedItem True", "    SetFontSize 45", "    SetTextColor 255 255 255 255",
+                   "    SetBorderColor 255 215 0 255", "    SetBackgroundColor 110 0 150 255", "    PlayAlertSound 6 300",
+                   "    PlayEffect Yellow", "    MinimapIcon 0 Yellow Star" ] }
+    ]
+  }
+  ```
+
+  and a mod that adds a currency: `{ "items": [ { "baseType": "Orb of Example", "class": "Stackable Currency", "tier":
+  "currency;t3annul" } ] }`.
+- A rule runs to the next Show, Hide or Minimal, as the game reads it: blank and comment lines inside a rule that is on
+  stay part of it (`FilterDocument`), so a rule from another filter or a mod keeps all its conditions.
+- Not offered yet: FilterBlade's own new rules and tiers (Conditional, ElementAdder_Tier), BaseTypeMatrix,
+  the stacked-currency threshold editor, conditions other than numbers, economy-based tiering, and styles other than
+  NeverSink's default.
+
+`FilterEditor` is the editor without its window (the filters, the open one's sections and `EditorRule`s, preview, import,
+saving), shared by `LootFilterWindow` on both systems, whose code is the same but for the toolkit. Reading, parsing and matching run off the window's
+thread, lists make only the rows in view, and the right side is one set of controls for every rule. `FilterDocument`
+reads and writes .filter files (an unchanged rule is written back byte for byte), `OptionFile` the option language
+(functions expanded where called, visible in their section; Searches by name), and `FilterCustomization` applies the
+changes.
+
+A move of LocalExile to a later game (3.30 and on): the item, class and modifier names are the checkout's own client's, and
+a filter keyword Waypoint does not know counts when the client's `Game.exe` has it, so nothing here needs the version. Until the
+base is renewed, what that client lacks is taken out of it and out of the player's tiers (Save names them), and its new items
+stay in sight. Renewing it is `FilterSources`: the commits and hashes of the last NeverSink and FilterBlade files for that
+game; the player's filters carry over by rule name. One Waypoint serving two games at once would then need both sets there,
+chosen by the checkout's client.
 
 ### Accounts
 

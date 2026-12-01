@@ -1,0 +1,354 @@
+<l:FormWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:icons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+              xmlns:f="clr-namespace:Launcher.Core.LootFilter;assembly=Launcher.Core"
+              xmlns:l="clr-namespace:Waypoint"
+              x:Class="Waypoint.LootFilterWindow"
+              Title="{l:Loc 'Loot filter'}" Width="1360" Height="840" MinWidth="1060" MinHeight="600">
+  <!-- The Linux copy of src/Waypoint/LootFilterWindow.xaml, in Avalonia. -->
+  <l:FormWindow.Resources>
+    <l:FilterBrush x:Key="Brush" />
+    <l:ShapeGeometry x:Key="Shape" />
+    <l:BeamBrush x:Key="Beam" />
+    <!-- The game's ground behind a label: what a drop lies on, the same in every theme. -->
+    <SolidColorBrush x:Key="Ground" Color="#FF1D1C17" />
+  </l:FormWindow.Resources>
+  <l:FormWindow.Styles>
+    <Style Selector="TextBlock.filterHeading">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Shell.TextSecondary}" />
+      <Setter Property="Margin" Value="0,14,0,4" />
+    </Style>
+    <Style Selector="TextBlock.filterField">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.secondary">
+      <Setter Property="Foreground" Value="{DynamicResource Shell.TextSecondary}" />
+    </Style>
+    <!-- One of several: a strictness, what a rule does. -->
+    <Style Selector="RadioButton.choice">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Margin" Value="0,0,-1,0" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="{DynamicResource Shell.Text}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="Face" BorderThickness="1" Background="{DynamicResource Shell.Background}" BorderBrush="{DynamicResource Shell.Border}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.choice:pointerover /template/ Border#Face"><Setter Property="Background" Value="{DynamicResource Shell.RowHover}" /></Style>
+    <Style Selector="RadioButton.choice:checked"><Setter Property="Foreground" Value="{DynamicResource Shell.OnAccent}" /></Style>
+    <Style Selector="RadioButton.choice:checked /template/ Border#Face">
+      <Setter Property="Background" Value="{DynamicResource Shell.Primary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Primary}" />
+    </Style>
+    <Style Selector="RadioButton.choice:disabled"><Setter Property="Opacity" Value="0.45" /></Style>
+    <Style Selector="ListBox.filterList">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+    <Style Selector="ListBox.filterList ListBoxItem">
+      <Setter Property="Padding" Value="5,0,8,0" />
+      <Setter Property="BorderThickness" Value="3,0,0,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ListBox.filterList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Shell.RowHover}" /></Style>
+    <Style Selector="ListBox.filterList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Shell.Banner}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Primary}" />
+    </Style>
+    <Style Selector="Grid.filterRow TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource Shell.Good}" /></Style>
+    <Style Selector="Grid.filterRow.hidden TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource Shell.TextSecondary}" /></Style>
+    <Style Selector="Grid.filterRow.off TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource Shell.Idle}" /></Style>
+    <Style Selector="Grid.filterRow.hidden Border.ground"><Setter Property="Opacity" Value="0.5" /></Style>
+    <Style Selector="Grid.filterRow.off Border.ground"><Setter Property="Opacity" Value="0.25" /></Style>
+    <Style Selector="StackPanel.drop.hidden Border.label"><Setter Property="Opacity" Value="0.35" /></Style>
+    <Style Selector="Border.label TextBlock">
+      <Setter Property="FontFamily" Value="Georgia, DejaVu Serif, Liberation Serif, serif" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Button.filterIcon">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="Margin" Value="4,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </l:FormWindow.Styles>
+  <l:FormWindow.DataTemplates>
+    <DataTemplate DataType="f:EditorHeading">
+      <TextBlock Text="{Binding Text}" Height="30" Padding="0,12,0,0" FontSize="11.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                 Foreground="{DynamicResource Shell.TextSecondary}" />
+    </DataTemplate>
+    <DataTemplate DataType="f:EditorSection">
+      <TextBlock Text="{Binding Title}" Height="28" Padding="0,5,0,0" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+    </DataTemplate>
+    <DataTemplate DataType="f:EditorRule">
+      <Grid Height="38" Classes="filterRow" Classes.hidden="{Binding IsHidden}" Classes.off="{Binding IsOff}" ColumnDefinitions="5*,5*,Auto,Auto">
+        <Border Classes="ground" Background="{StaticResource Ground}" CornerRadius="3" Margin="0,3" ClipToBounds="True">
+          <Border Classes="label" HorizontalAlignment="Center" VerticalAlignment="Center" BorderThickness="1.5" Padding="6,0,6,1"
+                  Background="{Binding Look.LabelBack, Converter={StaticResource Brush}}" BorderBrush="{Binding Look.Border, Converter={StaticResource Brush}}">
+            <TextBlock Text="{Binding Sample}" FontSize="{Binding Look.LabelSize}" Foreground="{Binding Look.LabelText, Converter={StaticResource Brush}}" />
+          </Border>
+        </Border>
+        <TextBlock Grid.Column="1" Classes="filterField" Margin="12,0,8,0" Text="{Binding Title}" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal">
+          <Ellipse Width="7" Height="7" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{DynamicResource Shell.Warning}" ToolTip.Tip="{l:Loc 'Changed'}" IsVisible="{Binding IsChanged}" />
+          <TextBlock Text="{Binding Count}" Classes="secondary" MinWidth="28" TextAlignment="Right" VerticalAlignment="Center" FontSize="11.5" />
+        </StackPanel>
+        <Panel Grid.Column="3" MinWidth="62" Margin="10,0,0,0" VerticalAlignment="Center">
+          <TextBlock Classes="state" TextWrapping="NoWrap" TextAlignment="Right" FontSize="12" Text="{l:Loc 'Show'}" IsVisible="{Binding IsShown}" />
+          <TextBlock Classes="state" TextWrapping="NoWrap" TextAlignment="Right" FontSize="12" Text="{l:Loc 'Hide'}" IsVisible="{Binding IsHidden}" />
+          <TextBlock Classes="state" TextWrapping="NoWrap" TextAlignment="Right" FontSize="12" Text="{l:Loc 'Off'}" IsVisible="{Binding IsOff}" />
+        </Panel>
+      </Grid>
+    </DataTemplate>
+    <!-- An item in the search, with the rule that decides it. -->
+    <DataTemplate DataType="f:EditorDrop">
+      <Grid Height="34" Classes="filterRow" Classes.hidden="{Binding Hidden}" ColumnDefinitions="5*,6*">
+        <Border Classes="ground" Background="{StaticResource Ground}" CornerRadius="3" Margin="0,2" ClipToBounds="True">
+          <Border Classes="label" HorizontalAlignment="Center" VerticalAlignment="Center" BorderThickness="1.5" Padding="6,0,6,1"
+                  Background="{Binding Look.LabelBack, Converter={StaticResource Brush}}" BorderBrush="{Binding Look.Border, Converter={StaticResource Brush}}">
+            <TextBlock Text="{Binding Label}" FontSize="{Binding Look.LabelSize}" Foreground="{Binding Text, Converter={StaticResource Brush}}" />
+          </Border>
+        </Border>
+        <TextBlock Grid.Column="1" Classes="filterField" Margin="12,0,0,0" Text="{Binding Why}" />
+      </Grid>
+    </DataTemplate>
+  </l:FormWindow.DataTemplates>
+
+  <DockPanel>
+    <!-- The filter: which, what it is called, how strict. -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,0,0,1" Padding="14,10">
+      <StackPanel x:Name="TopBar" Spacing="10">
+        <DockPanel>
+          <Button x:Name="WriteButton" DockPanel.Dock="Right" Classes="accent" Margin="10,0,0,0" Click="WriteClicked" Content="{l:Loc 'Save to game'}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ComboBox x:Name="FilterBox" Width="230" VerticalAlignment="Center" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" SelectionChanged="FilterChosen"
+                      AutomationProperties.Name="{l:Loc 'My filters'}" />
+            <TextBox x:Name="NameBox" Width="180" MaxLength="60" VerticalAlignment="Center" PlaceholderText="{l:Loc 'Filter name'}" LostFocus="NameLeft" KeyDown="NameKey" AutomationProperties.Name="{l:Loc 'Filter name'}" />
+            <Button Click="NewClicked" Content="{l:Loc 'New'}" />
+            <Button Click="CopyClicked" Content="{l:Loc 'Duplicate'}" />
+            <Button x:Name="DeleteButton" Click="DeleteClicked" Content="{l:Loc 'Delete'}" />
+            <Button Click="ImportOpened" Content="{l:Loc 'Import a filter'}" />
+          </StackPanel>
+        </DockPanel>
+        <DockPanel>
+          <StackPanel x:Name="Strictness" Orientation="Horizontal" />
+          <CheckBox x:Name="TempBeams" DockPanel.Dock="Right" Margin="12,0,0,0" Click="TempBeamsClicked" Content="{l:Loc 'Temporary beams only'}"
+                    ToolTip.Tip="{l:Loc 'A beam that stays keeps a quiet looping sound near the item until it is picked up. A temporary beam shows only as the item drops, without the loop.'}" />
+          <TextBlock x:Name="About" Margin="14,0,0,0" Classes="secondary" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+      </StackPanel>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0" Padding="14,6" MinHeight="30">
+      <DockPanel>
+        <Button x:Name="RetryButton" DockPanel.Dock="Right" IsVisible="False" Margin="10,0,0,0" Click="RetryClicked" Content="{l:Loc 'Try again'}" />
+        <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" FontSize="12.5" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
+    <Grid x:Name="Body">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="248" /><ColumnDefinition Width="*" MinWidth="400" /><ColumnDefinition Width="388" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Left: the sections, then the pages that are not sections. -->
+      <Border Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,0,1,0">
+        <DockPanel Margin="8,10">
+          <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Margin="0,0,0,8" TextChanged="SearchChanged" PlaceholderText="{l:Loc 'Search rules and items'}" ToolTip.Tip="Ctrl+F"
+                   AutomationProperties.Name="{l:Loc 'Search rules and items'}" />
+          <ListBox x:Name="Pages" DockPanel.Dock="Bottom" Classes="filterList" SelectionChanged="PageChosen" Margin="0,8,0,0">
+            <ListBoxItem Height="30" Tag="preview" Content="{l:Loc 'Drop preview'}" />
+            <ListBoxItem Height="30" Tag="check" Content="{l:Loc 'Check an item'}" />
+            <ListBoxItem Height="30" Tag="own" Content="{l:Loc 'Your own rules'}" />
+          </ListBox>
+          <Border DockPanel.Dock="Bottom" Height="1" Margin="8,8,8,0" Background="{DynamicResource Shell.Border}" />
+          <ListBox x:Name="SectionList" Classes="filterList" SelectionChanged="SectionChosen" ContainerPrepared="RowPrepared" />
+        </DockPanel>
+      </Border>
+
+      <!-- Middle: the rules, or a page. -->
+      <Grid Grid.Column="1" Margin="10,8">
+        <ListBox x:Name="RuleList" Classes="filterList" SelectionChanged="RuleChosen" ContainerPrepared="RowPrepared" />
+        <TextBlock x:Name="Nothing" IsVisible="False" Margin="10" Classes="secondary" Text="{l:Loc 'Nothing found.'}" />
+
+        <DockPanel x:Name="PreviewPage" IsVisible="False">
+          <WrapPanel x:Name="Presets" DockPanel.Dock="Top" />
+          <WrapPanel DockPanel.Dock="Top" Margin="0,6,0,8">
+            <TextBlock Classes="filterField" Text="{l:Loc 'Area level'}" Margin="0,0,6,0" />
+            <TextBox x:Name="AreaBox" Width="56" Text="83" Margin="0,0,14,0" TextChanged="PreviewOptionChanged" />
+            <TextBlock Classes="filterField" Text="{l:Loc 'Items'}" Margin="0,0,6,0" />
+            <TextBox x:Name="CountBox" Width="56" Text="30" Margin="0,0,14,0" TextChanged="PreviewOptionChanged" />
+            <CheckBox x:Name="ShowHidden" Content="{l:Loc 'Show hidden'}" Click="PreviewOptionChanged" />
+          </WrapPanel>
+          <TextBlock x:Name="PreviewNote" DockPanel.Dock="Bottom" Margin="0,8,0,0" Classes="secondary"
+                     Text="{l:Loc 'Each item is a plain drop: no mods, influence or sockets. Click a label to open the rule that decides it.'}" />
+          <Border Background="{StaticResource Ground}" CornerRadius="6">
+            <ScrollViewer Padding="10">
+              <ItemsControl x:Name="GroundDrops" HorizontalAlignment="Center">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel HorizontalAlignment="Center" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <!-- A drop on the ground: its beam, label, minimap icon and sound. -->
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Classes="drop" Classes.hidden="{Binding Hidden}" Background="Transparent" Margin="5,4" VerticalAlignment="Bottom" Cursor="Hand" PointerReleased="DropClicked" ToolTip.Tip="{Binding Why}">
+                      <Rectangle Width="5" Height="62" RadiusX="2" RadiusY="2" HorizontalAlignment="Center" Fill="{Binding Look, Converter={StaticResource Beam}}" />
+                      <Border Classes="label" HorizontalAlignment="Center" BorderThickness="2" Padding="7,1,7,2"
+                              Background="{Binding Look.LabelBack, Converter={StaticResource Brush}}" BorderBrush="{Binding Look.Border, Converter={StaticResource Brush}}">
+                        <TextBlock Text="{Binding Label}" FontSize="{Binding Look.LabelSize}" Foreground="{Binding Text, Converter={StaticResource Brush}}" />
+                      </Border>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Height="18" Margin="0,3,0,0">
+                        <Path Data="{Binding Look.IconShape, Converter={StaticResource Shape}}" Fill="{Binding Look.IconColor, Converter={StaticResource Brush}}" Width="11" Height="11" Stretch="Uniform" />
+                        <TextBlock Text="{Binding Look.Sound}" Foreground="#D8D0B4" FontSize="11" Margin="6,1,0,0" />
+                        <TextBlock Text="{Binding Look.OwnSound}" Foreground="#D8D0B4" FontSize="11" Margin="6,1,0,0" />
+                      </StackPanel>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Border>
+        </DockPanel>
+
+        <DockPanel x:Name="CheckPage" IsVisible="False">
+          <TextBlock DockPanel.Dock="Top" Classes="secondary" Margin="0,0,0,8" Text="{l:Loc 'Paste an item copied in game with Ctrl+C. Ctrl+Alt+C adds the mod names.'}" />
+          <TextBox x:Name="ItemBox" DockPanel.Dock="Top" Height="170" AcceptsReturn="True" FontFamily="monospace" FontSize="12" VerticalContentAlignment="Top" TextChanged="ItemPasted"
+                   AutomationProperties.Name="{l:Loc 'Check an item'}" />
+          <ScrollViewer Margin="0,10,0,0"><StackPanel x:Name="ItemResult" /></ScrollViewer>
+        </DockPanel>
+
+        <DockPanel x:Name="OwnPage" IsVisible="False">
+          <TextBlock DockPanel.Dock="Top" Classes="secondary" Margin="0,0,0,8"
+                     Text="{l:Loc 'Rules in the game\'s own words, for what the sections do not offer. New ones come first, before every other rule.'}" />
+          <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Margin="0,0,0,8" Click="OwnAdded" Content="{l:Loc 'Add a rule'}" />
+          <Grid ColumnDefinitions="200,*">
+            <ListBox x:Name="OwnList" Classes="filterList" SelectionChanged="OwnChosen" Margin="0,0,8,0" />
+            <DockPanel x:Name="OwnEditor" Grid.Column="1" IsVisible="False">
+              <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                <Button Click="OwnRemoved" Content="{l:Loc 'Remove'}" />
+                <TextBlock x:Name="OwnPlace" Classes="secondary" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBox x:Name="OwnText" AcceptsReturn="True" AcceptsTab="True" FontFamily="monospace" FontSize="12.5" VerticalContentAlignment="Top" TextChanged="OwnTyped"
+                       AutomationProperties.Name="{l:Loc 'Your own rules'}" />
+            </DockPanel>
+          </Grid>
+        </DockPanel>
+
+        <DockPanel x:Name="ImportPage" IsVisible="False">
+          <TextBlock DockPanel.Dock="Top" FontSize="15" FontWeight="SemiBold" Text="{l:Loc 'Import a filter'}" />
+          <TextBlock DockPanel.Dock="Top" Classes="secondary" Margin="0,4,0,10"
+                     Text="{l:Loc 'Open a filter made with FilterBlade or NeverSink\'s to keep editing it here. Any other filter is copied to the game with what this client does not know taken out.'}" />
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+            <Button x:Name="ImportEdit" Classes="accent" Click="ImportEditClicked" Content="{l:Loc 'Open in the editor'}" />
+            <Button x:Name="ImportConvert" Click="ImportConvertClicked" Content="{l:Loc 'Convert and save to game'}" />
+            <Button Click="ImportFileClicked" Content="{l:Loc 'Other file…'}" />
+          </StackPanel>
+          <TextBlock x:Name="ImportResult" DockPanel.Dock="Bottom" Margin="0,10,0,0" />
+          <ListBox x:Name="ImportList" Classes="filterList" SelectedValueBinding="{Binding Key}" DoubleTapped="ImportEditClicked">
+            <ListBox.ItemTemplate>
+              <DataTemplate><TextBlock Text="{Binding Value}" Height="30" Padding="0,6,0,0" ToolTip.Tip="{Binding Key}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" /></DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Grid>
+
+      <!-- Right: the chosen rule. One set of controls, filled for whichever rule is chosen. -->
+      <Border Grid.Column="2" Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1,0,0,0">
+        <Panel>
+          <TextBlock x:Name="NoRule" Margin="24" Classes="secondary" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                     Text="{l:Loc 'Choose a rule to change how its items look and sound.'}" />
+          <ScrollViewer x:Name="Details" IsVisible="False">
+            <StackPanel Margin="16,14,16,16">
+              <DockPanel>
+                <Button x:Name="ResetButton" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Top" Click="ResetClicked" Content="{l:Loc 'Reset'}" />
+                <TextBlock x:Name="RuleTitle" FontSize="16" FontWeight="SemiBold" />
+              </DockPanel>
+              <TextBlock x:Name="RulePath" Classes="secondary" FontSize="11.5" Margin="0,2,0,0" />
+              <Border Background="{StaticResource Ground}" CornerRadius="4" Height="74" Margin="0,10" ClipToBounds="True">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                  <Rectangle Width="5" Height="62" RadiusX="2" RadiusY="2" Fill="{Binding Look, Converter={StaticResource Beam}}" />
+                  <Border Classes="label" BorderThickness="2" Padding="8,2,8,3" MaxWidth="270" VerticalAlignment="Center"
+                          Background="{Binding Look.LabelBack, Converter={StaticResource Brush}}" BorderBrush="{Binding Look.Border, Converter={StaticResource Brush}}">
+                    <TextBlock Text="{Binding Sample}" FontSize="{Binding Look.LabelSize}" Foreground="{Binding Look.LabelText, Converter={StaticResource Brush}}" />
+                  </Border>
+                  <Path VerticalAlignment="Center" Data="{Binding Look.IconShape, Converter={StaticResource Shape}}" Fill="{Binding Look.IconColor, Converter={StaticResource Brush}}" Width="13" Height="13" Stretch="Uniform" />
+                </StackPanel>
+              </Border>
+              <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="DoShow" Classes="choice" GroupName="Does" Tag="Show" Click="ActionClicked" Content="{l:Loc 'Show'}" />
+                <RadioButton x:Name="DoHide" Classes="choice" GroupName="Does" Tag="Hide" Click="ActionClicked" Content="{l:Loc 'Hide'}" />
+                <RadioButton x:Name="DoOff" Classes="choice" GroupName="Does" Tag="Disable" Click="ActionClicked" Content="{l:Loc 'Off'}" />
+              </StackPanel>
+
+              <TextBlock Classes="filterHeading" Text="{l:Loc 'Look'}" />
+              <Grid ColumnDefinitions="96,46,*,34" RowDefinitions="44,44,44,44">
+                <TextBlock Classes="filterField" Text="{l:Loc 'Font size'}" />
+                <TextBlock x:Name="FontValue" Grid.Column="1" Classes="filterField" />
+                <Slider x:Name="FontSlider" Grid.Column="2" Grid.ColumnSpan="2" Minimum="18" Maximum="45" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="FontChanged"
+                        AutomationProperties.Name="{l:Loc 'Font size'}" />
+                <TextBlock Grid.Row="1" Classes="filterField" Text="{l:Loc 'Text'}" />
+                <TextBlock Grid.Row="2" Classes="filterField" Text="{l:Loc 'Border'}" />
+                <TextBlock Grid.Row="3" Classes="filterField" Text="{l:Loc 'Background'}" />
+                <Button x:Name="TextSwatch" Grid.Row="1" Grid.Column="1" Tag="SetTextColor" Click="SwatchClicked" Width="38" Height="22" MinHeight="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{l:Loc 'Text'}"><Border Width="36" Height="20" CornerRadius="3" /></Button>
+                <Button x:Name="BorderSwatch" Grid.Row="2" Grid.Column="1" Tag="SetBorderColor" Click="SwatchClicked" Width="38" Height="22" MinHeight="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{l:Loc 'Border'}"><Border Width="36" Height="20" CornerRadius="3" /></Button>
+                <Button x:Name="BackSwatch" Grid.Row="3" Grid.Column="1" Tag="SetBackgroundColor" Click="SwatchClicked" Width="38" Height="22" MinHeight="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{l:Loc 'Background'}"><Border Width="36" Height="20" CornerRadius="3" /></Button>
+                <Slider x:Name="TextAlpha" Grid.Row="1" Grid.Column="2" Tag="SetTextColor" Maximum="255" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip.Tip="{l:Loc 'Opacity'}" />
+                <Slider x:Name="BorderAlpha" Grid.Row="2" Grid.Column="2" Tag="SetBorderColor" Maximum="255" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip.Tip="{l:Loc 'Opacity'}" />
+                <Slider x:Name="BackAlpha" Grid.Row="3" Grid.Column="2" Tag="SetBackgroundColor" Maximum="255" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip.Tip="{l:Loc 'Opacity'}" />
+                <Button x:Name="TextNone" Grid.Row="1" Grid.Column="3" Tag="SetTextColor" Classes="filterIcon" Click="ColorCleared" ToolTip.Tip="{l:Loc 'None'}"><icons:MaterialIcon Kind="Close" Width="14" Height="14" /></Button>
+                <Button x:Name="BorderNone" Grid.Row="2" Grid.Column="3" Tag="SetBorderColor" Classes="filterIcon" Click="ColorCleared" ToolTip.Tip="{l:Loc 'None'}"><icons:MaterialIcon Kind="Close" Width="14" Height="14" /></Button>
+                <Button x:Name="BackNone" Grid.Row="3" Grid.Column="3" Tag="SetBackgroundColor" Classes="filterIcon" Click="ColorCleared" ToolTip.Tip="{l:Loc 'None'}"><icons:MaterialIcon Kind="Close" Width="14" Height="14" /></Button>
+              </Grid>
+
+              <TextBlock Classes="filterHeading" Text="{l:Loc 'Sound'}" />
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="filterIcon" Click="PlayClicked" ToolTip.Tip="{l:Loc 'Play sound'}"><icons:MaterialIcon Kind="Play" Width="20" Height="20" /></Button>
+                <Slider x:Name="VolumeSlider" DockPanel.Dock="Right" Width="110" Maximum="300" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="VolumeChanged" ToolTip.Tip="{l:Loc 'Volume'}" Margin="10,0,0,0" />
+                <ComboBox x:Name="SoundBox" HorizontalAlignment="Stretch" DropDownOpened="SoundsOpened" SelectionChanged="SoundChosen" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" AutomationProperties.Name="{l:Loc 'Sound'}" />
+              </DockPanel>
+              <TextBlock x:Name="SoundNote" Classes="secondary" FontSize="11.5" Margin="0,4,0,0" />
+
+              <TextBlock Classes="filterHeading" Text="{l:Loc 'Minimap icon and beam'}" />
+              <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto">
+                <ComboBox x:Name="IconColorBox" Margin="0,0,6,6" HorizontalAlignment="Stretch" SelectionChanged="IconChosen" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" AutomationProperties.Name="{l:Loc 'Minimap icon'}" />
+                <ComboBox x:Name="IconShapeBox" Grid.Column="1" Margin="0,0,6,6" HorizontalAlignment="Stretch" SelectionChanged="IconChosen" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" AutomationProperties.Name="{l:Loc 'Shape'}" />
+                <ComboBox x:Name="IconSizeBox" Grid.Column="2" Margin="0,0,0,6" HorizontalAlignment="Stretch" SelectionChanged="IconChosen" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" AutomationProperties.Name="{l:Loc 'Size'}" />
+                <ComboBox x:Name="BeamBox" Grid.Row="1" Margin="0,0,6,0" HorizontalAlignment="Stretch" SelectionChanged="BeamChosen" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" AutomationProperties.Name="{l:Loc 'Beam'}" />
+                <CheckBox x:Name="BeamTemp" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="4,0,0,0" Click="BeamTempClicked" Content="{l:Loc 'Temporary'}" />
+              </Grid>
+
+              <StackPanel x:Name="NumberPanel"><TextBlock Classes="filterHeading" Text="{l:Loc 'Conditions'}" /><StackPanel x:Name="NumberRows" /></StackPanel>
+
+              <StackPanel x:Name="ItemPanel">
+                <TextBlock x:Name="ItemsHeading" Classes="filterHeading" />
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Margin="6,0,0,0" Click="AddClicked" Content="{l:Loc 'Add'}" />
+                  <TextBox x:Name="AddBox" TextChanged="AddTyped" PlaceholderText="{l:Loc 'Add item'}" AutomationProperties.Name="{l:Loc 'Add item'}" />
+                </DockPanel>
+                <ListBox x:Name="Suggestions" Classes="filterList" IsVisible="False" MaxHeight="220" Margin="0,2,0,0" PointerReleased="SuggestionClicked" />
+                <TextBlock x:Name="AddProblem" IsVisible="False" Foreground="{DynamicResource Shell.Error}" FontSize="12" Margin="0,4,0,0" />
+                <ListBox x:Name="ItemList" Classes="filterList" SelectionMode="Multiple" Height="220" Margin="0,6,0,0" Background="{DynamicResource Shell.Background}" SelectionChanged="ItemsChosen" KeyDown="ItemKey" />
+                <DockPanel Margin="0,6,0,0">
+                  <Button x:Name="RemoveButton" DockPanel.Dock="Right" Margin="6,0,0,0" Click="RemoveClicked" Content="{l:Loc 'Remove'}" />
+                  <ComboBox x:Name="MoveBox" HorizontalAlignment="Stretch" SelectionChanged="MoveChosen" DisplayMemberBinding="{Binding Title}" PlaceholderText="{l:Loc 'Move to'}" AutomationProperties.Name="{l:Loc 'Move to'}" />
+                </DockPanel>
+              </StackPanel>
+              <TextBlock x:Name="RuleNote" Classes="secondary" Margin="0,12,0,0" />
+            </StackPanel>
+          </ScrollViewer>
+        </Panel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</l:FormWindow>
