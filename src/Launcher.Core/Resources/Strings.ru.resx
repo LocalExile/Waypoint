@@ -942,6 +942,9 @@
   <data name="Text_1640b0da3e69" xml:space="preserve">
     <value>Проверить сведения</value>
   </data>
+  <data name="Text_16bf144aa29f" xml:space="preserve">
+    <value>Изменения сохранены</value>
+  </data>
   <data name="Text_16cd278f7e3d" xml:space="preserve">
     <value>Всё готово к созданию. Существующие лиги и сохранения будут сохранены.</value>
   </data>
@@ -1855,6 +1858,9 @@
   </data>
   <data name="Text_2aec579f9e4a" xml:space="preserve">
     <value>ошибка git</value>
+  </data>
+  <data name="Text_2aef67fd4995" xml:space="preserve">
+    <value>Не удалось скачать основной фильтр; он нужен один раз. Проверьте подключение и перезагрузите страницу. ({0})</value>
   </data>
   <data name="Text_2b065c7c9ce4" xml:space="preserve">
     <value>Сегодня</value>
@@ -5450,6 +5456,9 @@
   </data>
   <data name="Text_8374df636073" xml:space="preserve">
     <value>Тайники контрабандистов и их добыча.</value>
+  </data>
+  <data name="Text_83803e58e024" xml:space="preserve">
+    <value>У Waypoint ещё нет папки LocalExile с названиями предметов клиента, поэтому проверить другой фильтр нельзя.</value>
   </data>
   <data name="Text_838557924a5c" xml:space="preserve">
     <value>Резервное копирование</value>
@@ -9640,6 +9649,9 @@
   <data name="Text_e813bed21649" xml:space="preserve">
     <value>Выберите клиент вне этой папки LocalExile.</value>
   </data>
+  <data name="Text_e829a8e9e095" xml:space="preserve">
+    <value>Редактор открыт в более новой вкладке. Перезагрузите страницу, чтобы продолжить здесь.</value>
+  </data>
   <data name="Text_e8353f44f2c9" xml:space="preserve">
     <value>общий клиент с другой папкой LocalExile</value>
   </data>
@@ -10026,6 +10038,9 @@
   </data>
   <data name="Text_f09e7cb492ee" xml:space="preserve">
     <value>Обмен валюты</value>
+  </data>
+  <data name="Text_f0a3464c4e52" xml:space="preserve">
+    <value>Мои фильтры</value>
   </data>
   <data name="Text_f0adaf010eb5" xml:space="preserve">
     <value>Выберите папку LocalExile, из которой нужно перенести сохранения.</value>

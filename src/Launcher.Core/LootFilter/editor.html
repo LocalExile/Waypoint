@@ -112,7 +112,7 @@ mark { background: #ffd84d66; color: inherit; border-radius: 2px; }
 <header>
   <div class="row">
     <h1 id="title"></h1>
-    <label><span data-t="Filter"></span> <select id="filter"></select></label>
+    <label><span data-t="My filters"></span> <select id="filter"></select></label>
     <button id="newFilter" data-t="New"></button><button id="copyFilter" data-t="Duplicate"></button>
     <button id="deleteFilter" data-t="Delete"></button><button id="fileOpen" data-t="Import a filter"></button>
     <button id="importOpen" data-t="Check an item"></button>
@@ -163,7 +163,8 @@ const PREVIEW = -1, OWN = -2, simPanel = document.getElementById("sim"), sim = i
 simPanel.remove();
 simPanel.hidden = false;
 let filterId = null;
-const api = (path, options) => fetch(path + (filterId ? (path.includes("?") ? "&" : "?") + "filter=" + filterId : ""), options).then(async r => {
+const api = (path, options, id = filterId) => fetch(path + (id ? (path.includes("?") ? "&" : "?") + "filter=" + id : ""), options)
+  .catch(() => { throw new Error(t("Waypoint closed this editor. Open it again from Tools.")); }).then(async r => {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.error || r.statusText);
   return body;
@@ -182,10 +183,17 @@ const SHAPES = ["Circle", "Diamond", "Hexagon", "Square", "Star", "Triangle", "C
 const NUMERIC = ["ItemLevel", "StackSize", "AreaLevel", "DropLevel", "Quality", "MapTier", "GemLevel", "Sockets", "LinkedSockets",
   "BaseDefencePercentile", "EnchantmentPassiveNum", "Height", "Width", "BaseArmour", "BaseEvasion", "BaseEnergyShield", "CorruptedMods"];
 
-async function load(id) {
-  status("…");
-  if (id) filterId = id;
-  model = await api("api/model");
+// Nothing can be edited while another filter or strictness loads: an edit belongs to what is shown.
+let loading = 0;
+async function busy(step) {
+  loading++;
+  document.body.inert = true;
+  try { return await step(); } finally { if (!--loading) document.body.inert = false; }
+}
+async function load(id = filterId) {
+  const next = await busy(() => api("api/model", undefined, id));
+  if (next.filter !== filterId) document.getElementById("importResult").replaceChildren();
+  model = next;
   filterId = model.filter;
   texts = model.texts;
   custom = model.customization;
@@ -217,7 +225,8 @@ async function load(id) {
   rules = [];
   collect(model.chapters);
   render();
-  status("");
+  status(model.error ?? "", !!model.error);
+  if (lastSim && !model.error) simulate(lastSim.preset, lastSim.seed, false);
 }
 
 // Every rule, for moving items between tiers and for item suggestions.
@@ -260,10 +269,11 @@ function save() {
 }
 async function flush() {
   clearTimeout(saveTimer);
+  saveTimer = 0;
   try {
     const saved = await api("api/customization", { method: "PUT", body: JSON.stringify(custom) });
     if (saved.name !== custom.name) { custom.name = saved.name; document.getElementById("name").value = saved.name; }
-    status(t("Saved"));
+    status(t("Changes saved"));
   }
   catch (e) { status(e.message, true); throw e; }
   if (lastSim) simulate(lastSim.preset, lastSim.seed, false);
@@ -282,7 +292,7 @@ function render() {
   terms = query && !query.startsWith("rule:") ? query.split(/\s+/) : [];
   document.getElementById("searchInfo").textContent = "";
   const main = document.getElementById("main");
-  main.replaceChildren(...(query ? searchResults(query) : chapterIndex === PREVIEW ? [simPanel] : chapterIndex === OWN ? ownRules() : nodes(model.chapters[chapterIndex].children)));
+  main.replaceChildren(...(query ? searchResults(query) : chapterIndex === PREVIEW ? [simPanel] : chapterIndex === OWN ? ownRules() : nodes(model.chapters[chapterIndex]?.children ?? [])));
 }
 
 // Search: every word must appear in the rule's title, section, chapter, description or items. "rule:<id>" opens one rule.
@@ -307,7 +317,7 @@ function searchResults(query) {
 // The items whose names match the search, each as a plain drop through the filter as it is now, with the rule that decides it.
 async function lookupItems(query, quiet) {
   const seq = ++lookupSeq;
-  catalog ??= await api("api/items");
+  try { catalog ??= await api("api/items"); } catch (e) { status(e.message, true); return; }
   // Exact names first, then names that start with the search, then the classes players look up most; shorter names first.
   const classRank = c => /Currency/.test(c) ? 0 : /Divination|Fragments|Scarab|Maps/.test(c) ? 1 : 2;
   const score = ([n, c]) => { const l = n.toLowerCase(); return [l === query ? 0 : 1, l.startsWith(query) ? 0 : 1, classRank(c), n.length]; };
@@ -316,7 +326,8 @@ async function lookupItems(query, quiet) {
   const box = document.getElementById("lookup");
   if (!names.length) { box?.replaceChildren(); return; }
   const area = Number(sim("area").value) || 83;
-  const { drops } = await api("api/simulate", { method: "POST", body: JSON.stringify({ items: names, areaLevel: area }) });
+  let drops;
+  try { ({ drops } = await api("api/simulate", { method: "POST", body: JSON.stringify({ items: names, areaLevel: area }) })); } catch (e) { status(e.message, true); return; }
   if (seq !== lookupSeq || !box?.isConnected) return;
   box.className = "lookup";
   box.replaceChildren(el("div", { className: "note", textContent: t("Where these items go, as a plain drop at area level {0}", area) }),
@@ -340,7 +351,7 @@ function ownRules() {
   const rule = (own, i) => {
     const text = el("textarea", { rows: Math.max(4, own.text.split("\n").length + 1), value: own.text, spellcheck: false });
     text.setAttribute("aria-label", t("Your own rules"));
-    text.onchange = () => { own.text = text.value; save(); };
+    text.oninput = () => { own.text = text.value; save(); };
     return el("div", { className: "own" }, text,
       el("button", { textContent: t("Remove"), onclick: () => { custom.ownRules.splice(i, 1); save(); render(); } }),
       own.before ? el("span", { className: "note", textContent: " " + t("Imported; it runs before {0}", own.before.replace(";", " ")) }) : null);
@@ -634,7 +645,7 @@ function itemsEditor(rule, now) {
   }
   const input = el("input", { size: 24, placeholder: t("Add item") });
   input.setAttribute("list", list);
-  const add = async () => {
+  const add = () => run(async () => {
     let v = input.value.trim();
     if (!v) return;
     catalog ??= await api("api/items");
@@ -647,7 +658,7 @@ function itemsEditor(rule, now) {
     }
     v = exact ?? v;
     if (!now.items.includes(v)) { setItems(rule, [...now.items, v]); changed(rule); }
-  };
+  });
   input.onkeydown = e => { if (e.key === "Enter") add(); };
   return el("div", {},
     el("div", { className: "items" }, ...now.items.map(item => el("span", (rule.modItems ?? []).includes(item)
@@ -691,22 +702,32 @@ document.addEventListener("paste", e => {
 });
 document.getElementById("tempBeams").onchange = e => { custom.temporaryBeams = e.target.checked; save(); };
 sim("simHidden").onchange = () => lastSim && simulate(lastSim.preset, lastSim.seed, false);
-document.getElementById("name").onchange = async e => {
+document.getElementById("name").onchange = e => run(async () => {
   custom.name = e.target.value.trim() || custom.name;
-  try { await flush(); await load(); } catch { }
-};
-async function setStrictness(id) { custom.strictness = id; await run(async () => { await flush(); await load(); }); }
+  await flush();
+  document.getElementById("name").value = document.querySelector("#filter option:checked").textContent = custom.name;
+});
+const setStrictness = id => run(() => busy(async () => {
+  const before = custom.strictness;
+  custom.strictness = id;
+  try { await flush(); } catch (e) { custom.strictness = before; throw e; }
+  await load();
+}));
 // A step whose failure shows in the status line.
 async function run(step) { try { await step(); } catch (e) { status(e.message, true); } }
-document.getElementById("filter").onchange = e => run(async () => { await flush(); await load(e.target.value); });
-const create = copy => run(async () => { await flush(); await load((await api("api/filters", { method: "POST", body: JSON.stringify({ copy }) })).id); });
+document.getElementById("filter").onchange = e => run(() => busy(async () => {
+  try { await flush(); await load(e.target.value); } catch (error) { e.target.value = filterId; throw error; }
+}));
+const create = copy => run(() => busy(async () => { await flush(); await load((await api("api/filters", { method: "POST", body: JSON.stringify({ copy }) })).id); }));
 document.getElementById("newFilter").onclick = () => create(false);
 document.getElementById("copyFilter").onclick = () => create(true);
 document.getElementById("deleteFilter").onclick = () => run(async () => {
+  const gone = filterId;
   if (!confirm(t("Delete \"{0}\" from Waypoint? A copy already saved to the game stays there.", custom.name))) return;
   clearTimeout(saveTimer);
-  await api("api/filters", { method: "DELETE" });
-  filterId = null;
+  saveTimer = 0;
+  const next = model.filters.find(f => f.id !== filterId).id;
+  await busy(async () => { await load(next); await api("api/filters", { method: "DELETE" }, gone); });
   await load();
 });
 document.getElementById("fileOpen").onclick = () => run(async () => {
@@ -746,7 +767,17 @@ document.getElementById("write").onclick = async () => {
       + (result.skipped.length ? " " + t("Not in this filter version: {0}", result.skipped.join(", ")) : ""));
   } catch (e) { status(e.message, true); }
 };
-load().catch(e => status(e.message === "Failed to fetch" ? t("Waypoint closed this editor. Open it again from Tools.") : e.message, true));
+// The newest tab is the one to edit in: each keeps the whole filter, so an older one would write over it.
+const tabs = new BroadcastChannel("loot-filter");
+tabs.postMessage("open");
+tabs.onmessage = () => {
+  if (saveTimer) flush().catch(() => {});
+  document.body.inert = true;
+  loading++;
+  status(t("This editor is open in a newer tab. Load this page again to go on here."), true);
+};
+window.addEventListener("beforeunload", e => { if (saveTimer) { e.preventDefault(); flush().catch(() => {}); } });
+run(() => load(null));
 </script>
 </body>
 </html>

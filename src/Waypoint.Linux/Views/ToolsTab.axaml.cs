@@ -95,7 +95,7 @@ partial class ToolsTab : UserControl
 
     void OpenLootFilter(object? sender, RoutedEventArgs e)
     {
-        try { Ui.Open(LootFilterEditor.Url(_shared?.Settings.ServerPath)); }
+        try { Ui.Open(LootFilterEditor.Url()); }
         catch (Exception ex) when (ex is HttpListenerException or IOException)
         {
             Dialog.Tell(TopLevel.GetTopLevel(this) as Window, DialogKind.Warning, L.Text("Loot filter"), ex.Message);

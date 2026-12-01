@@ -183,10 +183,11 @@ public static partial class FilterMatcher
     static List<string> Values(string text)
     {
         var values = new List<string>();
-        foreach (Match m in Token().Matches(text)) values.Add(m.Groups[1].Success ? m.Groups[1].Value : m.Value);
+        foreach (Match m in Token().Matches(text))
+            if (!m.Value.StartsWith('#')) values.Add(m.Groups[1].Success ? m.Groups[1].Value : m.Value);
         return values;
     }
 
     [GeneratedRegex(@"^\s*(==|!=|<=|>=|=|<|>|!)?\s*(.*)$")] private static partial Regex Operator();
-    [GeneratedRegex("\"([^\"]*)\"|\\S+")] private static partial Regex Token();
+    [GeneratedRegex("\"([^\"]*)\"|#.*|[^\\s#]+")] private static partial Regex Token();
 }

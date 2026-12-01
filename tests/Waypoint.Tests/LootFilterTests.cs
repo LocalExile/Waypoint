@@ -311,4 +311,66 @@ public class LootFilterTests
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    [Fact]
+    public void An_empty_tier_never_matches_everything()
+    {
+        const string Empty = "#Show # $type->currency $tier->t2divine\n#\tClass == \"Stackable Currency\"\n\nHide # $type->currency $tier->trash\n\tClass == \"Stackable Currency\"\n";
+        var rules = OptionFile.Rules(OptionFile.Parse(Options)).ToList();
+        FilterBlock Tier(Action<RuleChange> change)
+        {
+            var custom = new FilterCustomization();
+            change(custom.For("Currency God Tier 2"));
+            var doc = FilterDocument.Parse(Empty);
+            custom.ApplyTo(doc, rules);
+            return doc.ByKey()["currency;t2divine"];
+        }
+        Assert.True(Tier(c => c.Visibility = "Show").Disabled);
+        // An item moved into it turns it on.
+        var filled = Tier(c => c.Items = ["Exalted Orb"]);
+        Assert.Equal((false, "\"Exalted Orb\""), (filled.Disabled, filled.Find("BaseType")!.Value.Replace("== ", "")));
+        // An imported filter that uses the tier brings its items along.
+        var theirs = FilterDocument.Parse("Show # $type->currency $tier->t2divine\n\tClass == \"Stackable Currency\"\n\tBaseType == \"Divine Orb\"\n");
+        Assert.Equal(["Divine Orb"], FilterImport.Read(theirs, FilterDocument.Parse(Empty), rules, Names).Rules["Currency God Tier 2"].Items);
+    }
+
+    [Theory]
+    [InlineData("Show\n\tBaseType \"Divine Orb", "BaseType \"Divine Orb")]
+    [InlineData("Show BaseType \"Divine Orb\"", "Show BaseType \"Divine Orb\"")]
+    [InlineData("Show\n\tRarity Foo", "Rarity Foo")]
+    [InlineData("Show\n\tSetTextColor red", "SetTextColor red")]
+    [InlineData("Show\n\tItemLevel >= abc", "ItemLevel >= abc")]
+    [InlineData("Show\n\tSetFontSize", "SetFontSize")]
+    [InlineData("hello\nShow", "hello")]
+    [InlineData("Show # mine\n\tBaseType == \"Divine Orb\" # top\n\tRarity <= Rare\n\tSocketGroup RGB\n\tPlayAlertSound 1 300\n\tContinue", null)]
+    public void A_rule_the_client_could_not_read_is_found(string text, string? line) => Assert.Equal(line, FilterConverter.Unreadable(text));
+
+    [Fact]
+    public void Items_retail_does_not_drop_are_never_hidden_unless_named()
+    {
+        string checkout = Path.Combine(Path.GetTempPath(), "lf-sql-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(checkout, "sql", "updates", "client");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "1_ItemClasses.sql"), "INSERT INTO \"ItemClasses\" (\"_row\", \"Name\", \"ItemClassCategory\") VALUES\n(0, 'Amulets', 1),\n(1, 'Nothing', NULL);\n");
+            File.WriteAllText(Path.Combine(folder, "1_BaseItemTypes.sql"), "INSERT INTO \"BaseItemTypes\" (\"_row\", \"ItemClassesKey\", \"Name\") VALUES\n"
+                + "(0, 0, 'Coral Amulet'),\n(1, 0, 'Ashscale Talisman'),\n(2, 0, 'Deep One''s Talisman'),\n(3, 1, 'Placeholder'),\n(4, NULL, 'Classless');\n");
+            var names = ClientItemNames.Load(checkout, ["Coral Amulet"]);
+            // The client refuses a name of no class it can drop.
+            Assert.Equal(["Ashscale Talisman", "Deep One's Talisman"], names.Unlisted);
+            Assert.False(names.Has(FilterNames.BaseType, "Placeholder", true));
+
+            var doc = FilterDocument.Parse("Show\n\tRarity Unique\n\nHide\n\tBaseType == \"Deep One's Talisman\"\n\nHide\n\tRarity <= Rare\n");
+            LegacyItems.KeepShown(doc, names);
+            string Sees(string name, string rarity = "Rare", params string[] flags) =>
+                FilterMatcher.Match(doc, new SimItem { BaseType = name, Class = "Amulets", Rarity = rarity, Flags = new(flags, StringComparer.OrdinalIgnoreCase) }, 83).Visibility;
+            Assert.Equal("Hide", Sees("Coral Amulet"));
+            Assert.Equal("Show", Sees("Ashscale Talisman"));
+            Assert.Equal("Show", Sees("Coral Amulet", "Rare", "HasCruciblePassiveTree"));
+            Assert.Equal("Hide", Sees("Deep One's Talisman"));
+            Assert.Null(FilterConverter.Unreadable(doc.ToString()));
+        }
+        finally { Directory.Delete(checkout, true); }
+    }
 }

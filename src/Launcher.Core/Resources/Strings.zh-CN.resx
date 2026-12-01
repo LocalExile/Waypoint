@@ -942,6 +942,9 @@
   <data name="Text_1640b0da3e69" xml:space="preserve">
     <value>查看详情</value>
   </data>
+  <data name="Text_16bf144aa29f" xml:space="preserve">
+    <value>更改已保存</value>
+  </data>
   <data name="Text_16cd278f7e3d" xml:space="preserve">
     <value>可以创建。现有赛季和存档会保留。</value>
   </data>
@@ -1855,6 +1858,9 @@
   </data>
   <data name="Text_2aec579f9e4a" xml:space="preserve">
     <value>git 失败</value>
+  </data>
+  <data name="Text_2aef67fd4995" xml:space="preserve">
+    <value>无法下载基础过滤器；只需下载一次。请检查网络连接并重新加载页面。（{0}）</value>
   </data>
   <data name="Text_2b065c7c9ce4" xml:space="preserve">
     <value>今天</value>
@@ -5450,6 +5456,9 @@
   </data>
   <data name="Text_8374df636073" xml:space="preserve">
     <value>走私者藏匿处及其战利品。</value>
+  </data>
+  <data name="Text_83803e58e024" xml:space="preserve">
+    <value>Waypoint 尚无包含客户端物品名称的 LocalExile 文件夹，因此无法检查其他过滤器。</value>
   </data>
   <data name="Text_838557924a5c" xml:space="preserve">
     <value>备份</value>
@@ -9640,6 +9649,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e813bed21649" xml:space="preserve">
     <value>请选择此 LocalExile 文件夹之外的客户端。</value>
   </data>
+  <data name="Text_e829a8e9e095" xml:space="preserve">
+    <value>编辑器已在较新的标签页中打开。重新加载此页面可在此继续。</value>
+  </data>
   <data name="Text_e8353f44f2c9" xml:space="preserve">
     <value>与另一个 LocalExile 文件夹共用客户端</value>
   </data>
@@ -10026,6 +10038,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f09e7cb492ee" xml:space="preserve">
     <value>通货交易所</value>
+  </data>
+  <data name="Text_f0a3464c4e52" xml:space="preserve">
+    <value>我的过滤器</value>
   </data>
   <data name="Text_f0adaf010eb5" xml:space="preserve">
     <value>请选择要从中导入存档的 LocalExile 文件夹。</value>

@@ -7,7 +7,6 @@ namespace Waypoint;
 static class LootFilterEditor
 {
     static FilterEditorServer? _server;
-    static string? _checkout;
 
     /// <summary>Where the game reads .filter files. On Windows every Path of Exile shares Documents\My Games\Path of Exile, a
     /// separate settings file (ClientSettings) included; on Linux it is the Wine prefix's.</summary>
@@ -17,14 +16,13 @@ static class LootFilterEditor
     static string GameFolder => Path.Combine(Platform.GamePrefix, "drive_c", "users", "steamuser", "Documents", "My Games", "Path of Exile");
 #endif
 
-    /// <summary>The editor's address, its server started first if it was not. <paramref name="checkout"/> is the LocalExile
-    /// checkout Waypoint runs now: the editor plays its client's alert sounds and takes in its mods' loot-filter.json.</summary>
-    internal static string Url(string? checkout)
+    /// <summary>The editor's address, its server started first if it was not. It reads the checkout Waypoint runs, its working
+    /// directory, for the client's item names and sounds and the mods' loot-filter.json.</summary>
+    internal static string Url()
     {
-        _checkout = checkout;
         if (_server is null)
         {
-            var server = new FilterEditorServer(GameFolder, FilterSources.CacheFolder, Updates.Client(), () => _checkout);
+            var server = new FilterEditorServer(() => GameFolder, FilterSources.CacheFolder, Updates.Client(), () => Environment.CurrentDirectory);
             try { server.Start(); }
             catch { server.Dispose(); throw; }
             _server = server;

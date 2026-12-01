@@ -38,7 +38,7 @@ public partial class ToolsTab : UserControl
 
     void OpenLootFilter(object sender, RoutedEventArgs e)
     {
-        try { Process.Start(new ProcessStartInfo(LootFilterEditor.Url(_shared.Settings.ServerPath)) { UseShellExecute = true })?.Dispose(); }
+        try { Process.Start(new ProcessStartInfo(LootFilterEditor.Url()) { UseShellExecute = true })?.Dispose(); }
         catch (Exception ex) when (ex is HttpListenerException or Win32Exception or IOException)
         {
             Dialog.Tell(Window.GetWindow(this), DialogKind.Warning, L.Text("Loot filter"), ex.Message);

@@ -1657,6 +1657,13 @@ filter changes only for a client build LocalExile allows, a mod's `loot-filter.j
   (`FilterConverter`): the item, class and modifier names it lacks, by the checkout's `sql/updates/client` tables; a rule
   with an empty list or an unknown condition is commented out. A filter that is mostly unknown (Path of Exile 2) is refused.
 - **Your own rules**: rules typed as the game reads them, placed before all others; imported ones keep their place.
+- **Items retail 3.29 does not drop** stay in sight in every filter the editor writes, converted ones included
+  (`LegacyItems`): a mod can drop an earlier league's item, which NeverSink has no rule for and its presets then hide as
+  ordinary gear (talismans, for one). Before the first rule that hides anything go Show rules, purple, for every item of the
+  client's tables that FilterBlade's 3.29 catalog does not have, and for the states of earlier leagues (Synthesised, Crucible
+  tree, Scourged, Shaped and Elder maps, alternate gem quality). A Hide rule that names such an item itself still hides it.
+  Not told apart: an earlier league's unique or modifier on a base that 3.29 does drop, and items the client's tables lack; a
+  mod names those in its `loot-filter.json`.
 - What it is built from: NeverSink's filter 8.20.2 (the last before 3.30, whose filters name items 3.29 does not have)
   and FilterBlade's option file of the same league, the file that lays out FilterBlade's Customize screen
   (`NeverSinkDev/FilterBlade-Public-Assets`, `FbPoe1Configs/CustomizerDefault.options`, with `BaseTypes.csv` from the same

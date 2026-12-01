@@ -17,16 +17,28 @@ public sealed class ClientItemNames
 
     readonly Dictionary<FilterNames, (HashSet<string> Set, string Joined)> _names = [];
 
+    /// <summary>Items the client has and the catalog does not: what 3.29 no longer drops, such as earlier leagues' items.</summary>
+    public IReadOnlyList<string> Unlisted { get; private set; } = [];
+
+    /// <summary>Whether the client's tables were there to read. Without them every name counts as known.</summary>
+    public bool Read => _names.ContainsKey(FilterNames.BaseType);
+
     /// <summary>The names of the client under <paramref name="root"/>, with the catalog's own bases: the gem variants
     /// ("Holy Hammers of Spirals") are items to the filter but have no row of their own in BaseItemTypes.</summary>
     public static ClientItemNames Load(string? root, IReadOnlyCollection<string> catalog)
     {
         var names = new ClientItemNames();
         string folder = Path.Combine(root ?? "", TablesFolder);
-        bool tables = root is { Length: > 0 } && Directory.Exists(folder);
-        foreach (var (kind, table) in new[] { (FilterNames.BaseType, "BaseItemTypes"), (FilterNames.Class, "ItemClasses"), (FilterNames.Mod, "Mods") })
-            if (tables && ReadNames(folder, table) is { Count: > 0 } set) names.Add(kind, set);
-        names.Add(FilterNames.BaseType, names.All(FilterNames.BaseType).Concat(catalog).ToList());
+        if (root is not { Length: > 0 } || !Directory.Exists(folder)) return names;
+        // The filter knows only items of a class that has a category.
+        var classes = Rows(folder, "ItemClasses", "_row", "Name", "ItemClassCategory").Where(c => c[2] is not null).ToDictionary(c => c[0]!, c => c[1]);
+        var items = Rows(folder, "BaseItemTypes", "Name", "ItemClassesKey").Where(i => i[1] is { } c && classes.ContainsKey(c)).Select(i => i[0]).OfType<string>()
+            .Where(i => i.Length > 0).Distinct().ToList();
+        if (items.Count == 0) return names;
+        names.Add(FilterNames.BaseType, items.Concat(catalog));
+        names.Add(FilterNames.Class, classes.Values.OfType<string>());
+        names.Add(FilterNames.Mod, Rows(folder, "Mods", "Name").Select(m => m[0]).OfType<string>());
+        names.Unlisted = [.. items.Except(catalog, StringComparer.OrdinalIgnoreCase).Where(i => !i.Contains('"') && !i.StartsWith('['))];
         return names;
     }
 
@@ -52,38 +64,35 @@ public sealed class ClientItemNames
     public bool Has(FilterNames kind, string value, bool exact) =>
         !_names.TryGetValue(kind, out var n) || (exact ? n.Set.Contains(value) : n.Joined.Contains(value, StringComparison.OrdinalIgnoreCase));
 
-    static readonly Regex Cell = new(@"\s*('(?:[^']|'')*'|[^,]*)\s*(,|$)", RegexOptions.Compiled);
+    static readonly Regex Cell = new(@"\s*('(?:[^']|'')*'|[^,)]*)\s*([,)]|$)", RegexOptions.Compiled);
 
-    /// <summary>One table's Name column: <c>INSERT INTO "T" ("_row", ..., "Name", ...) VALUES</c>, then a row per line.</summary>
-    static HashSet<string> ReadNames(string folder, string table)
+    /// <summary>A table's rows, these columns of each: <c>INSERT INTO "T" ("_row", ..., "Name", ...) VALUES</c>, then a row per line.</summary>
+    static IEnumerable<string?[]> Rows(string folder, string table, params string[] columns)
     {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string head = $"INSERT INTO \"{table}\" (";
         foreach (string file in Directory.GetFiles(folder, $"*_{table}.sql"))
         {
-            int index = -1;
+            int[] at = [];
             foreach (string line in File.ReadLines(file, Encoding.UTF8))
             {
                 if (line.StartsWith("INSERT INTO", StringComparison.Ordinal))
                 {
                     int end = line.IndexOf(") VALUES", StringComparison.Ordinal);
-                    index = line.StartsWith(head, StringComparison.Ordinal) && end > head.Length
-                        ? Array.IndexOf(line[head.Length..end].Split(',').Select(c => c.Trim().Trim('"')).ToArray(), "Name") : -1;
+                    var all = line.StartsWith(head, StringComparison.Ordinal) && end > head.Length ? line[head.Length..end].Split(',').Select(c => c.Trim().Trim('"')).ToArray() : [];
+                    at = [.. columns.Select(c => Array.IndexOf(all, c))];
                     continue;
                 }
-                if (index < 0 || !line.StartsWith('(')) continue;
-                int at = 1;
-                string cell = "";
-                for (int k = 0; k <= index; k++)
+                if (at.Length == 0 || at.Min() < 0 || !line.StartsWith('(')) continue;
+                var cells = new List<string>();
+                for (int from = 1; cells.Count <= at.Max();)
                 {
-                    var m = Cell.Match(line, at);
-                    cell = m.Groups[1].Value;
-                    at = m.Index + m.Length;
+                    var m = Cell.Match(line, from);
+                    cells.Add(m.Groups[1].Value);
+                    from = m.Index + m.Length;
                 }
-                if (cell.Length > 2 && cell[0] == '\'') set.Add(cell[1..^1].Replace("''", "'"));
+                yield return [.. at.Select(i => cells[i] is "NULL" ? null : cells[i].StartsWith('\'') ? cells[i][1..^1].Replace("''", "'") : cells[i])];
             }
         }
-        return set;
     }
 }
 
@@ -162,6 +171,7 @@ public static partial class FilterConverter
             var m = List().Match(line);
             string op = m.Groups["op"].Value;
             var values = Token().Matches(m.Groups["values"].Value).Select(v => v.Value).ToList();
+            if (values.Count == 0) { usable = false; continue; }
             var known = values.Where(v => names.Has(kind.Value, v.Trim('"'), op == "==")).ToList();
             if (known.Count == values.Count) { kept.Add(line); continue; }
             removed.UnionWith(values.Except(known).Select(v => v.Trim('"')));
@@ -171,6 +181,36 @@ public static partial class FilterConverter
         }
         return usable ? kept : null;
     }
+
+    /// <summary>The first line of a rule the player typed that the client could not read, or null. Not every mistake is found.</summary>
+    public static string? Unreadable(string text)
+    {
+        foreach (var part in FilterDocument.Parse(text).Parts)
+        {
+            if (part is FilterText { Raw: var raw } && raw.Trim() is { Length: > 0 } stray && stray[0] != '#') return stray;
+            if (part is not FilterBlock { Disabled: false } block) continue;
+            if (block.HeaderRest.Trim() is { Length: > 0 } rest && rest[0] != '#') return block.Action + block.HeaderRest;
+            foreach (var line in block.Lines.Where(l => !l.IsBlank && !Shape(l.Keyword).IsMatch(l.Value))) return line.Text;
+        }
+        return null;
+    }
+
+    /// <summary>What can follow a keyword.</summary>
+    static Regex Shape(string keyword) => keyword.ToLowerInvariant() switch
+    {
+        "continue" or "disabledropsound" or "enabledropsound" or "disabledropsoundifalertsound" or "enabledropsoundifalertsound" => Anything(),
+        "setfontsize" or "settextcolor" or "setbordercolor" or "setbackgroundcolor" => Integers(),
+        "rarity" => RarityValue(),
+        "arealevel" or "itemlevel" or "droplevel" or "quality" or "stacksize" or "gemlevel" or "maptier" or "width" or "height" or "corruptedmods"
+            or "basearmour" or "baseevasion" or "baseenergyshield" or "baseward" or "basedefencepercentile" or "enchantmentpassivenum" => Number(),
+        _ => Something(),
+    };
+
+    [GeneratedRegex("")] private static partial Regex Anything();
+    [GeneratedRegex(@"^\d+(\s+\d+){0,3}\s*(#.*)?$")] private static partial Regex Integers();
+    [GeneratedRegex(@"^(==|=|!=|!|<=|>=|<|>)?\s*\d+(\s+\d+)*\s*(#.*)?$")] private static partial Regex Number();
+    [GeneratedRegex(@"^(==|=|!=|!|<=|>=|<|>)?\s*(""?(Normal|Magic|Rare|Unique)""?\s*)+(#.*)?$")] private static partial Regex RarityValue();
+    [GeneratedRegex("""^(?=[^#])[^"#]*("[^"]*"[^"#]*)*(#.*)?$""")] private static partial Regex Something();
 
     static bool HoldsForNone(string op, string count)
     {
@@ -211,8 +251,8 @@ public static partial class FilterImport
         var result = new FilterCustomization();
         var theirs = file.ByKey();
         var ours = @base.ByKey();
-        // Every item a type of theirs tiers anywhere: one it names in no tier is one its patch does not have, and stays put.
-        var listed = file.Blocks.Where(b => b.Type is not null).GroupBy(b => b.Type!, StringComparer.OrdinalIgnoreCase)
+        // Every item a type of theirs has in a tier of ours: one in none is one its patch does not have, or tiers elsewhere, and stays put.
+        var listed = file.Blocks.Where(b => b.Key is { } k && ours.ContainsKey(k)).GroupBy(b => b.Type!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.SelectMany(Items).ToHashSet(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
         foreach (var rule in rules.DistinctBy(r => r.Id))
         {
@@ -221,7 +261,7 @@ public static partial class FilterImport
             if (State(their) != State(our)) change.Visibility = State(their);
             foreach (string keyword in their.Lines.Concat(our.Lines).Select(l => l.Keyword).Where(k => k != "Continue" && FilterSyntax.IsAction(k)).Distinct(StringComparer.OrdinalIgnoreCase))
                 if (their.Find(keyword)?.Value is var value && Plain(value) != Plain(our.Find(keyword)?.Value)) change.Lines[keyword] = value;
-            if (rule.TierList is not null && rule.TierStat == "BaseType" && their.Find("BaseType") is not null && our.Find("BaseType") is not null)
+            if (rule.TierList is not null && rule.TierStat == "BaseType" && their.Find("BaseType") is not null)
             {
                 var items = Items(their).Where(i => names.Has(FilterNames.BaseType, i, rule.TierFlags.Contains('O')))
                     .Concat(Items(our).Where(i => !listed[their.Type!].Contains(i))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -248,4 +288,38 @@ public static partial class FilterImport
     static string? Plain(string? value) => value is null ? null : string.Join(' ', value.Split('#')[0].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     [GeneratedRegex(@"^#\s*TYPE:\s*(\d)", RegexOptions.Multiline)] private static partial Regex TypeLine();
+}
+
+/// <summary>
+/// Keeps in sight what retail 3.29 does not drop but a mod of LocalExile may: the client's items that no 3.29 filter knows
+/// (<see cref="ClientItemNames.Unlisted"/>) and the states earlier leagues gave items. NeverSink's later rules hide such an
+/// item as gear it has no rule for. A Hide rule that names one of the items itself still hides it.
+/// </summary>
+public static class LegacyItems
+{
+    /// <summary>True/False conditions of the 3.29.3 client for states its own leagues no longer give.</summary>
+    static readonly string[] States = ["SynthesisedItem", "HasCruciblePassiveTree", "Scourged", "ShapedMap", "ElderMap", "MirageMap", "AlternateQuality"];
+
+    static readonly string[] Look =
+        ["SetFontSize 42", "SetTextColor 255 255 255 255", "SetBorderColor 200 120 255 255", "SetBackgroundColor 70 25 110 240", "PlayEffect Purple Temp", "MinimapIcon 1 Purple Diamond"];
+
+    public static void KeepShown(FilterDocument filter, ClientItemNames names)
+    {
+        static bool Hides(object part) => part is FilterBlock { Disabled: false, Action: "Hide" };
+        var hidden = filter.Parts.Where(Hides).Cast<FilterBlock>().ToList();
+        var named = hidden.Where(b => b.Find("BaseType") is not null).SelectMany(b => FilterSyntax.List(b.Find("BaseType")!.Value).Values).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Before the first rule that hides anything; uniques keep their own tiers up to the first that hides uniques.
+        Insert(filter.Parts.FindIndex(p => Hides(p) && ((FilterBlock)p).Find("Rarity")?.Value.Contains("Unique") == true),
+            States.Where(s => !s.EndsWith("Map") && s != "AlternateQuality").Select(s => Rule("states", $"{s} True", "Rarity Unique")));
+        Insert(filter.Parts.FindIndex(Hides),
+            names.Unlisted.Where(n => !named.Contains(n)).Chunk(150).Select(c => Rule("items", $"BaseType == {FilterSyntax.Quote("", c)}"))
+                .Concat(States.Select(s => s == "AlternateQuality" ? Rule("states", $"{s} True") : Rule("states", $"{s} True", "Rarity <= Rare"))));
+
+        void Insert(int at, IEnumerable<string> rules)
+        {
+            if (at >= 0) filter.Parts.InsertRange(at, FilterDocument.Parse(string.Join("\n", rules)).Parts);
+        }
+        static string Rule(string tier, params string[] conditions) =>
+            $"Show # LocalExile: not in retail 3.29, kept in sight $type->localexile $tier->{tier}\n" + string.Concat(conditions.Concat(Look).Select(l => $"\t{l}\n"));
+    }
 }

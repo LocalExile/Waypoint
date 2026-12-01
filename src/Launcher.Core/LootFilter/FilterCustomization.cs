@@ -69,19 +69,18 @@ public sealed class FilterCustomization
         {
             if (change.IsEmpty) continue;
             if (!byId.TryGetValue(id, out var rule) || !blocks.TryGetValue(rule.Key, out var block)) { skipped.Add(id); continue; }
+            // A tier with nothing in it is off and has no list line: on without one, it would match everything.
+            bool empty = rule.TierList is not null && block.Disabled && block.Find(rule.TierStat) is null;
             foreach (var (keyword, value) in change.Lines) block.Set(keyword, value);
             if (change.Items is { } items)
             {
                 string op = rule.TierFlags.Contains('O') ? "==" : FilterSyntax.List(block.Find(rule.TierStat)?.Value ?? "").Operator;
                 block.Set(rule.TierStat, items.Count > 0 ? FilterSyntax.Quote(op, items) : null);
             }
-            switch (change.Visibility)
-            {
-                case "Show": block.Action = "Show"; block.Disabled = false; break;
-                case "Hide": block.Action = "Hide"; block.Disabled = false; break;
-                case "Disable": block.Disabled = true; break;
-            }
-            if (change.Items is { Count: 0 }) block.Disabled = true;
+            if (change.Visibility is "Show" or "Hide" or "Minimal") (block.Action, block.Disabled) = (change.Visibility, false);
+            else if (change.Visibility == "Disable") block.Disabled = true;
+            else if (empty) block.Disabled = false;
+            if (change.Items is { Count: 0 } || empty && block.Find(rule.TierStat) is null) block.Disabled = true;
         }
         foreach (var own in OwnRules.Where(o => o.Before is not null).Concat(OwnRules.Where(o => o.Before is null).Reverse()))
         {
@@ -112,14 +111,17 @@ public sealed partial class FilterLibrary(string folder)
         return [.. all.OrderBy(e => e.Filter.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
-    /// <summary>Saves a filter under its id, a new one without. Two filters never share a game file: the name of a second
-    /// gets a number.</summary>
-    public string Save(string? id, FilterCustomization filter)
+    /// <summary>Saves a filter under its id, a new one without. A name gets a number when another filter has its game file,
+    /// or, when it is new to this filter, when <paramref name="written"/> says the file is there.</summary>
+    public string Save(string? id, FilterCustomization filter, Func<string, bool>? written = null)
     {
         id ??= Guid.NewGuid().ToString("N")[..12];
-        var taken = All().Where(e => e.Id != id).Select(e => FilterEditorServer.OutputName(e.Filter.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var all = All();
+        var taken = all.Where(e => e.Id != id).Select(e => FilterEditorServer.OutputName(e.Filter.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string? own = all.FirstOrDefault(e => e.Id == id)?.Filter.Name is { } before ? FilterEditorServer.OutputName(before) : null;
+        bool Taken(string file) => taken.Contains(file) || !file.Equals(own, StringComparison.OrdinalIgnoreCase) && written?.Invoke(file) == true;
         string name = filter.Name;
-        for (int n = 2; taken.Contains(FilterEditorServer.OutputName(filter.Name)); n++) filter.Name = $"{name} {n}";
+        for (int n = 2; Taken(FilterEditorServer.OutputName(filter.Name)); n++) filter.Name = $"{name} {n}";
         string file = FileOf(id), temp = file + ".tmp";
         Directory.CreateDirectory(folder);
         File.WriteAllText(temp, filter.ToJson());

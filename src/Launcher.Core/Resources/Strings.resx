@@ -942,6 +942,9 @@
   <data name="Text_1640b0da3e69" xml:space="preserve">
     <value>Review details</value>
   </data>
+  <data name="Text_16bf144aa29f" xml:space="preserve">
+    <value>Changes saved</value>
+  </data>
   <data name="Text_16cd278f7e3d" xml:space="preserve">
     <value>Ready to create. Existing leagues and saves are preserved.</value>
   </data>
@@ -1855,6 +1858,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2aec579f9e4a" xml:space="preserve">
     <value>git failed</value>
+  </data>
+  <data name="Text_2aef67fd4995" xml:space="preserve">
+    <value>The base filter could not be downloaded; it is needed once. Check the connection and load the page again. ({0})</value>
   </data>
   <data name="Text_2b065c7c9ce4" xml:space="preserve">
     <value>Today</value>
@@ -5450,6 +5456,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8374df636073" xml:space="preserve">
     <value>Smuggler’s Caches and their loot.</value>
+  </data>
+  <data name="Text_83803e58e024" xml:space="preserve">
+    <value>Waypoint has no LocalExile folder with the client's item names yet, so it cannot check another filter.</value>
   </data>
   <data name="Text_838557924a5c" xml:space="preserve">
     <value>Backup</value>
@@ -9640,6 +9649,9 @@ Dependencies: {2}
   <data name="Text_e813bed21649" xml:space="preserve">
     <value>Choose a client outside this LocalExile folder.</value>
   </data>
+  <data name="Text_e829a8e9e095" xml:space="preserve">
+    <value>This editor is open in a newer tab. Load this page again to go on here.</value>
+  </data>
   <data name="Text_e8353f44f2c9" xml:space="preserve">
     <value>shares another LocalExile folder's client</value>
   </data>
@@ -10026,6 +10038,9 @@ Dependencies: {2}
   </data>
   <data name="Text_f09e7cb492ee" xml:space="preserve">
     <value>Currency Exchange</value>
+  </data>
+  <data name="Text_f0a3464c4e52" xml:space="preserve">
+    <value>My filters</value>
   </data>
   <data name="Text_f0adaf010eb5" xml:space="preserve">
     <value>Choose the LocalExile folder to bring the saves from.</value>
