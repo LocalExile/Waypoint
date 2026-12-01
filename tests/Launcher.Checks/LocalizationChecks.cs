@@ -78,6 +78,16 @@ static class LocalizationChecks
                 && forge.DisplayDescription.Contains("原生熔炉弹窗", StringComparison.Ordinal)
                 && L.Text("Crucible XP multiplier") == "熔火经验倍率",
                 "the official Crucible mod localizes its title, current description and settings without changing its ID");
+            var prestige = new ModEntry("prestige", "0.1.2", "project", [], true, "", "", "", "", "", Name: "Prestige",
+                Description: "Retire your exile with Navali, earn a permanent bonus or gold, and begin another life with your waypoints and Book of Lives.");
+            check(prestige.DisplayTitle == "声望" && prestige.Id == "prestige"
+                && prestige.DisplayDescription.Contains("娜瓦莉", StringComparison.Ordinal)
+                && L.Text("First prestige level") == "首次声望等级"
+                && L.Text("Meet Navali at Karui Shores to record a life and start again.") == "在卡鲁海岸找到娜瓦莉，记录这一生并重新开始。",
+                "the official Prestige mod localizes its title, description, settings and league summary without changing its ID");
+            var ultimatum = new GameSystem("Ultimatum", "Core/Content/Ultimatum", "Ultimatum", "", [], "");
+            check(ultimatum.DisplayTitle == "最后通牒" && ultimatum.DisplayDescription == "最后通牒试炼、遭遇战及奖励。",
+                "the shipped Ultimatum module uses Simplified Chinese resources");
             const string importError = "Game.patched.exe import check failed: PE section not found.";
             check(L.Describe(importError) == "Game.patched.exe 导入表检查失败。PE section not found."
                 && L.Describe("Missing managed host bundle in Client/nativemods-host/.")

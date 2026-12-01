@@ -60,6 +60,7 @@ public sealed record GameSystem(string Id, string Path, string Name, string Desc
         ["Shrines"] = "Shrine encounters and their buffs.",
         ["Social"] = "Player social features, including parties and friends.",
         ["Tattoos"] = "Passive skill tattoos and their application.",
+        ["Ultimatum"] = "Ultimatum trials, encounters and rewards.",
         ["UniqueBelts"] = "Special effects of unique belts.",
         ["Vendors"] = "Vendor shops, sale rewards and recipes.",
     };

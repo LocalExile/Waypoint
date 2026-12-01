@@ -165,6 +165,9 @@
   <data name="Text_035932cad9ff" xml:space="preserve">
     <value>Common currency preset</value>
   </data>
+  <data name="Text_035ed34c787d" xml:space="preserve">
+    <value>Gold paid to the league stash when the player chooses gold at the first rank.</value>
+  </data>
   <data name="Text_038cda048ac3" xml:space="preserve">
     <value>PE patch failed: {0}</value>
   </data>
@@ -480,6 +483,9 @@
   <data name="Text_0b092f15c64b" xml:space="preserve">
     <value>Restart the game?</value>
   </data>
+  <data name="Text_0b18588ea170" xml:space="preserve">
+    <value>Heirloom milestone rank</value>
+  </data>
   <data name="Text_0b41f142bb40" xml:space="preserve">
     <value>Optional inclusive maximum area or monster level for natural drops; 0 imposes no upper bound.</value>
   </data>
@@ -530,6 +536,9 @@
   </data>
   <data name="Text_0bf671c970d1" xml:space="preserve">
     <value>Python {0} is installed in {1} but not on PATH. Waypoint uses it anyway, for itself and the scripts it runs.</value>
+  </data>
+  <data name="Text_0bfeb3abebb8" xml:space="preserve">
+    <value>Prestige rank shimmer</value>
   </data>
   <data name="Text_0c088c4b059d" xml:space="preserve">
     <value>item level {0}</value>
@@ -858,6 +867,9 @@
   <data name="Text_123717a7deae" xml:space="preserve">
     <value>LECE is enabled in Proxy mode, but Client/version.dll is not active.</value>
   </data>
+  <data name="Text_12613d02b38b" xml:space="preserve">
+    <value>Life per choice</value>
+  </data>
   <data name="Text_126b8d3e1100" xml:space="preserve">
     <value>Reload accounts</value>
   </data>
@@ -954,6 +966,9 @@
   <data name="Text_14c1130db95a" xml:space="preserve">
     <value>An older Waypoint without single-instance support is already open. Close it normally before opening this build. No process has been stopped.</value>
   </data>
+  <data name="Text_14d4182351df" xml:space="preserve">
+    <value>Meet Navali at Karui Shores to record a life and start again.</value>
+  </data>
   <data name="Text_14d7c23a4bfa" xml:space="preserve">
     <value>A dropped item gets a unique item's modifier as an extra implicit.</value>
   </data>
@@ -992,6 +1007,9 @@
   </data>
   <data name="Text_159fceff6f84" xml:space="preserve">
     <value>Theme: {0} (click for {1}); System follows Windows</value>
+  </data>
+  <data name="Text_15a95c8086e6" xml:space="preserve">
+    <value>Require earned campaign completion in the current life before retirement.</value>
   </data>
   <data name="Text_15b61974b270" xml:space="preserve">
     <value>Location</value>
@@ -1678,6 +1696,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_25202f7bbc33" xml:space="preserve">
     <value>Enter the account's password and the character's name.</value>
   </data>
+  <data name="Text_2523f7f5c23f" xml:space="preserve">
+    <value>Crucible: channel Crucible Forges to reveal and allocate Passive Skill Trees on weapons and shields, and combine them in the Forge of the Titans.</value>
+  </data>
   <data name="Text_253a6e5a66fa" xml:space="preserve">
     <value>downloading {0} …</value>
   </data>
@@ -1838,6 +1859,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_27e6ed25bcfa" xml:space="preserve">
     <value>Select and check an installation first.</value>
   </data>
+  <data name="Text_27fa84130b8f" xml:space="preserve">
+    <value>Allow players to confirm retirement by typing the prestige confirmation command.</value>
+  </data>
   <data name="Text_2805fc43d2b5" xml:space="preserve">
     <value>Alchemy</value>
   </data>
@@ -1954,6 +1978,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_29a8131f6403" xml:space="preserve">
     <value>Python 3.9+ is required for data extraction</value>
+  </data>
+  <data name="Text_29afb2ccf55f" xml:space="preserve">
+    <value>Ultimatum trials, encounters and rewards.</value>
   </data>
   <data name="Text_29f2cb4814a9" xml:space="preserve">
     <value>Prepare the client</value>
@@ -2182,6 +2209,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2efd6c79d96d" xml:space="preserve">
     <value>Install Waypoint Tools?</value>
+  </data>
+  <data name="Text_2f03fcbe6fd5" xml:space="preserve">
+    <value>Ultimatum</value>
   </data>
   <data name="Text_2f0bd5f62bba" xml:space="preserve">
     <value>Base: {0}</value>
@@ -2514,6 +2544,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3680fcad01f4" xml:space="preserve">
     <value>Fonts</value>
   </data>
+  <data name="Text_3697474827b1" xml:space="preserve">
+    <value>Increased movement speed gained each time the player chooses movement speed.</value>
+  </data>
   <data name="Text_36cd64ea942f" xml:space="preserve">
     <value>Convert and save to game</value>
   </data>
@@ -2693,6 +2726,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3ac1a9ec4fa7" xml:space="preserve">
     <value>Currency</value>
+  </data>
+  <data name="Text_3acde1c7d4dc" xml:space="preserve">
+    <value>Highest character level a prestige rank may require, including custom rank requirements.</value>
   </data>
   <data name="Text_3ad1ce6fedba" xml:space="preserve">
     <value>Waypoint can't find your LocalExile folder</value>
@@ -3031,6 +3067,12 @@ This checkout has modified tracked files.</value>
   <data name="Text_426f91710cc2" xml:space="preserve">
     <value>Server port</value>
   </data>
+  <data name="Text_4272abbf99de" xml:space="preserve">
+    <value>Enter a positive rank such as 3 and its level. A level above the configured cap uses the cap. A level that lowers the requirement or repeats it below the cap is invalid. Later ranks rise from the override by Levels per rank.</value>
+  </data>
+  <data name="Text_429d543fd77b" xml:space="preserve">
+    <value>Movement speed per choice</value>
+  </data>
   <data name="Text_42e1d2be26fc" xml:space="preserve">
     <value>The server saves the character's progress as it happens.</value>
   </data>
@@ -3214,6 +3256,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_46dc6b04ab13" xml:space="preserve">
     <value>You're back on the version you had.</value>
   </data>
+  <data name="Text_46f690151b4f" xml:space="preserve">
+    <value>Levels added to the previous rank's requirement until the maximum required level.</value>
+  </data>
   <data name="Text_4700b9ee6a2f" xml:space="preserve">
     <value>Use the wheel, the arrow keys on a slider, or an exact hex color. Escape cancels this color change.</value>
   </data>
@@ -3231,6 +3276,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4759498ac2a7" xml:space="preserve">
     <value>Create</value>
+  </data>
+  <data name="Text_475d877de307" xml:space="preserve">
+    <value>Retire your exile with Navali, earn a permanent bonus or gold, and begin another life with your waypoints and Book of Lives.</value>
   </data>
   <data name="Text_4766f40736d6" xml:space="preserve">
     <value>{0} installed</value>
@@ -3775,6 +3823,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_530bcc355f0a" xml:space="preserve">
     <value>Installing…</value>
   </data>
+  <data name="Text_530e77044dc1" xml:space="preserve">
+    <value>Record eligibility for a future heirloom once, at the first retirement at or above this rank.</value>
+  </data>
   <data name="Text_53345a30f314" xml:space="preserve">
     <value>Escort gauntlet</value>
   </data>
@@ -3961,6 +4012,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_574197840671" xml:space="preserve">
     <value>Could not unpatch Game.patched.exe before activating Proxy mode: {0}</value>
   </data>
+  <data name="Text_5741d6cee7db" xml:space="preserve">
+    <value>Set to zero to disable future mana choices.</value>
+  </data>
   <data name="Text_57554df35355" xml:space="preserve">
     <value>Install &amp; enable LECE</value>
   </data>
@@ -4004,6 +4058,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_5899382b7399" xml:space="preserve">
     <value>Its config.json could not be read. It is kept beside the new one as config.json.old.</value>
+  </data>
+  <data name="Text_589fa9514fe5" xml:space="preserve">
+    <value>Maximum movement speed choices</value>
   </data>
   <data name="Text_58b1306d2f1d" xml:space="preserve">
     <value>Save backups</value>
@@ -4411,8 +4468,14 @@ Search limits reached; other checkouts may exist. Browse to any location.</value
   <data name="Text_6239659db3d9" xml:space="preserve">
     <value>Switching to {0} …</value>
   </data>
+  <data name="Text_624578943f62" xml:space="preserve">
+    <value>Extra gold per rank</value>
+  </data>
   <data name="Text_6249df4367d0" xml:space="preserve">
     <value>Gold</value>
+  </data>
+  <data name="Text_6281ef8fb8f5" xml:space="preserve">
+    <value>Maximum number of permanent stat choices over the character's lives. Taking gold leaves a choice available for a later rank.</value>
   </data>
   <data name="Text_62a487dde87f" xml:space="preserve">
     <value>Status banner</value>
@@ -4817,6 +4880,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_6afb5f4184ac" xml:space="preserve">
     <value>Only folders made here with Create, never the one in use. They go to the Recycle Bin.</value>
+  </data>
+  <data name="Text_6b070c0da8e6" xml:space="preserve">
+    <value>First prestige level</value>
   </data>
   <data name="Text_6b37f1072f44" xml:space="preserve">
     <value>20% of hit damage is taken from your nearest permanent mercenary before your Life or Energy Shield if their Life is higher; 40% of damage they take is recouped as Life if their Life is lower.</value>
@@ -5241,6 +5307,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7599d4f16e65" xml:space="preserve">
     <value>Thread pool</value>
   </data>
+  <data name="Text_75a9809cc884" xml:space="preserve">
+    <value>Prestige</value>
+  </data>
   <data name="Text_75adbad9edb8" xml:space="preserve">
     <value>1 min</value>
   </data>
@@ -5348,6 +5417,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_780d9cbbad69" xml:space="preserve">
     <value>Stopped by the player.</value>
+  </data>
+  <data name="Text_7814a998490a" xml:space="preserve">
+    <value>Maximum mana choices</value>
   </data>
   <data name="Text_7816d8d1f138" xml:space="preserve">
     <value>Read-only preview of the league definition. Names identify saved characters; mode options link gameplay variants.</value>
@@ -6048,6 +6120,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_88b6f7429ce7" xml:space="preserve">
     <value>Unchanged</value>
   </data>
+  <data name="Text_88c5d134a7f8" xml:space="preserve">
+    <value>Allow chat confirmation</value>
+  </data>
   <data name="Text_88d371c5b388" xml:space="preserve">
     <value>LocalExile couldn't be updated now. Play starts the version you have.</value>
   </data>
@@ -6260,6 +6335,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8d374ecbaefd" xml:space="preserve">
     <value>A second boss</value>
+  </data>
+  <data name="Text_8d382371adcb" xml:space="preserve">
+    <value>Total permanent bonus choices</value>
   </data>
   <data name="Text_8d3a583f047c" xml:space="preserve">
     <value>Remove {0} from Browse? Mods installed from it stay installed.</value>
@@ -6583,6 +6661,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_9491bfb97e66" xml:space="preserve">
     <value>Waiting for the game window to close without force termination.</value>
   </data>
+  <data name="Text_9491c81bf571" xml:space="preserve">
+    <value>Gold at rank 1</value>
+  </data>
   <data name="Text_94984f98e642" xml:space="preserve">
     <value>Waypoint Tools was not installed: Logs has why.</value>
   </data>
@@ -6847,6 +6928,9 @@ Dependencies: {3}
   </data>
   <data name="Text_998195e4aaa2" xml:space="preserve">
     <value>Search again</value>
+  </data>
+  <data name="Text_99885e05053c" xml:space="preserve">
+    <value>Character level required to earn rank 1.</value>
   </data>
   <data name="Text_99a52df3ff3d" xml:space="preserve">
     <value>Key</value>
@@ -7476,6 +7560,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a6a32dbc5618" xml:space="preserve">
     <value>Link</value>
   </data>
+  <data name="Text_a6b25addef69" xml:space="preserve">
+    <value>Added to the gold award for each rank after the first. Past choices keep the value recorded when earned.</value>
+  </data>
   <data name="Text_a6b4705c6883" xml:space="preserve">
     <value>Change…</value>
   </data>
@@ -7776,6 +7863,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_ae0e17894743" xml:space="preserve">
     <value>Fight {0} (room {1}): {2}</value>
   </data>
+  <data name="Text_ae1fe0c0e26c" xml:space="preserve">
+    <value>Maximum life gained each time the player chooses life.</value>
+  </data>
   <data name="Text_ae2ff967432c" xml:space="preserve">
     <value>Keep an older version that does not change</value>
   </data>
@@ -7874,6 +7964,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_b03f0885df1b" xml:space="preserve">
     <value>{0} is not inside the release's LocalExile folder; nothing was changed</value>
+  </data>
+  <data name="Text_b04b192b32c0" xml:space="preserve">
+    <value>Level by prestige rank</value>
   </data>
   <data name="Text_b0631061689f" xml:space="preserve">
     <value>A wider view in normal play: the camera stands further back, and /zoom sets how far.</value>
@@ -8550,6 +8643,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_bf0983d8b412" xml:space="preserve">
     <value>Tracked files unchanged</value>
   </data>
+  <data name="Text_bf364a87ff5b" xml:space="preserve">
+    <value>Maximum mana gained each time the player chooses mana.</value>
+  </data>
   <data name="Text_bf6124f24491" xml:space="preserve">
     <value>Strictness</value>
   </data>
@@ -8712,8 +8808,14 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_c2e3a381a34a" xml:space="preserve">
     <value>{0:N0} KB</value>
   </data>
+  <data name="Text_c2f261c1077d" xml:space="preserve">
+    <value>Require Act 10 Kitava</value>
+  </data>
   <data name="Text_c3099cb7725f" xml:space="preserve">
     <value>A plain folder name, without \ / : * ? " &lt; &gt; |.</value>
+  </data>
+  <data name="Text_c30d44e0830b" xml:space="preserve">
+    <value>Add a subtle golden shimmer to the prestige rank in the character panel.</value>
   </data>
   <data name="Text_c30fdca45efa" xml:space="preserve">
     <value>Scales hourly gold wages for recruited and assigned Kingsmarch workers.</value>
@@ -8723,6 +8825,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_c35c701a7673" xml:space="preserve">
     <value>One icon, wherever this module appears in Waypoint.</value>
+  </data>
+  <data name="Text_c367ad7c037c" xml:space="preserve">
+    <value>Maximum life choices</value>
   </data>
   <data name="Text_c3694fc8f910" xml:space="preserve">
     <value>Uninstall LECE?</value>
@@ -9152,6 +9257,9 @@ Client: {2}</value>
   </data>
   <data name="Text_cd34c210a0f8" xml:space="preserve">
     <value>POB</value>
+  </data>
+  <data name="Text_cd39920da5d9" xml:space="preserve">
+    <value>Set to zero to disable future movement speed choices.</value>
   </data>
   <data name="Text_cd4b01b8b2e8" xml:space="preserve">
     <value>Imported {0} with {1} modifiers. Save keeps it in the list.</value>
@@ -9635,6 +9743,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d8dcc0d28165" xml:space="preserve">
     <value>{0} comes from {1}, not from the official mods. A mod runs with the Gateway's rights on your PC: install it only from a repository you trust.</value>
+  </data>
+  <data name="Text_d8fa281be888" xml:space="preserve">
+    <value>Levels per rank</value>
   </data>
   <data name="Text_d905a1b69dbd" xml:space="preserve">
     <value>Above item level</value>
@@ -10396,6 +10507,9 @@ Dependencies: {2}
   <data name="Text_e9a58032e93d" xml:space="preserve">
     <value>The game is running</value>
   </data>
+  <data name="Text_e9ae53b7ad97" xml:space="preserve">
+    <value>Mana per choice</value>
+  </data>
   <data name="Text_e9b13ad2ca83" xml:space="preserve">
     <value>Allowing the temporary local service to shut down.</value>
   </data>
@@ -10978,6 +11092,9 @@ Mods at backup: </value>
   <data name="Text_f58d44d29836" xml:space="preserve">
     <value>Already done</value>
   </data>
+  <data name="Text_f58ff3eb15b5" xml:space="preserve">
+    <value>Set to zero to disable future life choices.</value>
+  </data>
   <data name="Text_f596b21dfb42" xml:space="preserve">
     <value>The item crafter needs a source checkout: this LocalExile release has no crafter in its server, and releases do not include the client control bridge that gives the item.</value>
   </data>
@@ -11040,6 +11157,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f76ea921edc2" xml:space="preserve">
     <value>Wall</value>
+  </data>
+  <data name="Text_f77983cc52d0" xml:space="preserve">
+    <value>Maximum required level</value>
   </data>
   <data name="Text_f785c3ce1d58" xml:space="preserve">
     <value>ms</value>
