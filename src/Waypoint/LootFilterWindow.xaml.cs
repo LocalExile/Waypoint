@@ -553,10 +553,10 @@ public partial class LootFilterWindow : FormWindow
 
     sealed record NumberRow(DockPanel Panel, TextBlock Name, ComboBox Operator, TextBox Value);
 
-    /// <summary>A number still being typed goes to its rule.</summary>
+    /// <summary>A number still being typed goes to its rule, also when another program has the focus.</summary>
     void CommitTyped()
     {
-        foreach (var row in _numberRows.Where(r => r.Value.IsKeyboardFocused)) SetNumber(row);
+        foreach (var row in _numberRows.Where(r => r.Panel.Visibility == Visibility.Visible)) SetNumber(row);
     }
 
     void SetNumber(NumberRow row)
