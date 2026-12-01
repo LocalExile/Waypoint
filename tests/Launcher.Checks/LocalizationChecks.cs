@@ -70,6 +70,10 @@ static class LocalizationChecks
                     && idols.DisplayTitle != idols.Title && idols.DisplayDescription == Translated(idols.Description)
                     && idols.DisplayDescription != idols.Description && L.Text("Keep the Atlas passive tree") != "Keep the Atlas passive tree",
                     $"{tag}: a listed official mod has localized display text and settings while retaining its manifest identity");
+                check(L.Source(L.Text("Divine Orb")) == "Divine Orb"
+                    && L.Source(L.Text("unique"), "unique") == "unique"
+                    && L.Source("CustomItemKey") == "CustomItemKey",
+                    $"{tag}: L.Source round-trips translated map keys back to canonical English and preserves unknown keys");
             }
             L.Current.SetLanguage("zh-CN");
             var exchange = new GameSystem("CurrencyExchange", "Core/NPC/CurrencyExchange", "CurrencyExchange", "", [], "");

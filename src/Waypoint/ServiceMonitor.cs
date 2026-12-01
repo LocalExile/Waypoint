@@ -13,7 +13,41 @@ sealed partial record Service(string Name, ServiceKind Kind, int[] Ports, string
 {
     static int Port(string variable, int fallback) => int.TryParse(Environment.GetEnvironmentVariable(variable), out int p) ? p : fallback;
     static int PatchWebPort => Environment.GetEnvironmentVariable("Game_PATCH_URL") is { } url
-        && Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Port : 8080;
+        && Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Port
+        : ConfiguredPatchWebPort() ?? 8080;
+
+    /// <summary>The port <c>Patch.WebUrl</c> names in the checkout's <c>Config/localexile.conf</c> (or <c>Game_CONF</c>);
+    /// null when the file or key is absent or not a valid URL.</summary>
+    static int? ConfiguredPatchWebPort()
+    {
+        string? explicitConf = Environment.GetEnvironmentVariable("Game_CONF");
+        if (!string.IsNullOrWhiteSpace(explicitConf) && ReadPatchWebPort(explicitConf) is int explicitPort)
+            return explicitPort;
+        foreach (string relative in new[] { Path.Combine("Config", "localexile.conf"), Path.Combine("config", "localexile.conf") })
+            if (ReadPatchWebPort(Path.Combine(Environment.CurrentDirectory, relative)) is int port)
+                return port;
+        return null;
+    }
+
+    internal static int? ReadPatchWebPort(string conf)
+    {
+        try
+        {
+            if (!File.Exists(conf)) return null;
+            foreach (string line in File.ReadLines(conf))
+            {
+                string text = line.Trim();
+                if (text.Length == 0 || text[0] == '#') continue;
+                int eq = text.IndexOf('=');
+                if (eq <= 0) continue;
+                if (!text[..eq].Trim().Equals("Patch.WebUrl", StringComparison.OrdinalIgnoreCase)) continue;
+                string value = text[(eq + 1)..].Trim().Trim('"');
+                if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Port > 0) return uri.Port;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
 
     public static Service Patch { get; } = new("Patch", ServiceKind.Server, [Port("Game_PATCH_TCP_PORT", 12995), PatchWebPort], "GameServer.Patch.dll");
     public static Service Auth { get; } = new("Auth", ServiceKind.Server, [Port("Game_LOGIN_PORT", 20493)], "GameServer.Auth.dll");
