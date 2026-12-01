@@ -41,7 +41,10 @@ public sealed partial class FilterEditor
     readonly Func<string> _game;
     readonly string _data;
     readonly FilterLibrary _library;
-    readonly SemaphoreSlim _gate = new(1, 1);
+    // Sounds wait for a download and a decoder, and share nothing with the filter.
+    readonly SemaphoreSlim _gate = new(1, 1), _sounds = new(1, 1);
+    // The newest edit of each filter on disk: an older save that comes late is left out.
+    readonly Dictionary<string, long> _onDisk = [];
     readonly Dictionary<string, string> _bases = [];
     IReadOnlyList<OptionChapter>? _chapters;
     ItemCatalog? _catalog;
@@ -78,6 +81,7 @@ public sealed partial class FilterEditor
 
     internal void Touch()
     {
+        if (Id.Length == 0) return;
         _edits++;
         Changed?.Invoke();
     }
@@ -98,19 +102,19 @@ public sealed partial class FilterEditor
     /// could be opened whole.</summary>
     public Task OpenAsync(string? id = null) => OpenAsync(id, null);
 
-    async Task OpenAsync(string? id, string? strictness)
+    async Task OpenAsync(string? id, string? strictness, string? delete = null)
     {
         await SaveAsync();
-        var loaded = await Background(() => LoadAsync(id, strictness));
+        var loaded = await Background(() => LoadAsync(id, strictness, delete));
         (Id, Custom, Filters, ModProblems, SoundFiles) = (loaded.Id, loaded.Custom, loaded.Filters, loaded.Problems, loaded.Sounds);
-        _edits = _saved = 0;
+        _saved = _edits;
         Build(loaded.Prepared.Filter, loaded.Chapters);
     }
 
     sealed record Loaded(string Id, FilterCustomization Custom, IReadOnlyList<KeyValuePair<string, string>> Filters, (string Key, FilterDocument Filter) Prepared,
         IReadOnlyList<OptionChapter> Chapters, List<string> Problems, List<string> Sounds);
 
-    async Task<Loaded> LoadAsync(string? id, string? strictness)
+    async Task<Loaded> LoadAsync(string? id, string? strictness, string? delete)
     {
         var all = _library.All();
         var entry = id is null ? all.FirstOrDefault() : all.FirstOrDefault(e => e.Id == id) ?? throw new InvalidDataException(L.Text("This filter is gone."));
@@ -131,6 +135,11 @@ public sealed partial class FilterEditor
             var chapters = await ChaptersAsync(mods);
             await CatalogAsync();
             if (strictness is not null) _library.Save(entry.Id, custom, Written);
+            if (delete is not null)
+            {
+                _library.Delete(delete);
+                all.RemoveAll(e => e.Id == delete);
+            }
             return new Loaded(entry.Id, custom, Names(all), prepared, chapters, problems, CustomSounds.In(GameFolder));
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
@@ -142,11 +151,11 @@ public sealed partial class FilterEditor
     static List<KeyValuePair<string, string>> Names(IEnumerable<FilterLibrary.Entry> all) => [.. all.Select(e => KeyValuePair.Create(e.Id, e.Filter.Name))];
 
     /// <summary>The open filter at another strictness: the changes apply to each.</summary>
-    public Task SetStrictnessAsync(string strictness) => OpenAsync(Id, strictness);
+    public Task SetStrictnessAsync(string strictness) => OpenAsync(Id.Length > 0 ? Id : null, strictness);
 
     public async Task RenameAsync(string name)
     {
-        if (name.Trim().Length == 0 || name.Trim() == Custom.Name) return;
+        if (Id.Length == 0 || name.Trim().Length == 0 || name.Trim() == Custom.Name) return;
         Custom.Name = name.Trim();
         Touch();
         await SaveAsync();
@@ -157,40 +166,45 @@ public sealed partial class FilterEditor
     {
         await SaveAsync();
         var filter = copy ? Snapshot() : new FilterCustomization();
-        await OpenAsync(await Background(() => Task.FromResult(_library.Save(null, filter, Written))));
+        string id = await Background(() => Task.FromResult(_library.Save(null, filter, Written)));
+        try { await OpenAsync(id); }
+        catch { _library.Delete(id); throw; }
     }
 
-    /// <summary>Deletes the open filter and opens another. Its copy in the game's folder stays.</summary>
+    /// <summary>Deletes the open filter and opens another, or leaves everything as it is when either fails. Its copy in the
+    /// game's folder stays.</summary>
     public async Task DeleteAsync()
     {
-        string gone = Id;
-        if (Filters.FirstOrDefault(f => f.Key != gone).Key is not { } next) return;
-        _saved = _edits;
-        await OpenAsync(next);
-        Filters = await Background(() => { _library.Delete(gone); return Task.FromResult(Names(_library.All())); });
+        if (Filters.FirstOrDefault(f => f.Key != Id).Key is { } next) await OpenAsync(next, null, delete: Id);
     }
 
     /// <summary>Saves the open filter when it has changes. A name another filter has gets a number.</summary>
     public async Task SaveAsync()
     {
         if (!Unsaved) return;
-        long edits = _edits;
-        string id = Id;
-        var filter = Snapshot();
-        await Background(() => Task.FromResult(_library.Save(id, filter, Written)));
+        var (id, edits, filter) = (Id, _edits, Snapshot());
+        await Task.Run(() => Save(id, edits, filter));
         if (id != Id) return;
         Custom.Name = filter.Name;
         _saved = edits;
     }
 
-    /// <summary>Saves before the window goes; a save under way ends first.</summary>
+    /// <summary>Saves before the window goes, waiting for nothing but the file.</summary>
     public void SaveNow()
     {
         if (!Unsaved) return;
-        bool held = _gate.Wait(TimeSpan.FromSeconds(5));
-        try { _library.Save(Id, Custom, Written); }
-        finally { if (held) _gate.Release(); }
+        Save(Id, _edits, Custom);
         _saved = _edits;
+    }
+
+    void Save(string id, long edits, FilterCustomization filter)
+    {
+        lock (_onDisk)
+        {
+            if (_onDisk.GetValueOrDefault(id, -1) >= edits) return;
+            _library.Save(id, filter, Written);
+            _onDisk[id] = edits;
+        }
     }
 
     FilterCustomization Snapshot() => FilterCustomization.FromJson(Custom.ToJson());
@@ -391,9 +405,16 @@ public sealed partial class FilterEditor
     public async Task<string?> SoundAsync(string id)
     {
         if (FilterSounds.Sample(id) is not { } sample) return null;
-        string folder = await Background(async () => _checkout() is { Length: > 0 } checkout
-            ? await FilterSounds.FolderAsync(_http, Path.Combine(checkout, "Client"), _data)
-            : throw new InvalidOperationException(L.Text("Waypoint has no LocalExile checkout with a client yet.")));
+        string folder = await Task.Run(async () =>
+        {
+            await _sounds.WaitAsync();
+            try
+            {
+                return _checkout() is { Length: > 0 } checkout ? await FilterSounds.FolderAsync(_http, Path.Combine(checkout, "Client"), _data)
+                    : throw new InvalidOperationException(L.Text("Waypoint has no LocalExile checkout with a client yet."));
+            }
+            finally { _sounds.Release(); }
+        });
         string file = Path.Combine(folder, sample + ".wav");
         return File.Exists(file) ? file : null;
     }
@@ -410,6 +431,7 @@ public sealed partial class FilterEditor
     /// client would refuse is not written, and the one before stays.</summary>
     public async Task<EditorResult> WriteAsync()
     {
+        if (Id.Length == 0) throw new InvalidOperationException(L.Text("No filter is open."));
         await SaveAsync();
         var custom = Snapshot();
         return await Background(async () =>

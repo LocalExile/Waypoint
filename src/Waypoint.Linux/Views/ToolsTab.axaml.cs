@@ -92,6 +92,7 @@ partial class ToolsTab : UserControl
 
     void OpenConsole(object? sender, RoutedEventArgs e) => ConsoleRequested?.Invoke();
 
+    /// <summary>The loot filter editor's window, or the one already open brought forward.</summary>
     LootFilterWindow? _lootFilter;
 
     /// <summary>The loot filter editor's window, or the one already open brought forward.</summary>

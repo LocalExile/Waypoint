@@ -954,6 +954,9 @@
   <data name="Text_16cd278f7e3d" xml:space="preserve">
     <value>可以创建。现有赛季和存档会保留。</value>
   </data>
+  <data name="Text_16ce173795bb" xml:space="preserve">
+    <value>五边形</value>
+  </data>
   <data name="Text_16d36906164f" xml:space="preserve">
     <value>要从空白物品重新开始吗？当前物品的更改尚未保存。</value>
   </data>
@@ -1038,6 +1041,9 @@
   <data name="Text_18dd785c42a8" xml:space="preserve">
     <value>{0} · {1} · 文字 {2}%</value>
   </data>
+  <data name="Text_18f285592896" xml:space="preserve">
+    <value>棕色</value>
+  </data>
   <data name="Text_18fdd549b2ed" xml:space="preserve">
     <value>新建</value>
   </data>
@@ -1067,6 +1073,9 @@
   </data>
   <data name="Text_19c810c78191" xml:space="preserve">
     <value>每件物品都按无词缀、无影响、无插槽的掉落计算。点击标签可打开决定它的规则。</value>
+  </data>
+  <data name="Text_19dd83f11752" xml:space="preserve">
+    <value>黄色</value>
   </data>
   <data name="Text_19f501e2834b" xml:space="preserve">
     <value>物品掉落</value>
@@ -1305,6 +1314,9 @@
   </data>
   <data name="Text_1f8d6be4b386" xml:space="preserve">
     <value>让 Waypoint 在托盘中保持运行</value>
+  </data>
+  <data name="Text_1fc0e7076bb4" xml:space="preserve">
+    <value>十字</value>
   </data>
   <data name="Text_1fca71f81e8b" xml:space="preserve">
     <value>银钥匙</value>
@@ -2247,6 +2259,9 @@
   <data name="Text_348e16b56997" xml:space="preserve">
     <value>Waypoint（从源码构建）</value>
   </data>
+  <data name="Text_3495e757855a" xml:space="preserve">
+    <value>白色</value>
+  </data>
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>缺少模块：{0}。更改此联盟前请先恢复该模块。</value>
   </data>
@@ -2637,6 +2652,9 @@
   </data>
   <data name="Text_3d502d9e88cc" xml:space="preserve">
     <value>在标准联盟中创建；其他联盟可在游戏自带的角色创建界面中选择</value>
+  </data>
+  <data name="Text_3d66893fa3bb" xml:space="preserve">
+    <value>水滴</value>
   </data>
   <data name="Text_3da865c1058e" xml:space="preserve">
     <value>从源码设置第二个 LocalExile，你可以自行修改和构建它。你可以带上你的角色。</value>
@@ -4797,6 +4815,9 @@
   <data name="Text_726c2b850161" xml:space="preserve">
     <value>这会更改 Waypoint 的界面。仓库名称、路径、提交哈希、游戏内命令和原始日志会保留原文。</value>
   </data>
+  <data name="Text_726e03f09bb4" xml:space="preserve">
+    <value>风筝形</value>
+  </data>
   <data name="Text_7296e5b27d37" xml:space="preserve">
     <value>{0} 已不存在。</value>
   </data>
@@ -5055,6 +5076,9 @@
   <data name="Text_78d97e1e27cc" xml:space="preserve">
     <value>石像鬼</value>
   </data>
+  <data name="Text_78e7771b8b46" xml:space="preserve">
+    <value>橙色</value>
+  </data>
   <data name="Text_78f253f7422a" xml:space="preserve">
     <value>登录密钥（第 4 步）</value>
   </data>
@@ -5249,6 +5273,9 @@
   </data>
   <data name="Text_7d457621ab87" xml:space="preserve">
     <value>此发布版自带的联赛无法在这里隐藏或显示：更新 LocalExile 会撤销该更改。</value>
+  </data>
+  <data name="Text_7d465fb9b931" xml:space="preserve">
+    <value>紫色</value>
   </data>
   <data name="Text_7d9eb7acb13e" xml:space="preserve">
     <value>关闭</value>
@@ -6732,6 +6759,9 @@
   <data name="Text_a01e3a76d9b3" xml:space="preserve">
     <value>正在重新加载游戏数据覆盖项</value>
   </data>
+  <data name="Text_a0252691b5dc" xml:space="preserve">
+    <value>三角形</value>
+  </data>
   <data name="Text_a03efc4496c5" xml:space="preserve">
     <value>检查在本地运行。不会上传任何账号或游戏数据。</value>
   </data>
@@ -6980,6 +7010,9 @@
   </data>
   <data name="Text_a5eeb9656c5c" xml:space="preserve">
     <value>正在为此源码副本准备本地账号服务。</value>
+  </data>
+  <data name="Text_a5f17fa7132b" xml:space="preserve">
+    <value>倒置房屋</value>
   </data>
   <data name="Text_a5f1e44d94f8" xml:space="preserve">
     <value>技能树</value>
@@ -7641,6 +7674,9 @@
   <data name="Text_b629ab907e2a" xml:space="preserve">
     <value>每行一个。</value>
   </data>
+  <data name="Text_b639c243cebd" xml:space="preserve">
+    <value>菱形</value>
+  </data>
   <data name="Text_b63f1f48f79d" xml:space="preserve">
     <value>60 分钟</value>
   </data>
@@ -7794,6 +7830,9 @@
   <data name="Text_b92ac53c0758" xml:space="preserve">
     <value>{0} 不是 Waypoint 能读取的文件夹</value>
   </data>
+  <data name="Text_b93d3bcecff5" xml:space="preserve">
+    <value>圆形</value>
+  </data>
   <data name="Text_b949c922b6ef" xml:space="preserve">
     <value>Git</value>
   </data>
@@ -7817,6 +7856,9 @@
   </data>
   <data name="Text_ba183803c449" xml:space="preserve">
     <value>{0} 中的账号、角色和仓库会被复制到这里；那个文件夹只会被读取。此发布版自己的数据会先备份并另行保存。</value>
+  </data>
+  <data name="Text_ba19e9c3d5f4" xml:space="preserve">
+    <value>红色</value>
   </data>
   <data name="Text_ba2cad95033e" xml:space="preserve">
     <value>#{0} 来自复刻</value>
@@ -7968,6 +8010,9 @@
   <data name="Text_bd37103a446e" xml:space="preserve">
     <value>不支持重定向的设置路径。</value>
   </data>
+  <data name="Text_bd38ed773240" xml:space="preserve">
+    <value>粉色</value>
+  </data>
   <data name="Text_bd44702b0d22" xml:space="preserve">
     <value>链接：正在使用的文件夹会从此客户端所在的文件夹运行游戏。不复制任何内容，那边的更改也会影响这里。</value>
   </data>
@@ -8105,6 +8150,9 @@
   </data>
   <data name="Text_c0fa1dcd67a3" xml:space="preserve">
     <value>已完成的部分会保留，已复制的部分也会保留。点击“继续”即可从此处接着进行，现在或改天都可以。</value>
+  </data>
+  <data name="Text_c11092bc0861" xml:space="preserve">
+    <value>正方形</value>
   </data>
   <data name="Text_c11b0d3fa16e" xml:space="preserve">
     <value>宠物拾取金币</value>
@@ -8868,6 +8916,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d47d7cb0e4f8" xml:space="preserve">
     <value>更多</value>
   </data>
+  <data name="Text_d486dfbd5fb5" xml:space="preserve">
+    <value>绿色</value>
+  </data>
   <data name="Text_d48776dd109e" xml:space="preserve">
     <value>时间窗口内最差一秒的第 95 百分位数（服务器按秒发布分位数）</value>
   </data>
@@ -8876,6 +8927,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d4a64eb66e6c" xml:space="preserve">
     <value>立即断开采集器。该选项启用期间，下次“开始游戏”时会重新开始采集。</value>
+  </data>
+  <data name="Text_d4ac58091b02" xml:space="preserve">
+    <value>灰色</value>
   </data>
   <data name="Text_d4b1ea5708dd" xml:space="preserve">
     <value>概览</value>
@@ -9243,6 +9297,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ddcaf13eaf4f" xml:space="preserve">
     <value>包含 LECE 客户端内容。在“设置”中启用 LECE 以获得完整客户端功能。</value>
   </data>
+  <data name="Text_ddcc1ac4a538" xml:space="preserve">
+    <value>六边形</value>
+  </data>
   <data name="Text_ddeb42b088c7" xml:space="preserve">
     <value>Steam 上有 {0}。</value>
   </data>
@@ -9505,6 +9562,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e349e3c41efc" xml:space="preserve">
     <value>此文件夹还没有游戏客户端。</value>
   </data>
+  <data name="Text_e357d396871d" xml:space="preserve">
+    <value>星形</value>
+  </data>
   <data name="Text_e36274578842" xml:space="preserve">
     <value>{0} 不是空文件夹。请选择一个空文件夹用于下载。</value>
   </data>
@@ -9643,6 +9703,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e721e319e5f9" xml:space="preserve">
     <value>项链</value>
   </data>
+  <data name="Text_e723d0d4f5fa" xml:space="preserve">
+    <value>没有打开的过滤器。</value>
+  </data>
   <data name="Text_e74cca36ea73" xml:space="preserve">
     <value>MB, MB/s</value>
   </data>
@@ -9720,6 +9783,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e945c22b369d" xml:space="preserve">
     <value>机器人离开视野后完成任务的耗时，在此范围内随机选取。</value>
+  </data>
+  <data name="Text_e95bb222e07f" xml:space="preserve">
+    <value>青色</value>
   </data>
   <data name="Text_e96c43c358a6" xml:space="preserve">
     <value>普通模式</value>
@@ -9879,6 +9945,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_ec42c86a9adb" xml:space="preserve">
     <value>魔法怪物群锚点</value>
+  </data>
+  <data name="Text_ec7d56a01607" xml:space="preserve">
+    <value>蓝色</value>
   </data>
   <data name="Text_ec7ec1f4944b" xml:space="preserve">
     <value>账号名需由 3 到 32 个字母、数字、_ 或 - 组成。</value>

@@ -61,12 +61,15 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Face" Background="Transparent" CornerRadius="3" Padding="8,0">
+                        <Border x:Name="Face" Background="Transparent" BorderBrush="Transparent" BorderThickness="3,0,0,0" CornerRadius="3" Padding="5,0,8,0">
                             <ContentPresenter VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource Shell.RowHover}" /></Trigger>
-                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource Shell.Banner}" /></Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Shell.Banner}" />
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Shell.Primary}" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -99,7 +102,7 @@
         <DataTemplate DataType="{x:Type f:EditorRule}">
             <Grid Height="38">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="5*" MaxWidth="250" /><ColumnDefinition Width="5*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="56" />
+                    <ColumnDefinition Width="5*" MaxWidth="250" /><ColumnDefinition Width="5*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" MinWidth="62" />
                 </Grid.ColumnDefinitions>
                 <Border x:Name="Ground" Background="{StaticResource Ground}" CornerRadius="3" Margin="0,3" ClipToBounds="True">
                     <Border HorizontalAlignment="Center" VerticalAlignment="Center" BorderThickness="1.5" Padding="6,0,6,1"
@@ -114,7 +117,7 @@
                              Visibility="{Binding IsChanged, Converter={StaticResource Visible}}" />
                     <TextBlock Text="{Binding Count}" Style="{StaticResource Shell.Secondary}" MinWidth="28" TextAlignment="Right" VerticalAlignment="Center" FontSize="11.5" />
                 </StackPanel>
-                <TextBlock x:Name="State" Grid.Column="3" TextAlignment="Right" VerticalAlignment="Center" FontSize="12" Text="{l:Loc 'Show'}" Foreground="{DynamicResource Shell.Good}" />
+                <TextBlock x:Name="State" Grid.Column="3" Margin="10,0,0,0" TextWrapping="NoWrap" TextAlignment="Right" VerticalAlignment="Center" FontSize="12" Text="{l:Loc 'Show'}" Foreground="{DynamicResource Shell.Good}" />
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsHidden}" Value="True">
@@ -173,9 +176,9 @@
                 <DockPanel>
                     <Button x:Name="WriteButton" DockPanel.Dock="Right" Style="{StaticResource Shell.PrimaryButton}" Margin="10,0,0,0" Click="WriteClicked" Content="{l:Loc 'Save to game'}" />
                     <WrapPanel>
-                        <ComboBox x:Name="FilterBox" Width="240" Height="30" Margin="0,0,8,0" VerticalContentAlignment="Center" DisplayMemberPath="Value" SelectedValuePath="Key"
+                        <ComboBox x:Name="FilterBox" Width="240" MinHeight="30" Margin="0,0,8,0" VerticalContentAlignment="Center" DisplayMemberPath="Value" SelectedValuePath="Key"
                                   SelectionChanged="FilterChosen" AutomationProperties.Name="{l:Loc 'My filters'}" />
-                        <TextBox x:Name="NameBox" Width="190" Height="30" Margin="0,0,8,0" VerticalContentAlignment="Center" MaxLength="60" md:TextFieldAssist.CharacterCounterVisibility="Collapsed" LostFocus="NameLeft" KeyDown="NameKey"
+                        <TextBox x:Name="NameBox" Width="190" MinHeight="30" Margin="0,0,8,0" VerticalContentAlignment="Center" MaxLength="60" md:TextFieldAssist.CharacterCounterVisibility="Collapsed" LostFocus="NameLeft" KeyDown="NameKey"
                                  md:HintAssist.Hint="{l:Loc 'Filter name'}" md:HintAssist.IsFloating="False" AutomationProperties.Name="{l:Loc 'Filter name'}" />
                         <Button Margin="0,0,6,0" Click="NewClicked" Content="{l:Loc 'New'}" />
                         <Button Margin="0,0,6,0" Click="CopyClicked" Content="{l:Loc 'Duplicate'}" />
@@ -192,7 +195,10 @@
             </StackPanel>
         </Border>
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0" Padding="14,6" MinHeight="30">
-            <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" FontSize="12.5" />
+            <DockPanel>
+                <Button x:Name="RetryButton" DockPanel.Dock="Right" Visibility="Collapsed" Margin="10,0,0,0" Click="RetryClicked" Content="{l:Loc 'Try again'}" />
+                <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" FontSize="12.5" VerticalAlignment="Center" />
+            </DockPanel>
         </Border>
 
         <Grid x:Name="Body">
@@ -212,7 +218,7 @@
                         <ListBoxItem Height="30" Tag="own" Content="{l:Loc 'Your own rules'}" />
                     </ListBox>
                     <Separator DockPanel.Dock="Bottom" Margin="8,8,8,0" Background="{DynamicResource Shell.Border}" />
-                    <ListBox x:Name="SectionList" Style="{StaticResource List}" ItemContainerStyle="{StaticResource Row}" SelectionChanged="SectionChosen">
+                    <ListBox x:Name="SectionList" IsSynchronizedWithCurrentItem="False" Style="{StaticResource List}" ItemContainerStyle="{StaticResource Row}" SelectionChanged="SectionChosen">
                         <ListBox.GroupStyle>
                             <GroupStyle>
                                 <GroupStyle.HeaderTemplate>
@@ -301,7 +307,7 @@
                 <Grid>
                     <TextBlock x:Name="NoRule" Margin="24" Style="{StaticResource Shell.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                                Text="{l:Loc 'Choose a rule to change how its items look and sound.'}" />
-                    <ScrollViewer x:Name="Details" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Focusable="False">
+                    <ScrollViewer x:Name="Details" PreviewMouseWheel="DetailsWheel" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Focusable="False">
                         <StackPanel Margin="16,14,16,16">
                             <DockPanel>
                                 <Button x:Name="ResetButton" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Top" Click="ResetClicked" Content="{l:Loc 'Reset'}" />
@@ -340,9 +346,9 @@
                                 <Button x:Name="TextSwatch" Grid.Row="1" Grid.Column="1" Tag="SetTextColor" Click="SwatchClicked" Width="38" Height="22" Padding="0" Margin="0" HorizontalAlignment="Left" AutomationProperties.Name="{l:Loc 'Text'}" />
                                 <Button x:Name="BorderSwatch" Grid.Row="2" Grid.Column="1" Tag="SetBorderColor" Click="SwatchClicked" Width="38" Height="22" Padding="0" Margin="0" HorizontalAlignment="Left" AutomationProperties.Name="{l:Loc 'Border'}" />
                                 <Button x:Name="BackSwatch" Grid.Row="3" Grid.Column="1" Tag="SetBackgroundColor" Click="SwatchClicked" Width="38" Height="22" Padding="0" Margin="0" HorizontalAlignment="Left" AutomationProperties.Name="{l:Loc 'Background'}" />
-                                <Slider x:Name="TextAlpha" Grid.Row="1" Grid.Column="2" Tag="SetTextColor" Maximum="255" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip="{l:Loc 'Opacity'}" />
-                                <Slider x:Name="BorderAlpha" Grid.Row="2" Grid.Column="2" Tag="SetBorderColor" Maximum="255" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip="{l:Loc 'Opacity'}" />
-                                <Slider x:Name="BackAlpha" Grid.Row="3" Grid.Column="2" Tag="SetBackgroundColor" Maximum="255" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip="{l:Loc 'Opacity'}" />
+                                <Slider x:Name="TextAlpha" Grid.Row="1" Grid.Column="2" Tag="SetTextColor" Maximum="255" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip="{l:Loc 'Opacity'}" />
+                                <Slider x:Name="BorderAlpha" Grid.Row="2" Grid.Column="2" Tag="SetBorderColor" Maximum="255" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip="{l:Loc 'Opacity'}" />
+                                <Slider x:Name="BackAlpha" Grid.Row="3" Grid.Column="2" Tag="SetBackgroundColor" Maximum="255" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip="{l:Loc 'Opacity'}" />
                                 <Button x:Name="TextNone" Grid.Row="1" Grid.Column="3" Tag="SetTextColor" Style="{StaticResource Shell.IconButton}" Width="28" Height="28" Margin="0" Padding="0" Click="ColorCleared" ToolTip="{l:Loc 'None'}"><md:PackIcon Kind="Close" Width="14" Height="14" /></Button>
                                 <Button x:Name="BorderNone" Grid.Row="2" Grid.Column="3" Tag="SetBorderColor" Style="{StaticResource Shell.IconButton}" Width="28" Height="28" Margin="0" Padding="0" Click="ColorCleared" ToolTip="{l:Loc 'None'}"><md:PackIcon Kind="Close" Width="14" Height="14" /></Button>
                                 <Button x:Name="BackNone" Grid.Row="3" Grid.Column="3" Tag="SetBackgroundColor" Style="{StaticResource Shell.IconButton}" Width="28" Height="28" Margin="0" Padding="0" Click="ColorCleared" ToolTip="{l:Loc 'None'}"><md:PackIcon Kind="Close" Width="14" Height="14" /></Button>
@@ -351,7 +357,7 @@
                             <TextBlock Style="{StaticResource Heading}" Text="{l:Loc 'Sound'}" />
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Shell.IconButton}" Click="PlayClicked" ToolTip="{l:Loc 'Play sound'}" Margin="4,0,0,0"><md:PackIcon Kind="Play" /></Button>
-                                <Slider x:Name="VolumeSlider" DockPanel.Dock="Right" Width="110" Maximum="300" VerticalAlignment="Center" ValueChanged="VolumeChanged" ToolTip="{l:Loc 'Volume'}" Margin="10,0,0,0" />
+                                <Slider x:Name="VolumeSlider" DockPanel.Dock="Right" Width="110" Maximum="300" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="VolumeChanged" ToolTip="{l:Loc 'Volume'}" Margin="10,0,0,0" />
                                 <ComboBox x:Name="SoundBox" DropDownOpened="SoundsOpened" SelectionChanged="SoundChosen" DisplayMemberPath="Value" SelectedValuePath="Key" AutomationProperties.Name="{l:Loc 'Sound'}" />
                             </DockPanel>
                             <TextBlock x:Name="SoundNote" Style="{StaticResource Shell.Secondary}" FontSize="11.5" Margin="0,4,0,0" />
@@ -359,7 +365,7 @@
                             <TextBlock Style="{StaticResource Heading}" Text="{l:Loc 'Minimap icon and beam'}" />
                             <UniformGrid Columns="3">
                                 <ComboBox x:Name="IconColorBox" Margin="0,0,6,6" SelectionChanged="IconChosen" DisplayMemberPath="Value" SelectedValuePath="Key" AutomationProperties.Name="{l:Loc 'Minimap icon'}" />
-                                <ComboBox x:Name="IconShapeBox" Margin="0,0,6,6" SelectionChanged="IconChosen" AutomationProperties.Name="{l:Loc 'Shape'}" />
+                                <ComboBox x:Name="IconShapeBox" Margin="0,0,6,6" SelectionChanged="IconChosen" DisplayMemberPath="Value" SelectedValuePath="Key" AutomationProperties.Name="{l:Loc 'Shape'}" />
                                 <ComboBox x:Name="IconSizeBox" Margin="0,0,0,6" SelectionChanged="IconChosen" DisplayMemberPath="Value" SelectedValuePath="Key" AutomationProperties.Name="{l:Loc 'Size'}" />
                                 <ComboBox x:Name="BeamBox" Margin="0,0,6,0" SelectionChanged="BeamChosen" DisplayMemberPath="Value" SelectedValuePath="Key" AutomationProperties.Name="{l:Loc 'Beam'}" />
                                 <CheckBox x:Name="BeamTemp" Margin="4,0,0,0" Click="BeamTempClicked" Content="{l:Loc 'Temporary'}" />

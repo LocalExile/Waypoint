@@ -10,7 +10,9 @@ public static class FilterEditorTexts
     /// <summary>Before the name of a player's own sound file in the list of sounds.</summary>
     public const string File = "file:";
 
-    public static List<KeyValuePair<string, string>> Colors() => [KeyValuePair.Create("", L.Text("None")), .. FilterLook.Colors.Select(c => KeyValuePair.Create(c, c))];
+    public static List<KeyValuePair<string, string>> Colors() => [KeyValuePair.Create("", L.Text("None")), .. FilterLook.Colors.Select(c => KeyValuePair.Create(c, L.Text(c)))];
+
+    public static List<KeyValuePair<string, string>> Shapes() => [.. FilterLook.Shapes.Keys.Select(s => KeyValuePair.Create(s, L.Text(s == "UpsideDownHouse" ? "Upside-down house" : s)))];
 
     public static List<KeyValuePair<int, string>> Sizes() =>
         [KeyValuePair.Create(0, L.Text("Large")), KeyValuePair.Create(1, L.Text("Medium")), KeyValuePair.Create(2, L.Text("Small"))];

@@ -57,7 +57,7 @@ public partial class LootFilterWindow : FormWindow
         _editor.Changed += EditorChanged;
         _save.Tick += async (_, _) => { _save.Stop(); await RunAsync(async () => { await _editor.SaveAsync(); ShowSaved(); }); };
         _search.Tick += (_, _) => { _search.Stop(); ShowRules(); };
-        _refresh.Tick += (_, _) => { _refresh.Stop(); if (_page == "preview" && _preset is not null) _ = PreviewAsync(); };
+        _refresh.Tick += (_, _) => { _refresh.Stop(); if (_page == "preview" && _preset is not null) _ = PreviewAsync(); if (_page == "check") _ = CheckItemAsync(); };
         _pasted.Tick += (_, _) => { _pasted.Stop(); _ = CheckItemAsync(); };
         _player.MediaFailed += (_, e) => Say(e.ErrorException.Message, true);
         L.Current.PropertyChanged += LanguageChanged;
@@ -66,6 +66,12 @@ public partial class LootFilterWindow : FormWindow
         {
             L.Current.PropertyChanged -= LanguageChanged;
             foreach (var timer in new[] { _save, _search, _refresh, _pasted }) timer.Stop();
+            // The toolkit keeps bound rows that do not notify, and through them the whole window.
+            _editor.Changed -= EditorChanged;
+            _filling = true;
+            Choose(null);
+            SectionList.ItemsSource = RuleList.ItemsSource = GroundDrops.ItemsSource = null;
+            ItemResult.Children.Clear();
             _player.Close();
         };
     }
@@ -89,6 +95,8 @@ public partial class LootFilterWindow : FormWindow
     {
         _save.Stop();
         string? section = (SectionList.SelectedItem as EditorSection)?.Title, rule = _rule?.Id;
+        var focused = Keyboard.FocusedElement;
+        CommitTyped();
         if (_busy++ == 0) TopBar.IsEnabled = Body.IsEnabled = false;
         Mouse.OverrideCursor = Cursors.AppStarting;
         try
@@ -99,9 +107,17 @@ public partial class LootFilterWindow : FormWindow
         finally
         {
             Mouse.OverrideCursor = null;
-            if (--_busy == 0) TopBar.IsEnabled = Body.IsEnabled = true;
+            if (--_busy == 0)
+            {
+                // Without a filter there is nothing to edit, only to try again.
+                TopBar.IsEnabled = Body.IsEnabled = _editor.Id.Length > 0;
+                RetryButton.Visibility = _editor.Id.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+                if (focused is UIElement { IsVisible: true } element) element.Focus();
+            }
         }
     }
+
+    async void RetryClicked(object sender, RoutedEventArgs e) => await OpenAsync(() => _editor.OpenAsync());
 
     void ShowFilter(string? section, string? rule)
     {
@@ -113,7 +129,8 @@ public partial class LootFilterWindow : FormWindow
         if (_page.Length == 0) SectionList.SelectedItem = _editor.Sections.FirstOrDefault(s => s.Title == section) ?? _editor.Sections.FirstOrDefault();
         _filling = false;
         Choose(_editor.Rule(rule));
-        ShowRules();
+        if (_page.Length == 0) ShowRules();
+        ItemResult.Children.Clear();
         if (_page == "own") ShowOwn(0);
         if (_page == "preview" && _preset is not null) _ = PreviewAsync();
         if (_page == "check") _ = CheckItemAsync();
@@ -125,7 +142,10 @@ public partial class LootFilterWindow : FormWindow
         _filling = true;
         FilterBox.ItemsSource = _editor.Filters;
         FilterBox.SelectedValue = _editor.Id;
+        // Without the undo of the filter shown before.
+        NameBox.IsUndoEnabled = false;
         NameBox.Text = _editor.Custom.Name;
+        NameBox.IsUndoEnabled = true;
         DeleteButton.IsEnabled = _editor.Filters.Count > 1;
         TempBeams.IsChecked = _editor.Custom.TemporaryBeams;
         foreach (RadioButton choice in Strictness.Children) choice.IsChecked = (string)choice.Tag == _editor.Custom.Strictness;
@@ -201,6 +221,12 @@ public partial class LootFilterWindow : FormWindow
 
     void WindowClosing(object? sender, CancelEventArgs e)
     {
+        CommitTyped();
+        if (NameBox.Text.Trim() is { Length: > 0 } name && name != _editor.Custom.Name)
+        {
+            _editor.Custom.Name = name;
+            _editor.Edited();
+        }
         try { _editor.SaveNow(); }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException)
         {
@@ -222,18 +248,26 @@ public partial class LootFilterWindow : FormWindow
     {
         if (_filling || SectionList.SelectedItem is null) return;
         ShowPage("");
-        _filling = true;
-        SearchBox.Text = "";
-        _filling = false;
+        ClearSearch();
         ShowRules();
     }
 
     void PageChosen(object sender, SelectionChangedEventArgs e)
     {
         if (_filling || (Pages.SelectedItem as ListBoxItem)?.Tag is not string page) return;
+        ClearSearch();
         ShowPage(page);
         if (page == "own") ShowOwn(0);
+        if (page == "check") _ = CheckItemAsync();
         if (page == "preview") { _preset ??= "mixed"; _ = PreviewAsync(); }
+    }
+
+    void ClearSearch()
+    {
+        _filling = true;
+        SearchBox.Text = "";
+        _filling = false;
+        _search.Stop();
     }
 
     void ShowPage(string page)
@@ -312,9 +346,7 @@ public partial class LootFilterWindow : FormWindow
     void GoTo(EditorRule rule)
     {
         Choose(rule);
-        _filling = true;
-        SearchBox.Text = "";
-        _filling = false;
+        ClearSearch();
         ShowPage("");
         _filling = true;
         SectionList.SelectedItem = _editor.SectionOf(rule);
@@ -326,6 +358,8 @@ public partial class LootFilterWindow : FormWindow
 
     void Choose(EditorRule? rule)
     {
+        // What is being typed belongs to the rule that was open.
+        if (!ReferenceEquals(rule, _rule)) CommitTyped();
         if (_rule is not null) PropertyChangedEventManager.RemoveHandler(_rule, RuleChanged, "");
         _rule = rule;
         if (rule is not null) PropertyChangedEventManager.AddHandler(rule, RuleChanged, "");
@@ -377,7 +411,7 @@ public partial class LootFilterWindow : FormWindow
         ShowSounds();
         VolumeSlider.Value = look.Volume;
         IconColorBox.SelectedValue = look.IconColor ?? "";
-        IconShapeBox.SelectedItem = look.IconShape ?? "Circle";
+        IconShapeBox.SelectedValue = look.IconShape ?? "Circle";
         IconSizeBox.SelectedValue = look.IconSize;
         IconShapeBox.IsEnabled = IconSizeBox.IsEnabled = look.IconColor is not null;
         BeamBox.SelectedValue = look.Beam ?? "";
@@ -385,6 +419,18 @@ public partial class LootFilterWindow : FormWindow
         BeamTemp.IsEnabled = look.Beam is not null;
         ShowNumbers(rule);
         _filling = false;
+    }
+
+    /// <summary>The wheel scrolls the panel, also over a closed list that has the focus: it would change the rule.</summary>
+    void DetailsWheel(object sender, MouseWheelEventArgs e)
+    {
+        for (var at = e.OriginalSource as DependencyObject; at is not null && at != Details; at = at is Visual ? VisualTreeHelper.GetParent(at) : null)
+            if (at is ComboBox { IsDropDownOpen: false })
+            {
+                Details.ScrollToVerticalOffset(Details.VerticalOffset - e.Delta);
+                e.Handled = true;
+                return;
+            }
     }
 
     void ActionClicked(object sender, RoutedEventArgs e)
@@ -405,7 +451,11 @@ public partial class LootFilterWindow : FormWindow
         string keyword = (string)((Button)sender).Tag;
         string? before = rule.Line(keyword);
         var now = FilterColor.Parse(before) ?? new FilterColor(255, 255, 255);
-        void Set(Color c) => rule.SetColor(keyword, new FilterColor(c.R, c.G, c.B, now.A));
+        void Set(Color c)
+        {
+            // The picker tells the colour it opens with, too.
+            if ((c.R, c.G, c.B) != (now.R, now.G, now.B) || rule.Line(keyword) != before) rule.SetColor(keyword, new FilterColor(c.R, c.G, c.B, now.A));
+        }
         string name = keyword switch { "SetTextColor" => L.Text("Text"), "SetBorderColor" => L.Text("Border"), _ => L.Text("Background") };
         bool opened = false;
         var picker = new ColorPickerDialog(this, name, Color.FromRgb(now.R, now.G, now.B), c => { if (opened) Set(c); });
@@ -484,7 +534,7 @@ public partial class LootFilterWindow : FormWindow
 
     void IconChosen(object sender, SelectionChangedEventArgs e)
     {
-        if (!_filling) _rule?.SetIcon(IconSizeBox.SelectedValue as int? ?? 1, IconColorBox.SelectedValue as string, IconShapeBox.SelectedItem as string);
+        if (!_filling) _rule?.SetIcon(IconSizeBox.SelectedValue as int? ?? 1, IconColorBox.SelectedValue as string, IconShapeBox.SelectedValue as string);
     }
 
     void BeamChosen(object sender, SelectionChangedEventArgs e)
@@ -497,6 +547,18 @@ public partial class LootFilterWindow : FormWindow
     // ---- Conditions ------------------------------------------------------------------------------------------------
 
     sealed record NumberRow(DockPanel Panel, TextBlock Name, ComboBox Operator, TextBox Value);
+
+    /// <summary>A number still being typed goes to its rule.</summary>
+    void CommitTyped()
+    {
+        foreach (var row in _numberRows.Where(r => r.Value.IsKeyboardFocused)) SetNumber(row);
+    }
+
+    void SetNumber(NumberRow row)
+    {
+        if (!_filling) _rule?.SetNumber((string)row.Panel.Tag, (string)row.Operator.SelectedItem, row.Value.Text.Trim());
+    }
+
     readonly List<NumberRow> _numberRows = [];
 
     void ShowNumbers(EditorRule rule)
@@ -504,6 +566,8 @@ public partial class LootFilterWindow : FormWindow
         var numbers = rule.Numbers;
         NumberPanel.Visibility = numbers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         // The rows are made once and filled for each rule.
+        bool same = ReferenceEquals(NumberRows.Tag, rule);
+        NumberRows.Tag = rule;
         while (_numberRows.Count < numbers.Count) _numberRows.Add(AddNumberRow());
         for (int i = 0; i < _numberRows.Count; i++)
         {
@@ -514,7 +578,7 @@ public partial class LootFilterWindow : FormWindow
             System.Windows.Automation.AutomationProperties.SetName(row.Value, numbers[i].Keyword);
             row.Operator.SelectedItem = numbers[i].Operator;
             // The player may be typing in it.
-            if (!row.Value.IsKeyboardFocused) row.Value.Text = numbers[i].Number;
+            if (!same || !row.Value.IsKeyboardFocused) row.Value.Text = numbers[i].Number;
         }
     }
 
@@ -524,13 +588,10 @@ public partial class LootFilterWindow : FormWindow
         var row = new NumberRow(panel, new TextBlock { Style = (Style)Resources["Field"] },
             new ComboBox { Width = 64, ItemsSource = new[] { ">=", "<=", "=", "==", ">", "<" }, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center },
             new TextBox { Width = 70, VerticalAlignment = VerticalAlignment.Center });
-        void Set()
-        {
-            if (!_filling) _rule?.SetNumber((string)panel.Tag, (string)row.Operator.SelectedItem, row.Value.Text.Trim());
-        }
-        row.Value.LostFocus += (_, _) => Set();
-        row.Value.KeyDown += (_, e) => { if (e.Key == Key.Enter) Set(); };
-        row.Operator.SelectionChanged += (_, _) => Set();
+        // Leaving it sets it, and shows again what was not a number.
+        row.Value.LostFocus += (_, _) => { SetNumber(row); if (!_filling) ShowRule(); };
+        row.Value.KeyDown += (_, e) => { if (e.Key == Key.Enter) SetNumber(row); };
+        row.Operator.SelectionChanged += (_, _) => SetNumber(row);
         DockPanel.SetDock(row.Value, Dock.Right);
         DockPanel.SetDock(row.Operator, Dock.Right);
         panel.Children.Add(row.Value);
@@ -561,7 +622,17 @@ public partial class LootFilterWindow : FormWindow
         if (e.Key == Key.Delete && ItemList.SelectedItems.Count > 0) RemoveClicked(sender, e);
     }
 
-    void RemoveClicked(object sender, RoutedEventArgs e) => _rule?.RemoveItems(Chosen);
+    void RemoveClicked(object sender, RoutedEventArgs e)
+    {
+        int at = ItemList.SelectedIndex;
+        _rule?.RemoveItems(Chosen);
+        // The next item, so that Delete can go on.
+        if (ItemList.Items.Count == 0) return;
+        ItemList.SelectedIndex = Math.Clamp(at, 0, ItemList.Items.Count - 1);
+        ItemList.ScrollIntoView(ItemList.SelectedItem!);
+        ItemList.UpdateLayout();
+        (ItemList.ItemContainerGenerator.ContainerFromIndex(ItemList.SelectedIndex) as UIElement)?.Focus();
+    }
 
     void MoveChosen(object sender, SelectionChangedEventArgs e)
     {
@@ -680,7 +751,7 @@ public partial class LootFilterWindow : FormWindow
         Button Link(string text, EditorRule rule)
         {
             var button = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Left };
-            button.Click += (_, _) => GoTo(rule);
+            button.Click += (_, _) => { if (_editor.Rule(rule.Id) is { } now) GoTo(now); };
             return button;
         }
     }
@@ -703,7 +774,9 @@ public partial class LootFilterWindow : FormWindow
         if (_filling) return;
         _filling = true;
         OwnEditor.Visibility = Own is null ? Visibility.Collapsed : Visibility.Visible;
+        OwnText.IsUndoEnabled = false;
         OwnText.Text = Own?.Text ?? "";
+        OwnText.IsUndoEnabled = true;
         OwnPlace.Text = Own?.Before is { Length: > 0 } before ? L.Text("Imported; it runs before {0}", before.Replace(';', ' ')) : "";
         _filling = false;
     }
@@ -737,6 +810,7 @@ public partial class LootFilterWindow : FormWindow
 
     async void ImportOpened(object sender, RoutedEventArgs e)
     {
+        ClearSearch();
         ShowPage("import");
         ImportResult.Text = "";
         List<KeyValuePair<string, string>> files = [];
@@ -795,7 +869,7 @@ public partial class LootFilterWindow : FormWindow
         }
         foreach (Button preset in Presets.Children) preset.Content = L.Text(FilterEditorTexts.Presets.First(p => p.Id == (string)preset.Tag).Name);
         IconColorBox.ItemsSource = BeamBox.ItemsSource = FilterEditorTexts.Colors();
-        IconShapeBox.ItemsSource = FilterLook.Shapes.Keys;
+        IconShapeBox.ItemsSource = FilterEditorTexts.Shapes();
         IconSizeBox.ItemsSource = FilterEditorTexts.Sizes();
         _filling = false;
     }

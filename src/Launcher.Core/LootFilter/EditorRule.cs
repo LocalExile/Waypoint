@@ -66,7 +66,8 @@ public sealed record FilterLook(int FontSize, FilterColor? Text, FilterColor? Bo
     }
 }
 
-/// <summary>A condition the player may change on a rule: <c>ItemLevel &gt;= 84</c>; without a number it is off.</summary>
+/// <summary>A condition the player may change on a rule: <c>ItemLevel &gt;= 84</c>; without a number it is off. One that holds
+/// something else, such as <c>Sockets &gt;= AAAA</c>, is not offered.</summary>
 public sealed record RuleNumber(string Keyword, string Operator, string Number);
 
 /// <summary>
@@ -151,10 +152,17 @@ public sealed partial class EditorRule(FilterEditor editor, OptionRule option, F
     public void SetBeam(string? color, bool temporary) => Set("PlayEffect", color is { Length: > 0 } ? color + (temporary ? " Temp" : "") : null);
 
     public IReadOnlyList<RuleNumber> Numbers => [.. option.Controls.Select(c => c.TrimEnd('?')).Where(Numeric.Contains).Distinct().Select(k =>
-        NumberLine().Match(Line(k) ?? "") is { Success: true } m ? new RuleNumber(k, m.Groups[1].Value is { Length: > 0 } op ? op : "=", m.Groups[2].Value) : new RuleNumber(k, ">=", ""))];
+        Line(k) is not { } line ? new RuleNumber(k, ">=", "")
+            : NumberLine().Match(line) is { Success: true } m ? new RuleNumber(k, m.Groups[1].Value is { Length: > 0 } op ? op : "=", m.Groups[2].Value) : null).OfType<RuleNumber>()];
 
-    public void SetNumber(string keyword, string op, string number) =>
-        Set(keyword, int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? string.Create(CultureInfo.InvariantCulture, $"{op} {n}") : null);
+    /// <summary>Sets a condition's number, or removes the condition with none. What is not a number changes nothing, and
+    /// neither does what it shows already.</summary>
+    public void SetNumber(string keyword, string op, string number)
+    {
+        if (Numbers.FirstOrDefault(n => n.Keyword == keyword) is not { } now || (now.Operator, now.Number) == (op, number)) return;
+        if (number.Length == 0) Set(keyword, null);
+        else if (int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out int n)) Set(keyword, string.Create(CultureInfo.InvariantCulture, $"{op} {n}"));
+    }
 
     public void AddItem(string item)
     {
@@ -195,5 +203,5 @@ public sealed partial class EditorRule(FilterEditor editor, OptionRule option, F
         editor.Touch();
     }
 
-    [GeneratedRegex(@"^\s*(==|=|<=|>=|<|>)?\s*(\d+)")] private static partial Regex NumberLine();
+    [GeneratedRegex(@"^\s*(==|=|<=|>=|<|>)?\s*(\d+)\s*(#.*)?$")] private static partial Regex NumberLine();
 }

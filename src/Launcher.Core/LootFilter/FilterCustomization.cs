@@ -100,9 +100,12 @@ public sealed partial class FilterLibrary(string folder)
 {
     public sealed record Entry(string Id, FilterCustomization Filter);
 
+    readonly Lock _files = new();
+
     /// <summary>The saved filters by name. A file that cannot be read is left where it is.</summary>
     public List<Entry> All()
     {
+        using var _ = _files.EnterScope();
         var all = new List<Entry>();
         if (!Directory.Exists(folder)) return all;
         foreach (string file in Directory.EnumerateFiles(folder, "*.json"))
@@ -115,6 +118,7 @@ public sealed partial class FilterLibrary(string folder)
     /// or, when it is new to this filter, when <paramref name="written"/> says the file is there.</summary>
     public string Save(string? id, FilterCustomization filter, Func<string, bool>? written = null)
     {
+        using var _ = _files.EnterScope();
         id ??= Guid.NewGuid().ToString("N")[..12];
         var all = All();
         var taken = all.Where(e => e.Id != id).Select(e => FilterEditor.OutputName(e.Filter.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -129,7 +133,11 @@ public sealed partial class FilterLibrary(string folder)
         return id;
     }
 
-    public void Delete(string id) => File.Delete(FileOf(id));
+    public void Delete(string id)
+    {
+        using var _ = _files.EnterScope();
+        File.Delete(FileOf(id));
+    }
 
     string FileOf(string id) => IdShape().IsMatch(id) ? Path.Combine(folder, id + ".json") : throw new ArgumentException("Not a filter id.");
 

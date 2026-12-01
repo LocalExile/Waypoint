@@ -430,13 +430,12 @@ public class LootFilterTests
     public void A_rule_keeps_only_what_differs_from_its_base_and_says_when_it_changes()
     {
         var rule = RuleOver(Filter, "Currency God Tier 1", out var editor);
-        int told = 0, edits = 0;
+        int told = 0;
         rule.PropertyChanged += (_, _) => told++;
-        editor.Changed += () => edits++;
         Assert.Equal((45, "Red", "Show", false), (rule.Look.FontSize, rule.Look.Beam, rule.Action, rule.IsChanged));
 
         rule.Set("SetFontSize", "40");
-        Assert.Equal((40, true, 1, 1), (rule.Look.FontSize, rule.IsChanged, told, edits));
+        Assert.Equal((40, true, 1), (rule.Look.FontSize, rule.IsChanged, told));
         rule.Set("SetFontSize", "45");
         Assert.False(rule.IsChanged);
         rule.Set("SetFontSize", "45");
@@ -470,5 +469,38 @@ public class LootFilterTests
         Assert.Equal((true, "Show"), (rule.IsShown, rule.Action));
         rule.RemoveItems(["Exalted Orb"]);
         Assert.True(rule.IsOff);
+    }
+
+    [Fact]
+    public void A_condition_changes_only_to_another_number()
+    {
+        const string Stacks = "Show # $type->currency $tier->t1exalted\n\tStackSize >= 6\n";
+        FilterEditor editor = new(Path.GetTempPath, Path.GetTempPath(), new HttpClient(), () => null);
+        EditorRule Over(string filter) => new(editor, new OptionRule("x", "currency;t1exalted", 0, "SHD", ["StackSize", "Sockets?"], "X", null, "", "BaseType", null), FilterDocument.Parse(filter).Blocks.First());
+        var rule = Over(Stacks);
+        Assert.Equal([new RuleNumber("StackSize", ">=", "6"), new RuleNumber("Sockets", ">=", "")], rule.Numbers);
+        rule.SetNumber("StackSize", ">=", "6");
+        rule.SetNumber("StackSize", ">=", "8o");
+        Assert.False(rule.IsChanged);
+        rule.SetNumber("StackSize", ">", "8");
+        Assert.Equal("> 8", rule.Line("StackSize"));
+        rule.SetNumber("StackSize", ">", "");
+        Assert.Null(rule.Line("StackSize"));
+        // Letters are not a number to edit.
+        Assert.DoesNotContain(Over("Show # $type->currency $tier->t1exalted\n\tSockets >= AAAA\n").Numbers, n => n.Keyword == "Sockets");
+    }
+
+    [Fact]
+    public async Task Nothing_is_saved_or_written_while_no_filter_is_open()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "lf-none-" + Guid.NewGuid().ToString("N"));
+        var editor = new FilterEditor(() => folder, folder, new HttpClient(), () => null);
+        editor.Custom.TemporaryBeams = true;
+        editor.Edited();
+        Assert.False(editor.Unsaved);
+        await editor.SaveAsync();
+        editor.SaveNow();
+        await Assert.ThrowsAsync<InvalidOperationException>(editor.WriteAsync);
+        Assert.False(Directory.Exists(folder));
     }
 }

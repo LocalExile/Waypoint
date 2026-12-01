@@ -57,13 +57,17 @@
       <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
     </Style>
     <Style Selector="ListBox.filterList ListBoxItem">
-      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="Padding" Value="5,0,8,0" />
+      <Setter Property="BorderThickness" Value="3,0,0,0" />
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="CornerRadius" Value="3" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
     <Style Selector="ListBox.filterList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Shell.RowHover}" /></Style>
-    <Style Selector="ListBox.filterList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource Shell.Banner}" /></Style>
+    <Style Selector="ListBox.filterList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Shell.Banner}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Shell.Primary}" />
+    </Style>
     <Style Selector="Grid.filterRow TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource Shell.Good}" /></Style>
     <Style Selector="Grid.filterRow.hidden TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource Shell.TextSecondary}" /></Style>
     <Style Selector="Grid.filterRow.off TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource Shell.Idle}" /></Style>
@@ -91,7 +95,7 @@
       <TextBlock Text="{Binding Title}" Height="28" Padding="0,5,0,0" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
     </DataTemplate>
     <DataTemplate DataType="f:EditorRule">
-      <Grid Height="38" Classes="filterRow" Classes.hidden="{Binding IsHidden}" Classes.off="{Binding IsOff}" ColumnDefinitions="5*,5*,Auto,56">
+      <Grid Height="38" Classes="filterRow" Classes.hidden="{Binding IsHidden}" Classes.off="{Binding IsOff}" ColumnDefinitions="5*,5*,Auto,Auto">
         <Border Classes="ground" Background="{StaticResource Ground}" CornerRadius="3" Margin="0,3" ClipToBounds="True">
           <Border Classes="label" HorizontalAlignment="Center" VerticalAlignment="Center" BorderThickness="1.5" Padding="6,0,6,1"
                   Background="{Binding Look.LabelBack, Converter={StaticResource Brush}}" BorderBrush="{Binding Look.Border, Converter={StaticResource Brush}}">
@@ -103,10 +107,10 @@
           <Ellipse Width="7" Height="7" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{DynamicResource Shell.Warning}" ToolTip.Tip="{l:Loc 'Changed'}" IsVisible="{Binding IsChanged}" />
           <TextBlock Text="{Binding Count}" Classes="secondary" MinWidth="28" TextAlignment="Right" VerticalAlignment="Center" FontSize="11.5" />
         </StackPanel>
-        <Panel Grid.Column="3" VerticalAlignment="Center">
-          <TextBlock Classes="state" TextAlignment="Right" FontSize="12" Text="{l:Loc 'Show'}" IsVisible="{Binding IsShown}" />
-          <TextBlock Classes="state" TextAlignment="Right" FontSize="12" Text="{l:Loc 'Hide'}" IsVisible="{Binding IsHidden}" />
-          <TextBlock Classes="state" TextAlignment="Right" FontSize="12" Text="{l:Loc 'Off'}" IsVisible="{Binding IsOff}" />
+        <Panel Grid.Column="3" MinWidth="62" Margin="10,0,0,0" VerticalAlignment="Center">
+          <TextBlock Classes="state" TextWrapping="NoWrap" TextAlignment="Right" FontSize="12" Text="{l:Loc 'Show'}" IsVisible="{Binding IsShown}" />
+          <TextBlock Classes="state" TextWrapping="NoWrap" TextAlignment="Right" FontSize="12" Text="{l:Loc 'Hide'}" IsVisible="{Binding IsHidden}" />
+          <TextBlock Classes="state" TextWrapping="NoWrap" TextAlignment="Right" FontSize="12" Text="{l:Loc 'Off'}" IsVisible="{Binding IsOff}" />
         </Panel>
       </Grid>
     </DataTemplate>
@@ -149,7 +153,10 @@
       </StackPanel>
     </Border>
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0" Padding="14,6" MinHeight="30">
-      <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" FontSize="12.5" />
+      <DockPanel>
+        <Button x:Name="RetryButton" DockPanel.Dock="Right" IsVisible="False" Margin="10,0,0,0" Click="RetryClicked" Content="{l:Loc 'Try again'}" />
+        <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" FontSize="12.5" VerticalAlignment="Center" />
+      </DockPanel>
     </Border>
 
     <Grid x:Name="Body">
@@ -296,9 +303,9 @@
                 <Button x:Name="TextSwatch" Grid.Row="1" Grid.Column="1" Tag="SetTextColor" Click="SwatchClicked" Width="38" Height="22" MinHeight="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{l:Loc 'Text'}"><Border Width="36" Height="20" CornerRadius="3" /></Button>
                 <Button x:Name="BorderSwatch" Grid.Row="2" Grid.Column="1" Tag="SetBorderColor" Click="SwatchClicked" Width="38" Height="22" MinHeight="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{l:Loc 'Border'}"><Border Width="36" Height="20" CornerRadius="3" /></Button>
                 <Button x:Name="BackSwatch" Grid.Row="3" Grid.Column="1" Tag="SetBackgroundColor" Click="SwatchClicked" Width="38" Height="22" MinHeight="0" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{l:Loc 'Background'}"><Border Width="36" Height="20" CornerRadius="3" /></Button>
-                <Slider x:Name="TextAlpha" Grid.Row="1" Grid.Column="2" Tag="SetTextColor" Maximum="255" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip.Tip="{l:Loc 'Opacity'}" />
-                <Slider x:Name="BorderAlpha" Grid.Row="2" Grid.Column="2" Tag="SetBorderColor" Maximum="255" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip.Tip="{l:Loc 'Opacity'}" />
-                <Slider x:Name="BackAlpha" Grid.Row="3" Grid.Column="2" Tag="SetBackgroundColor" Maximum="255" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip.Tip="{l:Loc 'Opacity'}" />
+                <Slider x:Name="TextAlpha" Grid.Row="1" Grid.Column="2" Tag="SetTextColor" Maximum="255" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip.Tip="{l:Loc 'Opacity'}" />
+                <Slider x:Name="BorderAlpha" Grid.Row="2" Grid.Column="2" Tag="SetBorderColor" Maximum="255" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip.Tip="{l:Loc 'Opacity'}" />
+                <Slider x:Name="BackAlpha" Grid.Row="3" Grid.Column="2" Tag="SetBackgroundColor" Maximum="255" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="AlphaChanged" ToolTip.Tip="{l:Loc 'Opacity'}" />
                 <Button x:Name="TextNone" Grid.Row="1" Grid.Column="3" Tag="SetTextColor" Classes="filterIcon" Click="ColorCleared" ToolTip.Tip="{l:Loc 'None'}"><icons:MaterialIcon Kind="Close" Width="14" Height="14" /></Button>
                 <Button x:Name="BorderNone" Grid.Row="2" Grid.Column="3" Tag="SetBorderColor" Classes="filterIcon" Click="ColorCleared" ToolTip.Tip="{l:Loc 'None'}"><icons:MaterialIcon Kind="Close" Width="14" Height="14" /></Button>
                 <Button x:Name="BackNone" Grid.Row="3" Grid.Column="3" Tag="SetBackgroundColor" Classes="filterIcon" Click="ColorCleared" ToolTip.Tip="{l:Loc 'None'}"><icons:MaterialIcon Kind="Close" Width="14" Height="14" /></Button>
@@ -307,7 +314,7 @@
               <TextBlock Classes="filterHeading" Text="{l:Loc 'Sound'}" />
               <DockPanel>
                 <Button DockPanel.Dock="Right" Classes="filterIcon" Click="PlayClicked" ToolTip.Tip="{l:Loc 'Play sound'}"><icons:MaterialIcon Kind="Play" Width="20" Height="20" /></Button>
-                <Slider x:Name="VolumeSlider" DockPanel.Dock="Right" Width="110" Maximum="300" VerticalAlignment="Center" ValueChanged="VolumeChanged" ToolTip.Tip="{l:Loc 'Volume'}" Margin="10,0,0,0" />
+                <Slider x:Name="VolumeSlider" DockPanel.Dock="Right" Width="110" Maximum="300" SmallChange="5" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="VolumeChanged" ToolTip.Tip="{l:Loc 'Volume'}" Margin="10,0,0,0" />
                 <ComboBox x:Name="SoundBox" HorizontalAlignment="Stretch" DropDownOpened="SoundsOpened" SelectionChanged="SoundChosen" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" AutomationProperties.Name="{l:Loc 'Sound'}" />
               </DockPanel>
               <TextBlock x:Name="SoundNote" Classes="secondary" FontSize="11.5" Margin="0,4,0,0" />
@@ -315,7 +322,7 @@
               <TextBlock Classes="filterHeading" Text="{l:Loc 'Minimap icon and beam'}" />
               <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto">
                 <ComboBox x:Name="IconColorBox" Margin="0,0,6,6" HorizontalAlignment="Stretch" SelectionChanged="IconChosen" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" AutomationProperties.Name="{l:Loc 'Minimap icon'}" />
-                <ComboBox x:Name="IconShapeBox" Grid.Column="1" Margin="0,0,6,6" HorizontalAlignment="Stretch" SelectionChanged="IconChosen" AutomationProperties.Name="{l:Loc 'Shape'}" />
+                <ComboBox x:Name="IconShapeBox" Grid.Column="1" Margin="0,0,6,6" HorizontalAlignment="Stretch" SelectionChanged="IconChosen" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" AutomationProperties.Name="{l:Loc 'Shape'}" />
                 <ComboBox x:Name="IconSizeBox" Grid.Column="2" Margin="0,0,0,6" HorizontalAlignment="Stretch" SelectionChanged="IconChosen" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" AutomationProperties.Name="{l:Loc 'Size'}" />
                 <ComboBox x:Name="BeamBox" Grid.Row="1" Margin="0,0,6,0" HorizontalAlignment="Stretch" SelectionChanged="BeamChosen" DisplayMemberBinding="{Binding Value}" SelectedValueBinding="{Binding Key}" AutomationProperties.Name="{l:Loc 'Beam'}" />
                 <CheckBox x:Name="BeamTemp" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="4,0,0,0" Click="BeamTempClicked" Content="{l:Loc 'Temporary'}" />

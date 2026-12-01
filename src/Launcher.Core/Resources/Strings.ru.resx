@@ -954,6 +954,9 @@
   <data name="Text_16cd278f7e3d" xml:space="preserve">
     <value>Всё готово к созданию. Существующие лиги и сохранения будут сохранены.</value>
   </data>
+  <data name="Text_16ce173795bb" xml:space="preserve">
+    <value>Пятиугольник</value>
+  </data>
   <data name="Text_16d36906164f" xml:space="preserve">
     <value>Начать заново с пустого предмета? Изменения в текущем не сохранены.</value>
   </data>
@@ -1038,6 +1041,9 @@
   <data name="Text_18dd785c42a8" xml:space="preserve">
     <value>{0} · {1} · текст {2}%</value>
   </data>
+  <data name="Text_18f285592896" xml:space="preserve">
+    <value>Коричневый</value>
+  </data>
   <data name="Text_18fdd549b2ed" xml:space="preserve">
     <value>Новый</value>
   </data>
@@ -1067,6 +1073,9 @@
   </data>
   <data name="Text_19c810c78191" xml:space="preserve">
     <value>Каждый предмет выпадает без модов, влияния и гнёзд. Нажмите на подпись, чтобы открыть правило, которое её определяет.</value>
+  </data>
+  <data name="Text_19dd83f11752" xml:space="preserve">
+    <value>Жёлтый</value>
   </data>
   <data name="Text_19f501e2834b" xml:space="preserve">
     <value>Выпадение предметов</value>
@@ -1305,6 +1314,9 @@
   </data>
   <data name="Text_1f8d6be4b386" xml:space="preserve">
     <value>Оставить Waypoint работать в трее</value>
+  </data>
+  <data name="Text_1fc0e7076bb4" xml:space="preserve">
+    <value>Крест</value>
   </data>
   <data name="Text_1fca71f81e8b" xml:space="preserve">
     <value>Серебряный ключ</value>
@@ -2247,6 +2259,9 @@
   <data name="Text_348e16b56997" xml:space="preserve">
     <value>Waypoint (сборка из исходников)</value>
   </data>
+  <data name="Text_3495e757855a" xml:space="preserve">
+    <value>Белый</value>
+  </data>
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>Отсутствует модуль: {0}. Восстановите его перед изменением этой лиги.</value>
   </data>
@@ -2637,6 +2652,9 @@
   </data>
   <data name="Text_3d502d9e88cc" xml:space="preserve">
     <value>В лиге «Стандарт»; другие лиги доступны на экране создания персонажа в игре</value>
+  </data>
+  <data name="Text_3d66893fa3bb" xml:space="preserve">
+    <value>Капля</value>
   </data>
   <data name="Text_3da865c1058e" xml:space="preserve">
     <value>Настраивает второй LocalExile из исходного кода, который можно менять и собирать самому. Вы можете перенести своих персонажей.</value>
@@ -4797,6 +4815,9 @@
   <data name="Text_726c2b850161" xml:space="preserve">
     <value>Меняется интерфейс Waypoint. Названия репозиториев, пути, хеши коммитов, игровые команды и необработанные журналы остаются без перевода.</value>
   </data>
+  <data name="Text_726e03f09bb4" xml:space="preserve">
+    <value>Воздушный змей</value>
+  </data>
   <data name="Text_7296e5b27d37" xml:space="preserve">
     <value>{0} больше не существует.</value>
   </data>
@@ -5055,6 +5076,9 @@
   <data name="Text_78d97e1e27cc" xml:space="preserve">
     <value>Горгульи</value>
   </data>
+  <data name="Text_78e7771b8b46" xml:space="preserve">
+    <value>Оранжевый</value>
+  </data>
   <data name="Text_78f253f7422a" xml:space="preserve">
     <value>ключи входа (шаг 4)</value>
   </data>
@@ -5249,6 +5273,9 @@
   </data>
   <data name="Text_7d457621ab87" xml:space="preserve">
     <value>Лигу, входящую в этот релиз, здесь нельзя скрыть или показать: обновление LocalExile отменит это изменение.</value>
+  </data>
+  <data name="Text_7d465fb9b931" xml:space="preserve">
+    <value>Фиолетовый</value>
   </data>
   <data name="Text_7d9eb7acb13e" xml:space="preserve">
     <value>Закрыть</value>
@@ -6732,6 +6759,9 @@
   <data name="Text_a01e3a76d9b3" xml:space="preserve">
     <value>Обновление игровых данных</value>
   </data>
+  <data name="Text_a0252691b5dc" xml:space="preserve">
+    <value>Треугольник</value>
+  </data>
   <data name="Text_a03efc4496c5" xml:space="preserve">
     <value>Проверки выполняются локально. Данные игры и учётных записей не отправляются.</value>
   </data>
@@ -6980,6 +7010,9 @@
   </data>
   <data name="Text_a5eeb9656c5c" xml:space="preserve">
     <value>Подготовка локальной службы учётных записей для этой установки.</value>
+  </data>
+  <data name="Text_a5f17fa7132b" xml:space="preserve">
+    <value>Перевёрнутый дом</value>
   </data>
   <data name="Text_a5f1e44d94f8" xml:space="preserve">
     <value>Древо умений</value>
@@ -7641,6 +7674,9 @@
   <data name="Text_b629ab907e2a" xml:space="preserve">
     <value>По одному в строке.</value>
   </data>
+  <data name="Text_b639c243cebd" xml:space="preserve">
+    <value>Ромб</value>
+  </data>
   <data name="Text_b63f1f48f79d" xml:space="preserve">
     <value>60 мин</value>
   </data>
@@ -7794,6 +7830,9 @@
   <data name="Text_b92ac53c0758" xml:space="preserve">
     <value>{0} — не папка, которую Waypoint может прочитать</value>
   </data>
+  <data name="Text_b93d3bcecff5" xml:space="preserve">
+    <value>Круг</value>
+  </data>
   <data name="Text_b949c922b6ef" xml:space="preserve">
     <value>Git</value>
   </data>
@@ -7817,6 +7856,9 @@
   </data>
   <data name="Text_ba183803c449" xml:space="preserve">
     <value>Ваши учётные записи, персонажи и тайник из {0} копируются сюда; та папка только читается. Собственные данные этого релиза сначала сохраняются в резервную копию и откладываются.</value>
+  </data>
+  <data name="Text_ba19e9c3d5f4" xml:space="preserve">
+    <value>Красный</value>
   </data>
   <data name="Text_ba2cad95033e" xml:space="preserve">
     <value>#{0} — из форка</value>
@@ -7968,6 +8010,9 @@
   <data name="Text_bd37103a446e" xml:space="preserve">
     <value>Перенаправленные пути настроек не поддерживаются.</value>
   </data>
+  <data name="Text_bd38ed773240" xml:space="preserve">
+    <value>Розовый</value>
+  </data>
   <data name="Text_bd44702b0d22" xml:space="preserve">
     <value>Ссылка: используемая папка запускает игру из папки этого клиента. Ничего не копируется, и что меняется там, меняется и здесь.</value>
   </data>
@@ -8105,6 +8150,9 @@
   </data>
   <data name="Text_c0fa1dcd67a3" xml:space="preserve">
     <value>Готовое останется готовым, а незавершённая копия сохранена. «Продолжить» начнёт с этого места — сейчас или в другой день.</value>
+  </data>
+  <data name="Text_c11092bc0861" xml:space="preserve">
+    <value>Квадрат</value>
   </data>
   <data name="Text_c11b0d3fa16e" xml:space="preserve">
     <value>Сбор золота питомцем</value>
@@ -8868,6 +8916,9 @@
   <data name="Text_d47d7cb0e4f8" xml:space="preserve">
     <value>Ещё</value>
   </data>
+  <data name="Text_d486dfbd5fb5" xml:space="preserve">
+    <value>Зелёный</value>
+  </data>
   <data name="Text_d48776dd109e" xml:space="preserve">
     <value>95-й перцентиль худшей секунды за период (сервер публикует квантили посекундно)</value>
   </data>
@@ -8876,6 +8927,9 @@
   </data>
   <data name="Text_d4a64eb66e6c" xml:space="preserve">
     <value>Отключить инструмент сейчас. Пока опция включена, запись возобновится при следующем нажатии «Играть».</value>
+  </data>
+  <data name="Text_d4ac58091b02" xml:space="preserve">
+    <value>Серый</value>
   </data>
   <data name="Text_d4b1ea5708dd" xml:space="preserve">
     <value>Обзор</value>
@@ -9243,6 +9297,9 @@
   <data name="Text_ddcaf13eaf4f" xml:space="preserve">
     <value>Содержит клиентскую часть LECE. Включите LECE в «Настройках» для доступа ко всем клиентским функциям.</value>
   </data>
+  <data name="Text_ddcc1ac4a538" xml:space="preserve">
+    <value>Шестиугольник</value>
+  </data>
   <data name="Text_ddeb42b088c7" xml:space="preserve">
     <value>В Steam есть {0}.</value>
   </data>
@@ -9505,6 +9562,9 @@
   <data name="Text_e349e3c41efc" xml:space="preserve">
     <value>В этой папке пока нет игрового клиента.</value>
   </data>
+  <data name="Text_e357d396871d" xml:space="preserve">
+    <value>Звезда</value>
+  </data>
   <data name="Text_e36274578842" xml:space="preserve">
     <value>Папка {0} не пуста. Выберите для загрузки пустую папку.</value>
   </data>
@@ -9643,6 +9703,9 @@
   <data name="Text_e721e319e5f9" xml:space="preserve">
     <value>Амулет</value>
   </data>
+  <data name="Text_e723d0d4f5fa" xml:space="preserve">
+    <value>Ни один фильтр не открыт.</value>
+  </data>
   <data name="Text_e74cca36ea73" xml:space="preserve">
     <value>МБ, МБ/с</value>
   </data>
@@ -9720,6 +9783,9 @@
   </data>
   <data name="Text_e945c22b369d" xml:space="preserve">
     <value>Случайная длительность выполнения задания в указанном диапазоне, пока бот вне поля зрения.</value>
+  </data>
+  <data name="Text_e95bb222e07f" xml:space="preserve">
+    <value>Голубой</value>
   </data>
   <data name="Text_e96c43c358a6" xml:space="preserve">
     <value>Софткор</value>
@@ -9879,6 +9945,9 @@
   </data>
   <data name="Text_ec42c86a9adb" xml:space="preserve">
     <value>Точка магической группы</value>
+  </data>
+  <data name="Text_ec7d56a01607" xml:space="preserve">
+    <value>Синий</value>
   </data>
   <data name="Text_ec7ec1f4944b" xml:space="preserve">
     <value>Имя учётной записи: от 3 до 32 латинских букв, цифр, _ или -.</value>
