@@ -4,29 +4,46 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Loot filter</title>
+<link rel="icon" href="data:,">
 <style>
 :root {
-  --bg: #f4f5f7; --panel: #ffffff; --text: #1d2125; --muted: #5d6670; --line: #d8dce1; --accent: #2f6fdb; --danger: #c0392b;
+  --bg: #f4f5f7; --panel: #ffffff; --text: #1d2125; --muted: #5d6670; --line: #d8dce1; --accent: #2f6fdb; --on-accent: #ffffff; --danger: #c0392b;
   --chip: #eef1f5; --changed: #b7791f;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #15181c; --panel: #1e2227; --text: #e4e7eb; --muted: #9aa3ad; --line: #333a42; --accent: #6ea1ff; --danger: #ff7b6b;
+  :root { --bg: #15181c; --panel: #1e2227; --text: #e4e7eb; --muted: #9aa3ad; --line: #333a42; --accent: #6ea1ff; --on-accent: #10141a; --danger: #ff7b6b;
     --chip: #2a3037; --changed: #f0b04a; }
 }
 * { box-sizing: border-box; }
+html { color-scheme: light dark; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
 header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px;
   display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 header h1 { font-size: 17px; margin: 0 8px 0 0; }
 header label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+header .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; flex-basis: 100%; }
+header .push { margin-left: auto; }
+#filter { font-weight: 600; max-width: 260px; }
+#strictness { display: flex; flex-wrap: wrap; }
+#strictness button { border-radius: 0; margin-left: -1px; padding: 5px 12px; }
+#strictness button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+#strictness button:last-child { border-radius: 0 4px 4px 0; }
+#strictness button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+#about { color: var(--muted); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.own { margin: 10px 0; }
+.own textarea, #importText { width: 100%; font: 12px/1.4 ui-monospace, Consolas, monospace; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line); border-radius: 4px; padding: 6px; tab-size: 4; }
+#filePanel { margin: 8px 16px 0; }
 input, select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
 button { cursor: pointer; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 #status { color: var(--muted); flex-basis: 100%; min-height: 1.4em; }
 #status.error { color: var(--danger); }
 nav { display: flex; gap: 4px; padding: 8px 16px 0; flex-wrap: wrap; }
 nav button { border-radius: 4px 4px 0 0; border-bottom: none; }
-nav button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+nav button.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 main { padding: 0 16px 40px; }
 details.section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
 details.section > summary { padding: 8px 12px; font-weight: 600; cursor: pointer; }
@@ -40,7 +57,7 @@ details.section details.section { background: var(--bg); }
 .rule .title { font-weight: 600; }
 .rule .title .badge { color: var(--changed); font-weight: 400; font-size: 12px; margin-left: 6px; }
 .buttons { display: flex; gap: 4px; }
-.buttons button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.buttons button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .preview { display: inline-block; padding: 2px 8px; border: 2px solid transparent; font-family: "Fontin SmallCaps", Georgia, serif;
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview.hidden { opacity: .45; font-size: 12px !important; }
@@ -55,8 +72,6 @@ details.section details.section { background: var(--bg); }
 .chip select, .chip button { border: none; background: transparent; padding: 0 2px; font-size: 12px; color: var(--muted); }
 .chip select { width: 22px; }
 .chip.mod { outline: 1px dashed var(--changed); }
-.experimental { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--changed); border: 1px solid var(--changed);
-  border-radius: 3px; padding: 0 5px; cursor: help; }
 #modProblems { padding: 0 16px; }
 .add { display: flex; gap: 4px; margin-top: 4px; }
 #searchbar { flex-basis: 100%; display: flex; gap: 10px; align-items: center; }
@@ -69,8 +84,7 @@ mark { background: #ffd84d66; color: inherit; border-radius: 2px; }
 .lookup-row .dark { background: #1d1c17; padding: 3px 6px; border-radius: 4px; }
 #sim { margin: 8px 0 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding-top: 10px; }
 #importPanel { margin: 8px 16px 0; }
-#importText { width: 100%; font: 12px/1.35 ui-monospace, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px; }
-.import-bar { display: flex; gap: 8px; margin: 6px 0; }
+.import-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; align-items: center; }
 .chain { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
 .play { padding: 0 6px; }
 .drop-meta .play { background: #ffffff1a; border-color: #ffffff40; color: #e8e0c4; font-size: 10px; }
@@ -91,20 +105,37 @@ mark { background: #ffd84d66; color: inherit; border-radius: 2px; }
 .drop-label.hidden { opacity: .35; text-decoration: line-through; }
 .drop-meta { display: flex; gap: 6px; align-items: center; font-size: 11px; color: #d8d0b4; min-height: 15px; margin-top: 2px; }
 .icon { display: inline-block; width: 12px; height: 12px; background: var(--icon); }
-@media (max-width: 700px) { .rule { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { header { position: static; } .rule { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header>
-  <h1 id="title">Loot filter</h1><span id="experimental" class="experimental" data-t="Experimental"></span>
-  <label><span data-t="Filter name"></span> <input id="name" size="16"></label>
-  <label><span data-t="Strictness"></span> <select id="strictness"></select></label>
-  <label id="tempBeamsLabel"><input id="tempBeams" type="checkbox"> <span data-t="Temporary beams only"></span></label>
-  <button id="importOpen" data-t="Import item"></button>
-  <button id="write" class="primary" data-t="Write filter"></button>
+  <div class="row">
+    <h1 id="title"></h1>
+    <label><span data-t="Filter"></span> <select id="filter"></select></label>
+    <button id="newFilter" data-t="New"></button><button id="copyFilter" data-t="Duplicate"></button>
+    <button id="deleteFilter" data-t="Delete"></button><button id="fileOpen" data-t="Import a filter"></button>
+    <button id="importOpen" data-t="Check an item"></button>
+    <button id="write" class="primary push" data-t="Save to game"></button>
+  </div>
+  <div class="row">
+    <label><span data-t="Filter name"></span> <input id="name" size="18" maxlength="60"></label>
+    <div id="strictness" role="group"></div><span id="about"></span>
+    <label id="tempBeamsLabel"><input id="tempBeams" type="checkbox"> <span data-t="Temporary beams only"></span></label>
+  </div>
   <div id="searchbar"><input id="search" type="search" autocomplete="off" spellcheck="false"><span id="searchInfo"></span></div>
   <div id="status"></div>
 </header>
+<section id="filePanel" class="lookup" hidden>
+  <div class="note" data-t="Open a filter made with FilterBlade or NeverSink's to keep editing it here. Any other filter is copied to the game with what this client does not know taken out."></div>
+  <div class="import-bar">
+    <select id="fileList"></select><button id="fileEdit" class="primary" data-t="Open in the editor"></button>
+    <button id="fileConvert" data-t="Convert and save to game"></button>
+    <label><span data-t="Or from a file:"></span> <input id="fileUpload" type="file" accept=".filter,.txt"></label>
+    <button id="fileClose" data-t="Close"></button>
+  </div>
+  <div id="fileResult"></div>
+</section>
 <section id="importPanel" class="lookup" hidden>
   <div class="note" data-t="Paste an item copied in game with Ctrl+C (Ctrl+Alt+C adds the mod names), or press Ctrl+V anywhere on this page."></div>
   <textarea id="importText" rows="5" spellcheck="false"></textarea>
@@ -128,10 +159,11 @@ mark { background: #ffd84d66; color: inherit; border-radius: 2px; }
 <script>
 "use strict";
 let lastSim = null, simSeq = 0;
-const PREVIEW = -1, simPanel = document.getElementById("sim"), sim = id => simPanel.querySelector("#" + id);
+const PREVIEW = -1, OWN = -2, simPanel = document.getElementById("sim"), sim = id => simPanel.querySelector("#" + id);
 simPanel.remove();
 simPanel.hidden = false;
-const api = (path, options) => fetch(path, options).then(async r => {
+let filterId = null;
+const api = (path, options) => fetch(path + (filterId ? (path.includes("?") ? "&" : "?") + "filter=" + filterId : ""), options).then(async r => {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.error || r.statusText);
   return body;
@@ -150,15 +182,17 @@ const SHAPES = ["Circle", "Diamond", "Hexagon", "Square", "Star", "Triangle", "C
 const NUMERIC = ["ItemLevel", "StackSize", "AreaLevel", "DropLevel", "Quality", "MapTier", "GemLevel", "Sockets", "LinkedSockets",
   "BaseDefencePercentile", "EnchantmentPassiveNum", "Height", "Width", "BaseArmour", "BaseEvasion", "BaseEnergyShield", "CorruptedMods"];
 
-async function load(strictness) {
+async function load(id) {
   status("…");
-  model = await api("api/model" + (strictness ? "?strictness=" + encodeURIComponent(strictness) : ""));
+  if (id) filterId = id;
+  model = await api("api/model");
+  filterId = model.filter;
   texts = model.texts;
   custom = model.customization;
   custom.rules ??= {};
+  custom.ownRules ??= [];
   [...document.querySelectorAll("[data-t]"), ...simPanel.querySelectorAll("[data-t]")].forEach(n => n.textContent = t(n.dataset.t));
   document.getElementById("title").textContent = t("Loot filter");
-  document.getElementById("experimental").title = t("Experimental: built from NeverSink's 8.20.2, the last filter for the 3.29 client, and some of FilterBlade's options are not here yet.");
   document.getElementById("modProblems").replaceChildren(...(model.modProblems ?? []).map(p =>
     el("div", { className: "text-Warning", textContent: t("A mod's loot filter part was left out: {0}", p) })));
   document.title = t("Loot filter");
@@ -170,8 +204,16 @@ async function load(strictness) {
   loadSounds();
   sim("presets").replaceChildren(...PRESETS.map(([id, label]) => el("button", { textContent: t(label), onclick: () => simulate(id) })));
   document.getElementById("name").value = custom.name;
-  const select = document.getElementById("strictness");
-  select.replaceChildren(...model.strictness.map(s => el("option", { value: s, textContent: s, selected: s === custom.strictness })));
+  document.getElementById("filter").replaceChildren(...model.filters.map(f => el("option", { value: f.id, textContent: f.name, selected: f.id === filterId })));
+  document.getElementById("deleteFilter").disabled = model.filters.length < 2;
+  document.getElementById("strictness").setAttribute("aria-label", t("Strictness"));
+  document.getElementById("strictness").replaceChildren(...model.strictness.map(([id, name, about]) => {
+    const button = el("button", { textContent: name, title: about, onclick: () => setStrictness(id) });
+    button.setAttribute("aria-pressed", id === custom.strictness);
+    return button;
+  }));
+  document.getElementById("about").textContent = model.strictness.find(s => s[0] === custom.strictness)?.[2] ?? "";
+  document.querySelectorAll("datalist").forEach(d => d.remove());
   rules = [];
   collect(model.chapters);
   render();
@@ -218,7 +260,11 @@ function save() {
 }
 async function flush() {
   clearTimeout(saveTimer);
-  try { await api("api/customization", { method: "PUT", body: JSON.stringify(custom) }); status(t("Saved")); }
+  try {
+    const saved = await api("api/customization", { method: "PUT", body: JSON.stringify(custom) });
+    if (saved.name !== custom.name) { custom.name = saved.name; document.getElementById("name").value = saved.name; }
+    status(t("Saved"));
+  }
   catch (e) { status(e.message, true); throw e; }
   if (lastSim) simulate(lastSim.preset, lastSim.seed, false);
   if (lookupQuery) lookupItems(lookupQuery, true);
@@ -228,13 +274,15 @@ function render() {
   const nav = document.getElementById("chapters");
   nav.replaceChildren(...model.chapters.map((c, i) => el("button", {
     textContent: c.title, className: i === chapterIndex ? "active" : "", onclick: () => { chapterIndex = i; render(); },
-  })), el("button", { textContent: t("Drop preview"), className: chapterIndex === PREVIEW ? "active" : "", onclick: () => { chapterIndex = PREVIEW; render(); } }));
+  })), el("button", { textContent: t("Drop preview"), className: chapterIndex === PREVIEW ? "active" : "", onclick: () => { chapterIndex = PREVIEW; render(); } }),
+    el("button", { textContent: t("Your own rules") + (custom.ownRules.length ? ` (${custom.ownRules.length})` : ""), className: chapterIndex === OWN ? "active" : "",
+      onclick: () => { chapterIndex = OWN; render(); } }));
   const raw = document.getElementById("search").value.trim();
   const query = raw.toLowerCase().startsWith("rule:") ? "rule:" + raw.slice(5) : raw.toLowerCase();
   terms = query && !query.startsWith("rule:") ? query.split(/\s+/) : [];
   document.getElementById("searchInfo").textContent = "";
   const main = document.getElementById("main");
-  main.replaceChildren(...(query ? searchResults(query) : chapterIndex === PREVIEW ? [simPanel] : nodes(model.chapters[chapterIndex].children)));
+  main.replaceChildren(...(query ? searchResults(query) : chapterIndex === PREVIEW ? [simPanel] : chapterIndex === OWN ? ownRules() : nodes(model.chapters[chapterIndex].children)));
 }
 
 // Search: every word must appear in the rule's title, section, chapter, description or items. "rule:<id>" opens one rule.
@@ -285,6 +333,22 @@ function openRule(id) {
   search.value = "rule:" + id;
   render();
   window.scrollTo({ top: document.getElementById("main").offsetTop - 120, behavior: "smooth" });
+}
+
+// Rules typed by the player as the game reads them, above the base filter's; an imported one keeps its place.
+function ownRules() {
+  const rule = (own, i) => {
+    const text = el("textarea", { rows: Math.max(4, own.text.split("\n").length + 1), value: own.text, spellcheck: false });
+    text.setAttribute("aria-label", t("Your own rules"));
+    text.onchange = () => { own.text = text.value; save(); };
+    return el("div", { className: "own" }, text,
+      el("button", { textContent: t("Remove"), onclick: () => { custom.ownRules.splice(i, 1); save(); render(); } }),
+      own.before ? el("span", { className: "note", textContent: " " + t("Imported; it runs before {0}", own.before.replace(";", " ")) }) : null);
+  };
+  return [el("div", { className: "note", textContent: t("Rules in the game's own words, for what the tabs do not offer. New ones come first, before every other rule.") }),
+    ...custom.ownRules.map(rule),
+    el("button", { textContent: t("Add a rule"), onclick: () => {
+      custom.ownRules.unshift({ text: 'Show\n\tBaseType == "Divine Orb"\n\tSetFontSize 45' }); save(); render(); } })];
 }
 
 function mark(text) {
@@ -398,24 +462,28 @@ async function importItem(text) {
           onclick: () => playSound(...d.actions.PlayAlertSound.split(/\s+/)) }) : null),
       el("div", { className: "note", textContent: (d.title ? d.title + ", " : "") + d.name + ": " + r.facts.join(" · ") }),
       ...r.notes.map(n => el("div", { className: "text-Warning", textContent: n })),
+      r.unsure.length ? el("div", { className: "text-Warning" }, t("Not certain: the copied text does not say enough to tell whether these rules take it in game:"), " ",
+        ...r.unsure.slice(0, 6).map(([id, title]) => el("button", { textContent: title, onclick: () => openRule(id) })),
+        r.unsure.length > 6 ? " +" + (r.unsure.length - 6) : "") : null,
       r.chain.length > 1 ? el("div", { className: "note" }, t("Rules it passes, in order:"),
         el("ol", { className: "chain" }, ...r.chain.map(c => el("li", {},
           c.rule ? el("button", { textContent: c.title, onclick: () => openRule(c.rule) }) : c.block,
           " " + (c.continue ? t("continues") : c.action))))) : null].filter(Boolean));
-    if (d.rule) openRule(d.rule);
+    if (d.rule && !r.unsure.length) openRule(d.rule);
   } catch (e) { result.replaceChildren(el("div", { className: "text-Warning", textContent: e.message })); }
 }
 
 function nodes(list) {
-  const out = [], unsupported = [];
+  const out = [];
+  let unsupported = false;
   for (const node of list) {
     if (node.kind === "section") out.push(el("details", { className: "section", ontoggle: e => fill(e.target, node) },
       el("summary", { textContent: node.title }), el("div", { className: "content" })));
     else if (node.kind === "rule") out.push(ruleView(node));
-    else if (node.kind === "unsupported") unsupported.push(node.name);
+    else if (node.kind === "unsupported") unsupported = true;
     else if (node.text) out.push(el("div", { className: "text-" + node.kind, textContent: node.text, title: node.details ?? "" }));
   }
-  if (unsupported.length) out.push(el("div", { className: "note", textContent: t("Not editable here yet: {0}", [...new Set(unsupported)].join(", ")) }));
+  if (unsupported) out.push(el("div", { className: "note", textContent: t("FilterBlade has more options here that this editor does not.") }));
   return out;
 }
 
@@ -500,8 +568,15 @@ function styleEditor(rule, now) {
 
   const [soundId, volume = "300"] = (now.lines.PlayAlertSound ?? "").split(/\s+/);
   const vol = el("input", { type: "range", min: 0, max: 300, value: volume, title: t("Volume") });
-  const sound = choice(SOUND_IDS, soundId, v => { setLine(rule, "PlayAlertSound", v ? `${v} ${vol.value}` : null); if (v) playSound(v, vol.value); });
-  vol.onchange = () => sound.value && setLine(rule, "PlayAlertSound", `${sound.value} ${vol.value}`);
+  const sound = choice(SOUND_IDS, soundId, v => {
+    if (v === "custom") return;
+    if (now.lines.CustomAlertSound) setLine(rule, "CustomAlertSound", null);
+    setLine(rule, "PlayAlertSound", v ? `${v} ${vol.value}` : null);
+    if (v) playSound(v, vol.value);
+  });
+  const own = now.lines.CustomAlertSound && customFile(now.lines.CustomAlertSound);
+  if (own) { sound.append(el("option", { value: "custom", textContent: own })); sound.value = "custom"; }
+  vol.onchange = () => sound.value && sound.value !== "custom" && setLine(rule, "PlayAlertSound", `${sound.value} ${vol.value}`);
 
   const [iconSize, iconColor, iconShape] = (now.lines.MinimapIcon ?? "").split(/\s+/);
   const icon = () => setLine(rule, "MinimapIcon", iconColorSel.value ? `${iconSizeSel.value || 1} ${iconColorSel.value} ${iconShapeSel.value || "Circle"}` : null);
@@ -520,7 +595,7 @@ function styleEditor(rule, now) {
     colorInput(rule, now, "SetBorderColor", "Border"),
     colorInput(rule, now, "SetBackgroundColor", "Background"),
     el("label", {}, t("Sound"), sound, vol,
-      el("button", { className: "play", textContent: "\u25B6\uFE0E", title: t("Play sound"), onclick: () => sound.value && playSound(sound.value, vol.value) })),
+      el("button", { className: "play", textContent: "\u25B6\uFE0E", title: t("Play sound"), onclick: () => own ? playCustom(now.lines.CustomAlertSound) : sound.value && playSound(sound.value, vol.value) })),
     el("label", {}, t("Minimap icon"), iconSizeSel, iconColorSel, iconShapeSel),
     el("label", {}, t("Beam"), beam, tempBox, t("Temporary")));
 }
@@ -553,22 +628,43 @@ function itemsEditor(rule, now) {
     changed(rule);
   };
   const list = "items-" + rule.tierList.replace(/\W/g, "");
+  const known = new Set(rules.filter(r => r.tierList === rule.tierList).flatMap(r => r.items ?? []));
   if (!document.getElementById(list)) {
-    const known = new Set(rules.filter(r => r.tierList === rule.tierList).flatMap(r => [...(r.items ?? []), ...(current(r).items ?? [])]));
     document.body.append(el("datalist", { id: list }, ...[...known].sort().map(v => el("option", { value: v }))));
   }
   const input = el("input", { size: 24, placeholder: t("Add item") });
   input.setAttribute("list", list);
-  const add = () => {
-    const v = input.value.trim();
-    if (v && !now.items.includes(v)) { setItems(rule, [...now.items, v]); changed(rule); }
+  const add = async () => {
+    let v = input.value.trim();
+    if (!v) return;
+    catalog ??= await api("api/items");
+    const names = rule.tierStat === "BaseType" ? [...known, ...catalog.map(([n]) => n)] : [...known];
+    const exact = names.find(n => n.toLowerCase() === v.toLowerCase());
+    if (!exact && !(rule.tierStat === "SocketGroup" && /^\d?[RGBWAD]+$/i.test(v))) {
+      const near = names.map(n => [distance(n.toLowerCase(), v.toLowerCase()), n]).sort((a, b) => a[0] - b[0])[0];
+      status(t("The game has no item called \"{0}\".", v) + (near && near[0] <= 4 ? " " + t("Did you mean {0}?", near[1]) : ""), true);
+      return;
+    }
+    v = exact ?? v;
+    if (!now.items.includes(v)) { setItems(rule, [...now.items, v]); changed(rule); }
   };
+  input.onkeydown = e => { if (e.key === "Enter") add(); };
   return el("div", {},
     el("div", { className: "items" }, ...now.items.map(item => el("span", (rule.modItems ?? []).includes(item)
         ? { className: "chip mod", title: t("Put in this tier by a mod") } : { className: "chip" }, item,
       siblings.length ? choice(siblings.map(s => [s.id, s.title]), "", v => v && move(item, v), t("Move to")) : null,
       el("button", { textContent: "×", title: t("Remove"), onclick: () => move(item, null) })))),
     el("div", { className: "add" }, input, el("button", { textContent: "+", onclick: add })));
+}
+
+function distance(a, b) {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+    row = next;
+  }
+  return row[b.length];
 }
 
 let searchTimer;
@@ -595,13 +691,58 @@ document.addEventListener("paste", e => {
 });
 document.getElementById("tempBeams").onchange = e => { custom.temporaryBeams = e.target.checked; save(); };
 sim("simHidden").onchange = () => lastSim && simulate(lastSim.preset, lastSim.seed, false);
-document.getElementById("strictness").onchange = async e => { custom.strictness = e.target.value; await flush(); await load(e.target.value); };
-document.getElementById("name").onchange = e => { custom.name = e.target.value; save(); };
+document.getElementById("name").onchange = async e => {
+  custom.name = e.target.value.trim() || custom.name;
+  try { await flush(); await load(); } catch { }
+};
+async function setStrictness(id) { custom.strictness = id; await run(async () => { await flush(); await load(); }); }
+// A step whose failure shows in the status line.
+async function run(step) { try { await step(); } catch (e) { status(e.message, true); } }
+document.getElementById("filter").onchange = e => run(async () => { await flush(); await load(e.target.value); });
+const create = copy => run(async () => { await flush(); await load((await api("api/filters", { method: "POST", body: JSON.stringify({ copy }) })).id); });
+document.getElementById("newFilter").onclick = () => create(false);
+document.getElementById("copyFilter").onclick = () => create(true);
+document.getElementById("deleteFilter").onclick = () => run(async () => {
+  if (!confirm(t("Delete \"{0}\" from Waypoint? A copy already saved to the game stays there.", custom.name))) return;
+  clearTimeout(saveTimer);
+  await api("api/filters", { method: "DELETE" });
+  filterId = null;
+  await load();
+});
+document.getElementById("fileOpen").onclick = () => run(async () => {
+  document.getElementById("filePanel").hidden = false;
+  const files = await api("api/files");
+  document.getElementById("fileList").replaceChildren(...files.map(([path, name]) => el("option", { value: path, textContent: name, title: path })));
+  for (const id of ["fileList", "fileEdit", "fileConvert"]) document.getElementById(id).disabled = !files.length;
+});
+document.getElementById("fileClose").onclick = () => { document.getElementById("filePanel").hidden = true; };
+async function importFile(body) {
+  const result = document.getElementById("fileResult");
+  result.replaceChildren();
+  try {
+    await flush();
+    const r = await api("api/import", { method: "POST", body: JSON.stringify(body) });
+    if (r.id) {
+      document.getElementById("filePanel").hidden = true;
+      await load(r.id);
+      status(t("Opened with {0} changed rules.", r.changes));
+    } else result.replaceChildren(...[t("Saved to {0}.", r.file),
+      r.disabled || r.removed.length ? t("{0} rules turned off; names this client does not have: {1}", r.disabled, r.removed.slice(0, 12).join(", ") + (r.removed.length > 12 ? ", …" : "") || "–") : "",
+      t("Choose it in the item filter list of the game options; if it is already chosen, reload it there.")].map(x => el("div", { textContent: x })));
+  } catch (e) { result.replaceChildren(el("div", { className: "text-Warning", textContent: e.message })); }
+}
+document.getElementById("fileEdit").onclick = () => importFile({ file: document.getElementById("fileList").value });
+document.getElementById("fileConvert").onclick = () => importFile({ file: document.getElementById("fileList").value, convert: true });
+document.getElementById("fileUpload").onchange = async e => {
+  const file = e.target.files[0];
+  if (file) await importFile({ name: file.name.replace(/\.[^.]*$/, ""), text: await file.text() });
+  e.target.value = "";
+};
 document.getElementById("write").onclick = async () => {
   try {
     await flush();
     const result = await api("api/write", { method: "POST" });
-    status(t("Written to {0}", result.file) + " " + t("Choose it in the item filter list of the game options; if it is already chosen, reload it there.")
+    status(t("Saved to {0}.", result.file) + " " + t("Choose it in the item filter list of the game options; if it is already chosen, reload it there.")
       + (result.skipped.length ? " " + t("Not in this filter version: {0}", result.skipped.join(", ")) : ""));
   } catch (e) { status(e.message, true); }
 };

@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Launcher.Core.LootFilter;
 
@@ -13,7 +14,7 @@ namespace Launcher.Core.LootFilter;
 /// with the base filter's current state, sends back the player's changes, and asks for the filter to be written into the
 /// game's filter folder. Nothing else on the machine is touched.
 /// </summary>
-public sealed class FilterEditorServer : IDisposable
+public sealed partial class FilterEditorServer : IDisposable
 {
     readonly HttpListener _listener = new();
     readonly HttpClient _http;
@@ -21,10 +22,14 @@ public sealed class FilterEditorServer : IDisposable
     readonly string _gameFolder, _dataFolder, _token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
     readonly SemaphoreSlim _gate = new(1, 1);
     readonly Dictionary<string, FilterDocument> _bases = [];
+    readonly FilterLibrary _library;
+    (string? Checkout, ClientItemNames Names)? _names;
     IReadOnlyList<OptionChapter>? _chapters;
     ItemCatalog? _catalog;
     (string Key, FilterDocument Filter)? _applied;
-    FilterCustomization _customization;
+    // The filter the request at hand names: requests run one at a time.
+    string _id = "";
+    FilterCustomization _customization = new();
 
     /// <param name="gameFolder">Where the game looks for .filter files (Documents\My Games\Path of Exile).</param>
     /// <param name="dataFolder">Waypoint's own folder for the player's customization, the downloads and the decoded sounds.</param>
@@ -33,15 +38,13 @@ public sealed class FilterEditorServer : IDisposable
     public FilterEditorServer(string gameFolder, string dataFolder, HttpClient http, Func<string?> checkout)
     {
         (_gameFolder, _dataFolder, _http, _checkout) = (gameFolder, dataFolder, http, checkout);
-        _customization = File.Exists(CustomizationFile) ? FilterCustomization.FromJson(File.ReadAllText(CustomizationFile)) : new();
+        _library = new FilterLibrary(Path.Combine(dataFolder, "filters"));
         int port = FreePort();
         Url = $"http://localhost:{port}/{_token}/";
         _listener.Prefixes.Add(Url);
     }
 
     public string Url { get; }
-
-    string CustomizationFile => Path.Combine(_dataFolder, "customization.json");
 
     /// <summary>The file a customization is written to: named so the player tells it apart from retail's filters, which
     /// share the folder.</summary>
@@ -80,11 +83,16 @@ public sealed class FilterEditorServer : IDisposable
             await _gate.WaitAsync();
             try
             {
+                if (route.StartsWith("api/", StringComparison.Ordinal)) Open(request.QueryString["filter"]);
                 switch (request.HttpMethod, route)
                 {
                     case ("GET", ""): await Send(response, "text/html; charset=utf-8", Page()); break;
-                    case ("GET", "api/model"): await Send(response, "application/json", (await Model(request.QueryString["strictness"])).ToJsonString()); break;
-                    case ("PUT", "api/customization"): Save(await Body(request)); await Send(response, "application/json", "{}"); break;
+                    case ("GET", "api/model"): await Send(response, "application/json", (await Model()).ToJsonString()); break;
+                    case ("PUT", "api/customization"): await Send(response, "application/json", Save(await Body(request)).ToJsonString()); break;
+                    case ("POST", "api/filters"): await Send(response, "application/json", Create(JsonNode.Parse(await Body(request)) as JsonObject ?? []).ToJsonString()); break;
+                    case ("DELETE", "api/filters"): _library.Delete(_id); await Send(response, "application/json", "{}"); break;
+                    case ("GET", "api/files"): await Send(response, "application/json", Files().ToJsonString()); break;
+                    case ("POST", "api/import"): await Send(response, "application/json", (await Import(JsonNode.Parse(await Body(request)) as JsonObject ?? [])).ToJsonString()); break;
                     case ("GET", "api/items"): await Send(response, "application/json", (await Items()).ToJsonString()); break;
                     case ("POST", "api/simulate"): await Send(response, "application/json", (await Simulate(JsonNode.Parse(await Body(request)) as JsonObject ?? [])).ToJsonString()); break;
                     case ("POST", "api/identify"): await Send(response, "application/json", (await Identify(JsonNode.Parse(await Body(request)) as JsonObject ?? [])).ToJsonString()); break;
@@ -135,9 +143,8 @@ public sealed class FilterEditorServer : IDisposable
     }
 
     /// <summary>The editor's model: the sections and rules, each rule with the base filter's state, and the player's changes.</summary>
-    async Task<JsonObject> Model(string? strictness)
+    async Task<JsonObject> Model()
     {
-        if (strictness is not null && FilterSources.Strictness.Any(s => s.Id == strictness)) _customization.Strictness = strictness;
         var (mods, problems) = Mods();
         var blocks = (await Prepared(mods, problems)).ByKey();
         var modItems = mods.SelectMany(m => m.Items).GroupBy(i => i.Tier, StringComparer.OrdinalIgnoreCase)
@@ -155,7 +162,9 @@ public sealed class FilterEditorServer : IDisposable
         return new JsonObject
         {
             ["version"] = FilterSources.Version,
-            ["strictness"] = new JsonArray(FilterSources.Strictness.Select(s => (JsonNode)s.Id).ToArray()),
+            ["filter"] = _id,
+            ["filters"] = new JsonArray(_library.All().Select(e => (JsonNode)new JsonObject { ["id"] = e.Id, ["name"] = e.Filter.Name }).ToArray()),
+            ["strictness"] = new JsonArray(FilterSources.Strictness.Select(s => (JsonNode)new JsonArray(s.Id, L.Text(s.Name), L.Text(s.About))).ToArray()),
             ["output"] = Path.Combine(_gameFolder, OutputName(_customization.Name)),
             ["customization"] = JsonNode.Parse(_customization.ToJson()),
             ["chapters"] = Nodes(await Chapters(mods)),
@@ -184,16 +193,115 @@ public sealed class FilterEditorServer : IDisposable
         };
     }
 
-    void Save(string json)
+    /// <summary>Makes the named filter the one this request is about; without a name, the first, made if there is none.</summary>
+    void Open(string? id)
+    {
+        var all = _library.All();
+        var entry = id is null ? all.FirstOrDefault() : all.FirstOrDefault(e => e.Id == id) ?? throw new InvalidDataException(L.Text("This filter is gone. Load the page again."));
+        _customization = entry?.Filter ?? new();
+        _id = entry?.Id ?? _library.Save(null, _customization);
+        if (!FilterSources.Strictness.Any(s => s.Id == _customization.Strictness)) _customization.Strictness = new FilterCustomization().Strictness;
+    }
+
+    JsonObject Save(string json)
     {
         var customization = FilterCustomization.FromJson(json);
         foreach (var id in customization.Rules.Where(r => r.Value.IsEmpty).Select(r => r.Key).ToList()) customization.Rules.Remove(id);
         if (!FilterSources.Strictness.Any(s => s.Id == customization.Strictness)) throw new InvalidDataException("Unknown strictness.");
-        _customization = customization;
-        Directory.CreateDirectory(_dataFolder);
-        string temp = CustomizationFile + ".tmp";
-        File.WriteAllText(temp, customization.ToJson());
-        File.Move(temp, CustomizationFile, overwrite: true);
+        _library.Save(_id, customization);
+        return new JsonObject { ["name"] = customization.Name };
+    }
+
+    /// <summary>A new filter, or with "copy" a copy of the open one.</summary>
+    JsonObject Create(JsonObject body)
+    {
+        var filter = (bool?)body["copy"] == true ? _customization : new FilterCustomization();
+        return new JsonObject { ["id"] = _library.Save(null, filter) };
+    }
+
+    /// <summary>The player's other filters, for Import: those in the game's folder and the ones synced to their account.</summary>
+    List<FileInfo> Others()
+    {
+        var files = new List<FileInfo>();
+        var folder = new DirectoryInfo(_gameFolder);
+        if (folder.Exists) files.AddRange(folder.EnumerateFiles("*.filter").Where(f => !f.Name.StartsWith("LocalExile - ", StringComparison.OrdinalIgnoreCase)));
+        var online = new DirectoryInfo(Path.Combine(_gameFolder, "OnlineFilters"));
+        if (online.Exists) files.AddRange(online.EnumerateFiles());
+        return [.. files.OrderByDescending(f => f.LastWriteTimeUtc)];
+    }
+
+    JsonArray Files() => new(Others().Select(f => (JsonNode)new JsonArray(f.FullName, SyncedName(f) ?? Path.GetFileNameWithoutExtension(f.Name))).ToArray());
+
+    /// <summary>A synced filter's file has an id for a name; its own is in its "#name:" header line.</summary>
+    static string? SyncedName(FileInfo file) =>
+        file.Directory?.Name == "OnlineFilters" && File.ReadLines(file.FullName).Take(12).FirstOrDefault(l => l.StartsWith("#name:", StringComparison.Ordinal)) is { } line
+            ? line[6..].Trim() : null;
+
+    /// <summary>
+    /// A filter made elsewhere ("file" from the list, or "name" and "text"). One with NeverSink's tags opens as a filter of the
+    /// editor's own. With "convert", or without the tags, a copy the client loads goes straight into the game's folder.
+    /// </summary>
+    async Task<JsonObject> Import(JsonObject body)
+    {
+        string name = (string?)body["name"] ?? "", text = (string?)body["text"] ?? "";
+        if ((string?)body["file"] is { } path)
+        {
+            var file = Others().FirstOrDefault(f => f.FullName == path) ?? throw new FileNotFoundException(path);
+            (name, text) = (SyncedName(file) ?? Path.GetFileNameWithoutExtension(file.Name), await File.ReadAllTextAsync(path));
+        }
+        // A synced filter starts with its own "#key:value" lines, which would make the copy look synced too.
+        if (text.StartsWith("#Online Item Filter", StringComparison.Ordinal))
+            text = string.Join('\n', text.Split('\n').Skip(1).SkipWhile(l => SyncedHeader().IsMatch(l)));
+        if (!FilterDocument.Parse(text).Blocks.Any()) throw new InvalidDataException(L.Text("This file is not a loot filter."));
+        var names = await Names();
+        string strictness = FilterImport.Strictness(text);
+        var theirs = FilterDocument.Parse(text);
+        var @base = await Base(strictness);
+        if ((bool?)body["convert"] != true && FilterImport.Opens(theirs, @base))
+        {
+            var filter = FilterImport.Read(theirs, @base, OptionFile.Rules(await Chapters()), names);
+            (filter.Name, filter.Strictness) = (name.Length > 0 ? name : filter.Name, strictness);
+            return new JsonObject { ["id"] = _library.Save(null, filter), ["changes"] = filter.Rules.Count };
+        }
+        var converted = FilterConverter.Convert(text, names);
+        if (converted.DisabledRules * 4 > theirs.Blocks.Count())
+            throw new InvalidDataException(L.Text("Most of this filter is for things this client does not have. It may be a Path of Exile 2 filter."));
+        string target = Path.Combine(_gameFolder, OutputName(name));
+        for (int n = 2; File.Exists(target); n++) target = Path.Combine(_gameFolder, OutputName($"{name} {n}"));
+        await WriteFile(target, converted.Text);
+        return new JsonObject
+        {
+            ["file"] = target, ["disabled"] = converted.DisabledRules,
+            ["removed"] = new JsonArray(converted.Removed.Select(r => (JsonNode)r).ToArray()),
+        };
+    }
+
+    async Task<ClientItemNames> Names()
+    {
+        string? checkout = _checkout();
+        if (_names is null || _names.Value.Checkout != checkout) _names = (checkout, ClientItemNames.Load(checkout, [.. (await Catalog()).ByName.Keys]));
+        return _names.Value.Names;
+    }
+
+    /// <summary>What in the player's changes the client would refuse the whole filter over, in words; empty when it loads.</summary>
+    async Task<List<string>> Problems(IReadOnlyList<ModFilter> mods)
+    {
+        var names = await Names();
+        var modItems = mods.SelectMany(m => m.Items).Select(i => i.BaseType).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var problems = new List<string>();
+        foreach (var rule in OptionFile.Rules(await Chapters(mods)).Where(r => r.TierStat == "BaseType").DistinctBy(r => r.Id))
+            if (_customization.Rules.TryGetValue(rule.Id, out var change) && change.Items is { } items)
+                problems.AddRange(items.Where(i => !modItems.Contains(i) && !names.Has(FilterNames.BaseType, i, rule.TierFlags.Contains('O')))
+                    .Select(i => L.Text("{0}: the game has no item called \"{1}\".", rule.Title, i)));
+        for (int n = 0; n < _customization.OwnRules.Count; n++)
+        {
+            string text = _customization.OwnRules[n].Text.Trim();
+            var converted = FilterConverter.Convert(text, names);
+            bool stray = FilterDocument.Parse(text).Parts.OfType<FilterText>().Any(t => t.Raw.Trim() is { Length: > 0 } raw && raw[0] != '#');
+            if (stray || converted.Text.Trim() != text.Replace("\r", ""))
+                problems.Add(L.Text("Your own rule {0} has something the game does not know: {1}", n + 1, converted.Removed.Count > 0 ? string.Join(", ", converted.Removed) : text.Split('\n')[0]));
+        }
+        return problems;
     }
 
     /// <summary>The base filter with the mods' parts and the player's changes: what Write puts in the game's folder.</summary>
@@ -209,8 +317,8 @@ public sealed class FilterEditorServer : IDisposable
 
     /// <summary>Every base type's name and class, the mods' own included, for the page's item search.</summary>
     async Task<JsonArray> Items() =>
-        new(ModFilters.Catalog(await Catalog(), Mods().Mods).ByName.Values.OrderBy(i => i.BaseType, StringComparer.OrdinalIgnoreCase)
-            .Select(i => (JsonNode)new JsonArray(i.BaseType, i.Class)).ToArray());
+        new(ModFilters.Catalog(await Catalog(), Mods().Mods).With((await Names()).All(FilterNames.BaseType).Select(n => new CatalogItem("", n, 1, 1, 1, 0, 0, 0)))
+            .ByName.Values.OrderBy(i => i.BaseType, StringComparer.OrdinalIgnoreCase).Select(i => (JsonNode)new JsonArray(i.BaseType, i.Class)).ToArray());
 
     /// <summary>
     /// Drops run through the player's filter as it is now: a preset's sample ({"preset":"currency","count":20}) or named
@@ -300,6 +408,8 @@ public sealed class FilterEditorServer : IDisposable
                     ["continue"] = b.Find("Continue") is not null,
                 };
             }).ToArray()),
+            ["unsure"] = new JsonArray(match.Unsure.Select(b => b.Key is { } k && rules.TryGetValue(k, out var r) ? r : null).OfType<OptionRule>()
+                .DistinctBy(r => r.Id).Select(r => (JsonNode)new JsonArray(r.Id, r.Title)).ToArray()),
         };
     }
 
@@ -352,17 +462,26 @@ public sealed class FilterEditorServer : IDisposable
     async Task<JsonObject> Write()
     {
         var (mods, problems) = Mods();
+        if (await Problems(mods) is { Count: > 0 } refused)
+            throw new InvalidDataException(L.Text("Not saved to the game: it would refuse the filter. Fix this first.") + " " + string.Join(" ", refused));
         var (filter, skipped) = await Applied(mods);
-        Directory.CreateDirectory(_gameFolder);
         string file = Path.Combine(_gameFolder, OutputName(_customization.Name));
         if (File.Exists(file))
             filter.Parts.InsertRange(0, ModFilters.Foreign(await File.ReadAllTextAsync(file), mods.Select(m => m.ModId)).Select(l => new FilterText(l)));
-        await File.WriteAllTextAsync(file, filter.ToString(), new UTF8Encoding(false));
+        await WriteFile(file, filter.ToString());
         return new JsonObject
         {
             ["file"] = file, ["skipped"] = new JsonArray(skipped.Select(s => (JsonNode)s).ToArray()),
             ["modProblems"] = new JsonArray(problems.Select(p => (JsonNode)p).ToArray()),
         };
+    }
+
+    static async Task WriteFile(string file, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        string temp = file + ".tmp";
+        await File.WriteAllTextAsync(temp, text, new UTF8Encoding(false));
+        File.Move(temp, file, overwrite: true);
     }
 
     static async Task<string> Body(HttpListenerRequest request)
@@ -399,10 +518,31 @@ public sealed class FilterEditorServer : IDisposable
     /// <summary>The page's own words, in the player's language. FilterBlade's section and rule titles stay in English.</summary>
     static JsonObject Texts() => new()
     {
+        ["Filter"] = L.Text("Filter"),
+        ["New"] = L.Text("New"),
+        ["Duplicate"] = L.Text("Duplicate"),
+        ["Delete"] = L.Text("Delete"),
+        ["Import a filter"] = L.Text("Import a filter"),
+        ["Check an item"] = L.Text("Check an item"),
+        ["Save to game"] = L.Text("Save to game"),
+        ["Saved to {0}."] = L.Text("Saved to {0}."),
+        ["Open a filter made with FilterBlade or NeverSink's to keep editing it here. Any other filter is copied to the game with what this client does not know taken out."] = L.Text("Open a filter made with FilterBlade or NeverSink's to keep editing it here. Any other filter is copied to the game with what this client does not know taken out."),
+        ["Open in the editor"] = L.Text("Open in the editor"),
+        ["Convert and save to game"] = L.Text("Convert and save to game"),
+        ["Or from a file:"] = L.Text("Or from a file:"),
+        ["Your own rules"] = L.Text("Your own rules"),
+        ["Imported; it runs before {0}"] = L.Text("Imported; it runs before {0}"),
+        ["Rules in the game's own words, for what the tabs do not offer. New ones come first, before every other rule."] = L.Text("Rules in the game's own words, for what the tabs do not offer. New ones come first, before every other rule."),
+        ["Add a rule"] = L.Text("Add a rule"),
+        ["Not certain: the copied text does not say enough to tell whether these rules take it in game:"] = L.Text("Not certain: the copied text does not say enough to tell whether these rules take it in game:"),
+        ["The game has no item called \"{0}\"."] = L.Text("The game has no item called \"{0}\"."),
+        ["Did you mean {0}?"] = L.Text("Did you mean {0}?"),
+        ["Delete \"{0}\" from Waypoint? A copy already saved to the game stays there."] = L.Text("Delete \"{0}\" from Waypoint? A copy already saved to the game stays there."),
+        ["Opened with {0} changed rules."] = L.Text("Opened with {0} changed rules."),
+        ["{0} rules turned off; names this client does not have: {1}"] = L.Text("{0} rules turned off; names this client does not have: {1}"),
         ["Loot filter"] = L.Text("Loot filter"),
         ["Strictness"] = L.Text("Strictness"),
         ["Filter name"] = L.Text("Filter name"),
-        ["Write filter"] = L.Text("Write filter"),
         ["Temporary beams only"] = L.Text("Temporary beams only"),
         ["A beam that stays keeps a quiet looping sound near the item until it is picked up. A temporary beam shows only as the item drops, without the loop."] = L.Text("A beam that stays keeps a quiet looping sound near the item until it is picked up. A temporary beam shows only as the item drops, without the loop."),
         ["Search rules and items: a name, a tier, a class (press / to come back here)"] = L.Text("Search rules and items: a name, a tier, a class (press / to come back here)"),
@@ -442,26 +582,24 @@ public sealed class FilterEditorServer : IDisposable
         ["Any"] = L.Text("Any"),
         ["Conditions"] = L.Text("Conditions"),
         ["Saved"] = L.Text("Saved"),
-        ["Experimental"] = L.Text("Experimental"),
-        ["Experimental: built from NeverSink's 8.20.2, the last filter for the 3.29 client, and some of FilterBlade's options are not here yet."] = L.Text("Experimental: built from NeverSink's 8.20.2, the last filter for the 3.29 client, and some of FilterBlade's options are not here yet."),
         ["A mod's loot filter part was left out: {0}"] = L.Text("A mod's loot filter part was left out: {0}"),
         ["Put in this tier by a mod"] = L.Text("Put in this tier by a mod"),
         ["Play alert sounds"] = L.Text("Play alert sounds"),
         ["Each item is a plain drop: no mods, influence or sockets. Click a label to open the rule that decides it."] = L.Text("Each item is a plain drop: no mods, influence or sockets. Click a label to open the rule that decides it."),
         ["Alert sounds are not available: {0}"] = L.Text("Alert sounds are not available: {0}"),
         ["Play sound"] = L.Text("Play sound"),
-        ["Import item"] = L.Text("Import item"),
         ["Paste an item copied in game with Ctrl+C (Ctrl+Alt+C adds the mod names), or press Ctrl+V anywhere on this page."] = L.Text("Paste an item copied in game with Ctrl+C (Ctrl+Alt+C adds the mod names), or press Ctrl+V anywhere on this page."),
         ["Find its rule"] = L.Text("Find its rule"),
         ["Close"] = L.Text("Close"),
         ["Rules it passes, in order:"] = L.Text("Rules it passes, in order:"),
         ["continues"] = L.Text("continues"),
-        ["Written to {0}"] = L.Text("Written to {0}"),
         ["Choose it in the item filter list of the game options; if it is already chosen, reload it there."] = L.Text("Choose it in the item filter list of the game options; if it is already chosen, reload it there."),
         ["Not in this filter version: {0}"] = L.Text("Not in this filter version: {0}"),
-        ["Not editable here yet: {0}"] = L.Text("Not editable here yet: {0}"),
+        ["FilterBlade has more options here that this editor does not."] = L.Text("FilterBlade has more options here that this editor does not."),
         ["Waypoint closed this editor. Open it again from Tools."] = L.Text("Waypoint closed this editor. Open it again from Tools."),
     };
+
+    [GeneratedRegex("^#[A-Za-z]+:")] private static partial Regex SyncedHeader();
 
     public void Dispose()
     {

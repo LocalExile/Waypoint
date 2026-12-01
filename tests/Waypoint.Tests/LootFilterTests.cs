@@ -231,4 +231,84 @@ public class LootFilterTests
         }
         finally { Directory.Delete(checkout, true); }
     }
+
+    static readonly ClientItemNames Names = ClientItemNames.From(["Ring", "Ruby Ring", "Exalted Orb", "Divine Orb", "Mirror of Kalandra"], ["Rings"], ["of the Brute"]);
+
+    [Theory]
+    // Names the client lacks leave their list; letter case and part names count as the game's do.
+    [InlineData("Show\n\tBaseType == \"ruby ring\" \"Mycelium Core\" # tiered\n", "Show\n\tBaseType == \"ruby ring\" # tiered\n")]
+    [InlineData("Show\n\tBaseType ==\"Ruby Ring\" \"Mycelium Core\"\n", "Show\n\tBaseType == \"Ruby Ring\"\n")]
+    [InlineData("Show\n\tBaseType Ruby \"Mycelium Core\"\n", "Show\n\tBaseType Ruby\n")]
+    // Zero of names that do not exist: always true for <, =0 and !, so only the line goes.
+    [InlineData("Hide\n\tHasExplicitMod <1 \"of Nowhere\"\n\tRarity Rare\n", "Hide\n\tRarity Rare\n")]
+    [InlineData("Hide\n\tClass ! \"Viscera\"\n\tRarity Rare\n", "Hide\n\tRarity Rare\n")]
+    [InlineData("Hide\n\tHasExplicitMod >=1 \"of Nowhere\"\n", null)]
+    // A True/False condition, a condition our client has, an unknown one after a blank line, an unknown look.
+    [InlineData("Show\n\tHasImplicitMod True\n\tMirageMap True\n", "Show\n\tHasImplicitMod True\n\tMirageMap True\n")]
+    [InlineData("Show\n\tRarity Rare\n\n\tFated True\n", null)]
+    [InlineData("Show\n\tRarity Rare\n\tSetGlowColor 1 2 3\n", "Show\n\tRarity Rare\n")]
+    public void A_filter_for_another_patch_is_made_loadable(string text, string? expected)
+    {
+        var converted = FilterConverter.Convert(text, Names);
+        if (expected is not null) Assert.Equal((expected, 0), (converted.Text, converted.DisabledRules));
+        else Assert.Equal((1, 0), (converted.DisabledRules, FilterDocument.Parse(converted.Text).Blocks.Count(b => !b.Disabled)));
+    }
+
+    [Fact]
+    public void An_import_after_a_rule_turned_off_stays()
+    {
+        Assert.Contains("\nImport \"mine.filter\"\n", FilterConverter.Convert("Show\n\tFated True\n\nImport \"mine.filter\"\n\nShow\n", Names).Text);
+        Assert.Contains(FilterDocument.Parse("Show\nRarity Rare\nImport \"mine.filter\"").Parts, p => p is FilterText { Raw: "Import \"mine.filter\"" });
+    }
+
+    [Fact]
+    public void A_tagged_filter_opens_as_changes_to_the_base()
+    {
+        // Theirs: another colour, a moved item, one the client lacks, a rule of the player's own; Scroll of Wisdom is gone from their patch.
+        var theirs = FilterDocument.Parse("Show # $type->currency $tier->t1exalted\n\tBaseType == \"Divine Orb\" \"Exalted Orb\" \"Mycelium Core\"\n\tSetFontSize 45\n\tPlayEffect Blue\n\n"
+            + "Show\nRarity Rare\nSetFontSize 40\n\n"
+            + "Show # $type->currency $tier->trash\n\tBaseType == \"Mirror of Kalandra\"\n\tSetFontSize 18\n");
+        var rules = OptionFile.Rules(OptionFile.Parse(Options)).ToList();
+        var custom = FilterImport.Read(theirs, FilterDocument.Parse(Filter), rules, Names);
+
+        var top = custom.Rules["Currency God Tier 1"];
+        Assert.Equal(["Divine Orb", "Exalted Orb"], top.Items);
+        Assert.Equal("Blue", Assert.Single(top.Lines).Value);
+        var trash = custom.Rules["Currency Trash"];
+        Assert.Equal("Show", trash.Visibility);
+        Assert.Equal(["Mirror of Kalandra", "Scroll of Wisdom"], trash.Items);
+        Assert.Equal("currency;trash", Assert.Single(custom.OwnRules).Before);
+
+        var doc = FilterDocument.Parse(Filter);
+        FilterCustomization.FromJson(custom.ToJson()).ApplyTo(doc, rules);
+        Assert.Equal(["currency;t1exalted", "currency;t2divine", null, "currency;trash"], doc.Blocks.Select(b => b.Key));
+        Assert.Equal("3-STRICT", FilterImport.Strictness("#\n# TYPE:     3-STRICT\n"));
+    }
+
+    [Fact]
+    public void Rules_the_copied_text_cannot_settle_are_named_as_unsure()
+    {
+        var doc = FilterDocument.Parse("Show # $type->a $tier->mods\n\tHasExplicitMod \"Merciless\"\n\nHide # $type->a $tier->rest\n\tRarity Rare\n");
+        var item = new SimItem { BaseType = "Ring", Class = "Rings", Rarity = "Rare", Unknown = ["HasExplicitMod"] };
+        var match = FilterMatcher.Match(doc, item, 83);
+        Assert.Equal(("Hide", "a;mods"), (match.Visibility, Assert.Single(match.Unsure).Key));
+    }
+
+    [Fact]
+    public void Saved_filters_reopen_and_never_share_a_game_file()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "lf-lib-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var library = new FilterLibrary(folder);
+            string first = library.Save(null, new FilterCustomization { Name = "Leveling", Strictness = "0-SOFT" });
+            string second = library.Save(null, new FilterCustomization { Name = "Leveling!" });
+            Assert.Equal("Leveling! 2", library.All().Single(e => e.Id == second).Filter.Name);
+            Assert.Equal("0-SOFT", library.All().Single(e => e.Id == first).Filter.Strictness);
+            library.Delete(second);
+            Assert.Equal(first, Assert.Single(library.All()).Id);
+            Assert.Throws<ArgumentException>(() => library.Delete(@"..\x"));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
 }

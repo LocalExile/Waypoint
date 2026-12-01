@@ -28,19 +28,26 @@ public static class FilterSources
     public static readonly FilterSource BaseTypes = new(Assets, AssetsCommit, "FbPoe1Configs/BaseTypes.csv",
         "f87b41c9de0dfb97a072b9e6d9d2903bcfafa55c6a2524facca4011c5995bdbf");
 
-    /// <summary>NeverSink's strictness levels, softest first.</summary>
-    public static readonly IReadOnlyList<(string Id, FilterSource Source)> Strictness =
+    /// <summary>NeverSink's strictness levels, softest first, with the name and advice the page shows (L.Text sources).</summary>
+    public static readonly IReadOnlyList<(string Id, string Name, string About, FilterSource Source)> Strictness =
     [
-        Base("0-SOFT", "a31eefb7ec26ab80bafa5e3a8c3157cb6eb5ba368316ab27808d772e1d45ab21"),
-        Base("1-REGULAR", "1952c4edb4c80eedcbb143a03071053fbc7d2d0b62d2a700c888af52a8bee345"),
-        Base("2-SEMI-STRICT", "8ac2c2541676037e9e32e305802cc85aece2112bdfeb1f472b17e782cc483c3b"),
-        Base("3-STRICT", "a4c41f30d9ebfc92404b24780c9961a590e4f2810bc294a06f8d50797cf0bafa"),
-        Base("4-VERY-STRICT", "489c95b412eefdd7587a0ffc5b0ded1e84aeb0beb12ca3f438b3b8485ff51830"),
-        Base("5-UBER-STRICT", "56e592923157c1d251c64d80d9ba4024375ab048daff95732134c59f4c8bb717"),
-        Base("6-UBER-PLUS-STRICT", "0b10a1c4a5f44ee8a76d5e49befdb50369cefc1b9540101e512c292bafb96d8b"),
+        Base("0-SOFT", "Soft", "Hides very little. For a new character, or to see nearly everything.",
+            "a31eefb7ec26ab80bafa5e3a8c3157cb6eb5ba368316ab27808d772e1d45ab21"),
+        Base("1-REGULAR", "Regular", "Hides clear junk. Good for the campaign and first maps.",
+            "1952c4edb4c80eedcbb143a03071053fbc7d2d0b62d2a700c888af52a8bee345"),
+        Base("2-SEMI-STRICT", "Semi-strict", "Hides weak gear. Good for early maps.",
+            "8ac2c2541676037e9e32e305802cc85aece2112bdfeb1f472b17e782cc483c3b"),
+        Base("3-STRICT", "Strict", "Mostly valuable drops. Good for red maps.",
+            "a4c41f30d9ebfc92404b24780c9961a590e4f2810bc294a06f8d50797cf0bafa"),
+        Base("4-VERY-STRICT", "Very strict", "Hides cheap currency too. For fast farming.",
+            "489c95b412eefdd7587a0ffc5b0ded1e84aeb0beb12ca3f438b3b8485ff51830"),
+        Base("5-UBER-STRICT", "Uber strict", "Only drops worth a stop. For strong builds.",
+            "56e592923157c1d251c64d80d9ba4024375ab048daff95732134c59f4c8bb717"),
+        Base("6-UBER-PLUS-STRICT", "Uber+ strict", "Almost nothing but the best. For the fastest farming.",
+            "0b10a1c4a5f44ee8a76d5e49befdb50369cefc1b9540101e512c292bafb96d8b"),
     ];
 
-    static (string, FilterSource) Base(string id, string sha) => (id, new FilterSource(NeverSink, NeverSinkCommit, $"NeverSink's filter - {id}.filter", sha));
+    static (string, string, string, FilterSource) Base(string id, string name, string about, string sha) => (id, name, about, new FilterSource(NeverSink, NeverSinkCommit, $"NeverSink's filter - {id}.filter", sha));
 
     public static FilterSource For(string strictness) =>
         Strictness.FirstOrDefault(s => s.Id == strictness).Source ?? throw new ArgumentException($"Unknown strictness {strictness}");

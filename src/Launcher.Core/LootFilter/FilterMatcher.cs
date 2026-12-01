@@ -34,13 +34,18 @@ public sealed class SimItem
     /// <summary>Other numeric conditions: HasSearingExarchImplicit, HasEaterOfWorldsImplicit, MemoryStrands …</summary>
     public Dictionary<string, int> Numbers { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Conditions whose answer is not known for this item: what a copied item's text does not say.</summary>
+    public HashSet<string> Unknown { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
     public int Sockets => SocketGroups.Sum(g => g.Length);
     public int LinkedSockets => SocketGroups.Count == 0 ? 0 : SocketGroups.Max(g => g.Length);
 }
 
 /// <summary>What the filter does with an item: the deciding rule's Show, Hide or Minimal, every action that applies (a
-/// Continue rule's actions first, then the later rules' over them), and the rules that matched, in order.</summary>
-public sealed record FilterMatch(string Visibility, IReadOnlyDictionary<string, string> Actions, IReadOnlyList<FilterBlock> Rules);
+/// Continue rule's actions first, then the later rules' over them), the rules that matched, in order, and the rules up to the
+/// deciding one that turn on something the editor cannot read from the item, so the game may see them differently.</summary>
+public sealed record FilterMatch(string Visibility, IReadOnlyDictionary<string, string> Actions, IReadOnlyList<FilterBlock> Rules,
+    IReadOnlyList<FilterBlock> Unsure);
 
 /// <summary>
 /// Runs an item through a filter as the game does: rules in order, disabled ones skipped; the first that matches decides,
@@ -55,19 +60,24 @@ public static partial class FilterMatcher
     {
         var actions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var matched = new List<FilterBlock>();
+        var unsure = new List<FilterBlock>();
         foreach (var block in filter.Blocks)
         {
-            if (block.Disabled || !Matches(block, item, areaLevel)) continue;
+            if (block.Disabled) continue;
+            // A rule whose other conditions all hold, and which then turns on one the item says nothing about.
+            if (item.Unknown.Count > 0 && block.Lines.Any(l => item.Unknown.Contains(l.Keyword))
+                && Matches(block.Lines.Where(l => !item.Unknown.Contains(l.Keyword)), item, areaLevel)) unsure.Add(block);
+            if (!Matches(block.Lines, item, areaLevel)) continue;
             matched.Add(block);
             foreach (var line in block.Lines.Where(l => FilterSyntax.IsAction(l.Keyword) && l.Keyword != "Continue"))
                 actions[line.Keyword] = line.Value;
-            if (block.Find("Continue") is null) return new FilterMatch(block.Action, actions, matched);
+            if (block.Find("Continue") is null) return new FilterMatch(block.Action, actions, matched, unsure);
         }
-        return new FilterMatch(matched.Count > 0 ? matched[^1].Action : "Show", actions, matched);
+        return new FilterMatch(matched.Count > 0 ? matched[^1].Action : "Show", actions, matched, unsure);
     }
 
-    public static bool Matches(FilterBlock block, SimItem item, int areaLevel) =>
-        block.Lines.Where(l => !l.IsBlank && !FilterSyntax.IsAction(l.Keyword)).All(l => Condition(l.Keyword, l.Value, item, areaLevel));
+    static bool Matches(IEnumerable<FilterLine> lines, SimItem item, int areaLevel) =>
+        lines.Where(l => !l.IsBlank && !FilterSyntax.IsAction(l.Keyword)).All(l => Condition(l.Keyword, l.Value, item, areaLevel));
 
     static bool Condition(string keyword, string value, SimItem item, int areaLevel)
     {
@@ -99,7 +109,7 @@ public static partial class FilterMatcher
                 int have = names.Count(n => item.ExplicitMods.Contains(n, StringComparer.OrdinalIgnoreCase));
                 return counted ? Compare(op, have, int.Parse(values[0], CultureInfo.InvariantCulture)) : negate ^ have > 0;
             }
-            case "HasEnchantment" or "HasImplicitMod" or "EnchantmentPassiveNode" or "ArchnemesisMod" when values.Count > 0 && !IsBool(values[0]):
+            case "HasEnchantment" or "EnchantmentPassiveNode" or "ArchnemesisMod" when values.Count > 0 && !IsBool(values[0]):
             {
                 bool counted = int.TryParse(values[0], out int want);
                 return counted ? Compare(op, 0, want) : negate;

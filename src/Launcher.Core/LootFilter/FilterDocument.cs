@@ -84,9 +84,9 @@ public sealed partial class FilterDocument
                 doc.Parts.Add(block);
                 continue;
             }
-            if (block is not null && Body().Match(raw) is { Success: true } body && body.Groups[1].Success == block.Disabled)
+            if (block is not null && Line(raw, block.Disabled) is { Success: true } body)
             {
-                block.Lines.Add(new FilterLine(body.Groups[2].Value, body.Groups[3].Value.TrimEnd(), raw));
+                block.Lines.Add(new FilterLine(body.Groups[1].Value, body.Groups[2].Value.TrimEnd(), raw));
                 continue;
             }
             // The game reads a rule up to the next Show, Hide or Minimal: a blank or comment line does not end a rule that is
@@ -95,8 +95,7 @@ public sealed partial class FilterDocument
             {
                 int next = i;
                 while (next < count && Gap(lines[next].TrimEnd('\r'))) next++;
-                if (next < count && lines[next].TrimEnd('\r') is var after && !Header().IsMatch(after)
-                    && Body().Match(after) is { Success: true } more && !more.Groups[1].Success)
+                if (next < count && lines[next].TrimEnd('\r') is var after && !Header().IsMatch(after) && Line(after, false).Success)
                 {
                     for (; i < next; i++) block.Lines.Add(new FilterLine("", "", lines[i].TrimEnd('\r')));
                     i--;
@@ -108,6 +107,9 @@ public sealed partial class FilterDocument
         }
         return doc;
     }
+
+    /// <summary>A rule's condition or action. A rule that is on need not indent its lines; Import is a line of its own, never a rule's.</summary>
+    static Match Line(string raw, bool disabled) => (disabled ? Disabled() : Enabled()).Match(raw);
 
     static bool Gap(string line) => line.Trim().Length == 0 || line.TrimStart().StartsWith('#');
 
@@ -137,8 +139,9 @@ public sealed partial class FilterDocument
         return map;
     }
 
-    [GeneratedRegex(@"^(#)?(Show|Hide|Minimal)(\b.*)$")] private static partial Regex Header();
-    [GeneratedRegex(@"^(#)?[ \t]+([A-Za-z]+)\s*(.*)$")] private static partial Regex Body();
+    [GeneratedRegex(@"^(?:(#)|[ \t]*)(Show|Hide|Minimal)(\b.*)$")] private static partial Regex Header();
+    [GeneratedRegex(@"^[ \t]*(?!Import\b)([A-Za-z]+)\s*(.*)$")] private static partial Regex Enabled();
+    [GeneratedRegex(@"^#[ \t]+([A-Za-z]+)\s*(.*)$")] private static partial Regex Disabled();
 }
 
 /// <summary>The few facts about the filter language the editor needs.</summary>
@@ -156,11 +159,11 @@ public static class FilterSyntax
     /// <summary>The quoted values of a list condition, its operator apart: <c>== "A" "B"</c> → ("==", [A, B]).</summary>
     public static (string Operator, List<string> Values) List(string value)
     {
-        string op = value.StartsWith("==") ? "==" : "";
+        string op = Regex.Match(value, "^(==|!=|=|!)?").Value;
         var values = new List<string>();
-        foreach (Match m in Regex.Matches(value, "\"([^\"]*)\"|(\\S+)"))
+        foreach (Match m in Regex.Matches(value[op.Length..], "\"([^\"]*)\"|([^\\s#]+)|(#.*)"))
             if (m.Groups[1].Success) values.Add(m.Groups[1].Value);
-            else if (m.Value != "==") values.Add(m.Value);
+            else if (m.Groups[2].Success) values.Add(m.Value);
         return (op, values);
     }
 

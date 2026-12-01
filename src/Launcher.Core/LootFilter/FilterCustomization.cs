@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Launcher.Core.LootFilter;
 
@@ -17,6 +18,14 @@ public sealed class RuleChange
     [JsonIgnore] public bool IsEmpty => Visibility is null && Lines.Count == 0 && Items is null;
 }
 
+/// <summary>A rule written by the player, as text, and the key of the base rule it goes before: the top with null, the end
+/// when the base has no such rule.</summary>
+public sealed class OwnRule
+{
+    public string Text { get; set; } = "";
+    public string? Before { get; set; }
+}
+
 /// <summary>
 /// A player's filter: NeverSink's filter at one strictness and the changes made to it, keyed by FilterBlade's rule names.
 /// Only changes are kept, so the same customization applies to the base filter at any strictness.
@@ -26,6 +35,9 @@ public sealed class FilterCustomization
     public string Name { get; set; } = "My filter";
     public string Strictness { get; set; } = "1-REGULAR";
     public Dictionary<string, RuleChange> Rules { get; set; } = [];
+
+    /// <summary>The player's own rules: typed in, or brought along by an imported filter.</summary>
+    public List<OwnRule> OwnRules { get; set; } = [];
 
     /// <summary>Every beam only when the item drops. A beam that stays also keeps a quiet looping sound near the item
     /// until it is picked up (the client's ItemFilterEffect loop); a temporary one has neither.</summary>
@@ -71,10 +83,53 @@ public sealed class FilterCustomization
             }
             if (change.Items is { Count: 0 }) block.Disabled = true;
         }
+        foreach (var own in OwnRules.Where(o => o.Before is not null).Concat(OwnRules.Where(o => o.Before is null).Reverse()))
+        {
+            int at = own.Before is null ? 0 : filter.Parts.FindIndex(p => p is FilterBlock b && string.Equals(b.Key, own.Before, StringComparison.OrdinalIgnoreCase));
+            filter.Parts.InsertRange(at < 0 ? filter.Parts.Count : at, FilterDocument.Parse(own.Text.TrimEnd() + "\n\n").Parts);
+        }
         if (TemporaryBeams)
             foreach (var block in filter.Blocks)
                 if (block.Find("PlayEffect") is { } beam && !beam.Value.Contains("Temp", StringComparison.OrdinalIgnoreCase))
                     block.Set("PlayEffect", beam.Value.Trim() + " Temp");
         return skipped;
     }
+}
+
+/// <summary>The player's filters, each a file of its own in Waypoint's data, opened again by its id.</summary>
+public sealed partial class FilterLibrary(string folder)
+{
+    public sealed record Entry(string Id, FilterCustomization Filter);
+
+    /// <summary>The saved filters by name. A file that cannot be read is left where it is.</summary>
+    public List<Entry> All()
+    {
+        var all = new List<Entry>();
+        if (!Directory.Exists(folder)) return all;
+        foreach (string file in Directory.EnumerateFiles(folder, "*.json"))
+            try { all.Add(new Entry(Path.GetFileNameWithoutExtension(file), FilterCustomization.FromJson(File.ReadAllText(file)))); }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
+        return [.. all.OrderBy(e => e.Filter.Name, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    /// <summary>Saves a filter under its id, a new one without. Two filters never share a game file: the name of a second
+    /// gets a number.</summary>
+    public string Save(string? id, FilterCustomization filter)
+    {
+        id ??= Guid.NewGuid().ToString("N")[..12];
+        var taken = All().Where(e => e.Id != id).Select(e => FilterEditorServer.OutputName(e.Filter.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string name = filter.Name;
+        for (int n = 2; taken.Contains(FilterEditorServer.OutputName(filter.Name)); n++) filter.Name = $"{name} {n}";
+        string file = FileOf(id), temp = file + ".tmp";
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(temp, filter.ToJson());
+        File.Move(temp, file, overwrite: true);
+        return id;
+    }
+
+    public void Delete(string id) => File.Delete(FileOf(id));
+
+    string FileOf(string id) => IdShape().IsMatch(id) ? Path.Combine(folder, id + ".json") : throw new ArgumentException("Not a filter id.");
+
+    [GeneratedRegex("^[0-9a-f]{12}$")] private static partial Regex IdShape();
 }

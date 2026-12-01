@@ -1640,13 +1640,23 @@ A Gateway built before the mode would start for real, so Waypoint first asks `co
 ### Tools: the loot filter
 
 **Open loot filter editor** opens the player's browser on a page Waypoint serves itself, on Windows and Linux alike. It
-makes a loot filter from NeverSink's the way FilterBlade does, for the 3.29 client LocalExile serves. It is experimental:
-its card, "Loot filter (experimental)", shows only in Advanced mode (a source copy, or a release with Developer Mode and
-Advanced chosen). NeverSink's 8.20.2 is the starting point, not a dependency: LocalExile runs a fixed 3.29 client and
-later NeverSink releases follow the live game, so none is taken after it. From here the base filter changes only for a
-client build LocalExile allows, a mod's `loot-filter.json`, or our own re-tiering. Importing filters made for the live
-game is out of scope: they name items, classes and conditions the 3.29 client does not have.
+makes a loot filter from NeverSink's the way FilterBlade does, for the 3.29 client LocalExile serves. NeverSink's 8.20.2 is
+the starting point, not a dependency: later NeverSink releases follow the live game, so none is taken after it. The base
+filter changes only for a client build LocalExile allows, a mod's `loot-filter.json`, or our own re-tiering.
 
+- **Filters**: the player's filters, each a file in `loot-filter/filters` of Waypoint's data, picked from the list at the
+  top; **New**, **Duplicate** and **Delete** (a copy saved to the game stays there). Two never have the same file name.
+- **Strictness**: Soft, Regular, Semi-strict, Strict, Very strict, Uber strict, Uber+ strict: NeverSink's seven filters.
+  It picks the base file; the player's changes apply to any of them.
+- **Import a filter** lists the filters in the game's folder and its `OnlineFilters`, and takes any file. **Open in the
+  editor** works for a filter with NeverSink's rule tags (FilterBlade's and NeverSink's, any recent patch): it takes over
+  the strictness, Show/Hide, looks, sounds and item tiers that differ from the base (`FilterImport`), and the player's own
+  rules at their place; items the file's patch does not have stay in their 3.29 tiers. Not taken over: conditions changed on
+  NeverSink's own rules, and tags the base does not have. **Convert and save to game**, and any filter without the tags,
+  writes a copy straight into the game's folder (never over a file) with what the client would refuse taken out
+  (`FilterConverter`): the item, class and modifier names it lacks, by the checkout's `sql/updates/client` tables; a rule
+  with an empty list or an unknown condition is commented out. A filter that is mostly unknown (Path of Exile 2) is refused.
+- **Your own rules**: rules typed as the game reads them, placed before all others; imported ones keep their place.
 - What it is built from: NeverSink's filter 8.20.2 (the last before 3.30, whose filters name items 3.29 does not have)
   and FilterBlade's option file of the same league, the file that lays out FilterBlade's Customize screen
   (`NeverSinkDev/FilterBlade-Public-Assets`, `FbPoe1Configs/CustomizerDefault.options`, with `BaseTypes.csv` from the same
@@ -1657,8 +1667,8 @@ game is out of scope: they name items, classes and conditions the 3.29 client do
   label, Show, Hide and Disable (those the option file offers for it), font size, text, border and background colours
   with their opacity, alert sound and volume, minimap icon, beam, the number conditions the option file offers
   (ItemLevel, StackSize, AreaLevel …), and for a tier list its items: each can be moved to another tier of the section
-  or removed, and items can be added from the names the filter already uses. The strictness picks NeverSink's base
-  file; the changes apply to any of them.
+  or removed, and items can be added by name; a name the game does not have is refused,
+  with the nearest it has.
 - The search (`/` or Ctrl+K) finds rules whose title, section, chapter, description or items hold every word typed, and
   for item names it also shows where each item goes: a plain drop of it run through the filter as it is now, with the
   rule that decides it (one click opens that rule).
@@ -1666,12 +1676,13 @@ game is out of scope: they name items, classes and conditions the 3.29 client do
   beams and minimap icons, and plays the alert sounds: currency, valuable currency (NeverSink's top four currency
   tiers), uniques, divination cards, or a map drop mix, at an area level. The sample comes from NeverSink's own tier
   lists, not the player's, and is redrawn after each change. Items are plain drops (no mods, influence or sockets).
-- **Import item** takes an item copied in game (Ctrl+C over it; Ctrl+Alt+C adds the mod names; or Ctrl+V anywhere on
+- **Check an item** takes an item copied in game (Ctrl+C over it; Ctrl+Alt+C adds the mod names; or Ctrl+V anywhere on
   the page), runs it through the filter as it is now, and opens the rule that shows or hides it, with every rule it
   passed on the way (Continue rules first). It reads the class, rarity, name and base type, item level, stack size,
   quality, sockets and links, map tier, gem level, influences, the prefix and suffix names, and states such as
   Corrupted, Mirrored, Unidentified, Fractured or Synthesised; the base type's drop level, size and defences come from
-  `BaseTypes.csv`. Enchantment names and cluster jewel passives are not read.
+  `BaseTypes.csv`. Enchantment names and cluster jewel passives are not read; rules that turn on something the copy does
+  not say are named as not certain, and then no rule is opened.
 - The alert sounds are the client's own: `PlayAlertSound` 1 to 16 and the named ones (ShDivine …) are FMOD samples in
   `Client/FMOD/Desktop/ItemFilter.bank` (FSB5 Vorbis without its setup headers, which no browser plays). The editor
   decodes them once per bank with vgmstream, downloaded from a pinned release and checked by SHA-256, into
@@ -1681,8 +1692,8 @@ game is out of scope: they name items, classes and conditions the 3.29 client do
   sounds: `ItemFilter_1` to `_9` as the beam appears and `Loop_1` to `_9` while it stays.
 - **Temporary beams only** makes every beam `Temp`. A beam that stays also keeps the client's `ItemFilterEffect/LoopSG`
   sound (3D, 45 units) playing near the item until it is picked up; a temporary one has no loop.
-- Only the changes are kept (`customization.json` in that folder), by FilterBlade's rule names, and saved as they are
-  made. **Write filter** writes `LocalExile - <name>.filter` into the folder the game reads filters from: Documents\My
+- Only the changes are kept, by FilterBlade's rule names, and saved as they are made. **Save to game** refuses a filter with
+  item names the client does not have, or an own rule it cannot read, and leaves the last one as it is; else it writes `LocalExile - <name>.filter` into the folder the game reads filters from: Documents\My
   Games\Path of Exile on Windows, which retail and Steam share, so the name says it is LocalExile's; the Wine prefix's
   on Linux. The game lists a new filter without a restart (the server's login sends the account name). A tier list
   emptied by the player disables its rule, since a rule without its list would match every item.
@@ -1716,7 +1727,7 @@ game is out of scope: they name items, classes and conditions the 3.29 client do
   stay part of it (`FilterDocument`), so a rule from another filter or a mod keeps all its conditions.
 - Not offered yet: FilterBlade's own new rules and tiers (Conditional, ElementAdder_Tier), BaseTypeMatrix,
   the stacked-currency threshold editor, conditions other than numbers, economy-based tiering, and styles other than
-  NeverSink's default. The page lists, per section, what it leaves out.
+  NeverSink's default. The page says in which sections it leaves something out.
 
 `FilterEditorServer` serves it on `localhost` with a random token in the path, so no other page can reach it; `FilterDocument`
 reads and writes .filter files (an unchanged rule is written back byte for byte), `OptionFile` the option language

@@ -3,8 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Launcher.Core.LootFilter;
 
-/// <summary>What an item copied in game says about itself, as the filter sees it, and what it could not tell.</summary>
-/// <summary>A note is an English text for L.Text with at most one {0}, and its argument.</summary>
+/// <summary>What an item copied in game says about itself, as the filter sees it, and what it could not tell. A note is an English text for L.Text with at most one {0}, and its argument.</summary>
 public sealed record ImportedItem(SimItem Item, string? Name, List<(string Text, string? Arg)> Notes);
 
 /// <summary>
@@ -87,8 +86,17 @@ public static partial class ItemText
                 item.Numbers[keyword] = tier + 1;
         if (Int(Field("Memory Strands")) is int strands) item.Numbers["MemoryStrands"] = strands;
 
+        Flag("Foulborn", name?.StartsWith("Foulborn ", StringComparison.Ordinal) == true);
         if (rarity is "Magic" or "Rare" && item.Identified && item.ExplicitMods.Count == 0 && !all.Contains("{ "))
+        {
             notes.Add(("The copy has no mod names: copy with Ctrl+Alt+C for the rules that test mods.", null));
+            item.Unknown.Add("HasExplicitMod");
+        }
+        if (item.BaseArmour + item.BaseEvasion + item.BaseEnergyShield > 0) item.Unknown.Add("BaseDefencePercentile");
+        if (item.Flags.Contains("AnyEnchantment") || item.Class.Contains("Jewel", StringComparison.Ordinal))
+            item.Unknown.UnionWith(["HasEnchantment", "EnchantmentPassiveNode", "EnchantmentPassiveNum"]);
+        if (item.Corrupted) item.Unknown.Add("CorruptedMods");
+        if (item.Class == "Maps") item.Unknown.Add("ZanaMemory");
         return new ImportedItem(item, name, notes);
     }
 
