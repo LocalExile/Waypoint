@@ -339,6 +339,9 @@
         <!-- What happened last. -->
         <Border Grid.Row="1" Grid.ColumnSpan="3" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0" Padding="14,6">
             <DockPanel>
+                <Button x:Name="ImportTranslationsButton" DockPanel.Dock="Right" Click="ImportTranslations" Margin="12,0,0,0" Padding="8,2" Visibility="Collapsed"
+                        Content="{l:Loc 'Import translations…'}"
+                        ToolTip="{l:Loc 'Import a local crafter.*.jsonl catalog generated from your game client'}" />
                 <md:PackIcon x:Name="StatusIcon" Kind="InformationOutline" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource Shell.TextSecondary}" />
                 <TextBlock x:Name="StatusText" Style="{StaticResource Shell.Secondary}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
             </DockPanel>
