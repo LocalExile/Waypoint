@@ -35,14 +35,14 @@ public partial class App : Application
         SessionLog.Open(SupportReport.LogFolder, $"Waypoint {Updates.Current} · {Environment.OSVersion} · .NET {Environment.Version}");
         // Path validation prepares warnings for the window in the selected language.
         L.Current.SetLanguage(Settings.Language);
-        // The player's folders and tools, before anything reads a folder or starts a tool.
-        Settings.ApplyPaths();
         Theme.Apply(Settings.Appearance);
         Repo.UseLocalProfile = Settings.UseLocalProfile;
         try
         {
             var options = AppStartupOptions.Parse(e.Args, Environment.CurrentDirectory);
             if (!options.AllowMultiple && !await BecomePrimary(options)) { Shutdown(0); return; }
+            // Resolve the data folder before the setup guide or main window opens the adapter.
+            Settings.ApplyPaths();
             string? root = Repo.Find(options.RepositoryPath ?? Settings.ServerPath, Environment.CurrentDirectory);
             // The saved folder is not there any more (moved, renamed, a drive not connected). That is not a first start:
             // Waypoint says so and offers the ways on, and only "Set up again…" leads to the guide below.

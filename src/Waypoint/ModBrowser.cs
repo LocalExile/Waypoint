@@ -1420,7 +1420,8 @@ static class ModsText
             reasons.Add(L.Text("This mod overrides {0} stock game path(s) via overlay.", audit.ReplacedStockPaths.Count));
         if (!nativeModsEnabled)
             reasons.Add(L.Text("LECE is currently off in Settings. You can still install the mod now and enable LECE in Settings later."));
-        string title = audit.RawAccessRequested ? L.Text("Approve RawAccess for {0}?", audit.ModName) : L.Text("Install LECE mod {0}?", audit.ModName);
+        string name = L.Text(audit.ModName);
+        string title = audit.RawAccessRequested ? L.Text("Approve RawAccess for {0}?", name) : L.Text("Install LECE mod {0}?", name);
         return (title, string.Join("\n\n", reasons), audit.ToHumanReadableSummary());
     }
 

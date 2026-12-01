@@ -419,7 +419,7 @@ partial class SettingsTab : UserControl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
-            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), ex.Message);
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), L.Describe(ex.Message));
         }
         finally
         {
@@ -450,7 +450,7 @@ partial class SettingsTab : UserControl
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException or TaskCanceledException)
         {
-            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), ex.Message);
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), L.Describe(ex.Message));
         }
         finally
         {
@@ -472,14 +472,14 @@ partial class SettingsTab : UserControl
             var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
                 Title = L.Text("Choose a LECE release archive (.zip)"),
-                FileTypeFilter = [new FilePickerFileType("Zip") { Patterns = ["*.zip"] }],
+                FileTypeFilter = [new FilePickerFileType(L.Text("ZIP archives")) { Patterns = ["*.zip"] }],
             });
             if (files.FirstOrDefault()?.TryGetLocalPath() is { } zipPath)
                 await RunLocalNativeModsInstallAsync(zipPath, isZip: true);
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
         {
-            Dialog.Tell(owner, DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), ex.Message);
+            Dialog.Tell(owner, DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), L.Describe(ex.Message));
         }
     }
 
@@ -510,7 +510,7 @@ partial class SettingsTab : UserControl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
-            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), ex.Message);
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), L.Describe(ex.Message));
         }
         finally
         {
@@ -553,7 +553,7 @@ partial class SettingsTab : UserControl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
-            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), ex.Message);
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), L.Describe(ex.Message));
         }
         finally
         {
