@@ -1151,6 +1151,14 @@ installed as source (a source checkout only, after asking) and built when the pl
 which needs the .NET 10 SDK. Downloads are staged in Waypoint's `mod-downloads` folder. Install and settings-save paths
 are checked using the platform's separators and path casing; sibling directories and parent traversal are refused.
 
+Each mod in **Browse** shows the total downloads of its release ZIPs from the selected repository. A mod's page also
+shows the repository total when opened from **My Mods** or **Browse**. Open **Versions** for a count beside each release.
+GitHub counts downloads made through Waypoint or directly from the release, including repeat downloads and updates.
+Source installs and local folder copies bypass those ZIPs.
+**Refresh** updates the counts. If release history or a ZIP's count is unavailable, Waypoint leaves the total blank
+and still shows the counts it has for individual versions. A refresh reads up to 50 pages of 100 releases per repository
+within the 30-second release request timeout.
+
 Each install, build or uninstall shows on its mod's row in place of the button: a box that fills with the download,
 then "Installing…", "Building…" or "Uninstalling…"; then the row shows the mod's state again (Up to date, as text, once it is built). Several can start at once (Update all
 starts every update): downloads run side by side, and the checkout operations wait their turn, since the adapter runs

@@ -147,7 +147,11 @@
                         <Grid Background="Transparent" Tapped="RowTapped" ContextRequested="RowContextRequested"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="130" /><ColumnDefinition Width="156" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
                             <Button Classes="modLink" Click="OpenRowDetails" Content="{Binding}" ContentTemplate="{StaticResource ModIdentity}" AutomationProperties.Name="{Binding Title}" />
                             <ContentControl Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource ClientCell}" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0"><TextBlock Text="{Binding PackageStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" /><TextBlock Text="{Binding VersionChange}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" Margin="0,3,0,0" IsVisible="{Binding HasVersionChange}" /></StackPanel>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding PackageStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" />
+                                <TextBlock Text="{Binding VersionChange}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" Margin="0,3,0,0" IsVisible="{Binding HasVersionChange}" />
+                                <TextBlock Text="{Binding DownloadText}" Classes="note" FontSize="11" Margin="0,3,0,0" IsVisible="{Binding HasDownloadCount}" />
+                            </StackPanel>
                             <Button Grid.Column="3" Classes="rowButton" Classes.update="{Binding IsUpdate}" Content="{Binding ActionText}" IsEnabled="{Binding CanAct}" Click="InstallFromBrowse" IsVisible="{Binding ShowOfferAction}" />
                             <Button Grid.Column="3" Classes="rowButton" Content="{l:Loc 'Details'}" Click="OpenRowDetails" IsVisible="{Binding ShowDetails}" />
                             <ContentControl Grid.Column="3" Content="{Binding Job}" ContentTemplate="{StaticResource JobBox}" VerticalAlignment="Center" IsVisible="{Binding HasJob}" />
@@ -204,7 +208,11 @@
                     </DockPanel></TabItem>
                     <TabItem x:Name="ModVersionsPage" Header="{l:Loc 'Versions'}"><ListBox x:Name="VersionList" Classes="mods" ScrollViewer.VerticalScrollBarVisibility="Disabled" Margin="0,12,0,0"><ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel><ListBox.ItemTemplate><DataTemplate>
                         <Grid Background="Transparent" Tapped="RowTapped" ContextRequested="RowContextRequested"><Grid.ColumnDefinitions><ColumnDefinition Width="100" /><ColumnDefinition Width="100" /><ColumnDefinition Width="80" /><ColumnDefinition Width="*" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding Version}" Classes="cell" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding Date}" Classes="cell" /><TextBlock Grid.Column="2" Text="{Binding Size}" Classes="cell" /><TextBlock Grid.Column="3" Text="{Binding Notes}" Classes="cell" Foreground="{DynamicResource Shell.TextSecondary}" ToolTip.Tip="{Binding Notes}" Margin="0,0,12,0" /><Button Grid.Column="4" Classes="rowButton" Content="{Binding ActionText}" IsEnabled="{Binding CanAct}" Click="InstallVersion" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock Text="{Binding Version}" Classes="cell" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding DownloadText}" Classes="note" FontSize="11" Margin="0,3,0,0" IsVisible="{Binding HasDownloadCount}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding Date}" Classes="cell" /><TextBlock Grid.Column="2" Text="{Binding Size}" Classes="cell" /><TextBlock Grid.Column="3" Text="{Binding Notes}" Classes="cell" Foreground="{DynamicResource Shell.TextSecondary}" ToolTip.Tip="{Binding Notes}" Margin="0,0,12,0" /><Button Grid.Column="4" Classes="rowButton" Content="{Binding ActionText}" IsEnabled="{Binding CanAct}" Click="InstallVersion" />
                         </Grid>
                     </DataTemplate></ListBox.ItemTemplate></ListBox></TabItem>
                 </TabControl>
