@@ -140,7 +140,8 @@ public sealed partial class FilterEditorServer : IDisposable
     /// <summary>NeverSink's filter at the chosen strictness with the mods' rules and items: what the player's changes apply to.</summary>
     async Task<FilterDocument> Prepared(IReadOnlyList<ModFilter> mods, List<string> problems)
     {
-        var filter = FilterDocument.Parse((await Base(_customization.Strictness)).ToString());
+        // Made for 3.29, the base fits its client as it is; for another client, what that lacks goes first.
+        var filter = FilterDocument.Parse(FilterConverter.Convert((await Base(_customization.Strictness)).ToString(), await Names()).Text);
         ModFilters.Apply(filter, mods, problems);
         return filter;
     }
@@ -173,6 +174,8 @@ public sealed partial class FilterEditorServer : IDisposable
         return new JsonObject
         {
             ["version"] = FilterSources.Version,
+            ["soundFiles"] = new JsonArray(CustomSounds.In(GameFolder).Select(s => (JsonNode)s).ToArray()),
+            ["folder"] = GameFolder,
             ["filter"] = _id,
             ["filters"] = new JsonArray(_library.All().Select(e => (JsonNode)new JsonObject { ["id"] = e.Id, ["name"] = e.Filter.Name }).ToArray()),
             ["strictness"] = new JsonArray(FilterSources.Strictness.Select(s => (JsonNode)new JsonArray(s.Id, L.Text(s.Name), L.Text(s.About))).ToArray()),
@@ -286,9 +289,11 @@ public sealed partial class FilterEditorServer : IDisposable
         for (int n = 2; File.Exists(target); n++) target = Path.Combine(GameFolder, OutputName($"{name} {n}"));
         var document = FilterDocument.Parse(converted.Text);
         LegacyItems.KeepShown(document, names);
+        var sounds = CustomSounds.MakeOptional(document, GameFolder);
         await WriteFile(target, document.ToString());
         return new JsonObject
         {
+            ["sounds"] = new JsonArray(sounds.Select(s => (JsonNode)s).ToArray()),
             ["file"] = target, ["disabled"] = converted.DisabledRules,
             ["removed"] = new JsonArray(converted.Removed.Select(r => (JsonNode)r).ToArray()),
         };
@@ -301,16 +306,27 @@ public sealed partial class FilterEditorServer : IDisposable
         return _names.Value.Names;
     }
 
-    /// <summary>What in the player's changes the client would refuse the whole filter over, in words; empty when it loads.</summary>
-    async Task<List<string>> Problems(IReadOnlyList<ModFilter> mods)
+    /// <summary>Takes items the client lacks out of the player's tiers, as after a move to another client, and names them.</summary>
+    async Task<List<string>> LeaveOut(IReadOnlyList<ModFilter> mods)
     {
         var names = await Names();
         var modItems = mods.SelectMany(m => m.Items).Select(i => i.BaseType).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var problems = new List<string>();
+        var gone = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var rule in OptionFile.Rules(await Chapters(mods)).Where(r => r.TierStat == "BaseType").DistinctBy(r => r.Id))
             if (_customization.Rules.TryGetValue(rule.Id, out var change) && change.Items is { } items)
-                problems.AddRange(items.Where(i => !modItems.Contains(i) && !names.Has(FilterNames.BaseType, i, rule.TierFlags.Contains('O')))
-                    .Select(i => L.Text("{0}: the game has no item called \"{1}\".", rule.Title, i)));
+                foreach (string item in items.Where(i => !modItems.Contains(i) && !names.Has(FilterNames.BaseType, i, rule.TierFlags.Contains('O'))).ToList())
+                {
+                    items.Remove(item);
+                    gone.Add(item);
+                }
+        return [.. gone];
+    }
+
+    /// <summary>What in the player's own rules the client would refuse the whole filter over, in words; empty when it loads.</summary>
+    async Task<List<string>> Problems()
+    {
+        var names = await Names();
+        var problems = new List<string>();
         for (int n = 0; n < _customization.OwnRules.Count; n++)
         {
             string text = _customization.OwnRules[n].Text.Trim().Replace("\r", "");
@@ -325,10 +341,11 @@ public sealed partial class FilterEditorServer : IDisposable
     async Task<(FilterDocument Filter, List<string> Skipped)> Applied(IReadOnlyList<ModFilter> mods)
     {
         var filter = await Prepared(mods, []);
+        var gone = await LeaveOut(mods);
         var skipped = _customization.ApplyTo(filter, OptionFile.Rules(await Chapters(mods)));
         ModFilters.Restore(filter, mods);
         LegacyItems.KeepShown(filter, await Names());
-        return (filter, skipped);
+        return (filter, [.. skipped, .. gone]);
     }
 
     async Task<ItemCatalog> Catalog() => _catalog ??= ItemCatalog.Parse(await FilterSources.ReadAsync(_http, FilterSources.BaseTypes));
@@ -457,10 +474,10 @@ public sealed partial class FilterEditorServer : IDisposable
         await SendFile(response, "audio/wav", file);
     }
 
-    /// <summary>A CustomAlertSound's file: only a file directly in the game's filter folder, where the game looks for it.</summary>
+    /// <summary>A CustomAlertSound's file: only a sound file in the game's filter folder or below it.</summary>
     async Task SendCustomSound(HttpListenerResponse response, string? name)
     {
-        string? file = name is { Length: > 0 } && Path.GetFileName(name) == name ? Path.Combine(GameFolder, name) : null;
+        string? file = name is { Length: > 0 } && CustomSounds.In(GameFolder).Contains(name.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase) ? Path.Combine(GameFolder, name) : null;
         string type = Path.GetExtension(name ?? "").ToLowerInvariant() switch { ".mp3" => "audio/mpeg", ".wav" => "audio/wav", ".ogg" => "audio/ogg", _ => "" };
         if (file is null || type.Length == 0 || !File.Exists(file)) { response.StatusCode = 404; return; }
         await SendFile(response, type, file);
@@ -480,15 +497,17 @@ public sealed partial class FilterEditorServer : IDisposable
     async Task<JsonObject> Write()
     {
         var (mods, problems) = Mods();
-        if (await Problems(mods) is { Count: > 0 } refused)
+        if (await Problems() is { Count: > 0 } refused)
             throw new InvalidDataException(L.Text("Not saved to the game: it would refuse the filter. Fix this first.") + " " + string.Join(" ", refused));
         var (filter, skipped) = await Applied(mods);
         string file = Path.Combine(GameFolder, OutputName(_customization.Name));
         if (File.Exists(file))
             filter.Parts.InsertRange(0, ModFilters.Foreign(await File.ReadAllTextAsync(file), mods.Select(m => m.ModId)).Select(l => new FilterText(l)));
+        var sounds = CustomSounds.MakeOptional(filter, GameFolder);
         await WriteFile(file, filter.ToString());
         return new JsonObject
         {
+            ["sounds"] = new JsonArray(sounds.Select(s => (JsonNode)s).ToArray()),
             ["file"] = file, ["skipped"] = new JsonArray(skipped.Select(s => (JsonNode)s).ToArray()),
             ["modProblems"] = new JsonArray(problems.Select(p => (JsonNode)p).ToArray()),
         };
@@ -559,6 +578,10 @@ public sealed partial class FilterEditorServer : IDisposable
         ["Opened with {0} changed rules."] = L.Text("Opened with {0} changed rules."),
         ["{0} rules turned off; names this client does not have: {1}"] = L.Text("{0} rules turned off; names this client does not have: {1}"),
         ["This editor is open in a newer tab. Load this page again to go on here."] = L.Text("This editor is open in a newer tab. Load this page again to go on here."),
+        ["Your sound files"] = L.Text("Your sound files"),
+        ["Your own sounds (.mp3, .wav or .ogg) go in {0}. Load this page again to see new ones."] = L.Text("Your own sounds (.mp3, .wav or .ogg) go in {0}. Load this page again to see new ones."),
+        ["These sound files are not in the game's filter folder, so they stay silent: {0}"] = L.Text("These sound files are not in the game's filter folder, so they stay silent: {0}"),
+        ["Left out, this game does not have them: {0}"] = L.Text("Left out, this game does not have them: {0}"),
         ["Loot filter"] = L.Text("Loot filter"),
         ["Strictness"] = L.Text("Strictness"),
         ["Filter name"] = L.Text("Filter name"),
@@ -613,7 +636,6 @@ public sealed partial class FilterEditorServer : IDisposable
         ["Rules it passes, in order:"] = L.Text("Rules it passes, in order:"),
         ["continues"] = L.Text("continues"),
         ["Choose it in the item filter list of the game options; if it is already chosen, reload it there."] = L.Text("Choose it in the item filter list of the game options; if it is already chosen, reload it there."),
-        ["Not in this filter version: {0}"] = L.Text("Not in this filter version: {0}"),
         ["FilterBlade has more options here that this editor does not."] = L.Text("FilterBlade has more options here that this editor does not."),
         ["Waypoint closed this editor. Open it again from Tools."] = L.Text("Waypoint closed this editor. Open it again from Tools."),
     };

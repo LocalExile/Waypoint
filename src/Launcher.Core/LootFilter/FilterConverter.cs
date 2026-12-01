@@ -17,14 +17,26 @@ public sealed class ClientItemNames
 
     readonly Dictionary<FilterNames, (HashSet<string> Set, string Joined)> _names = [];
 
-    /// <summary>Items the client has and the catalog does not: what 3.29 no longer drops, such as earlier leagues' items.</summary>
+    /// <summary>Items the client has and the catalog does not: earlier leagues' items, and a newer client's own.</summary>
     public IReadOnlyList<string> Unlisted { get; private set; } = [];
+
+    string? _client;
+    readonly Dictionary<string, bool> _words = new(StringComparer.Ordinal);
+
+    /// <summary>Whether the client's program has this filter keyword: a newer client's, which Waypoint's own list lacks.</summary>
+    public bool ClientHas(string keyword)
+    {
+        if (_words.TryGetValue(keyword, out bool known)) return known;
+        try { known = _client is not null && File.Exists(_client) && File.ReadAllBytes(_client).AsSpan().IndexOf(Encoding.Unicode.GetBytes($"\0{keyword}\0")) >= 0; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return _words[keyword] = known;
+    }
 
     /// <summary>Whether the client's tables were there to read. Without them every name counts as known.</summary>
     public bool Read => _names.ContainsKey(FilterNames.BaseType);
 
-    /// <summary>The names of the client under <paramref name="root"/>, with the catalog's own bases: the gem variants
-    /// ("Holy Hammers of Spirals") are items to the filter but have no row of their own in BaseItemTypes.</summary>
+    /// <summary>The names of the client under <paramref name="root"/>, gem variants included ("Holy Hammers of Spirals": their
+    /// names are in GemEffects). <paramref name="catalog"/> is what the base filter's own game knows.</summary>
     public static ClientItemNames Load(string? root, IReadOnlyCollection<string> catalog)
     {
         var names = new ClientItemNames();
@@ -35,7 +47,8 @@ public sealed class ClientItemNames
         var items = Rows(folder, "BaseItemTypes", "Name", "ItemClassesKey").Where(i => i[1] is { } c && classes.ContainsKey(c)).Select(i => i[0]).OfType<string>()
             .Where(i => i.Length > 0).Distinct().ToList();
         if (items.Count == 0) return names;
-        names.Add(FilterNames.BaseType, items.Concat(catalog));
+        names._client = Path.Combine(root, "Client", "Game.exe");
+        names.Add(FilterNames.BaseType, items.Concat(Rows(folder, "GemEffects", "Name").Select(g => g[0]).OfType<string>().Where(g => g.Length > 0)));
         names.Add(FilterNames.Class, classes.Values.OfType<string>());
         names.Add(FilterNames.Mod, Rows(folder, "Mods", "Name").Select(m => m[0]).OfType<string>());
         names.Unlisted = [.. items.Except(catalog, StringComparer.OrdinalIgnoreCase).Where(i => !i.Contains('"') && !i.StartsWith('['))];
@@ -106,7 +119,7 @@ public sealed record FilterConversion(string Text, IReadOnlyCollection<string> R
 /// </summary>
 public static partial class FilterConverter
 {
-    /// <summary>The 59 conditions of the 3.29.3 client's own table (its filter parser).</summary>
+    /// <summary>The 59 conditions of the 3.29.3 client's own table (its filter parser); a newer client's are looked up in it.</summary>
     static readonly HashSet<string> Conditions = new(StringComparer.OrdinalIgnoreCase)
     {
         "AreaLevel", "ItemLevel", "DropLevel", "Quality", "Rarity", "Class", "BaseType", "LinkedSockets", "SocketGroup", "Sockets",
@@ -157,7 +170,7 @@ public static partial class FilterConverter
         {
             string word = Word(line);
             if (word.Length == 0 || FilterSyntax.IsAction(word)) { kept.Add(line); continue; }
-            if (!Conditions.Contains(word))
+            if (!Conditions.Contains(word) && !names.ClientHas(word))
             {
                 // An unknown style is only a look. Anything else decides what matches, and the rule goes with it.
                 if (!Style().IsMatch(word)) usable = false;
@@ -231,6 +244,36 @@ public static partial class FilterConverter
         """)] private static partial Regex Token();
 }
 
+/// <summary>The player's own sound files, which sit in the game's filter folder: <c>CustomAlertSound "file" volume</c>.</summary>
+public static class CustomSounds
+{
+    static readonly HashSet<string> Types = new([".mp3", ".wav", ".ogg"], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The sound files in the filter folder and below it, by the path a filter names them with.</summary>
+    public static List<string> In(string folder) => !Directory.Exists(folder) ? [] :
+        [.. Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true })
+            .Where(f => Types.Contains(Path.GetExtension(f))).Take(1000).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).Order(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>The file a line names, without its volume.</summary>
+    public static string File(string value) => FilterSyntax.List(value).Values.FirstOrDefault() ?? "";
+
+    /// <summary>The client refuses a filter whose sound file is missing, unless the line says it is optional: says so on every
+    /// one, and returns the files that are not there.</summary>
+    public static List<string> MakeOptional(FilterDocument filter, string folder)
+    {
+        var missing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var block in filter.Blocks.Where(b => !b.Disabled))
+            for (int i = 0; i < block.Lines.Count; i++)
+            {
+                var line = block.Lines[i];
+                if (!line.Keyword.StartsWith("CustomAlertSound", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!System.IO.File.Exists(Path.Combine(folder, File(line.Value)))) missing.Add(File(line.Value));
+                if (!line.Keyword.EndsWith("Optional", StringComparison.OrdinalIgnoreCase)) block.Lines[i] = new FilterLine("CustomAlertSoundOptional", line.Value);
+            }
+        return [.. missing];
+    }
+}
+
 /// <summary>
 /// Opens a FilterBlade or NeverSink filter in the editor: its rules carry the same tags as the editor's own base, so what
 /// differs between the two is what the player chose. Looks, Show/Hide and item tiers come over, while the items, rules and
@@ -259,6 +302,8 @@ public static partial class FilterImport
             if (!theirs.TryGetValue(rule.Key, out var their) || !ours.TryGetValue(rule.Key, out var our)) continue;
             var change = new RuleChange();
             if (State(their) != State(our)) change.Visibility = State(their);
+            // The editor's word for a player's sound is the plain one; the written filter has the optional.
+            if (their.Find("CustomAlertSoundOptional") is { } sound) { their.Set("CustomAlertSoundOptional", null); their.Set("CustomAlertSound", sound.Value); }
             foreach (string keyword in their.Lines.Concat(our.Lines).Select(l => l.Keyword).Where(k => k != "Continue" && FilterSyntax.IsAction(k)).Distinct(StringComparer.OrdinalIgnoreCase))
                 if (their.Find(keyword)?.Value is var value && Plain(value) != Plain(our.Find(keyword)?.Value)) change.Lines[keyword] = value;
             if (rule.TierList is not null && rule.TierStat == "BaseType" && their.Find("BaseType") is not null)
@@ -291,8 +336,8 @@ public static partial class FilterImport
 }
 
 /// <summary>
-/// Keeps in sight what retail 3.29 does not drop but a mod of LocalExile may: the client's items that no 3.29 filter knows
-/// (<see cref="ClientItemNames.Unlisted"/>) and the states earlier leagues gave items. NeverSink's later rules hide such an
+/// Keeps in sight what the base filter's game does not drop but LocalExile may, through a mod or with a newer client: the
+/// client's items that the base's catalog lacks (<see cref="ClientItemNames.Unlisted"/>) and the states earlier leagues gave items. NeverSink's later rules hide such an
 /// item as gear it has no rule for. A Hide rule that names one of the items itself still hides it.
 /// </summary>
 public static class LegacyItems
@@ -320,6 +365,6 @@ public static class LegacyItems
             if (at >= 0) filter.Parts.InsertRange(at, FilterDocument.Parse(string.Join("\n", rules)).Parts);
         }
         static string Rule(string tier, params string[] conditions) =>
-            $"Show # LocalExile: not in retail 3.29, kept in sight $type->localexile $tier->{tier}\n" + string.Concat(conditions.Concat(Look).Select(l => $"\t{l}\n"));
+            $"Show # LocalExile: not a drop this filter knows, kept in sight $type->localexile $tier->{tier}\n" + string.Concat(conditions.Concat(Look).Select(l => $"\t{l}\n"));
     }
 }

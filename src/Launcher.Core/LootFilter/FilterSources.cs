@@ -13,6 +13,8 @@ public sealed record FilterSource(string Repository, string Commit, string Path,
 /// starting point (NeverSink's filter 8.20.2, NeverSinkDev/NeverSink-Filter, MIT; 8.21 is for 3.30 and names items 3.29
 /// does not have; FilterBlade's option file as of the same league, NeverSinkDev/FilterBlade-Public-Assets, MIT). Later
 /// releases follow the live game and are not taken; a change to the base filter is checked against the client's tables.
+/// When LocalExile moves to a later game, its last matching NeverSink and FilterBlade commits go here (docs/launcher.md); until
+/// then what the client lacks is taken out of this base and what is new to it stays in sight (<see cref="LegacyItems"/>).
 /// </summary>
 public static class FilterSources
 {

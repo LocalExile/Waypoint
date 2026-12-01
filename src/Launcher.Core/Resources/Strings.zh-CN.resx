@@ -2331,9 +2331,6 @@
   <data name="Text_3659acba9aa2" xml:space="preserve">
     <value>所选操作将直接执行，不再显示关闭对话框。</value>
   </data>
-  <data name="Text_366f3515bca0" xml:space="preserve">
-    <value>{0}：游戏中没有名为“{1}”的物品。</value>
-  </data>
   <data name="Text_367ae45f5293" xml:space="preserve">
     <value>游戏内：/mod 可列出运行时状态。</value>
   </data>
@@ -5982,6 +5979,9 @@
   <data name="Text_8fa9011c3472" xml:space="preserve">
     <value>你平常的设置</value>
   </data>
+  <data name="Text_8fc1265aab3f" xml:space="preserve">
+    <value>您的声音文件</value>
+  </data>
   <data name="Text_8fe8781e5cbe" xml:space="preserve">
     <value>额外通货掉落</value>
   </data>
@@ -7362,9 +7362,6 @@
   <data name="Text_afe3c1947d3b" xml:space="preserve">
     <value>联盟</value>
   </data>
-  <data name="Text_afe80971cc3a" xml:space="preserve">
-    <value>此过滤器版本中没有：{0}</value>
-  </data>
   <data name="Text_b006f64653aa" xml:space="preserve">
     <value>导入本地 zip…</value>
   </data>
@@ -8229,6 +8226,9 @@
   <data name="Text_c4f598c6c316" xml:space="preserve">
     <value>第 2 步，共 2 步 · 模块与确认</value>
   </data>
+  <data name="Text_c4fd0e46ae2d" xml:space="preserve">
+    <value>已略过，此游戏没有：{0}</value>
+  </data>
   <data name="Text_c50440e0e411" xml:space="preserve">
     <value>家具</value>
   </data>
@@ -8337,6 +8337,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_c74950bf4f08" xml:space="preserve">
     <value>已验证进程和监听端口</value>
+  </data>
+  <data name="Text_c7532bcb4d28" xml:space="preserve">
+    <value>将您自己的声音（.mp3、.wav 或 .ogg）放入 {0}。重新加载此页面即可看到新文件。</value>
   </data>
   <data name="Text_c75b3ea942d7" xml:space="preserve">
     <value>搜索分支和 PR</value>
@@ -9158,6 +9161,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_dc6f1e6e5f8d" xml:space="preserve">
     <value>稀有传奇的词缀更罕见</value>
+  </data>
+  <data name="Text_dc80a67dcee1" xml:space="preserve">
+    <value>游戏的过滤器文件夹中没有这些声音文件，因此不会播放：{0}</value>
   </data>
   <data name="Text_dc917e8febb2" xml:space="preserve">
     <value>圣坛</value>

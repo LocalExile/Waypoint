@@ -1662,6 +1662,7 @@ filter changes only for a client build LocalExile allows, a mod's `loot-filter.j
   ordinary gear (talismans, for one). Before the first rule that hides anything go Show rules, purple, for every item of the
   client's tables that FilterBlade's 3.29 catalog does not have, and for the states of earlier leagues (Synthesised, Crucible
   tree, Scourged, Shaped and Elder maps, alternate gem quality). A Hide rule that names such an item itself still hides it.
+  A newer client's items, which this base does not know, stay in sight the same way.
   Not told apart: an earlier league's unique or modifier on a base that 3.29 does drop, and items the client's tables lack; a
   mod names those in its `loot-filter.json`.
 - What it is built from: NeverSink's filter 8.20.2 (the last before 3.30, whose filters name items 3.29 does not have)
@@ -1694,7 +1695,10 @@ filter changes only for a client build LocalExile allows, a mod's `loot-filter.j
   `Client/FMOD/Desktop/ItemFilter.bank` (FSB5 Vorbis without its setup headers, which no browser plays). The editor
   decodes them once per bank with vgmstream, downloaded from a pinned release and checked by SHA-256, into
   `loot-filter/sounds/<hash of the bank>`, and serves them as WAV. Every sound control has a play button, and choosing a
-  sound plays it. A `CustomAlertSound` plays its file from the game's filter folder. A standalone client keeps the bank
+  sound plays it. The player's own sounds (.mp3, .wav,
+  .ogg) are offered beside them from the game's filter folder and its subfolders (`CustomSounds`), and an imported filter keeps
+  its own. They are written as `CustomAlertSoundOptional`, since the client refuses a filter over a missing
+  `CustomAlertSound`; Save names the files that are missing. A standalone client keeps the bank
   inside `Content.ggpk`, which the editor does not read, so it has no sounds there. The same bank holds the beam
   sounds: `ItemFilter_1` to `_9` as the beam appears and `Loop_1` to `_9` while it stays.
 - **Temporary beams only** makes every beam `Temp`. A beam that stays also keeps the client's `ItemFilterEffect/LoopSG`
@@ -1739,7 +1743,14 @@ filter changes only for a client build LocalExile allows, a mod's `loot-filter.j
 `FilterEditorServer` serves it on `localhost` with a random token in the path, so no other page can reach it; `FilterDocument`
 reads and writes .filter files (an unchanged rule is written back byte for byte), `OptionFile` the option language
 (functions expanded where called, visible in their section; Searches by name), and `FilterCustomization` applies the
-changes. Moving to a newer NeverSink release needs its names checked against the 3.29 client's tables first.
+changes.
+
+A move of LocalExile to a later game (3.30 and on): the item, class and modifier names are the checkout's own client's, and
+a filter keyword Waypoint does not know counts when the client's `Game.exe` has it, so nothing here needs the version. Until the
+base is renewed, what that client lacks is taken out of it and out of the player's tiers (Save names them), and its new items
+stay in sight. Renewing it is `FilterSources`: the commits and hashes of the last NeverSink and FilterBlade files for that
+game; the player's filters carry over by rule name. One Waypoint serving two games at once would then need both sets there,
+chosen by the checkout's client.
 
 ### Accounts
 

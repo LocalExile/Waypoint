@@ -410,8 +410,8 @@ function dropView(d) {
         style: `--icon:${BEAMS[iconColor] ?? "#fff"};width:${px}px;height:${px}px;clip-path:${SHAPES_CSS[iconShape] ?? SHAPES_CSS.Circle}` }) : null,
       sound ? el("span", {}, el("button", { className: "play", textContent: "\u25B6\uFE0E", title: t("Play sound"), onclick: () => playSound(sound, volume) }),
         " " + t("Sound {0}", sound) + (volume ? ` (${volume})` : "")) : null,
-      d.actions.CustomAlertSound ? el("button", { className: "play", textContent: "\u25B6\uFE0E " + customFile(d.actions.CustomAlertSound),
-        onclick: () => playCustom(d.actions.CustomAlertSound) }) : null));
+      customSound(d.actions) ? el("button", { className: "play", textContent: "\u25B6\uFE0E " + customFile(customSound(d.actions)),
+        onclick: () => playCustom(customSound(d.actions)) }) : null));
 }
 
 async function simulate(preset, seed = Math.floor(Math.random() * 1e9), animate = true) {
@@ -433,7 +433,7 @@ async function simulate(preset, seed = Math.floor(Math.random() * 1e9), animate 
       if (seq !== simSeq) return;
       ground.append(dropView(d));
       if (d.visibility !== "Hide" && sim("simSound").checked) {
-        if (d.actions.CustomAlertSound) playCustom(d.actions.CustomAlertSound);
+        if (customSound(d.actions)) playCustom(customSound(d.actions));
         else if (d.actions.PlayAlertSound) playSound(...d.actions.PlayAlertSound.split(/\s+/));
       }
       if (i === shown.length - 1 && info) ground.append(info);
@@ -454,6 +454,8 @@ function play(url, volume) {
   audio.play().catch(() => {});
 }
 function playSound(id, volume) { if (sounds.includes(id)) play("sound/" + encodeURIComponent(id), volume); }
+const missingSounds = r => t("These sound files are not in the game's filter folder, so they stay silent: {0}", r.sounds.slice(0, 12).join(", ") + (r.sounds.length > 12 ? ", …" : ""));
+const customSound = lines => lines.CustomAlertSound ?? lines.CustomAlertSoundOptional;
 const customFile = value => (/^\s*"([^"]*)"/.exec(value) ?? /^\s*(\S+)/.exec(value) ?? [])[1] ?? "";
 function playCustom(value) { play("custom-sound?file=" + encodeURIComponent(customFile(value)), /(\d+)\s*$/.exec(value)?.[1]); }
 
@@ -577,17 +579,24 @@ function styleEditor(rule, now) {
   const size = el("input", { type: "number", min: 18, max: 45, value: now.lines.SetFontSize ?? "" });
   size.onchange = () => setLine(rule, "SetFontSize", size.value ? String(Math.min(45, Math.max(18, size.value))) : null);
 
-  const [soundId, volume = "300"] = (now.lines.PlayAlertSound ?? "").split(/\s+/);
+  const ownSound = now.lines.CustomAlertSound, own = ownSound && customFile(ownSound);
+  const [soundId, builtIn = "300"] = (now.lines.PlayAlertSound ?? "").split(/\s+/);
+  const volume = own ? /"\s+(\d+)\s*$/.exec(ownSound)?.[1] ?? "300" : builtIn;
   const vol = el("input", { type: "range", min: 0, max: 300, value: volume, title: t("Volume") });
-  const sound = choice(SOUND_IDS, soundId, v => {
-    if (v === "custom") return;
-    if (now.lines.CustomAlertSound) setLine(rule, "CustomAlertSound", null);
-    setLine(rule, "PlayAlertSound", v ? `${v} ${vol.value}` : null);
-    if (v) playSound(v, vol.value);
-  });
-  const own = now.lines.CustomAlertSound && customFile(now.lines.CustomAlertSound);
-  if (own) { sound.append(el("option", { value: "custom", textContent: own })); sound.value = "custom"; }
-  vol.onchange = () => sound.value && sound.value !== "custom" && setLine(rule, "PlayAlertSound", `${sound.value} ${vol.value}`);
+  const FILE = "file:";
+  // One sound or the other: the game would play the player's file over its own.
+  const setSound = v => {
+    const file = v.startsWith(FILE) ? v.slice(FILE.length) : "";
+    if (file || now.lines.CustomAlertSound) setLine(rule, "CustomAlertSound", file ? `"${file}" ${vol.value}` : null);
+    if (!file || now.lines.PlayAlertSound) setLine(rule, "PlayAlertSound", v && !file ? `${v} ${vol.value}` : null);
+  };
+  const play = v => v.startsWith(FILE) ? playCustom(`"${v.slice(FILE.length)}" ${vol.value}`) : v && playSound(v, vol.value);
+  const sound = choice(SOUND_IDS, soundId, v => { setSound(v); play(v); });
+  const files = [...new Set([...model.soundFiles, ...(own ? [own] : [])])];
+  if (files.length) sound.append(el("optgroup", { label: t("Your sound files") }, ...files.map(s => el("option", { value: FILE + s, textContent: s }))));
+  sound.title = t("Your own sounds (.mp3, .wav or .ogg) go in {0}. Load this page again to see new ones.", model.folder);
+  if (own) sound.value = FILE + own;
+  vol.onchange = () => sound.value && setSound(sound.value);
 
   const [iconSize, iconColor, iconShape] = (now.lines.MinimapIcon ?? "").split(/\s+/);
   const icon = () => setLine(rule, "MinimapIcon", iconColorSel.value ? `${iconSizeSel.value || 1} ${iconColorSel.value} ${iconShapeSel.value || "Circle"}` : null);
@@ -606,7 +615,7 @@ function styleEditor(rule, now) {
     colorInput(rule, now, "SetBorderColor", "Border"),
     colorInput(rule, now, "SetBackgroundColor", "Background"),
     el("label", {}, t("Sound"), sound, vol,
-      el("button", { className: "play", textContent: "\u25B6\uFE0E", title: t("Play sound"), onclick: () => own ? playCustom(now.lines.CustomAlertSound) : sound.value && playSound(sound.value, vol.value) })),
+      el("button", { className: "play", textContent: "\u25B6\uFE0E", title: t("Play sound"), onclick: () => play(sound.value) })),
     el("label", {}, t("Minimap icon"), iconSizeSel, iconColorSel, iconShapeSel),
     el("label", {}, t("Beam"), beam, tempBox, t("Temporary")));
 }
@@ -747,7 +756,7 @@ async function importFile(body) {
       document.getElementById("filePanel").hidden = true;
       await load(r.id);
       status(t("Opened with {0} changed rules.", r.changes));
-    } else result.replaceChildren(...[t("Saved to {0}.", r.file),
+    } else result.replaceChildren(...[t("Saved to {0}.", r.file), r.sounds.length ? missingSounds(r) : "",
       r.disabled || r.removed.length ? t("{0} rules turned off; names this client does not have: {1}", r.disabled, r.removed.slice(0, 12).join(", ") + (r.removed.length > 12 ? ", …" : "") || "–") : "",
       t("Choose it in the item filter list of the game options; if it is already chosen, reload it there.")].map(x => el("div", { textContent: x })));
   } catch (e) { result.replaceChildren(el("div", { className: "text-Warning", textContent: e.message })); }
@@ -764,7 +773,8 @@ document.getElementById("write").onclick = async () => {
     await flush();
     const result = await api("api/write", { method: "POST" });
     status(t("Saved to {0}.", result.file) + " " + t("Choose it in the item filter list of the game options; if it is already chosen, reload it there.")
-      + (result.skipped.length ? " " + t("Not in this filter version: {0}", result.skipped.join(", ")) : ""));
+      + (result.skipped.length ? " " + t("Left out, this game does not have them: {0}", result.skipped.join(", ")) : "")
+      + (result.sounds.length ? " " + missingSounds(result) : ""));
   } catch (e) { status(e.message, true); }
 };
 // The newest tab is the one to edit in: each keeps the whole filter, so an older one would write over it.

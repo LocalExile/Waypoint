@@ -2331,9 +2331,6 @@
   <data name="Text_3659acba9aa2" xml:space="preserve">
     <value>Выбранное действие будет выполняться без диалога закрытия.</value>
   </data>
-  <data name="Text_366f3515bca0" xml:space="preserve">
-    <value>{0}: в игре нет предмета «{1}».</value>
-  </data>
   <data name="Text_367ae45f5293" xml:space="preserve">
     <value>В игре: /mod показывает состояние модов.</value>
   </data>
@@ -5982,6 +5979,9 @@
   <data name="Text_8fa9011c3472" xml:space="preserve">
     <value>Ваши обычные настройки</value>
   </data>
+  <data name="Text_8fc1265aab3f" xml:space="preserve">
+    <value>Ваши звуковые файлы</value>
+  </data>
   <data name="Text_8fe8781e5cbe" xml:space="preserve">
     <value>Дополнительная валюта</value>
   </data>
@@ -7362,9 +7362,6 @@
   <data name="Text_afe3c1947d3b" xml:space="preserve">
     <value>Союз</value>
   </data>
-  <data name="Text_afe80971cc3a" xml:space="preserve">
-    <value>Нет в этой версии фильтра: {0}</value>
-  </data>
   <data name="Text_b006f64653aa" xml:space="preserve">
     <value>Импорт локального zip…</value>
   </data>
@@ -8229,6 +8226,9 @@
   <data name="Text_c4f598c6c316" xml:space="preserve">
     <value>Шаг 2 из 2 · Модули и проверка</value>
   </data>
+  <data name="Text_c4fd0e46ae2d" xml:space="preserve">
+    <value>Пропущено, в этой игре их нет: {0}</value>
+  </data>
   <data name="Text_c50440e0e411" xml:space="preserve">
     <value>Мебель</value>
   </data>
@@ -8337,6 +8337,9 @@
   </data>
   <data name="Text_c74950bf4f08" xml:space="preserve">
     <value>Процесс и прослушиваемые порты проверены</value>
+  </data>
+  <data name="Text_c7532bcb4d28" xml:space="preserve">
+    <value>Свои звуки (.mp3, .wav или .ogg) кладите в {0}. Перезагрузите страницу, чтобы увидеть новые.</value>
   </data>
   <data name="Text_c75b3ea942d7" xml:space="preserve">
     <value>Поиск веток и PR</value>
@@ -9158,6 +9161,9 @@
   </data>
   <data name="Text_dc6f1e6e5f8d" xml:space="preserve">
     <value>Редкость свойств зависит от редкости предмета</value>
+  </data>
+  <data name="Text_dc80a67dcee1" xml:space="preserve">
+    <value>Этих звуковых файлов нет в папке фильтров игры, поэтому они не прозвучат: {0}</value>
   </data>
   <data name="Text_dc917e8febb2" xml:space="preserve">
     <value>Святилища</value>

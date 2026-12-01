@@ -2331,9 +2331,6 @@ This checkout has modified tracked files.</value>
   <data name="Text_3659acba9aa2" xml:space="preserve">
     <value>The selected action will run without a close dialog.</value>
   </data>
-  <data name="Text_366f3515bca0" xml:space="preserve">
-    <value>{0}: the game has no item called "{1}".</value>
-  </data>
   <data name="Text_367ae45f5293" xml:space="preserve">
     <value>In game: /mod lists runtime status.</value>
   </data>
@@ -5982,6 +5979,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8fa9011c3472" xml:space="preserve">
     <value>Your normal settings</value>
   </data>
+  <data name="Text_8fc1265aab3f" xml:space="preserve">
+    <value>Your sound files</value>
+  </data>
   <data name="Text_8fe8781e5cbe" xml:space="preserve">
     <value>Currency Loot</value>
   </data>
@@ -7362,9 +7362,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_afe3c1947d3b" xml:space="preserve">
     <value>Alliance</value>
   </data>
-  <data name="Text_afe80971cc3a" xml:space="preserve">
-    <value>Not in this filter version: {0}</value>
-  </data>
   <data name="Text_b006f64653aa" xml:space="preserve">
     <value>Import local zip…</value>
   </data>
@@ -8229,6 +8226,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_c4f598c6c316" xml:space="preserve">
     <value>2 of 2 · Modules and review</value>
   </data>
+  <data name="Text_c4fd0e46ae2d" xml:space="preserve">
+    <value>Left out, this game does not have them: {0}</value>
+  </data>
   <data name="Text_c50440e0e411" xml:space="preserve">
     <value>Furniture</value>
   </data>
@@ -8337,6 +8337,9 @@ Last reported Gateway event. Open Gateway output for details.</value>
   </data>
   <data name="Text_c74950bf4f08" xml:space="preserve">
     <value>Verified process and listening ports</value>
+  </data>
+  <data name="Text_c7532bcb4d28" xml:space="preserve">
+    <value>Your own sounds (.mp3, .wav or .ogg) go in {0}. Load this page again to see new ones.</value>
   </data>
   <data name="Text_c75b3ea942d7" xml:space="preserve">
     <value>Search branches and PRs</value>
@@ -9158,6 +9161,9 @@ Dependencies: {2}
   </data>
   <data name="Text_dc6f1e6e5f8d" xml:space="preserve">
     <value>Rarer uniques, rarer modifiers</value>
+  </data>
+  <data name="Text_dc80a67dcee1" xml:space="preserve">
+    <value>These sound files are not in the game's filter folder, so they stay silent: {0}</value>
   </data>
   <data name="Text_dc917e8febb2" xml:space="preserve">
     <value>Shrines</value>

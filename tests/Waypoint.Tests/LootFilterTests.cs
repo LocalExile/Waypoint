@@ -373,4 +373,47 @@ public class LootFilterTests
         }
         finally { Directory.Delete(checkout, true); }
     }
+
+    [Fact]
+    public void A_missing_sound_file_never_costs_the_filter()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "lf-snd-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(folder, "pack"));
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "pack", "orb.mp3"), "");
+            File.WriteAllText(Path.Combine(folder, "notes.txt"), "");
+            Assert.Equal(["pack/orb.mp3"], CustomSounds.In(folder));
+            var doc = FilterDocument.Parse("Show\n\tCustomAlertSound \"pack/orb.mp3\" 200\n\nShow\n\tCustomAlertSound \"gone.mp3\"\n");
+            Assert.Equal(["gone.mp3"], CustomSounds.MakeOptional(doc, folder));
+            Assert.Equal("Show\n\tCustomAlertSoundOptional \"pack/orb.mp3\" 200\n\nShow\n\tCustomAlertSoundOptional \"gone.mp3\"\n", doc.ToString());
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void A_newer_clients_names_and_keywords_are_its_own()
+    {
+        string checkout = Path.Combine(Path.GetTempPath(), "lf-new-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(checkout, "sql", "updates", "client"), client = Path.Combine(checkout, "Client");
+        Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(client);
+        try
+        {
+            // A later game: Viscera came, Divine Orb went, and its program knows Fated.
+            File.WriteAllText(Path.Combine(folder, "1_ItemClasses.sql"), "INSERT INTO \"ItemClasses\" (\"_row\", \"Name\", \"ItemClassCategory\") VALUES\n(0, 'Viscera', 1);\n");
+            File.WriteAllText(Path.Combine(folder, "1_BaseItemTypes.sql"), "INSERT INTO \"BaseItemTypes\" (\"_row\", \"ItemClassesKey\", \"Name\") VALUES\n(0, 0, 'Mycelium Core'),\n(1, 0, 'Exalted Orb');\n");
+            File.WriteAllText(Path.Combine(folder, "1_GemEffects.sql"), "INSERT INTO \"GemEffects\" (\"_row\", \"Name\", \"Id\") VALUES\n(0, 'Holy Hammers of Spirals', 'x');\n");
+            File.WriteAllBytes(Path.Combine(client, "Game.exe"), System.Text.Encoding.Unicode.GetBytes("\0Corrupted\0Fated\0Unfated\0"));
+            var names = ClientItemNames.Load(checkout, ["Divine Orb", "Exalted Orb"]);
+            Assert.Equal(["Mycelium Core"], names.Unlisted);
+            Assert.True(names.Has(FilterNames.BaseType, "Holy Hammers of Spirals", true));
+
+            const string Newer = "Show\n\tFated True\n\tClass \"Viscera\"\n\tBaseType == \"Mycelium Core\"\n";
+            Assert.Equal((Newer, 0), (FilterConverter.Convert(Newer, names).Text, FilterConverter.Convert(Newer, names).DisabledRules));
+            Assert.Equal(1, FilterConverter.Convert("Show\n\tOtherworldly True\n", names).DisabledRules);
+            Assert.Equal("Show\n\tBaseType == \"Exalted Orb\"\n", FilterConverter.Convert("Show\n\tBaseType == \"Divine Orb\" \"Exalted Orb\"\n", names).Text);
+        }
+        finally { Directory.Delete(checkout, true); }
+    }
 }
