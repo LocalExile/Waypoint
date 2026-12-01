@@ -3055,6 +3055,9 @@
   <data name="Text_47cc14147fa7" xml:space="preserve">
     <value>Сборка завершена.</value>
   </data>
+  <data name="Text_47d629734ae8" xml:space="preserve">
+    <value>Импортировать локальный каталог crafter.*.jsonl, созданный из вашего клиента игры</value>
+  </data>
   <data name="Text_47d8440d8c62" xml:space="preserve">
     <value>Сначала закройте игру. Gateway корректно перезапустится с включённой записью.</value>
   </data>
@@ -3216,6 +3219,9 @@
   </data>
   <data name="Text_4b81201360c2" xml:space="preserve">
     <value>Персонаж: {0}</value>
+  </data>
+  <data name="Text_4b8d8588ca16" xml:space="preserve">
+    <value>Импорт переводов…</value>
   </data>
   <data name="Text_4b8df1bf034b" xml:space="preserve">
     <value>Инструкция для клиента</value>
@@ -4734,6 +4740,9 @@
   <data name="Text_709098e7c9a2" xml:space="preserve">
     <value>Управление в разделе «Моды»</value>
   </data>
+  <data name="Text_7095c53f0f8f" xml:space="preserve">
+    <value>Неподдерживаемый язык каталога переводов предметов.</value>
+  </data>
   <data name="Text_709e77536bf1" xml:space="preserve">
     <value>Некорректная настройка: {0}</value>
   </data>
@@ -5370,6 +5379,9 @@
   <data name="Text_7fc4ec9a335c" xml:space="preserve">
     <value>Архив LECE содержит более {0} файлов.</value>
   </data>
+  <data name="Text_7fcf1a39acea" xml:space="preserve">
+    <value>Файл переводов превышает ограничение Waypoint в 64 МБ.</value>
+  </data>
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Поиск по веткам, заголовкам PR, авторам или хешам коммитов</value>
   </data>
@@ -5492,6 +5504,9 @@
   </data>
   <data name="Text_83803e58e024" xml:space="preserve">
     <value>У Waypoint ещё нет папки LocalExile с названиями предметов клиента, поэтому проверить другой фильтр нельзя.</value>
+  </data>
+  <data name="Text_838478e641a1" xml:space="preserve">
+    <value>Выберите каталог переводов предметов</value>
   </data>
   <data name="Text_838557924a5c" xml:space="preserve">
     <value>Резервное копирование</value>
@@ -6066,6 +6081,9 @@
   <data name="Text_90facdb2d195" xml:space="preserve">
     <value>Прицел</value>
   </data>
+  <data name="Text_90fdf97e0172" xml:space="preserve">
+    <value>Файл переводов не содержит записей.</value>
+  </data>
   <data name="Text_9158396951bf" xml:space="preserve">
     <value>То же, что «Остановить всё»: игра, запись планировок, серверы и служба аккаунтов.</value>
   </data>
@@ -6201,6 +6219,9 @@
   </data>
   <data name="Text_9455d6da063c" xml:space="preserve">
     <value>Наёмники</value>
+  </data>
+  <data name="Text_9468352a8bae" xml:space="preserve">
+    <value>Этот файл не является каталогом переводов предметов Waypoint.</value>
   </data>
   <data name="Text_947987206957" xml:space="preserve">
     <value>Используется: {0}</value>
@@ -8099,6 +8120,9 @@
   </data>
   <data name="Text_bf79e7f0c6d3" xml:space="preserve">
     <value>Файл Client/version.dll отсутствует. Переустановите LECE.</value>
+  </data>
+  <data name="Text_bfa631597eeb" xml:space="preserve">
+    <value>Каталоги переводов предметов</value>
   </data>
   <data name="Text_bfc5b531a3b4" xml:space="preserve">
     <value>Испытание на время</value>
@@ -10159,6 +10183,9 @@
   <data name="Text_f151cd9e12c8" xml:space="preserve">
     <value>Холод</value>
   </data>
+  <data name="Text_f15d6e14da83" xml:space="preserve">
+    <value>Выбранный файл переводов не найден.</value>
+  </data>
   <data name="Text_f18e2bb0aa10" xml:space="preserve">
     <value>Использовать отдельные настройки игры</value>
   </data>
@@ -10543,6 +10570,9 @@
   <data name="Text_fa77a5252d38" xml:space="preserve">
     <value>Врата</value>
   </data>
+  <data name="Text_fa9955248f66" xml:space="preserve">
+    <value>Импортировано записей перевода предметов: {0:N0}.</value>
+  </data>
   <data name="Text_faa0f28e0c5b" xml:space="preserve">
     <value>Больше не предлагать</value>
   </data>
@@ -10734,6 +10764,9 @@
   </data>
   <data name="Text_fed12611d2d8" xml:space="preserve">
     <value>Океан</value>
+  </data>
+  <data name="Text_fed588aefea4" xml:space="preserve">
+    <value>Не удалось импортировать переводы предметов: {0}</value>
   </data>
   <data name="Text_feddcf308625" xml:space="preserve">
     <value>Редкость</value>

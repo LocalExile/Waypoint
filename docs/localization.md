@@ -103,8 +103,9 @@ python tools/import-crafter-zh-cn.py $export "$localExile/data/schema/schema.min
 ```
 
 If the extracted tables are under `data/simplified chinese`, use those paths for the five Traditional Chinese tables
-above and pass `--table-language 'simplified chinese'`. Reopen the item crafter with **简体中文** selected. Imported
-entries take precedence, followed by built-in translations and the Gateway's English text. Search accepts both languages.
+above and pass `--table-language 'simplified chinese'`. You can also import the generated `.jsonl` file directly from
+the item crafter's **Import translations…** button in the status bar to reload it immediately without reopening the window.
+Imported entries take precedence, followed by built-in translations and the Gateway's English text. Search accepts both languages.
 Crafting, saving and giving an item still use the Gateway's original IDs and numeric rolls. The clipboard importer reads the existing English PoE
 and Path of Building formats.
 

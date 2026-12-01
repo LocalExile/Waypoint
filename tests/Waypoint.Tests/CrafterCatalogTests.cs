@@ -79,6 +79,22 @@ public class CrafterCatalogTests
             var english = CrafterLanguage.Load(catalog, "en", folder);
             Assert.Equal("Rings", english.ClassName(ring.Class));
             Assert.Equal(catalog.Lines(life), english.Lines(life));
+
+            Assert.True(CrafterLanguage.HasBundledCatalog("zh-CN"));
+            Assert.False(CrafterLanguage.HasBundledCatalog("en"));
+            Assert.Equal("先祖秘藏日志", bundled.ClassName("ExpeditionLogbook"));
+
+            string importSource = Path.Combine(folder, "custom.jsonl");
+            File.WriteAllText(importSource, "{\"type\":\"class\",\"id\":\"Ring\",\"name\":\"导入戒指\"}\n{\"type\":\"base\",\"id\":\"Metadata/Items/Rings/Ring1\",\"name\":\"导入锻铁戒指\"}\n");
+            Assert.Equal(2, CrafterLanguage.ImportFile(importSource, "zh-CN", folder));
+            var afterImport = CrafterLanguage.Load(catalog, "zh-CN", folder);
+            Assert.Equal("导入戒指", afterImport.ClassName(ring.Class));
+            Assert.Equal("导入锻铁戒指", afterImport.BaseName(ring));
+
+            string badSource = Path.Combine(folder, "bad.jsonl");
+            File.WriteAllText(badSource, "{\"type\":\"unknown\",\"id\":\"x\"}\n");
+            Assert.Throws<InvalidDataException>(() => CrafterLanguage.ImportFile(badSource, "zh-CN", folder));
+            Assert.Equal("导入戒指", CrafterLanguage.Load(catalog, "zh-CN", folder).ClassName(ring.Class));
         }
         finally { Directory.Delete(folder, true); }
     }

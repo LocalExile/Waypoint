@@ -13,9 +13,69 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
     public static CrafterLanguage Load(CrafterCatalog catalog) =>
         Load(catalog, L.Current.Language, SettingsStore.DataDirectory);
 
+    /// <summary>Whether Waypoint ships an embedded item catalog for <paramref name="language"/>.</summary>
+    public static bool HasBundledCatalog(string language) =>
+        !string.IsNullOrWhiteSpace(language)
+        && typeof(CrafterLanguage).Assembly.GetManifestResourceInfo($"Localization/crafter.{language}.jsonl") is not null;
+
+    /// <summary>Where the player's imported item catalog for <paramref name="language"/> is stored.</summary>
+    public static string LocalPath(string language, string? dataDirectory = null) =>
+        Path.Combine(dataDirectory ?? SettingsStore.DataDirectory, "localization", $"crafter.{language}.jsonl");
+
+    const long MaxImportBytes = 64L * 1024 * 1024;
+
+    /// <summary>Validates a player-generated <c>crafter.&lt;tag&gt;.jsonl</c> file and copies it atomically into Waypoint's
+    /// local localization folder. Returns the number of entries read.</summary>
+    public static int ImportFile(string sourcePath, string language, string? dataDirectory = null)
+    {
+        if (string.IsNullOrWhiteSpace(language) || L.Supported(language) is null)
+            throw new InvalidDataException(L.Text("Unsupported language for item translations."));
+        var info = new FileInfo(sourcePath);
+        if (!info.Exists) throw new FileNotFoundException(L.Text("The selected translation file was not found."), sourcePath);
+        if (info.Length > MaxImportBytes) throw new InvalidDataException(L.Text("The translation file exceeds Waypoint's 64 MB limit."));
+        int count = 0;
+        foreach (string line in File.ReadLines(sourcePath))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            using var row = JsonDocument.Parse(line);
+            var value = row.RootElement;
+            string? kind = value.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
+            switch (kind)
+            {
+                case "word":
+                    _ = value.GetProperty("list").GetInt32();
+                    _ = value.GetProperty("key").GetUInt32();
+                    _ = value.GetProperty("text").GetString();
+                    count++;
+                    break;
+                case "desc":
+                    _ = CrafterCatalog.ParseDescription(value);
+                    count++;
+                    break;
+                case "class" or "base" or "mod" or "theme":
+                    _ = value.GetProperty("id").GetString();
+                    _ = value.GetProperty("name").GetString();
+                    count++;
+                    break;
+                default:
+                    throw new InvalidDataException(L.Text("This file is not a Waypoint item translation catalog."));
+            }
+        }
+        if (count == 0) throw new InvalidDataException(L.Text("The translation file contains no entries."));
+        string target = LocalPath(language, dataDirectory);
+        if (!Path.GetFullPath(sourcePath).Equals(Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            string temp = target + ".tmp";
+            File.Copy(sourcePath, temp, overwrite: true);
+            File.Move(temp, target, overwrite: true);
+        }
+        return count;
+    }
+
     internal static CrafterLanguage Load(CrafterCatalog catalog, string language, string dataDirectory)
     {
-        string path = Path.Combine(dataDirectory, "localization", $"crafter.{language}.jsonl");
+        string path = LocalPath(language, dataDirectory);
         try
         {
             if (File.Exists(path)) return Parse(catalog, File.ReadLines(path).Concat(BundledLines(language)));

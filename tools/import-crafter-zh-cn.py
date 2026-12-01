@@ -62,6 +62,36 @@ def simplify(text):
     return output.value
 
 
+def parse_variants(lines, count, stat_count, simplify_text=False):
+    variants = []
+    for _ in range(count):
+        row = next(lines)
+        start, end = row.find('"'), row.rfind('"')
+        if start < 0 or end <= start:
+            continue
+        conditions = row[:start].split()[:stat_count]
+        text = re.sub(r"\[([^\]|]*)(?:\|([^\]]*))?\]", lambda m: m[2] or m[1], row[start + 1:end])
+        tail = row[end + 1:].split()
+        handlers = []
+        at = 0
+        while at + 1 < len(tail):
+            name, value = tail[at:at + 2]
+            at += 1
+            if name == "reminderstring":
+                at += 1
+            elif value.isdigit():
+                handlers.append([name, int(value)])
+                at += 1
+        if simplify_text:
+            text = simplify(text)
+        variants.append({"when": conditions, "text": text, "handlers": handlers})
+    return variants
+
+
+def has_cjk(variants):
+    return any("\u4e00" <= ch <= "\u9fff" for v in variants for ch in v["text"])
+
+
 def descriptions(path, language):
     with path.open(encoding="utf-16") as source:
         lines = iter(line.strip() for line in source)
@@ -70,30 +100,14 @@ def descriptions(path, language):
             if line == "description" or line.startswith("description "):
                 header = next(lines).split()
                 stats = header[1:1 + int(header[0])]
-            elif stats and line == f'lang "{language}"':
-                variants = []
-                for _ in range(int(next(lines))):
-                    row = next(lines)
-                    start, end = row.find('"'), row.rfind('"')
-                    if start < 0 or end <= start:
-                        continue
-                    conditions = row[:start].split()[:len(stats)]
-                    text = re.sub(r"\[([^\]|]*)(?:\|([^\]]*))?\]", lambda m: m[2] or m[1], row[start + 1:end])
-                    tail = row[end + 1:].split()
-                    handlers = []
-                    at = 0
-                    while at + 1 < len(tail):
-                        name, value = tail[at:at + 2]
-                        at += 1
-                        if name == "reminderstring":
-                            at += 1
-                        elif value.isdigit():
-                            handlers.append([name, int(value)])
-                            at += 1
-                    if language == "Traditional Chinese":
-                        text = simplify(text)
-                    variants.append({"when": conditions, "text": text,
-                                     "handlers": handlers})
+                if language == "default":
+                    count_line = next(lines)
+                    if count_line.isdigit():
+                        variants = parse_variants(lines, int(count_line), len(stats), simplify_text=True)
+                        if variants and has_cjk(variants):
+                            yield {"type": "desc", "stats": stats, "variants": variants}
+            elif stats and language != "default" and line == f'lang "{language}"':
+                variants = parse_variants(lines, int(next(lines)), len(stats), simplify_text=(language == "Traditional Chinese"))
                 if variants:
                     yield {"type": "desc", "stats": stats, "variants": variants}
 
@@ -129,9 +143,12 @@ def main():
                    for kind, key, word in names("Words", ("Wordlist", "HASH32", "Text"))
                    if kind in (1, 2) and word)
     stat_file = args.extracted / "metadata_statdescriptions_stat_descriptions.txt"
-    # Prefer native Simplified Chinese variants, fill descriptions missing in it from Traditional Chinese.
+    # Prefer native Simplified Chinese variants, fill missing entries from Traditional Chinese,
+    # and fall back to CJK default blocks written by Chinese client patches.
     native = {tuple(d["stats"]): d for d in descriptions(stat_file, "Simplified Chinese")}
     for description in descriptions(stat_file, "Traditional Chinese"):
+        native.setdefault(tuple(description["stats"]), description)
+    for description in descriptions(stat_file, "default"):
         native.setdefault(tuple(description["stats"]), description)
     records.extend(native.values())
     args.output.parent.mkdir(parents=True, exist_ok=True)
