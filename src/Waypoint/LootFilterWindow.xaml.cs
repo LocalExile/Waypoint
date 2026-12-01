@@ -730,7 +730,7 @@ public partial class LootFilterWindow : FormWindow
         ItemResult.Children.Clear();
         if (ItemBox.Text.Trim().Length == 0) return;
         EditorItem? item = null;
-        if (!await RunAsync(async () => item = await _editor.IdentifyAsync(ItemBox.Text, Area)) || item is null || run != _checks) return;
+        if (!await RunAsync(async () => item = await _editor.IdentifyAsync(ItemBox.Text, Area)) || item is null || run != _checks || _page != "check") return;
         Say("", false);
         ItemResult.Children.Add(new ContentControl { Content = item.Drop, Focusable = false });
         ItemResult.Children.Add(new TextBlock { Text = item.Facts, Style = (Style)FindResource("Shell.Secondary"), Margin = new Thickness(0, 8, 0, 0) });
