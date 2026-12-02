@@ -26,6 +26,7 @@ public sealed class ClientItemNames
     /// <summary>Whether the client's program has this filter keyword: a newer client's, which Waypoint's own list lacks.</summary>
     public bool ClientHas(string keyword)
     {
+        if (keyword.Length < 3 || !keyword.All(char.IsAsciiLetter)) return false;
         if (_words.TryGetValue(keyword, out bool known)) return known;
         try { known = _client is not null && File.Exists(_client) && Holds(_client, Encoding.Unicode.GetBytes($"\0{keyword}\0")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -35,7 +36,7 @@ public sealed class ClientItemNames
     /// <summary>Whether a file holds these bytes, read in pieces that overlap by what could be cut between two.</summary>
     static bool Holds(string path, byte[] bytes)
     {
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
         byte[] buffer = new byte[1 << 16];
         int kept = 0;
         for (int read; (read = file.Read(buffer, kept, buffer.Length - kept)) > 0;)

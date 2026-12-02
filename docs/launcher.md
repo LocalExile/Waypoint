@@ -1647,7 +1647,8 @@ build LocalExile allows, a mod's `loot-filter.json`, or our own re-tiering.
 - **Filters**: the player's filters, each a file in `loot-filter/filters` of Waypoint's data, picked from the list at the
   top; **New**, **Duplicate** and **Delete** (a copy saved to the game stays there). Two never have the same file name.
 - **Strictness**: Soft, Regular, Semi-strict, Strict, Very strict, Uber strict, Uber+ strict: NeverSink's seven filters.
-  It picks the base file; the player's changes apply to any of them.
+  It picks the base file; the player's changes apply to any of them. Opening, switching strictness and importing show progress in
+  the status bar with a **Cancel** button while downloading or reading base files.
 - **Import a filter** lists the filters in the game's folder and its `OnlineFilters`, and takes any file. **Open in the
   editor** works for a filter with NeverSink's rule tags (FilterBlade's and NeverSink's, any recent patch): it takes over
   the strictness, Show/Hide, looks, sounds and item tiers that differ from the base (`FilterImport`), and the player's own
