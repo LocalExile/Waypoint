@@ -556,4 +556,80 @@ public class LootFilterTests
         }
         finally { Directory.Delete(checkout, true); }
     }
+
+    sealed class StubHttp(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> reply) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            reply(request, cancellationToken);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_download_propagates_cancellation_while_timeout_stays_a_download_error()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "lf-cancel-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var blocking = new HttpClient(new StubHttp(async (_, stop) =>
+            {
+                started.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, stop);
+                throw new InvalidOperationException();
+            }));
+            var editor = new FilterEditor(() => folder, folder, blocking, () => null);
+            using var cts = new CancellationTokenSource();
+            var opening = editor.OpenAsync(stop: cts.Token);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening);
+            Assert.Equal("", editor.Id);
+
+            // An HTTP timeout (not caller cancellation) is still reported as a download failure.
+            using var timingOut = new HttpClient(new StubHttp((_, _) => Task.FromException<HttpResponseMessage>(new TaskCanceledException("timed out"))));
+            var other = new FilterEditor(() => folder, folder, timingOut, () => null);
+            await Assert.ThrowsAsync<IOException>(() => other.OpenAsync());
+
+            // Import behaves the same way: caller cancel propagates; timeout becomes a download failure.
+            string file = Path.Combine(folder, "sample.filter");
+            File.WriteAllText(file, "Show\n\tBaseType == \"Divine Orb\"\n");
+            var importStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var importBlocking = new HttpClient(new StubHttp(async (_, stop) =>
+            {
+                importStarted.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, stop);
+                throw new InvalidOperationException();
+            }));
+            var importing = new FilterEditor(() => folder, folder, importBlocking, () => null);
+            using var importCts = new CancellationTokenSource();
+            var task = importing.ImportAsync(file, convert: true, importCts.Token);
+            await importStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            importCts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+
+            await Assert.ThrowsAsync<IOException>(() => other.ImportAsync(file, convert: true));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void ClientHas_skips_short_and_non_ascii_keywords()
+    {
+        string checkout = Path.Combine(Path.GetTempPath(), "lf-kw-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(checkout, "sql", "updates", "client"), client = Path.Combine(checkout, "Client");
+        Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(client);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "1_ItemClasses.sql"), "INSERT INTO \"ItemClasses\" (\"_row\", \"Name\", \"ItemClassCategory\") VALUES\n(0, 'Rings', 1);\n");
+            File.WriteAllText(Path.Combine(folder, "1_BaseItemTypes.sql"), "INSERT INTO \"BaseItemTypes\" (\"_row\", \"X\", \"ItemClassesKey\", \"Name\") VALUES\n(0, '[1,2)', 0, 'Iron Ring');\n");
+            File.WriteAllBytes(Path.Combine(client, "Game.exe"), System.Text.Encoding.Unicode.GetBytes("\0ab\0物品\0Foo_Bar\0Fated\0"));
+            var names = ClientItemNames.Load(checkout, []);
+            Assert.True(names.ClientHas("Fated"));
+            Assert.False(names.ClientHas("ab"));
+            Assert.False(names.ClientHas("物品"));
+            Assert.False(names.ClientHas("Foo_Bar"));
+        }
+        finally { Directory.Delete(checkout, true); }
+    }
 }

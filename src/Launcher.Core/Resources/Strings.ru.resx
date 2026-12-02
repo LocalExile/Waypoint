@@ -2535,6 +2535,9 @@
   <data name="Text_3b161ef01c24" xml:space="preserve">
     <value>Основные правила</value>
   </data>
+  <data name="Text_3b1caa931842" xml:space="preserve">
+    <value>Импорт фильтра предметов…</value>
+  </data>
   <data name="Text_3b1e802e312d" xml:space="preserve">
     <value>Переключатели</value>
   </data>
@@ -3204,6 +3207,9 @@
   </data>
   <data name="Text_4b3207d58add" xml:space="preserve">
     <value>Waypoint скачает {0:0} МБ, проверит их и установит поверх текущей версии. Персонажи, ключи и клиент игры сохранятся, а если включено автоматическое резервное копирование, сначала будет сделана копия сохранений. При следующем запуске данные игры могут извлекаться заново.</value>
+  </data>
+  <data name="Text_4b5ea033faf0" xml:space="preserve">
+    <value>Отменено.</value>
   </data>
   <data name="Text_4b62964bf211" xml:space="preserve">
     <value>Проверить предмет</value>
@@ -4898,6 +4904,9 @@
   </data>
   <data name="Text_74b6d7d1e9c0" xml:space="preserve">
     <value>Поиск служб …</value>
+  </data>
+  <data name="Text_74d7e0d9f460" xml:space="preserve">
+    <value>Загрузка фильтра предметов…</value>
   </data>
   <data name="Text_74d9a7c8a656" xml:space="preserve">
     <value>Удалить копию…</value>
@@ -10518,6 +10527,9 @@
   </data>
   <data name="Text_f9d2f04d4584" xml:space="preserve">
     <value>Запуск, сборка или перезапуск; проверьте вывод Gateway на ошибки</value>
+  </data>
+  <data name="Text_f9dd79067c42" xml:space="preserve">
+    <value>Переключение строгости…</value>
   </data>
   <data name="Text_f9ebd5052336" xml:space="preserve">
     <value>не сборка 3.29.3c</value>
