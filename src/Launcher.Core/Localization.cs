@@ -74,7 +74,15 @@ public sealed class L : INotifyPropertyChanged
         (@"\AMultiple (Patch|Gateway|Auth) processes belong to this checkout\.\z", "Multiple {0} processes belong to this checkout."),
         (@"\APort (\d+) is used by another program \(PID (\d+)\)\. (Patch|Gateway|Auth) needs this port\.\z", "Port {0} is used by another program (PID {1}). {2} needs this port."),
         (@"\APort (\d+) is used by (.+) \(PID (\d+)\)\. (Patch|Gateway|Auth) needs this port\.\z", "Port {0} is used by {1} (PID {2}). {3} needs this port."),
-        (@"\AAnother server or watcher is running \(PID (\d+)\)\. Stop it from its own installation before launching here\.\z", "Another server or watcher is running (PID {0}). Stop it from its own installation before launching here.")
+        (@"\AAnother server or watcher is running \(PID (\d+)\)\. Stop it from its own installation before launching here\.\z", "Another server or watcher is running (PID {0}). Stop it from its own installation before launching here."),
+        (@"\AGame\.patched\.exe import check failed: ([\s\S]+)\z", "Game.patched.exe import check failed: {0}"),
+        (@"\AMissing ([^/]+) in Client/\.\z", "Missing {0} in Client/."),
+        (@"\AMissing managed host bundle in Client/([^/]+)/\.\z", "Missing managed host bundle in Client/{0}/."),
+        (@"\ANative shim DLL not found: '([\s\S]+)'\.\z", "Native shim DLL not found: '{0}'."),
+        (@"\AManaged host bundle directory not found: '([\s\S]+)'\.\z", "Managed host bundle directory not found: '{0}'."),
+        (@"\APE pre-check failed: ([\s\S]+)\z", "PE pre-check failed: {0}"),
+        (@"\APE patch failed: ([\s\S]+)\z", "PE patch failed: {0}"),
+        (@"\AFailed to unpatch Game\.patched\.exe: ([\s\S]+)\z", "Failed to unpatch Game.patched.exe: {0}")
     ];
     public static string Describe(string source)
     {

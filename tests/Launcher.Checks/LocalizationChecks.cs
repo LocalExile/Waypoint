@@ -76,6 +76,27 @@ static class LocalizationChecks
                     $"{tag}: L.Source round-trips translated map keys back to canonical English and preserves unknown keys");
             }
             L.Current.SetLanguage("zh-CN");
+            const string crucibleDescription = "Crucible (3.21): channel in-zone Crucible Forges to reveal and level Passive Skill Trees on weapons and shields, sell-bonus rewards, Geodes and Remnants, and the Forge of the Titans combining bench. Includes an optional LECE client plugin restoring the native Forge popup, branch selector, XP preview bar, click-and-hold channelling, completion highlights, and KB/M Orb of Scouring node unallocation.";
+            var forge = new ModEntry("crucible", "1.1.0", "project", [], true, "", "", "", "", "", Name: "Crucible", Description: crucibleDescription);
+            check(forge.DisplayTitle == "熔火冥狱" && forge.Id == "crucible"
+                && forge.DisplayDescription.Contains("原生熔炉弹窗", StringComparison.Ordinal)
+                && L.Text("Crucible XP multiplier") == "熔火经验倍率",
+                "the official Crucible mod localizes its title, current description and settings without changing its ID");
+            var prestige = new ModEntry("prestige", "0.1.2", "project", [], true, "", "", "", "", "", Name: "Prestige",
+                Description: "Retire your exile with Navali, earn a permanent bonus or gold, and begin another life with your waypoints and Book of Lives.");
+            check(prestige.DisplayTitle == "声望" && prestige.Id == "prestige"
+                && prestige.DisplayDescription.Contains("娜瓦莉", StringComparison.Ordinal)
+                && L.Text("First prestige level") == "首次声望等级"
+                && L.Text("Meet Navali at Karui Shores to record a life and start again.") == "在卡鲁海岸找到娜瓦莉，记录这一生并重新开始。",
+                "the official Prestige mod localizes its title, description, settings and league summary without changing its ID");
+            var ultimatum = new GameSystem("Ultimatum", "Core/Content/Ultimatum", "Ultimatum", "", [], "");
+            check(ultimatum.DisplayTitle == "最后通牒" && ultimatum.DisplayDescription == "最后通牒试炼、遭遇战及奖励。",
+                "the shipped Ultimatum module uses Simplified Chinese resources");
+            const string importError = "Game.patched.exe import check failed: PE section not found.";
+            check(L.Describe(importError) == "Game.patched.exe 导入表检查失败。PE section not found."
+                && L.Describe("Missing managed host bundle in Client/nativemods-host/.")
+                    == "Client/nativemods-host/ 中缺少托管宿主文件。",
+                "LECE explains known errors in the selected language and preserves technical details");
             var exchange = new GameSystem("CurrencyExchange", "Core/NPC/CurrencyExchange", "CurrencyExchange", "", [], "");
             check(exchange.DisplayTitle == "通货交易所" && exchange.DisplayDescription == "通货兑换与交易订单。"
                 && exchange.SearchText.Contains("通货兑换") && exchange.SearchText.Contains("Currency Exchange")

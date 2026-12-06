@@ -168,11 +168,12 @@ sealed class Settings
     public void ApplyPaths()
     {
         PathProblems.Clear();
-        if (DataFolder is { Length: > 0 } data)
-        {
-            if (Folders.Unusable(data) is { } why) PathProblems.Add(L.Text("Waypoint's data folder {0} can't be used ({1}), so {2} is used for now.", data, why, SettingsStore.DataDirectory));
-            else SettingsStore.DataDirectory = data;
-        }
+        string defaultData = SettingsStore.DefaultDataDirectory;
+        string? environmentData = Environment.GetEnvironmentVariable("WAYPOINT_DATA");
+        string requestedData = DataFolder is { Length: > 0 } data ? data
+            : environmentData is { Length: > 0 } folder ? folder : defaultData;
+        SettingsStore.DataDirectory = ResolveDataFolder(
+            [requestedData, environmentData, defaultData, Path.Combine(Home, "data")], PathProblems);
         if (BackupsFolder is { Length: > 0 } backups)
         {
             if (Folders.Unusable(backups) is { } why) PathProblems.Add(L.Text("The backups folder {0} can't be used ({1}), so backups go to {2} for now.", backups, why, Path.Combine(SettingsStore.DataDirectory, "backups")));
@@ -183,6 +184,43 @@ sealed class Settings
             if (program.Length > 0 && ToolPaths.Usable(name) is null) PathProblems.Add(L.Text("The program chosen for {0}, {1}, is not there, so Waypoint finds {0} itself.", name, program));
         Platform.ChosenGamePrefix = WinePrefix is { Length: > 0 } prefix ? prefix : null;
     }
+    internal static string ResolveDataFolder(IEnumerable<string?> candidates, List<string> problems)
+    {
+        var failures = new List<(string Path, string Reason)>();
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        foreach (string folder in candidates.OfType<string>().Where(path => path.Length != 0).Distinct(comparer))
+        {
+            if (Folders.Unusable(folder) is { } reason)
+            {
+                failures.Add((folder, reason));
+                continue;
+            }
+
+            // The data root can be writable while the adapter subdirectory is blocked or points to a file.
+            string full;
+            try
+            {
+                full = Path.GetFullPath(folder);
+                using var adapter = System.IO.File.OpenRead(BridgeScripts.Extract(full));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or ArgumentException or NotSupportedException)
+            {
+                string extractionReason = ex is UnauthorizedAccessException ? L.Text("Access to this folder was denied.")
+                    : L.Text("Waypoint could not unpack its adapter scripts.");
+                failures.Add((folder, extractionReason));
+                SessionLog.Current?.Write(ex.ToString(), "WARN");
+                continue;
+            }
+
+            foreach (var (path, why) in failures)
+                problems.Add(L.Text("Waypoint's data folder {0} can't be used ({1}), so {2} is used for now.", path, why, full));
+            return full;
+        }
+
+        throw new IOException(string.Join("\n", failures.Select(f => $"{f.Path}\n{f.Reason}")));
+    }
+
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
 
     /// <summary>What the adapter needs to know; the checkout is the working directory.</summary>

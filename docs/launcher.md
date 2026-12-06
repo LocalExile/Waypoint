@@ -261,8 +261,9 @@ Each field takes a typed path as well as **Browse…** (on Linux a picker may be
 - **A chosen program**'s folder goes first on Waypoint's PATH (`ToolPaths`), which everything it starts inherits, `live.ps1`
   and LocalExile's scripts included. Each row shows the version and program in use. Versions are shown, never refused; a
   program that does not answer `--version` is used only on **Use it anyway**.
-- **A choice that cannot be used now** (a drive not there, a program removed) is skipped at start with the default in its place,
-  and said once in a dialog; the choice stays, for when it is back (`Settings.ApplyPaths`).
+- **A choice that cannot be used now** is skipped at start and reported once. The saved choice is kept. If Waypoint cannot
+  unpack its adapter in the requested data folder, it tries the default and then the `data` subfolder of Waypoint's
+  settings folder. The warning names the folder in use for that run (`Settings.ApplyPaths`).
 - The adapter is told the folders as `WAYPOINT_DATA` and `WAYPOINT_BACKUPS`, and falls back to the defaults without them.
   `WAYPOINT_HOME` moves Waypoint's own settings and saved items, the one folder Settings cannot choose since the choice is kept
   in it. The two variables can also be set by hand, as the folders' defaults.
@@ -1093,6 +1094,7 @@ install for them.
 Official mod names, summaries and setting labels follow Settings → Language in Browse, My Mods and mod details.
 Installed mods also use those display names in league controls and mod dialogs. A mod description or setting without an
 entry in Waypoint's language catalog is shown as supplied by the mod. The names of saved settings stay the same.
+The catalog includes the official mods for LocalExile 0.7.1-beta, including Crucible and Prestige.
 
 Mods, Modules and Leagues share the same title hierarchy, themed cards, badges, icon frames, refresh position and settings
 footer. The info button beside each title explains their relationship: Mods installs add-ons for the checkout, Modules

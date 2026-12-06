@@ -56,9 +56,11 @@ public sealed record GameSystem(string Id, string Path, string Name, string Desc
         ["QuestObjects"] = "Interactive objects used in quests.",
         ["Ritual"] = "Ritual altars, encounters and rewards.",
         ["Ruthless"] = "Rules and shared settings for Ruthless mode.",
+        ["Settlers"] = "Kingsmarch workers, mining, farming, shipments and map runners.",
         ["Shrines"] = "Shrine encounters and their buffs.",
         ["Social"] = "Player social features, including parties and friends.",
         ["Tattoos"] = "Passive skill tattoos and their application.",
+        ["Ultimatum"] = "Ultimatum trials, encounters and rewards.",
         ["UniqueBelts"] = "Special effects of unique belts.",
         ["Vendors"] = "Vendor shops, sale rewards and recipes.",
     };
