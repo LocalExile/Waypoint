@@ -806,6 +806,9 @@
   <data name="Text_122b49fe8f4e" xml:space="preserve">
     <value>外观已保存。</value>
   </data>
+  <data name="Text_122fef58944f" xml:space="preserve">
+    <value>正在写入角色存档…</value>
+  </data>
   <data name="Text_123717a7deae" xml:space="preserve">
     <value>LECE 已在代理模式下启用，但 Client/version.dll 未激活。</value>
   </data>
@@ -878,6 +881,9 @@
   <data name="Text_143b270a3260" xml:space="preserve">
     <value>已完成</value>
   </data>
+  <data name="Text_1440a7f63a8d" xml:space="preserve">
+    <value>警告</value>
+  </data>
   <data name="Text_144d877d3f41" xml:space="preserve">
     <value>复制账号</value>
   </data>
@@ -892,6 +898,9 @@
   </data>
   <data name="Text_14a35d80da45" xml:space="preserve">
     <value>不备份直接切换？</value>
+  </data>
+  <data name="Text_14a39a450c1f" xml:space="preserve">
+    <value>警告与错误 ({0})</value>
   </data>
   <data name="Text_14c1130db95a" xml:space="preserve">
     <value>已打开一个不支持单实例运行的旧版 Waypoint。请先正常关闭它，再打开此构建。未停止任何进程。</value>
@@ -1996,6 +2005,9 @@
   <data name="Text_2cdf3c95c8a5" xml:space="preserve">
     <value>正在关闭游戏</value>
   </data>
+  <data name="Text_2cff9baabf56" xml:space="preserve">
+    <value>导入</value>
+  </data>
   <data name="Text_2d0370642087" xml:space="preserve">
     <value>游戏未运行</value>
   </data>
@@ -2790,6 +2802,9 @@
   <data name="Text_3ef49830a24a" xml:space="preserve">
     <value>传奇腰带</value>
   </data>
+  <data name="Text_3f12fc81e2f6" xml:space="preserve">
+    <value>正在离线转换构筑…</value>
+  </data>
   <data name="Text_3f8635c36da3" xml:space="preserve">
     <value>恢复贮藏的更改</value>
   </data>
@@ -2957,6 +2972,9 @@
   </data>
   <data name="Text_43b74e5aab5d" xml:space="preserve">
     <value>{0}，{1}，未找到</value>
+  </data>
+  <data name="Text_43b9c45cca07" xml:space="preserve">
+    <value>粘贴 Path of Building 分享代码、加载 XML 文件（离线）或粘贴分享链接后点击“导入”。默认会在备份存档后创建新角色。</value>
   </data>
   <data name="Text_43df6aaa37a3" xml:space="preserve">
     <value>进化圣坛区域衰减系数</value>
@@ -3311,6 +3329,9 @@
   </data>
   <data name="Text_4bfaeeb9b0a1" xml:space="preserve">
     <value>获得任一效果的物品会以忆境物品形式掉落，便于从地面和提示框辨认。</value>
+  </data>
+  <data name="Text_4c0389787259" xml:space="preserve">
+    <value>正在备份存档…</value>
   </data>
   <data name="Text_4c1e3314daec" xml:space="preserve">
     <value>每级经验倍率</value>
@@ -4651,6 +4672,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_6afb5f4184ac" xml:space="preserve">
     <value>只能删除在此用“创建”建立的文件夹，且不能删除正在使用的。它们会移到回收站。</value>
   </data>
+  <data name="Text_6b2667ba394f" xml:space="preserve">
+    <value>请先在 LocalExile 中注册账号。</value>
+  </data>
   <data name="Text_6b43463e9003" xml:space="preserve">
     <value>删除已不再打开的拉取请求的本地分支吗？</value>
   </data>
@@ -4668,6 +4692,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_6b9c67c85de7" xml:space="preserve">
     <value>请输入 1 到 999999999 之间的 PR 编号，例如 401。</value>
+  </data>
+  <data name="Text_6b9e89a3b010" xml:space="preserve">
+    <value>已导入到“{0}”</value>
   </data>
   <data name="Text_6bb4fd6d399a" xml:space="preserve">
     <value>删除所选备份</value>
@@ -5086,6 +5113,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_76624898cd35" xml:space="preserve">
     <value>{0} 已在列表中。</value>
   </data>
+  <data name="Text_767fe2cb2a70" xml:space="preserve">
+    <value>已导入为新角色“{0}”</value>
+  </data>
   <data name="Text_768b2e39ebba" xml:space="preserve">
     <value>报价服务器端口。0 表示由模组直接向 GGG 获取报价。</value>
   </data>
@@ -5346,6 +5376,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_7c13ca99346d" xml:space="preserve">
     <value>Path of Building 导入器</value>
+  </data>
+  <data name="Text_7c2aa8eb78db" xml:space="preserve">
+    <value>无法转换构筑。</value>
   </data>
   <data name="Text_7c5cd03233bd" xml:space="preserve">
     <value>{0}：请选择 {1} 到 {2} 项</value>
@@ -5631,6 +5664,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_839172afbc8c" xml:space="preserve">
     <value>穿越事件与阿兹瓦特神庙。</value>
+  </data>
+  <data name="Text_8394eb5df7cd" xml:space="preserve">
+    <value>{0} 级 {1} · {2} 件物品 · {3} 颗宝石 · {4} 个天赋 · {5} 条警告。已保存备份。</value>
   </data>
   <data name="Text_83b12c2216ef" xml:space="preserve">
     <value>清除</value>
@@ -7180,6 +7216,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a5eeb9656c5c" xml:space="preserve">
     <value>正在为此源码副本准备本地账号服务。</value>
   </data>
+  <data name="Text_a5efef3b8936" xml:space="preserve">
+    <value>警告与错误</value>
+  </data>
   <data name="Text_a5f17fa7132b" xml:space="preserve">
     <value>倒置房屋</value>
   </data>
@@ -7545,6 +7584,12 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_ae985631f320" xml:space="preserve">
     <value>角色没有迁移</value>
+  </data>
+  <data name="Text_aeab012d130d" xml:space="preserve">
+    <value>没有警告或错误。</value>
+  </data>
+  <data name="Text_aeab5dd5f366" xml:space="preserve">
+    <value>{0} 级 {1} · {2} 件物品 · {3} 颗宝石 · {4} 个天赋。已保存备份。</value>
   </data>
   <data name="Text_aeb11001d776" xml:space="preserve">
     <value>高塔</value>
@@ -9351,6 +9396,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d958fa43d8ce" xml:space="preserve">
     <value>未切换：没有备份。</value>
   </data>
+  <data name="Text_d98ee0e5f939" xml:space="preserve">
+    <value>错误</value>
+  </data>
   <data name="Text_d9ce79b7edd5" xml:space="preserve">
     <value>请先在 LocalExile 中注册账号，然后点击“重新加载”。</value>
   </data>
@@ -10934,6 +10982,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fd609750643a" xml:space="preserve">
     <value>至少 4 个字符</value>
+  </data>
+  <data name="Text_fd8223669ded" xml:space="preserve">
+    <value>导入过程中的警告和错误将显示在此处。</value>
   </data>
   <data name="Text_fd87c0e90567" xml:space="preserve">
     <value>要删除 {0} 个已保存的物品吗？</value>
