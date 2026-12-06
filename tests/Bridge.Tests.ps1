@@ -30,6 +30,13 @@ $absolute = At $relative
 $parent.CommandLine = "`"C:\Windows\system32\cmd.exe`" /c `"dotnet `"$absolute`" 1>`"$log`" 2>`"$err`"`" "
 $process.CommandLine = "dotnet  `"$absolute`"  "
 Check (Owned-Server $process 'Gateway') 'a full DLL path under this checkout, in a quoted line, establishes ownership'
+$releaseRelative = 'src\GameServer.Gateway\bin\Release\net10.0\GameServer.Gateway.dll'
+$releaseAbsolute = At $releaseRelative
+$parent.CommandLine = "`"C:\Windows\system32\cmd.exe`" /c `"dotnet `"$releaseAbsolute`" 1>`"$log`" 2>`"$err`"`" "
+$process.CommandLine = "dotnet  `"$releaseAbsolute`"  "
+Check (Owned-Server $process 'Gateway') 'a Release build DLL under this checkout establishes ownership'
+$parent.CommandLine = "`"C:\Windows\system32\cmd.exe`" /c `"dotnet `"$absolute`" 1>`"$log`" 2>`"$err`"`" "
+$process.CommandLine = "dotnet  `"$absolute`"  "
 $parent.CommandLine = $parent.CommandLine.Replace("/c `"dotnet", '/c dotnet')
 Check (-not (Owned-Server $process 'Gateway')) 'a line that ends in a quote it did not open is not accepted'
 $process.CommandLine = "dotnet $relative"

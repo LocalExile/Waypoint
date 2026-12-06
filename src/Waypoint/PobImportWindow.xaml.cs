@@ -47,6 +47,7 @@ public partial class PobImportWindow : FormWindow
         ShowInTaskbar = true;
         ModeCombo.SelectedIndex = 0; // Create new character by default
         _shared.Workspace.Changed += OnWorkspaceChanged;
+        _shared.Monitor.Exited += OnMonitorExited;
         _shared.LiveRunning += OnLiveRunning;
         Loaded += (_, _) =>
         {
@@ -54,12 +55,19 @@ public partial class PobImportWindow : FormWindow
             ReloadCharacters();
             UpdateModeUi();
             UpdateImportAvailability();
+            _ = _shared.Workspace.RefreshAsync();
+        };
+        Activated += (_, _) =>
+        {
+            if (!_busy && !AreServicesStopped(out _))
+                _ = _shared.Workspace.RefreshAsync();
         };
         Closed += (_, _) =>
         {
             _importCts?.Cancel();
             _importCts?.Dispose();
             _shared.Workspace.Changed -= OnWorkspaceChanged;
+            _shared.Monitor.Exited -= OnMonitorExited;
             _shared.LiveRunning -= OnLiveRunning;
         };
     }
@@ -73,7 +81,17 @@ public partial class PobImportWindow : FormWindow
         UpdateImportAvailability();
     });
 
-    void OnLiveRunning(bool _) => Dispatcher.BeginInvoke(UpdateImportAvailability);
+    void OnMonitorExited(Service service, int _)
+    {
+        if (service.Kind != ServiceKind.Recorder)
+            Dispatcher.BeginInvoke(async () => await _shared.Workspace.RefreshAfterRuntimeStopAsync());
+    }
+
+    void OnLiveRunning(bool running) => Dispatcher.BeginInvoke(async () =>
+    {
+        UpdateImportAvailability();
+        if (!running) await _shared.Workspace.RefreshAfterRuntimeStopAsync();
+    });
 
     void SourceChanged(object sender, TextChangedEventArgs e)
     {
@@ -294,11 +312,11 @@ public partial class PobImportWindow : FormWindow
             }
 
             ShowToast(L.Text("Writing character save…"), targetCharName, ToastKind.Working);
+            await _shared.Workspace.RefreshAsync();
             PobApplyResult? applyResult = null;
             string? applyError = null;
             bool ran = await _shared.RunExclusiveAsync(L.Text("Import PoB build"), async () =>
             {
-                await _shared.Workspace.RefreshAsync();
                 var latest = _shared.Workspace.Latest;
                 if (latest is { HasServers: true } or { GameRunning: true } or { EditConflicts.Length: > 0 } or { AccountWriteBlockedReason.Length: > 0 })
                 {
