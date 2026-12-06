@@ -63,4 +63,19 @@ public class PortCheckTests
         await PortCheck.EndAsync(new PortHolder(process.Id, 0, "PING.EXE", null, "ping", default, [6112]), _ => { });
         Assert.True(process.HasExited);
     }
+
+    [Fact]
+    public void Patch_web_port_reads_localexile_conf()
+    {
+        string file = Path.Combine(Path.GetTempPath(), $"waypoint-conf-{Guid.NewGuid():N}.conf");
+        try
+        {
+            Assert.Null(Service.ReadPatchWebPort(file));
+            File.WriteAllText(file, "# Patch.WebUrl = http://127.0.0.1:8081\nPatch.Port = 12995\nPatch.WebUrl = \"http://127.0.0.1:8090\"\n");
+            Assert.Equal(8090, Service.ReadPatchWebPort(file));
+            File.WriteAllText(file, "Patch.WebUrl = not-a-url\n");
+            Assert.Null(Service.ReadPatchWebPort(file));
+        }
+        finally { if (File.Exists(file)) File.Delete(file); }
+    }
 }

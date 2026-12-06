@@ -758,6 +758,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_112d64cc9b85" xml:space="preserve">
     <value>Fetching …</value>
   </data>
+  <data name="Text_112ec78ad03d" xml:space="preserve">
+    <value>Sacred Orb</value>
+  </data>
   <data name="Text_11664b556d64" xml:space="preserve">
     <value>How often data/mods/playerbots/logs/status.txt and data/mods/playerbots/bots.json are rewritten.</value>
   </data>
@@ -1217,6 +1220,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_1ba974cbad36" xml:space="preserve">
     <value>Import a filter</value>
+  </data>
+  <data name="Text_1bbbab1ce267" xml:space="preserve">
+    <value>Exalted Orb</value>
   </data>
   <data name="Text_1bcd7cf47289" xml:space="preserve">
     <value>Found {0} on this PC.</value>
@@ -1774,6 +1780,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2805fc43d2b5" xml:space="preserve">
     <value>Alchemy</value>
   </data>
+  <data name="Text_280831956465" xml:space="preserve">
+    <value>Ancient Orb</value>
+  </data>
   <data name="Text_28086de87a08" xml:space="preserve">
     <value>Loot filter beam</value>
   </data>
@@ -2214,6 +2223,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_316e8e8cbc2d" xml:space="preserve">
     <value>Choose a backup to inspect its source and mod history.</value>
+  </data>
+  <data name="Text_317b32c14369" xml:space="preserve">
+    <value>normal</value>
   </data>
   <data name="Text_318fae23f2ff" xml:space="preserve">
     <value>Not switched: the servers did not stop.</value>
@@ -2671,6 +2683,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3be0feca7417" xml:space="preserve">
     <value>Ask each time</value>
+  </data>
+  <data name="Text_3be7a505483c" xml:space="preserve">
+    <value>magic</value>
   </data>
   <data name="Text_3bf95cac512b" xml:space="preserve">
     <value>{0} mods · {1}
@@ -3306,6 +3321,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4ac147b602c9" xml:space="preserve">
     <value>Connect your checkout</value>
   </data>
+  <data name="Text_4ac7c0534db1" xml:space="preserve">
+    <value>Fracturing Orb</value>
+  </data>
   <data name="Text_4afea6a9cacf" xml:space="preserve">
     <value>Run setup guide…</value>
   </data>
@@ -3542,6 +3560,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_5010cae2d615" xml:space="preserve">
     <value>Waypoint downloads the new version and restarts; the servers and the game keep running.</value>
+  </data>
+  <data name="Text_50270c12c086" xml:space="preserve">
+    <value>rare</value>
   </data>
   <data name="Text_502c65a190a0" xml:space="preserve">
     <value>Settings support unavailable</value>
@@ -3857,6 +3878,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_57554df35355" xml:space="preserve">
     <value>Install &amp; enable LECE</value>
+  </data>
+  <data name="Text_575cbeca56f3" xml:space="preserve">
+    <value>Awakened Sextant</value>
   </data>
   <data name="Text_5774139d115b" xml:space="preserve">
     <value>Lieutenants</value>
@@ -5197,6 +5221,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_771a8ae3eeda" xml:space="preserve">
     <value>Waiting for game</value>
   </data>
+  <data name="Text_773365508f09" xml:space="preserve">
+    <value>Orb of Annulment</value>
+  </data>
   <data name="Text_7743ce348d92" xml:space="preserve">
     <value>draft</value>
   </data>
@@ -5557,6 +5584,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7f8ba52ba5d8" xml:space="preserve">
     <value>The ready-to-play release (recommended)</value>
   </data>
+  <data name="Text_7fb7c720c0fb" xml:space="preserve">
+    <value>Chaos Orb</value>
+  </data>
   <data name="Text_7fc4ec9a335c" xml:space="preserve">
     <value>The LECE archive contains more than {0} files.</value>
   </data>
@@ -5703,6 +5733,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8394eb5df7cd" xml:space="preserve">
     <value>Level {0} {1} · {2} items · {3} gems · {4} passives · {5} warning(s). Backup saved.</value>
+  </data>
+  <data name="Text_839e88e8238a" xml:space="preserve">
+    <value>Divine Orb</value>
   </data>
   <data name="Text_83b12c2216ef" xml:space="preserve">
     <value>Clear</value>
@@ -6710,6 +6743,9 @@ Dependencies: {3}
   </data>
   <data name="Text_9a2ad8cb272e" xml:space="preserve">
     <value>Deleted {0} saved items</value>
+  </data>
+  <data name="Text_9a2f128f7f18" xml:space="preserve">
+    <value>Hinekora's Lock</value>
   </data>
   <data name="Text_9a3cdf338f34" xml:space="preserve">
     <value>Bring your characters to the release?</value>
@@ -8406,6 +8442,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_c0025cda19a2" xml:space="preserve">
     <value>The server checkout's branch ({0}): click to switch it</value>
   </data>
+  <data name="Text_c0074e738438" xml:space="preserve">
+    <value>Mirror of Kalandra</value>
+  </data>
   <data name="Text_c02af3329071" xml:space="preserve">
     <value>Rename account</value>
   </data>
@@ -8516,6 +8555,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_c26e08cb5927" xml:space="preserve">
     <value>Could not read this mod's settings: </value>
+  </data>
+  <data name="Text_c2720445a452" xml:space="preserve">
+    <value>unique</value>
   </data>
   <data name="Text_c285bfca43e4" xml:space="preserve">
     <value>{0} already exists.</value>
@@ -8987,6 +9029,9 @@ Client: {2}</value>
   </data>
   <data name="Text_cdb1c7356ce5" xml:space="preserve">
     <value>Deepwater</value>
+  </data>
+  <data name="Text_cdc36893b924" xml:space="preserve">
+    <value>Veiled Chaos Orb</value>
   </data>
   <data name="Text_cdd181261fc4" xml:space="preserve">
     <value>Checking the upstream extraction manifest; missing or outdated data will be generated.</value>

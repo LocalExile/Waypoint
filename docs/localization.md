@@ -14,7 +14,7 @@ Windows display language.
 
 The official mod catalog's titles, summaries and settings (including their descriptions, units and choices) use the same
 resources in Browse, My Mods and each mod's page. The same resources cover shipped module names, descriptions and
-settings in Modules and Leagues. The saved setting names and choice values are the ones in the manifest's schema.
+settings in Modules and Leagues. The saved setting names and choice values are the ones in the manifest's schema. Free-text map keys (such as currency item names) display translated when known and round-trip back to their canonical English keys when saved (`L.Source`).
 
 ## Implementation
 

@@ -39,6 +39,26 @@ public sealed class L : INotifyPropertyChanged
         string format = Resources.GetString(ResourceKey(source), Current.Culture) ?? source;
         return arguments.Length == 0 ? format : string.Format(Current.Culture, format, arguments);
     }
+    /// <summary>The English source text behind shown text. A mod's own data (an item name in a map setting, a monster id)
+    /// is only shown translated, so what a text box holds comes back to the canonical source when saved.</summary>
+    public static string Source(string shown, string source = "")
+    {
+        if (shown == source) return source;
+        if (source.Length > 0 && shown == Text(source)) return source;
+        if (Current.Language == "en") return shown;
+        return Shown.TryGetValue(shown, out var original) ? original : shown;
+    }
+    static volatile Dictionary<string, string>? _shownCache;
+    static Dictionary<string, string> Shown => _shownCache ??= BuildShown();
+    static Dictionary<string, string> BuildShown()
+    {
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (Resources.GetResourceSet(CultureInfo.InvariantCulture, true, false) is not { } english) return found;
+        foreach (System.Collections.DictionaryEntry entry in english)
+            if (entry.Key is string name && entry.Value is string source && Resources.GetString(name, Current.Culture) is { } shown)
+                found.TryAdd(shown, source);
+        return found;
+    }
     // These are presentation wrappers around the adapter's stable English contract. Captured
     // paths, process IDs, mod IDs and raw compiler/runtime diagnostics are never rewritten.
     static readonly (string Pattern, string Format)[] Descriptions =
@@ -100,6 +120,7 @@ public sealed class L : INotifyPropertyChanged
         CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = Culture;
         if (Language == selected) return;
         Language = selected;
+        _shownCache = null;
         PropertyChanged?.Invoke(this, new("Item[]"));
         PropertyChanged?.Invoke(this, new(nameof(Language)));
     }
