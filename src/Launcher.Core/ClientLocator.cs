@@ -15,7 +15,7 @@ public enum ClientKind { Ready, Standalone, Steam, Unsupported }
 /// <param name="Build">The build's name when it is one Waypoint knows (<see cref="ClientLocator.BuildOf"/>).</param>
 /// <param name="SteamIndexSha256">For a client whose game files are Steam's loose ones, prepared or not: the SHA-256 of
 /// its <c>Bundles2/_.index.bin</c>, by which LocalExile knows whose build they are. Null for a standalone client.</param>
-public sealed record FoundClient(string Folder, ClientKind Kind, long Bytes, bool? KnownBuild, string? Build = null, string? SteamIndexSha256 = null)
+public sealed record FoundClient(string Folder, ClientKind Kind, long Bytes, bool? KnownBuild, string? Build = null, string? SteamIndexSha256 = null, string? DetectedVersion = null)
 {
     public string Summary => L.Text(Kind switch
     {
@@ -24,6 +24,7 @@ public sealed record FoundClient(string Folder, ClientKind Kind, long Bytes, boo
         ClientKind.Steam => "Client from Steam",
         _ => "LocalExile cannot use this install",
     }) + (Bytes > 0 ? $" · {Bytes / 1e9:0.#} GB" : "") + (Build is not null ? " · " + Build
+        : DetectedVersion is not null ? " · " + L.Text("{0} (unsupported — needs {1})", DetectedVersion, string.Join(" / ", ClientLocator.Current))
         : KnownBuild == false ? " · " + L.Text("Unsupported version (needs {0})", string.Join(" / ", ClientLocator.Current)) : "");
     public bool Usable => Kind != ClientKind.Unsupported;
     /// <summary>Whether the folder has a usable layout AND a known client version LocalExile supports.</summary>
@@ -194,14 +195,85 @@ public static class ClientLocator
             : null;
 
     static readonly Dictionary<(string, long, DateTime), string> Identified = [];
+    static readonly Dictionary<(string, long, DateTime), string> TaggedVersions = [];
 
     /// <summary>Anything this large is a game executable; the official launcher that can sit under the same name is well
     /// under a megabyte. (LocalExile's own check draws the same line.)</summary>
     const long GameExecutableSize = 16 << 20;
 
+    /// <summary>Reads the Path of Exile version tag (<c>/tags/3.30.0e</c>) embedded in a game executable so unknown/newer
+    /// builds can be named without a hardcoded hash table. Cached by path, size and time.</summary>
+    public static string? DetectedVersionOf(string folder)
+    {
+        foreach (string name in new[] { "PathOfExile.exe", "PathOfExileSteam.exe", "Game.exe" })
+        {
+            string executable = Path.Combine(folder, name);
+            try
+            {
+                var file = new FileInfo(executable);
+                if (!file.Exists || file.Length < GameExecutableSize) continue;
+                var key = (file.FullName, file.Length, file.LastWriteTimeUtc);
+                string? tag;
+                lock (TaggedVersions) TaggedVersions.TryGetValue(key, out tag);
+                if (tag is null)
+                {
+                    tag = ReadVersionTag(executable) ?? "";
+                    lock (TaggedVersions) TaggedVersions[key] = tag;
+                }
+                if (tag.Length > 0) return tag;
+                // A full-sized PathOfExile.exe / PathOfExileSteam.exe is authoritative; never fall through to a stale Game.exe.
+                if (name != "Game.exe") return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        }
+        return null;
+    }
+
+    static string? ReadVersionTag(string executable)
+    {
+        ReadOnlySpan<byte> needle = "/tags/"u8;
+        const int chunkSize = 1 << 20;
+        const int overlap = 64;
+        byte[] buffer = new byte[chunkSize + overlap];
+        using var stream = new FileStream(executable, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        int carry = 0;
+        while (true)
+        {
+            int read = stream.Read(buffer, carry, chunkSize);
+            if (read == 0) break;
+            int total = carry + read;
+            var span = buffer.AsSpan(0, total);
+            int pos = 0;
+            while (pos < span.Length)
+            {
+                int found = span[pos..].IndexOf(needle);
+                if (found < 0) break;
+                int index = pos + found;
+                // Require NUL (or start of buffer) immediately before "/tags/" to match exact embedded build tag strings.
+                if (index == 0 || span[index - 1] == 0)
+                {
+                    int start = index + needle.Length;
+                    int end = start;
+                    while (end < span.Length && end - start < 24 && span[end] != 0) end++;
+                    if (end < span.Length && span[end] == 0 && end > start)
+                    {
+                        string candidate = System.Text.Encoding.ASCII.GetString(span[start..end]);
+                        if (Regex.IsMatch(candidate, @"\A\d{1,2}\.\d{1,3}\.\d{1,3}[a-z0-9._-]{0,10}\z"))
+                            return candidate;
+                    }
+                }
+                pos = index + needle.Length;
+            }
+            carry = Math.Min(overlap, total);
+            Buffer.BlockCopy(buffer, total - carry, buffer, 0, carry);
+        }
+        return null;
+    }
+
     /// <summary>The build's name, "" for an executable of no known build, null when there is none or it cannot be read. A
-    /// checkout's PathOfExile.exe can be the small launcher, so Game.exe is read too, and a Steam install's game is
-    /// PathOfExileSteam.exe. Remembered by path, size and time.</summary>
+    /// checkout's PathOfExile.exe can be the small launcher, so Game.exe is read when PathOfExile.exe is absent or smaller
+    /// than <see cref="GameExecutableSize"/>; a full-sized PathOfExile.exe or PathOfExileSteam.exe is authoritative so a
+    /// stale leftover Game.exe never masks an updated client. Remembered by path, size and time.</summary>
     static string? Identify(string folder)
     {
         bool any = false;
@@ -232,6 +304,8 @@ public static class ClientLocator
                     lock (Identified) Identified[key] = build;
                 }
                 if (build.Length > 0) return build;
+                // A full game binary (e.g. retail 3.30 PathOfExile.exe) is authoritative: do not fall through to a stale Game.exe.
+                if (name != "Game.exe" && file.Length >= GameExecutableSize) return "";
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         }
@@ -252,6 +326,7 @@ public static class ClientLocator
                 using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 string hash = Convert.ToHexStringLower(SHA256.HashData(stream));
                 if (builds.FirstOrDefault(b => b.ExecutableSha256 == hash) is { } build) return build;
+                if (name != "Game.exe") return null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
@@ -403,8 +478,10 @@ public static class ClientLocator
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         // A Steam install's game files are loose: the folder's own size, which is what a copy of it takes.
         if (!archive && kind != ClientKind.Unsupported) bytes = ClientVersions.SizeOf(folder);
+        string? build = kind == ClientKind.Unsupported ? null : BuildOf(folder);
+        string? detected = kind == ClientKind.Unsupported || build is not null ? null : DetectedVersionOf(folder);
         return new(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), kind, bytes, kind == ClientKind.Unsupported ? null : IsKnownBuild(folder),
-            kind == ClientKind.Unsupported ? null : BuildOf(folder), kind == ClientKind.Unsupported ? null : SteamIndexOf(folder));
+            build, kind == ClientKind.Unsupported ? null : SteamIndexOf(folder), detected);
     }
 
     /// <summary>The usual places first (other checkouts' clients, what the installers recorded, the default folders), then a

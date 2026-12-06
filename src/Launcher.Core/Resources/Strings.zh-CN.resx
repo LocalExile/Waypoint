@@ -488,6 +488,9 @@
   <data name="Text_0aa2be2a39a2" xml:space="preserve">
     <value>安装未完成</value>
   </data>
+  <data name="Text_0ab854117be1" xml:space="preserve">
+    <value>已忽略此电脑上的 Path of Exile {0}（LocalExile 需要 {1}）。</value>
+  </data>
   <data name="Text_0accac4403f2" xml:space="preserve">
     <value>连线模式为 {0}：服务器支持，但推荐使用预测模式</value>
   </data>
@@ -610,6 +613,9 @@
   </data>
   <data name="Text_0c7f86506b86" xml:space="preserve">
     <value>安装依赖项</value>
+  </data>
+  <data name="Text_0c923e130461" xml:space="preserve">
+    <value>未找到兼容的 {0} 客户端。已忽略 Path of Exile {1}。</value>
   </data>
   <data name="Text_0c9b18bb8669" xml:space="preserve">
     <value>选择一条规则，以更改其物品的外观和声音。</value>
@@ -1635,6 +1641,9 @@
   <data name="Text_2216ae5bf9d3" xml:space="preserve">
     <value>链接：正在使用的文件夹会从此客户端所在的文件夹运行游戏。不复制任何内容。LocalExile 会更改其中的文件，而那里的 Path of Exile 更新可能会破坏这个 LocalExile。</value>
   </data>
+  <data name="Text_222212b8df6e" xml:space="preserve">
+    <value>无法连接到 Steam。请检查网络连接，然后点击“重新生成”重试。</value>
+  </data>
   <data name="Text_223e64b8fc5b" xml:space="preserve">
     <value>首次使用时会自动查找。你也可以在这里重新搜索。</value>
   </data>
@@ -2217,6 +2226,9 @@
   </data>
   <data name="Text_2d0b83afa9d2" xml:space="preserve">
     <value>此副本已关闭模组</value>
+  </data>
+  <data name="Text_2d1e3645565d" xml:space="preserve">
+    <value>已取消 Steam 登录。点击“继续”重试，或点击“返回”选择其他方式。</value>
   </data>
   <data name="Text_2d27604639ed" xml:space="preserve">
     <value>调整金司马区冶炼工将已开采矿石炼成金属条的速度。</value>
@@ -2975,6 +2987,9 @@
   </data>
   <data name="Text_3d1e378e3637" xml:space="preserve">
     <value>游戏内模式关联与组合（{0}）</value>
+  </data>
+  <data name="Text_3d20ce7b8789" xml:space="preserve">
+    <value>{0}（不支持 — 需要 {1}）</value>
   </data>
   <data name="Text_3d246cebf3ac" xml:space="preserve">
     <value>切换完成。</value>
@@ -6037,6 +6052,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>搜索分支名称、PR 标题、作者或提交哈希</value>
   </data>
+  <data name="Text_7fe8f088bca8" xml:space="preserve">
+    <value>正在校验已下载文件 · {0}</value>
+  </data>
   <data name="Text_7fefa2a00ff5" xml:space="preserve">
     <value>{0}（不显示）</value>
   </data>
@@ -7677,6 +7695,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a2e20a335700" xml:space="preserve">
     <value>删除账号</value>
+  </data>
+  <data name="Text_a2e2aaad7f17" xml:space="preserve">
+    <value>不支持 Path of Exile {0}。LocalExile 需要 {1}。</value>
   </data>
   <data name="Text_a2eb75051e19" xml:space="preserve">
     <value>Client 是指向 {0} 的链接，而不是副本。LocalExile 会修改该文件夹中的文件，而且那里的流放之路一旦更新，就可能导致这个 LocalExile 无法运行。使用独立副本可以避免这两个问题。</value>

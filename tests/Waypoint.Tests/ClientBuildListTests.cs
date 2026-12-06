@@ -195,4 +195,35 @@ public class ClientBuildListTests : IDisposable
         Assert.False(ClientLocator.IsSupportedClient(olderStandalone, supported, listed, allowOlderStandalone: false));
         Assert.True(ClientLocator.IsSupportedClient(olderStandalone, supported, listed, allowOlderStandalone: true));
     }
+
+    [Fact]
+    public void Full_sized_PathOfExile_is_authoritative_over_stale_Game_exe_and_exposes_embedded_version_tag()
+    {
+        ClientLocator.BuildOverride = null;
+        string client = Path.Combine(_top, "UpdatedTo330");
+        Directory.CreateDirectory(client);
+
+        // Stale known 3.29.3z Game.exe left behind beside an updated 3.30.0e PathOfExile.exe.
+        byte[] oldGame = new byte[17 << 20];
+        oldGame[0] = 0x4d;
+        oldGame[1] = 0x5a;
+        oldGame[^1] = 0x11;
+        File.WriteAllBytes(Path.Combine(client, "Game.exe"), oldGame);
+        ClientLocator.Learn([new("3.29.3y", "stale build", Convert.ToHexStringLower(SHA256.HashData(oldGame)))]);
+        Assert.Equal("3.29.3y", ClientLocator.BuildOf(client));
+
+        // Adding a small (< 16 MB) launcher PathOfExile.exe still falls back to Game.exe.
+        File.WriteAllBytes(Path.Combine(client, "PathOfExile.exe"), new byte[512 * 1024]);
+        Assert.Equal("3.29.3y", ClientLocator.BuildOf(client));
+
+        // Replacing PathOfExile.exe with a full-sized (>= 16 MB) 3.30.0e binary overrides stale Game.exe.
+        byte[] retail330 = new byte[17 << 20];
+        retail330[0] = 0x4d;
+        retail330[1] = 0x5a;
+        byte[] tag = System.Text.Encoding.ASCII.GetBytes("\0/tags/3.30.0e\0");
+        Buffer.BlockCopy(tag, 0, retail330, 1 << 20, tag.Length);
+        File.WriteAllBytes(Path.Combine(client, "PathOfExile.exe"), retail330);
+        Assert.Null(ClientLocator.BuildOf(client));
+        Assert.Equal("3.30.0e", ClientLocator.DetectedVersionOf(client));
+    }
 }

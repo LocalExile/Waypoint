@@ -25,18 +25,17 @@ static class FirstStart
                 root = question.Chosen;
                 SessionLog.Current?.Write(root is null ? "Answer: the setup guide" : "Answer: " + root);
             }
-            if (root is null)
+            while (root is null)
             {
                 var guide = new SetupWizard();
                 await Ui.ShowAsync(guide, null);
                 root = guide.Checkout;
-                if (root is null && guide.Skipped)
-                {
-                    var chooser = new CheckoutDialog(null, app.Settings.ServerPath);
-                    await Ui.ShowAsync(chooser, null);
-                    root = chooser.Chosen;
-                }
                 if (root is not null && guide.CreateAccountNext) app.Settings.CreateAccountOnStart = true;
+                if (root is not null || !guide.Skipped) break;
+                var chooser = new CheckoutDialog(null, app.Settings.ServerPath, allowSetup: true);
+                await Ui.ShowAsync(chooser, null);
+                root = chooser.Chosen;
+                if (root is null && !chooser.OpenSetup) break;
             }
             if (root is null) { desktop.Shutdown(0); return; }
             app.Open(root);

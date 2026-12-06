@@ -488,6 +488,9 @@
   <data name="Text_0aa2be2a39a2" xml:space="preserve">
     <value>Настройка не завершена</value>
   </data>
+  <data name="Text_0ab854117be1" xml:space="preserve">
+    <value>Пропущена Path of Exile {0} на этом ПК (LocalExile требует {1}).</value>
+  </data>
   <data name="Text_0accac4403f2" xml:space="preserve">
     <value>режим работы сети {0}: обслуживается, но предпочтителен «Рассинхронизация»</value>
   </data>
@@ -610,6 +613,9 @@
   </data>
   <data name="Text_0c7f86506b86" xml:space="preserve">
     <value>Установить зависимость</value>
+  </data>
+  <data name="Text_0c923e130461" xml:space="preserve">
+    <value>Совместимый клиент {0} не найден. Path of Exile {1} пропущена.</value>
   </data>
   <data name="Text_0c9b18bb8669" xml:space="preserve">
     <value>Выберите правило, чтобы изменить вид и звук его предметов.</value>
@@ -1635,6 +1641,9 @@
   <data name="Text_2216ae5bf9d3" xml:space="preserve">
     <value>Ссылка: используемая папка запускает игру из папки этого клиента. Ничего не копируется. LocalExile изменяет в ней файлы, а обновление Path of Exile в ней может сломать этот LocalExile.</value>
   </data>
+  <data name="Text_222212b8df6e" xml:space="preserve">
+    <value>Не удалось подключиться к Steam. Проверьте интернет и нажмите «Новый код».</value>
+  </data>
   <data name="Text_223e64b8fc5b" xml:space="preserve">
     <value>При первом запуске выполняется автоматический поиск. Здесь можно запустить его повторно.</value>
   </data>
@@ -2217,6 +2226,9 @@
   </data>
   <data name="Text_2d0b83afa9d2" xml:space="preserve">
     <value>Моды отключены для этой копии</value>
+  </data>
+  <data name="Text_2d1e3645565d" xml:space="preserve">
+    <value>Вход в Steam отменён. Нажмите «Продолжить» для повторной попытки или «Назад» для другого варианта.</value>
   </data>
   <data name="Text_2d27604639ed" xml:space="preserve">
     <value>Изменяет скорость переплавки добытой руды в слитки в Кингсмарше.</value>
@@ -2975,6 +2987,9 @@
   </data>
   <data name="Text_3d1e378e3637" xml:space="preserve">
     <value>Связи и сочетания режимов в игре ({0})</value>
+  </data>
+  <data name="Text_3d20ce7b8789" xml:space="preserve">
+    <value>{0} (не поддерживается — нужна {1})</value>
   </data>
   <data name="Text_3d246cebf3ac" xml:space="preserve">
     <value>Переключение завершено.</value>
@@ -6037,6 +6052,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Поиск по веткам, заголовкам PR, авторам или хешам коммитов</value>
   </data>
+  <data name="Text_7fe8f088bca8" xml:space="preserve">
+    <value>Проверка скачанных файлов · {0}</value>
+  </data>
   <data name="Text_7fefa2a00ff5" xml:space="preserve">
     <value>{0} (не отображается)</value>
   </data>
@@ -7677,6 +7695,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a2e20a335700" xml:space="preserve">
     <value>Удалить аккаунт</value>
+  </data>
+  <data name="Text_a2e2aaad7f17" xml:space="preserve">
+    <value>Path of Exile {0} не поддерживается. LocalExile требует {1}.</value>
   </data>
   <data name="Text_a2eb75051e19" xml:space="preserve">
     <value>Client — это ссылка на {0}, а не копия. LocalExile изменяет файлы в этой папке, и обновление Path of Exile в ней может сломать этот LocalExile. Отдельная копия защищает и от того, и от другого.</value>

@@ -181,6 +181,7 @@ public partial class MainWindow : Window
         ReleasesView.CheckRequested += () => _ = CheckForUpdates(manual: true);
         ReleasesView.ChangeFolderRequested += Setup.ChangeFolder;
         Folders.NewCopyRequested += Setup.SetUpNewCopy;
+        Folders.SetupGuideRequested += Setup.SetUpRelease;
         // The choice page's "Use Advanced mode": this copy is shown in Advanced mode from now on. The choice made on a
         // release (Developer Mode, Simple or Advanced) is not touched.
         PlayView.AdvancedRequested += () =>

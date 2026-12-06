@@ -162,7 +162,7 @@ public static class SetupSequence
                 changed(i, SetupState.Stopped, "");
                 return SetupOutcome.Stopped;
             }
-            catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException or Win32Exception or ArgumentException)
+            catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException or Win32Exception or ArgumentException or System.Net.Http.HttpRequestException)
             {
                 changed(i, SetupState.Failed, e.Message);
                 return SetupOutcome.Failed;

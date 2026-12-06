@@ -215,7 +215,7 @@
           <TextBlock x:Name="RunTitle" DockPanel.Dock="Top" Classes="page" />
           <TextBlock x:Name="RunStatus" DockPanel.Dock="Top" Classes="note" Margin="0,4,0,8" />
           <Button x:Name="OpenSteamStoreButton" DockPanel.Dock="Top" Click="OpenSteamStoreClicked" HorizontalAlignment="Left" Margin="0,0,0,8" IsVisible="False" />
-          <Expander x:Name="Details" DockPanel.Dock="Bottom" IsExpanded="False" Margin="0,8,0,0" HorizontalAlignment="Stretch">
+          <Expander x:Name="Details" DockPanel.Dock="Bottom" IsExpanded="False" Expanded="DetailsExpanded" Margin="0,8,0,0" HorizontalAlignment="Stretch">
             <TextBox x:Name="Log" Height="120" IsReadOnly="True" AcceptsReturn="True" FontFamily="monospace" FontSize="11.5" TextWrapping="NoWrap"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" />
           </Expander>

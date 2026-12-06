@@ -243,6 +243,9 @@ public class ClientVersionsTests : IDisposable
         var progress = SteamDownload.Read(@" 03.86% F:\LocalExile\Client\D3D12\d3d12SDKLayers.dll");
         Assert.Equal((SteamLineKind.Progress, 3.86, @"F:\LocalExile\Client\D3D12\d3d12SDKLayers.dll"), (progress.Kind, progress.Percent, progress.File));
         Assert.Equal(100, SteamDownload.Read(@"100.00% F:\LocalExile\Client\PathOfExileSteam.exe").Percent);
+        var validating = SteamDownload.Read(@"Validating F:\LocalExile\Client\FMOD\Desktop\sound.bank");
+        Assert.Equal((SteamLineKind.Validating, @"F:\LocalExile\Client\FMOD\Desktop\sound.bank"), (validating.Kind, validating.File));
+        Assert.Equal(SteamLineKind.Validating, SteamDownload.Read(@"Pre-allocating F:\LocalExile\Client\Bundles2\foo.bin").Kind);
         Assert.Equal(SteamLineKind.NotAvailable, SteamDownload.Read("App 238960 (Path of Exile) is not available from this account.").Kind);
         Assert.Equal(SteamLineKind.SignInNeeded, SteamDownload.Read("Access token was rejected (InvalidPassword).").Kind);
         Assert.Equal(SteamLineKind.CodeStart, SteamDownload.Read("Use the Steam Mobile App to sign in with this QR code:").Kind);
@@ -264,6 +267,8 @@ public class ClientVersionsTests : IDisposable
     {
         Assert.Null(SteamDownload.ForLog("        " + new string('\u2588', 40), null));
         Assert.Null(SteamDownload.ForLog(" 50.00% file.dll", null));
+        Assert.Null(SteamDownload.ForLog(@"Validating F:\LocalExile\Client\FMOD\Desktop\sound.bank", null));
+        Assert.Null(SteamDownload.ForLog(@"Pre-allocating F:\LocalExile\Client\Bundles2\foo.bin", null));
         Assert.Equal("Success! Next time you can login with -username <account> -remember-password instead of -qr.",
             SteamDownload.ForLog("Success! Next time you can login with -username some_name -remember-password instead of -qr.", null));
         Assert.Equal("Logging '<account>' into Steam3...", SteamDownload.ForLog("Logging 'some_name' into Steam3...", "some_name"));

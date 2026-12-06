@@ -488,6 +488,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0aa2be2a39a2" xml:space="preserve">
     <value>Setup did not finish</value>
   </data>
+  <data name="Text_0ab854117be1" xml:space="preserve">
+    <value>Ignored Path of Exile {0} on this PC (LocalExile requires {1}).</value>
+  </data>
   <data name="Text_0accac4403f2" xml:space="preserve">
     <value>network mode {0}: served, but Predictive is preferred</value>
   </data>
@@ -610,6 +613,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0c7f86506b86" xml:space="preserve">
     <value>Install dependency</value>
+  </data>
+  <data name="Text_0c923e130461" xml:space="preserve">
+    <value>No compatible {0} client found. Path of Exile {1} was ignored.</value>
   </data>
   <data name="Text_0c9b18bb8669" xml:space="preserve">
     <value>Choose a rule to change how its items look and sound.</value>
@@ -1635,6 +1641,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_2216ae5bf9d3" xml:space="preserve">
     <value>Link: the folder in use runs the game from this client's folder. Nothing is copied. LocalExile changes files there, and a Path of Exile update there can break this LocalExile.</value>
   </data>
+  <data name="Text_222212b8df6e" xml:space="preserve">
+    <value>Could not connect to Steam. Check your internet connection and click New code to try again.</value>
+  </data>
   <data name="Text_223e64b8fc5b" xml:space="preserve">
     <value>Automatic lookup runs on first use. You can also search again here.</value>
   </data>
@@ -2217,6 +2226,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2d0b83afa9d2" xml:space="preserve">
     <value>Mods are off for this checkout</value>
+  </data>
+  <data name="Text_2d1e3645565d" xml:space="preserve">
+    <value>Steam sign-in was cancelled. Click Continue to try again, or Back to choose another option.</value>
   </data>
   <data name="Text_2d27604639ed" xml:space="preserve">
     <value>Scales how fast Kingsmarch smelters convert mined ore into bars.</value>
@@ -2975,6 +2987,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3d1e378e3637" xml:space="preserve">
     <value>In-game mode links and combinations ({0})</value>
+  </data>
+  <data name="Text_3d20ce7b8789" xml:space="preserve">
+    <value>{0} (unsupported — needs {1})</value>
   </data>
   <data name="Text_3d246cebf3ac" xml:space="preserve">
     <value>Switch completed.</value>
@@ -6037,6 +6052,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Search branch names, PR titles, authors or commit hashes</value>
   </data>
+  <data name="Text_7fe8f088bca8" xml:space="preserve">
+    <value>Validating existing files · {0}</value>
+  </data>
   <data name="Text_7fefa2a00ff5" xml:space="preserve">
     <value>{0} (not shown)</value>
   </data>
@@ -7677,6 +7695,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a2e20a335700" xml:space="preserve">
     <value>Delete account</value>
+  </data>
+  <data name="Text_a2e2aaad7f17" xml:space="preserve">
+    <value>Path of Exile {0} is not supported. LocalExile requires {1}.</value>
   </data>
   <data name="Text_a2eb75051e19" xml:space="preserve">
     <value>Client is a link to {0}, not a copy. LocalExile changes files in that folder, and a Path of Exile update there can break this LocalExile. A separate copy is safe from both.</value>

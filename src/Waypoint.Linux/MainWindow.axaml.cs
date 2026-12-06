@@ -154,6 +154,7 @@ public partial class MainWindow : Window
         ReleasesView.ChangeFolderRequested += Setup.ChangeFolder;
         Control.ChangeFolderRequested += Setup.ChangeFolder;
         Folders.NewCopyRequested += Setup.SetUpNewCopy;
+        Folders.SetupGuideRequested += Setup.SetUpRelease;
         Folders.GameClientRequested += OpenGameClient;
         InstallView.ClientChanged += Folders.ShowCurrent;
         InstallView.ShowRequested += () => ShowSection(InstallView);

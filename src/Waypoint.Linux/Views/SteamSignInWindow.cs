@@ -56,10 +56,12 @@ sealed class SteamSignInWindow : FormWindow
     {
         _again.IsVisible = false;
         _status.Text = L.Text("Asking Steam for a code …");
+        bool shown = false;
         try
         {
             Account = await SteamDownload.SignInAsync(_tool, _build, _scratch, rows => Dispatcher.UIThread.Post(() =>
             {
+                shown = true;
                 _code.Rows = rows;
                 _code.Opacity = 1;
                 _status.Text = L.Text("Waiting for you to scan and approve …");
@@ -75,7 +77,9 @@ sealed class SteamSignInWindow : FormWindow
         }
         // The code on screen is no longer good: it stays, greyed, so the window does not jump.
         _code.Opacity = 0.15;
-        _status.Text = L.Text("Code expired. Click New code to try again.");
+        _status.Text = shown
+            ? L.Text("Code expired. Click New code to try again.")
+            : L.Text("Could not connect to Steam. Check your internet connection and click New code to try again.");
         _again.IsVisible = true;
     }
 

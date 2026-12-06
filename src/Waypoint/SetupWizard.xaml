@@ -212,7 +212,7 @@
                     <TextBlock DockPanel.Dock="Top" x:Name="RunStatus" Style="{StaticResource Caption}" Margin="0,4,0,8" />
                     <Button DockPanel.Dock="Top" x:Name="OpenSteamStoreButton" Content="{l:Loc 'Add Path of Exile to Steam Library…'}"
                             Click="OpenSteamStoreClicked" HorizontalAlignment="Left" Margin="0,0,0,8" Visibility="Collapsed" />
-                    <Expander x:Name="DetailsExpander" DockPanel.Dock="Bottom" Header="{l:Loc 'Details'}" IsExpanded="False" Margin="0,8,0,0">
+                    <Expander x:Name="DetailsExpander" DockPanel.Dock="Bottom" Header="{l:Loc 'Details'}" IsExpanded="False" Expanded="DetailsExpanded" Margin="0,8,0,0">
                         <TextBox x:Name="Log" Height="120" IsReadOnly="True" FontFamily="{StaticResource Mono}" FontSize="11.5" TextWrapping="NoWrap"
                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
                     </Expander>
