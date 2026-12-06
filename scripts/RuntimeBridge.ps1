@@ -469,7 +469,17 @@ function Build-GatewayMods([switch]$NoDependencies, [switch]$AllowRetire, [strin
     if ($AllowRetire) { Retire-RemovedManagedMods }
     if (-not (Test-Path -LiteralPath $source -PathType Container)) { return }
     Assert-Physical $source
-    $projects = @(Get-ChildItem -LiteralPath $source -Filter *.csproj -File -Recurse | Sort-Object FullName)
+    $projects = @(@(
+        foreach ($modDir in Get-ChildItem -LiteralPath $source -Directory) {
+            Assert-Physical $modDir.FullName
+            Get-ChildItem -LiteralPath $modDir.FullName -Filter *.csproj -File
+            $serverDir = Join-Path $modDir.FullName 'Server'
+            if (Test-Path -LiteralPath $serverDir -PathType Container) {
+                Assert-Physical $serverDir
+                Get-ChildItem -LiteralPath $serverDir -Filter *.csproj -File
+            }
+        }
+    ) | Sort-Object FullName)
     foreach ($project in $projects) {
         Assert-Physical $project.FullName
         Set-Stage 'Building mods' $project.BaseName

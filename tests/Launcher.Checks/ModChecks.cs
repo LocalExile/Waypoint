@@ -68,6 +68,27 @@ static class ModChecks
         check(ModCatalog.Read(confirmed).Single(m => m.Id == "alpha").Status == "Loaded (last checked)", "explicit runtime reports remain labelled as last checked");
         check(ModCatalog.Read(stopped with { ModEnvironment = new(true, folder, false) }).Single(m => m.Id == "alpha").Status == "Mods disabled globally", "global mods-off is separate from an individual saved enable choice");
 
+        // Mods using the Server/ subfolder layout (project mod in Mods/Source/<id>/Server/ and script mod in Mods/Binaries/<id>/Server/).
+        string srvSource = Path.Combine(root, "Mods", "Source", "srvproj");
+        Directory.CreateDirectory(Path.Combine(srvSource, "Server"));
+        File.WriteAllText(Path.Combine(srvSource, "mod.json"), "{\"id\":\"srvproj\",\"version\":\"1.0.0\"}");
+        File.WriteAllBytes(Path.Combine(srvSource, "icon.png"), [0x89, 0x50, 0x4E, 0x47]);
+        File.WriteAllText(Path.Combine(srvSource, "Server", "SrvProj.csproj"), "<Project />");
+        string srvScript = Path.Combine(folder, "srvscript");
+        Directory.CreateDirectory(Path.Combine(srvScript, "Server"));
+        Directory.CreateDirectory(Path.Combine(srvScript, "Client"));
+        File.WriteAllText(Path.Combine(srvScript, "mod.json"), "{\"id\":\"srvscript\",\"version\":\"1.0.0\"}");
+        File.WriteAllText(Path.Combine(srvScript, "Server", "Mod.cs"), "// server");
+        File.WriteAllText(Path.Combine(srvScript, "Client", "Client.cs"), "// client");
+        var withServerLayout = ModCatalog.Read(stopped).ToDictionary(m => m.Id);
+        check(withServerLayout["srvproj"].Project.Replace('\\', '/').EndsWith("Mods/Source/srvproj/Server/SrvProj.csproj", StringComparison.Ordinal)
+            && withServerLayout["srvproj"].IconFile.Replace('\\', '/').EndsWith("Mods/Source/srvproj/icon.png", StringComparison.Ordinal)
+            && ModCatalog.SourceModRoot(root, withServerLayout["srvproj"].Project).Replace('\\', '/').EndsWith("Mods/Source/srvproj", StringComparison.Ordinal)
+            && withServerLayout["srvscript"].IsScript && withServerLayout["srvscript"].Fingerprint.Length == 64,
+            "Server/ subfolder layout is recognized for source project mods (with root icon), and binary script mods");
+        Directory.Delete(srvSource, recursive: true);
+        Directory.Delete(srvScript, recursive: true);
+
         string database = Path.Combine(root, "data", "saves.db");
         string backup = Path.Combine(BackupCatalog.DirectoryFor(database), "20261030-000000-1234abcd");
         string store = BackupCatalog.DirectoryFor(database);

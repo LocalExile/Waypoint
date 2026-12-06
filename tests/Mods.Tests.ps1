@@ -121,6 +121,22 @@ try {
     Reset-Startup
     Start-Services $script:snapshot @('Gateway')
     Check ($script:events.Contains('start:Gateway')) 'correcting a failed mod allows the same startup path to recover'
+
+    $gamma = At 'Mods/Source/gamma'
+    New-Item -ItemType Directory -Path (Join-Path $gamma 'Server'), (Join-Path $gamma 'Client') -Force | Out-Null
+    @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputPath>../../../Binaries/gamma/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../../../src/GameServer.Modding/GameServer.Modding.csproj" Private="false"/><None Include="../mod.json" Link="mod.json" CopyToOutputDirectory="PreserveNewest"/></ItemGroup>
+</Project>
+"@ | Set-Content -LiteralPath (Join-Path $gamma 'Server/gamma.csproj')
+    Set-Content -LiteralPath (Join-Path $gamma 'mod.json') -Value '{"id":"gamma","enabled":false}'
+    Set-Content -LiteralPath (Join-Path $gamma 'Server/Mod.cs') -Value 'public class GammaMod : ModApi {}'
+    Set-Content -LiteralPath (Join-Path $gamma 'Client/gamma.Client.csproj') -Value '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'
+    Set-Content -LiteralPath (Join-Path $gamma 'Client/Client.cs') -Value '#error Client project must not be built by Build-GatewayMods'
+    Reset-Startup
+    Start-Services $script:snapshot @('Gateway')
+    Check ($script:events.Contains('build:gamma') -and -not $script:events.Contains('build:gamma.Client') -and (Test-Path -LiteralPath (At 'Mods/Binaries/gamma/gamma.dll'))) 'Server/ subfolder project builds and Client/ subfolder project is ignored during Gateway startup'
     Write-Host "$script:passed mod startup checks passed."
 } finally {
     Set-Location -LiteralPath $oldLocation.Path

@@ -344,7 +344,7 @@ public static class ModRepository
                 Extract(zip, $"{top}/{listing.Path}/", listing.Id, folder);
             }
             File.Delete(zipPath);
-            bool project = Directory.EnumerateFiles(folder, "*.csproj").Any();
+            bool project = ModCatalog.ServerProjectsIn(folder).Any();
             Check(folder, listing.Id, needsAssembly: false);
             return new(listing.Id, listing.Version, folder, project ? "Source" : "Binaries");
         }
@@ -381,7 +381,7 @@ public static class ModRepository
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(file, target);
             }
-            bool project = Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.csproj").Any();
+            bool project = ModCatalog.ServerProjectsIn(folder).Any();
             Check(folder, id, needsAssembly: !project);
             return new(id, ReadVersion(folder), folder, project ? "Source" : "Binaries");
         }
@@ -444,12 +444,12 @@ public static class ModRepository
     }
 
     /// <summary>A mod folder the Gateway can load: its manifest's id is the folder's, and it has its assembly or scripts
-    /// (or, for a project, a .csproj).</summary>
+    /// (or, for a project, a .csproj in root or Server/).</summary>
     internal static void Check(string folder, string id, bool needsAssembly)
     {
         string manifest = Path.Combine(folder, "mod.json");
-        bool scripts = Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.cs").Any();
-        bool project = Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.csproj").Any();
+        bool scripts = ModCatalog.ServerScriptsIn(folder).Any();
+        bool project = ModCatalog.ServerProjectsIn(folder).Any();
         if (!File.Exists(manifest))
         {
             if (scripts && !project) return;
