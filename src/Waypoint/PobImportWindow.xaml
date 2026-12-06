@@ -3,47 +3,56 @@
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
               xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
               xmlns:l="clr-namespace:Waypoint"
-              Title="{l:Loc 'Path of Building importer'}" Width="920" Height="680" MinWidth="700" MinHeight="520"
+              Title="{l:Loc 'Path of Building importer'}" Width="920" Height="720" MinWidth="700" MinHeight="560"
               WindowStartupLocation="CenterScreen">
     <DockPanel Margin="20,12,20,16">
         <!-- Top guidance -->
         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10"
                    Text="{l:Loc 'Paste a Path of Building share code, load an XML file (offline), or paste a sharing link and click Import. Creates a new character by default after backing up your saves.'}" />
 
-        <!-- Bottom target & single Import button bar -->
+        <!-- Bottom 3-line target panel & single Import button -->
         <Border DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="14,12" CornerRadius="8" BorderThickness="1"
                 Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}">
             <StackPanel>
                 <DockPanel>
                     <Button x:Name="ImportButton" DockPanel.Dock="Right" Style="{StaticResource Shell.PrimaryButton}"
-                            Click="ImportClicked" IsEnabled="False" Margin="12,0,0,0" VerticalAlignment="Center" MinWidth="110">
+                            Click="ImportClicked" IsEnabled="False" Margin="16,0,0,0" VerticalAlignment="Bottom" MinWidth="115">
                         <StackPanel Orientation="Horizontal">
                             <md:PackIcon Kind="DatabaseImportOutline" Margin="0,0,6,0" VerticalAlignment="Center" />
                             <TextBlock Text="{l:Loc 'Import'}" />
                         </StackPanel>
                     </Button>
-                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ComboBox x:Name="ModeCombo" Width="195" Margin="0,0,12,0" SelectionChanged="ModeChanged">
-                            <ComboBoxItem Content="{l:Loc 'Create new character'}" />
-                            <ComboBoxItem Content="{l:Loc 'Overwrite existing character'}" />
-                        </ComboBox>
-                        <TextBlock Text="{l:Loc 'Account'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
-                        <ComboBox x:Name="AccountCombo" Width="150" Margin="0,0,12,0" DisplayMemberPath="Name"
-                                  SelectionChanged="AccountChanged" />
 
-                        <!-- Create new character league selector (default) -->
-                        <StackPanel x:Name="CreateCharPanel" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{l:Loc 'League'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
-                            <ComboBox x:Name="LeagueCombo" Width="150" />
-                        </StackPanel>
+                    <StackPanel>
+                        <!-- Line 1: Account -->
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBlock DockPanel.Dock="Left" Text="{l:Loc 'Account:'}" Width="82" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <ComboBox x:Name="AccountCombo" Width="280" HorizontalAlignment="Left" DisplayMemberPath="Name"
+                                      SelectionChanged="AccountChanged" />
+                        </DockPanel>
 
-                        <!-- Overwrite existing character selector (optional) -->
-                        <StackPanel x:Name="OverwriteCharPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-                            <TextBlock Text="{l:Loc 'Character'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
-                            <ComboBox x:Name="CharacterCombo" Width="260" SelectionChanged="CharacterChanged" />
-                        </StackPanel>
-                    </WrapPanel>
+                        <!-- Line 2: Character ("New character..." by default, then existing characters) -->
+                        <DockPanel Margin="0,0,0,0">
+                            <TextBlock DockPanel.Dock="Left" Text="{l:Loc 'Character:'}" Width="82" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <ComboBox x:Name="CharacterCombo" Width="360" HorizontalAlignment="Left"
+                                      SelectionChanged="CharacterChanged" />
+                        </DockPanel>
+
+                        <!-- Line 3 (with space above): Name + optional League when creating new -->
+                        <DockPanel Margin="0,12,0,0">
+                            <TextBlock DockPanel.Dock="Left" Text="{l:Loc 'Name:'}" Width="82" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBox x:Name="NameBox" Width="220" MaxLength="23" TextChanged="NameChanged"
+                                         VerticalContentAlignment="Center" md:HintAssist.Hint="{l:Loc 'Leave empty to auto-name'}" />
+                                <StackPanel x:Name="LeaguePanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                                    <TextBlock Text="{l:Loc 'League:'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                                    <ComboBox x:Name="LeagueCombo" Width="150" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
                 </DockPanel>
+
                 <DockPanel x:Name="StatusRow" Margin="0,8,0,0" Visibility="Collapsed">
                     <md:PackIcon x:Name="StatusIcon" DockPanel.Dock="Left" Kind="AlertOutline"
                                  Width="16" Height="16" Margin="0,1,6,0" VerticalAlignment="Top"

@@ -10,20 +10,16 @@ namespace Waypoint;
 
 /// <summary>
 /// One-click Path of Building (PoE 1, 3.29) build importer: accepts offline share codes, XML files, or sharing URLs,
-/// automatically creates a new character by default (or overwrites a selected one) after backing up saves, displays an
-/// in-window success/failure toast, and lists color-coded warnings and errors.
+/// automatically creates a new character by default (or overwrites a selected existing one) after backing up saves,
+/// displays an in-window success/failure toast, and lists color-coded warnings and errors.
 /// </summary>
 public partial class PobImportWindow : FormWindow
 {
     sealed record IssueRow(string Tag, string Message, PackIconKind Icon, Brush Foreground, Brush Background);
-    sealed record CharacterChoice(PobCharacterInfo Info)
+    sealed record CharacterChoice(PobCharacterInfo? Info, string Label)
     {
-        public override string ToString()
-        {
-            string role = string.IsNullOrWhiteSpace(Info.Ascendancy) ? Info.Class : $"{Info.Class} ({Info.Ascendancy})";
-            string dead = Info.IsHardcoreDead ? " [Dead HC]" : "";
-            return $"{Info.Name} — Lv {Info.Level} {role} [{Info.League}]{dead}";
-        }
+        public bool IsNew => Info is null;
+        public override string ToString() => Label;
     }
 
     static readonly Brush ErrorTextBrush = new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
@@ -37,6 +33,7 @@ public partial class PobImportWindow : FormWindow
     CancellationTokenSource? _importCts;
     IReadOnlyList<PobAccountInfo> _accounts = [];
     string? _loadedFileStem;
+    bool _updatingCharacter;
     bool _busy;
 
     internal PobImportWindow(Shared shared)
@@ -45,21 +42,18 @@ public partial class PobImportWindow : FormWindow
         InitializeComponent();
         Standalone = true;
         ShowInTaskbar = true;
-        ModeCombo.SelectedIndex = 0; // Create new character by default
         _shared.Workspace.Changed += OnWorkspaceChanged;
         _shared.Monitor.Exited += OnMonitorExited;
         _shared.LiveRunning += OnLiveRunning;
         Loaded += (_, _) =>
         {
             KeepOnScreen();
-            ReloadCharacters();
-            UpdateModeUi();
-            UpdateImportAvailability();
+            ResetForm();
             _ = _shared.Workspace.RefreshAsync();
         };
         Activated += (_, _) =>
         {
-            if (!_busy && !AreServicesStopped(out _))
+            if (!_busy && !AreServicesStopped(out _, out _))
                 _ = _shared.Workspace.RefreshAsync();
         };
         Closed += (_, _) =>
@@ -73,11 +67,24 @@ public partial class PobImportWindow : FormWindow
     }
 
     string RepoRoot => Environment.CurrentDirectory;
-    bool IsCreateMode => ModeCombo.SelectedIndex != 1;
+    CharacterChoice? SelectedCharacter => CharacterCombo.SelectedItem as CharacterChoice;
+    bool IsCreateMode => SelectedCharacter is null or { IsNew: true };
+
+    /// <summary>Clears input, toast, warnings/errors, and resets Character to "New character..." with an empty Name box.</summary>
+    internal void ResetForm()
+    {
+        _importCts?.Cancel();
+        SourceBox.Clear();
+        _loadedFileStem = null;
+        ToastBanner.Visibility = Visibility.Collapsed;
+        SetIssues([], L.Text("Warnings and errors from the import will appear here."));
+        ReloadCharacters(resetToNew: true);
+        UpdateImportAvailability();
+    }
 
     void OnWorkspaceChanged() => Dispatcher.BeginInvoke(() =>
     {
-        ReloadCharacters();
+        ReloadCharacters(resetToNew: false);
         UpdateImportAvailability();
     });
 
@@ -98,31 +105,14 @@ public partial class PobImportWindow : FormWindow
         if (!_busy) UpdateImportAvailability();
     }
 
-    void ModeChanged(object sender, SelectionChangedEventArgs e)
+    void NameChanged(object sender, TextChangedEventArgs e)
     {
-        if (!IsLoaded) return;
-        UpdateModeUi();
-        UpdateImportAvailability();
-    }
-
-    void UpdateModeUi()
-    {
-        bool create = IsCreateMode;
-        CreateCharPanel.Visibility = create ? Visibility.Visible : Visibility.Collapsed;
-        OverwriteCharPanel.Visibility = create ? Visibility.Collapsed : Visibility.Visible;
+        if (!_busy && !_updatingCharacter) UpdateImportAvailability();
     }
 
     void DismissToastClicked(object sender, RoutedEventArgs e) => ToastBanner.Visibility = Visibility.Collapsed;
 
-    void ClearClicked(object sender, RoutedEventArgs e)
-    {
-        _importCts?.Cancel();
-        SourceBox.Clear();
-        _loadedFileStem = null;
-        ToastBanner.Visibility = Visibility.Collapsed;
-        SetIssues([], L.Text("Warnings and errors from the import will appear here."));
-        UpdateImportAvailability();
-    }
+    void ClearClicked(object sender, RoutedEventArgs e) => ResetForm();
 
     void LoadFileClicked(object sender, RoutedEventArgs e)
     {
@@ -145,10 +135,10 @@ public partial class PobImportWindow : FormWindow
         }
     }
 
-    void ReloadCharacters()
+    void ReloadCharacters(bool resetToNew)
     {
         string? prevAcc = (AccountCombo.SelectedItem as PobAccountInfo)?.Name;
-        string? prevChar = (CharacterCombo.SelectedItem as CharacterChoice)?.Info.Name;
+        string? prevChar = resetToNew ? null : SelectedCharacter?.Info?.Name;
         string? prevLeague = LeagueCombo.SelectedItem as string;
         try
         {
@@ -157,7 +147,7 @@ public partial class PobImportWindow : FormWindow
             var pickedAcc = _accounts.FirstOrDefault(a => string.Equals(a.Name, prevAcc, StringComparison.OrdinalIgnoreCase))
                 ?? _accounts.FirstOrDefault();
             AccountCombo.SelectedItem = pickedAcc;
-            PopulateCharacters(pickedAcc, prevChar);
+            PopulateCharacters(pickedAcc, prevChar, resetToNew);
 
             var leagues = PobSaveApplier.ListLeagues(RepoRoot);
             LeagueCombo.ItemsSource = leagues;
@@ -175,23 +165,69 @@ public partial class PobImportWindow : FormWindow
 
     void AccountChanged(object sender, SelectionChangedEventArgs e)
     {
-        PopulateCharacters(AccountCombo.SelectedItem as PobAccountInfo, null);
+        PopulateCharacters(AccountCombo.SelectedItem as PobAccountInfo, null, resetToNew: true);
         UpdateImportAvailability();
     }
 
-    void CharacterChanged(object sender, SelectionChangedEventArgs e) => UpdateImportAvailability();
-
-    void PopulateCharacters(PobAccountInfo? account, string? preferredName)
+    void CharacterChanged(object sender, SelectionChangedEventArgs e)
     {
-        var choices = (account?.Characters ?? []).Select(c => new CharacterChoice(c)).ToList();
-        CharacterCombo.ItemsSource = choices;
-        CharacterCombo.SelectedItem = choices.FirstOrDefault(c => string.Equals(c.Info.Name, preferredName, StringComparison.OrdinalIgnoreCase))
-            ?? choices.FirstOrDefault(c => !c.Info.IsHardcoreDead)
-            ?? choices.FirstOrDefault();
+        SyncNameFromCharacterSelection();
+        UpdateImportAvailability();
     }
 
-    bool AreServicesStopped(out string reason)
+    void PopulateCharacters(PobAccountInfo? account, string? preferredName, bool resetToNew)
     {
+        var choices = new List<CharacterChoice> { new(null, L.Text("New character...")) };
+        foreach (var c in account?.Characters ?? [])
+        {
+            string role = string.IsNullOrWhiteSpace(c.Ascendancy) ? c.Class : $"{c.Class} ({c.Ascendancy})";
+            string dead = c.IsHardcoreDead ? " [Dead HC]" : "";
+            choices.Add(new CharacterChoice(c, $"{c.Name} — Lv {c.Level} {role} [{c.League}]{dead}"));
+        }
+
+        _updatingCharacter = true;
+        try
+        {
+            CharacterCombo.ItemsSource = choices;
+            CharacterCombo.SelectedItem = !resetToNew && preferredName is not null
+                ? choices.FirstOrDefault(c => c.Info is not null && string.Equals(c.Info.Name, preferredName, StringComparison.OrdinalIgnoreCase)) ?? choices[0]
+                : choices[0];
+        }
+        finally
+        {
+            _updatingCharacter = false;
+        }
+        SyncNameFromCharacterSelection(preserveTypedName: !resetToNew);
+    }
+
+    void SyncNameFromCharacterSelection(bool preserveTypedName = false)
+    {
+        var choice = SelectedCharacter;
+        _updatingCharacter = true;
+        try
+        {
+            if (choice is { Info: { } existing })
+            {
+                NameBox.Text = existing.Name;
+                NameBox.IsReadOnly = true;
+                LeaguePanel.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                if (!preserveTypedName) NameBox.Clear();
+                NameBox.IsReadOnly = false;
+                LeaguePanel.Visibility = Visibility.Visible;
+            }
+        }
+        finally
+        {
+            _updatingCharacter = false;
+        }
+    }
+
+    bool AreServicesStopped(out string reason, out bool checking)
+    {
+        checking = false;
         var state = _shared.Workspace.Latest;
         if (_shared.IsLiveRunning)
         {
@@ -200,7 +236,8 @@ public partial class PobImportWindow : FormWindow
         }
         if (state is null)
         {
-            reason = L.Text("Check your workspace in Settings before importing into a character.");
+            checking = true;
+            reason = L.Text("Checking server status…");
             return false;
         }
         if (state.AccountWriteBlockedReason is { Length: > 0 } blocked)
@@ -219,10 +256,12 @@ public partial class PobImportWindow : FormWindow
 
     void UpdateImportAvailability()
     {
-        if (!AreServicesStopped(out string stopReason))
+        if (!AreServicesStopped(out string stopReason, out bool checking))
         {
             ImportButton.IsEnabled = false;
-            ShowStatus(stopReason, PackIconKind.AlertOutline, WarningTextBrush);
+            ShowStatus(stopReason,
+                checking ? PackIconKind.ProgressClock : PackIconKind.AlertOutline,
+                checking ? ResourceBrush("Shell.TextSecondary") : WarningTextBrush);
             return;
         }
         if (AccountCombo.SelectedItem is not PobAccountInfo)
@@ -231,21 +270,31 @@ public partial class PobImportWindow : FormWindow
             ShowStatus(L.Text("Register an account in LocalExile first."), PackIconKind.InformationOutline, ResourceBrush("Shell.TextSecondary"));
             return;
         }
-        if (!IsCreateMode)
+
+        if (IsCreateMode)
         {
-            var ch = (CharacterCombo.SelectedItem as CharacterChoice)?.Info;
-            if (ch is null)
+            string typedName = NameBox.Text.Trim();
+            if (typedName.Length > 0)
             {
-                ImportButton.IsEnabled = false;
-                ShowStatus(L.Text("This account has no existing characters to overwrite. Switch to Create new character."), PackIconKind.InformationOutline, ResourceBrush("Shell.TextSecondary"));
-                return;
+                if (!PobSaveApplier.IsValidCharacterName(typedName, out string? nameError))
+                {
+                    ImportButton.IsEnabled = false;
+                    ShowStatus(nameError ?? L.Text("Enter a valid character name (3-23 letters, digits, _ or -)."), PackIconKind.AlertOutline, WarningTextBrush);
+                    return;
+                }
+                if (_accounts.SelectMany(a => a.Characters).Any(c => string.Equals(c.Name, typedName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    ImportButton.IsEnabled = false;
+                    ShowStatus(L.Text("A character named '{0}' already exists. Pick a different name or select it in the Character dropdown.", typedName), PackIconKind.AlertOutline, WarningTextBrush);
+                    return;
+                }
             }
-            if (ch.IsHardcoreDead)
-            {
-                ImportButton.IsEnabled = false;
-                ShowStatus(L.Text("Cannot import into a dead Hardcore character."), PackIconKind.AlertCircleOutline, ErrorTextBrush);
-                return;
-            }
+        }
+        else if (SelectedCharacter?.Info is { IsHardcoreDead: true })
+        {
+            ImportButton.IsEnabled = false;
+            ShowStatus(L.Text("Cannot import into a dead Hardcore character."), PackIconKind.AlertCircleOutline, ErrorTextBrush);
+            return;
         }
 
         HideStatus();
@@ -257,15 +306,16 @@ public partial class PobImportWindow : FormWindow
         string input = SourceBox.Text.Trim();
         if (input.Length == 0) return;
         if (AccountCombo.SelectedItem is not PobAccountInfo account) return;
-        if (!AreServicesStopped(out string stopReason))
+        if (!AreServicesStopped(out string stopReason, out _))
         {
             ShowToast(L.Text("Import failed"), stopReason, ToastKind.Error);
             return;
         }
 
         bool create = IsCreateMode;
+        string typedName = NameBox.Text.Trim();
         string targetLeague = LeagueCombo.SelectedItem as string ?? "Standard";
-        PobCharacterInfo? existingTarget = create ? null : (CharacterCombo.SelectedItem as CharacterChoice)?.Info;
+        PobCharacterInfo? existingTarget = create ? null : SelectedCharacter?.Info;
         if (!create && (existingTarget is null || existingTarget.IsHardcoreDead)) return;
 
         _importCts?.Cancel();
@@ -300,7 +350,7 @@ public partial class PobImportWindow : FormWindow
             }
 
             string targetCharName = create
-                ? DeriveCharacterName(preview, _loadedFileStem)
+                ? (typedName.Length > 0 ? typedName : DeriveCharacterName(preview, _loadedFileStem))
                 : existingTarget!.Name;
 
             ShowToast(L.Text("Backing up saves…"), "", ToastKind.Working);
@@ -347,7 +397,7 @@ public partial class PobImportWindow : FormWindow
             }
 
             _shared.Logs.Write($"PoB import applied to {account.Name}/{targetCharName}: {prepared.Summary}", Severity.Info);
-            ReloadCharacters();
+            ReloadCharacters(resetToNew: create);
             await _shared.Workspace.ReadAccountsAsync();
 
             string role = string.IsNullOrWhiteSpace(preview.Ascendancy) ? preview.Class : $"{preview.Class} ({preview.Ascendancy})";
@@ -483,10 +533,10 @@ public partial class PobImportWindow : FormWindow
         LoadFileButton.IsEnabled = !busy;
         ClearButton.IsEnabled = !busy;
         StrictBox.IsEnabled = !busy;
-        ModeCombo.IsEnabled = !busy;
         AccountCombo.IsEnabled = !busy;
-        LeagueCombo.IsEnabled = !busy;
         CharacterCombo.IsEnabled = !busy;
+        NameBox.IsEnabled = !busy;
+        LeagueCombo.IsEnabled = !busy;
         ImportButton.IsEnabled = !busy && !string.IsNullOrWhiteSpace(SourceBox.Text);
     }
 

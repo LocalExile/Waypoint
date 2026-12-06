@@ -83,6 +83,7 @@ partial class ToolsTab : UserControl
         if (_pobImporter is { IsVisible: true })
         {
             if (_pobImporter.WindowState == WindowState.Minimized) _pobImporter.WindowState = WindowState.Normal;
+            _pobImporter.ResetForm();
             _pobImporter.Activate();
             return;
         }

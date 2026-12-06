@@ -1437,6 +1437,9 @@
   <data name="Text_2141a1190cb3" xml:space="preserve">
     <value>账号已更新。</value>
   </data>
+  <data name="Text_2144c2a325e1" xml:space="preserve">
+    <value>正在检查服务器状态…</value>
+  </data>
   <data name="Text_215731ae9bf2" xml:space="preserve">
     <value>此文件夹的客户端正在切换到流放之路 {0}，但尚未完成，因此无法启动。请打开“游戏客户端”并完成切换。</value>
   </data>
@@ -1565,6 +1568,9 @@
   </data>
   <data name="Text_23c0a4391171" xml:space="preserve">
     <value>上游 PR 编号</value>
+  </data>
+  <data name="Text_23cc97b03f58" xml:space="preserve">
+    <value>账号：</value>
   </data>
   <data name="Text_23fa08e2f716" xml:space="preserve">
     <value>一份可以在“备份”中恢复的副本。无论如何，你的角色都会留在这个发布版中。</value>
@@ -1703,6 +1709,9 @@
   </data>
   <data name="Text_26776921d6a2" xml:space="preserve">
     <value>引导式安装 → 使用独立的游戏设置…</value>
+  </data>
+  <data name="Text_2683cad48a14" xml:space="preserve">
+    <value>名称：</value>
   </data>
   <data name="Text_268a710aa7e8" xml:space="preserve">
     <value>此联赛名称已被使用。请选择新名称。</value>
@@ -3683,6 +3692,9 @@
   </data>
   <data name="Text_5411795d179d" xml:space="preserve">
     <value>请关闭游戏，然后重启 Gateway 以启用采集。</value>
+  </data>
+  <data name="Text_542a28b7bf55" xml:space="preserve">
+    <value>赛季：</value>
   </data>
   <data name="Text_54377045445b" xml:space="preserve">
     <value>正在构建准备工具</value>
@@ -6151,6 +6163,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8e8f728f3018" xml:space="preserve">
     <value>正在等待进程</value>
   </data>
+  <data name="Text_8e9a29e2340c" xml:space="preserve">
+    <value>新建角色...</value>
+  </data>
   <data name="Text_8eab0f09df01" xml:space="preserve">
     <value>经验</value>
   </data>
@@ -8016,6 +8031,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b83816513bac" xml:space="preserve">
     <value>正在构建账号服务</value>
   </data>
+  <data name="Text_b83c0b92d23b" xml:space="preserve">
+    <value>留空以自动命名</value>
+  </data>
   <data name="Text_b8436e8702c8" xml:space="preserve">
     <value>Waypoint — 点击打开</value>
   </data>
@@ -9123,6 +9141,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d33ce86357a9" xml:space="preserve">
     <value>易读文本</value>
   </data>
+  <data name="Text_d340e91d99f3" xml:space="preserve">
+    <value>名为“{0}”的角色已存在。请使用其他名称，或在角色下拉列表中选择它。</value>
+  </data>
   <data name="Text_d352597ffd8f" xml:space="preserve">
     <value>加载失败</value>
   </data>
@@ -9616,6 +9637,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_de955093808e" xml:space="preserve">
     <value>账号 {0} 已注册：在游戏的“电邮”（Email）字段中用它登录。</value>
+  </data>
+  <data name="Text_dea6c5051ca2" xml:space="preserve">
+    <value>角色：</value>
   </data>
   <data name="Text_deb973012571" xml:space="preserve">
     <value>任务中可交互的场景物件。</value>

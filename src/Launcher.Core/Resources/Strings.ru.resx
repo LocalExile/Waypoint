@@ -1437,6 +1437,9 @@
   <data name="Text_2141a1190cb3" xml:space="preserve">
     <value>Аккаунт изменён.</value>
   </data>
+  <data name="Text_2144c2a325e1" xml:space="preserve">
+    <value>Проверка состояния сервера…</value>
+  </data>
   <data name="Text_215731ae9bf2" xml:space="preserve">
     <value>Клиент в этой папке переводился на Path of Exile {0}, и это не завершилось, поэтому запустить его нельзя. Откройте «Клиент игры» и завершите переключение.</value>
   </data>
@@ -1565,6 +1568,9 @@
   </data>
   <data name="Text_23c0a4391171" xml:space="preserve">
     <value>Номер PR LocalExile</value>
+  </data>
+  <data name="Text_23cc97b03f58" xml:space="preserve">
+    <value>Аккаунт:</value>
   </data>
   <data name="Text_23fa08e2f716" xml:space="preserve">
     <value>Копию можно восстановить в разделе «Резервные копии». Ваши персонажи в любом случае останутся в этом релизе.</value>
@@ -1703,6 +1709,9 @@
   </data>
   <data name="Text_26776921d6a2" xml:space="preserve">
     <value>Пошаговая подготовка → Использовать отдельные настройки игры…</value>
+  </data>
+  <data name="Text_2683cad48a14" xml:space="preserve">
+    <value>Имя:</value>
   </data>
   <data name="Text_268a710aa7e8" xml:space="preserve">
     <value>Это имя лиги уже используется. Выберите другое.</value>
@@ -3683,6 +3692,9 @@
   </data>
   <data name="Text_5411795d179d" xml:space="preserve">
     <value>Закройте игру и перезапустите Gateway, чтобы включить запись.</value>
+  </data>
+  <data name="Text_542a28b7bf55" xml:space="preserve">
+    <value>Лига:</value>
   </data>
   <data name="Text_54377045445b" xml:space="preserve">
     <value>Сборка инструментов подготовки</value>
@@ -6151,6 +6163,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_8e8f728f3018" xml:space="preserve">
     <value>Ожидание процесса</value>
   </data>
+  <data name="Text_8e9a29e2340c" xml:space="preserve">
+    <value>Новый персонаж...</value>
+  </data>
   <data name="Text_8eab0f09df01" xml:space="preserve">
     <value>Опыт</value>
   </data>
@@ -8016,6 +8031,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_b83816513bac" xml:space="preserve">
     <value>Сборка службы учётных записей</value>
   </data>
+  <data name="Text_b83c0b92d23b" xml:space="preserve">
+    <value>Оставьте пустым для автоимени</value>
+  </data>
   <data name="Text_b8436e8702c8" xml:space="preserve">
     <value>Waypoint — нажмите, чтобы открыть</value>
   </data>
@@ -9123,6 +9141,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d33ce86357a9" xml:space="preserve">
     <value>Удобный для чтения текст</value>
   </data>
+  <data name="Text_d340e91d99f3" xml:space="preserve">
+    <value>Персонаж с именем «{0}» уже существует. Выберите другое имя или выберите его в списке персонажей.</value>
+  </data>
   <data name="Text_d352597ffd8f" xml:space="preserve">
     <value>Ошибка загрузки</value>
   </data>
@@ -9616,6 +9637,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_de955093808e" xml:space="preserve">
     <value>Аккаунт {0} зарегистрирован: используйте его для входа в поле «Эл. почта» в игре.</value>
+  </data>
+  <data name="Text_dea6c5051ca2" xml:space="preserve">
+    <value>Персонаж:</value>
   </data>
   <data name="Text_deb973012571" xml:space="preserve">
     <value>Интерактивные объекты заданий.</value>

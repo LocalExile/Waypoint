@@ -1437,6 +1437,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_2141a1190cb3" xml:space="preserve">
     <value>ManageAccount completed.</value>
   </data>
+  <data name="Text_2144c2a325e1" xml:space="preserve">
+    <value>Checking server status…</value>
+  </data>
   <data name="Text_215731ae9bf2" xml:space="preserve">
     <value>This folder's client was being changed to Path of Exile {0} and that did not finish, so it cannot start. Open Game client and finish the switch.</value>
   </data>
@@ -1565,6 +1568,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_23c0a4391171" xml:space="preserve">
     <value>Upstream PR number</value>
+  </data>
+  <data name="Text_23cc97b03f58" xml:space="preserve">
+    <value>Account:</value>
   </data>
   <data name="Text_23fa08e2f716" xml:space="preserve">
     <value>A copy you can restore from Backups. Your characters stay in this release either way.</value>
@@ -1703,6 +1709,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_26776921d6a2" xml:space="preserve">
     <value>Guided setup → Use separate game settings…</value>
+  </data>
+  <data name="Text_2683cad48a14" xml:space="preserve">
+    <value>Name:</value>
   </data>
   <data name="Text_268a710aa7e8" xml:space="preserve">
     <value>That league name is already in use. Choose a new name.</value>
@@ -3683,6 +3692,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_5411795d179d" xml:space="preserve">
     <value>Close the game, then restart Gateway to enable capture.</value>
+  </data>
+  <data name="Text_542a28b7bf55" xml:space="preserve">
+    <value>League:</value>
   </data>
   <data name="Text_54377045445b" xml:space="preserve">
     <value>Building preparation tools</value>
@@ -6151,6 +6163,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8e8f728f3018" xml:space="preserve">
     <value>Waiting for process</value>
   </data>
+  <data name="Text_8e9a29e2340c" xml:space="preserve">
+    <value>New character...</value>
+  </data>
   <data name="Text_8eab0f09df01" xml:space="preserve">
     <value>Experience</value>
   </data>
@@ -8016,6 +8031,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b83816513bac" xml:space="preserve">
     <value>Building account service</value>
   </data>
+  <data name="Text_b83c0b92d23b" xml:space="preserve">
+    <value>Leave empty to auto-name</value>
+  </data>
   <data name="Text_b8436e8702c8" xml:space="preserve">
     <value>Waypoint — click to open</value>
   </data>
@@ -9123,6 +9141,9 @@ Client: {2}</value>
   <data name="Text_d33ce86357a9" xml:space="preserve">
     <value>Readable text</value>
   </data>
+  <data name="Text_d340e91d99f3" xml:space="preserve">
+    <value>A character named '{0}' already exists. Pick a different name or select it in the Character dropdown.</value>
+  </data>
   <data name="Text_d352597ffd8f" xml:space="preserve">
     <value>Load failed</value>
   </data>
@@ -9616,6 +9637,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_de955093808e" xml:space="preserve">
     <value>Account {0} registered: log in with it in the game's Email field.</value>
+  </data>
+  <data name="Text_dea6c5051ca2" xml:space="preserve">
+    <value>Character:</value>
   </data>
   <data name="Text_deb973012571" xml:space="preserve">
     <value>Interactive objects used in quests.</value>
