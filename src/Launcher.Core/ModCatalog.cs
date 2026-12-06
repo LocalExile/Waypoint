@@ -278,9 +278,20 @@ public static class ModCatalog
         }
         return entries.Values.OrderBy(e => e.Id, StringComparer.Ordinal).Select(e => e with { IconFile = FindIcon(e, snapshot.Root) }).ToArray();
     }
+    /// <summary>The mod's root folder from a relative source project path (handles both legacy <c>Mods/Source/&lt;id&gt;/&lt;Name&gt;.csproj</c>
+    /// and <c>Mods/Source/&lt;id&gt;/Server/&lt;Name&gt;.csproj</c>).</summary>
+    public static string SourceModRoot(string root, string project)
+    {
+        if (string.IsNullOrEmpty(project)) return "";
+        string dir = Path.GetDirectoryName(Path.Combine(root, project)) ?? "";
+        if (Path.GetFileName(dir).Equals("Server", StringComparison.OrdinalIgnoreCase))
+            return Path.GetDirectoryName(dir) ?? dir;
+        return dir;
+    }
+
     static string FindIcon(ModEntry entry, string root)
     {
-        foreach (string folder in new[] { entry.Folder, entry.Project.Length > 0 ? Path.GetDirectoryName(Path.Combine(root, entry.Project)) ?? "" : "" })
+        foreach (string folder in new[] { entry.Folder, SourceModRoot(root, entry.Project) })
         {
             string file = Path.Combine(folder, ModRepository.IconName);
             if (folder.Length > 0 && File.Exists(file) && Physical(file)) return file;

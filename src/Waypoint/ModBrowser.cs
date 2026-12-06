@@ -521,7 +521,7 @@ sealed class ModBrowser(Shared shared)
             try { if (await ModRepository.ReadmeAsync(_http, item.Source, item.Listing) is { Length: > 0 } text) return text; }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
         }
-        foreach (string folder in new[] { installed?.Folder ?? "", installed?.Project is { Length: > 0 } p && shared.Workspace.Latest is { } state ? Path.GetDirectoryName(Path.Combine(state.Root, p)) ?? "" : "" })
+        foreach (string folder in new[] { installed?.Folder ?? "", installed?.Project is { Length: > 0 } p && shared.Workspace.Latest is { } state ? ModCatalog.SourceModRoot(state.Root, p) : "" })
         {
             string file = Path.Combine(folder, "README.md");
             if (folder.Length > 0 && File.Exists(file) && ModCatalog.Physical(file) && new FileInfo(file).Length < 256 * 1024) return await File.ReadAllTextAsync(file);

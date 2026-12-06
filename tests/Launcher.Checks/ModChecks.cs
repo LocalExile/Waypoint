@@ -72,6 +72,7 @@ static class ModChecks
         string srvSource = Path.Combine(root, "Mods", "Source", "srvproj");
         Directory.CreateDirectory(Path.Combine(srvSource, "Server"));
         File.WriteAllText(Path.Combine(srvSource, "mod.json"), "{\"id\":\"srvproj\",\"version\":\"1.0.0\"}");
+        File.WriteAllBytes(Path.Combine(srvSource, "icon.png"), [0x89, 0x50, 0x4E, 0x47]);
         File.WriteAllText(Path.Combine(srvSource, "Server", "SrvProj.csproj"), "<Project />");
         string srvScript = Path.Combine(folder, "srvscript");
         Directory.CreateDirectory(Path.Combine(srvScript, "Server"));
@@ -81,8 +82,10 @@ static class ModChecks
         File.WriteAllText(Path.Combine(srvScript, "Client", "Client.cs"), "// client");
         var withServerLayout = ModCatalog.Read(stopped).ToDictionary(m => m.Id);
         check(withServerLayout["srvproj"].Project.Replace('\\', '/').EndsWith("Mods/Source/srvproj/Server/SrvProj.csproj", StringComparison.Ordinal)
+            && withServerLayout["srvproj"].IconFile.Replace('\\', '/').EndsWith("Mods/Source/srvproj/icon.png", StringComparison.Ordinal)
+            && ModCatalog.SourceModRoot(root, withServerLayout["srvproj"].Project).Replace('\\', '/').EndsWith("Mods/Source/srvproj", StringComparison.Ordinal)
             && withServerLayout["srvscript"].IsScript && withServerLayout["srvscript"].Fingerprint.Length == 64,
-            "Server/ subfolder layout is recognized for both source project mods and binary script mods");
+            "Server/ subfolder layout is recognized for source project mods (with root icon), and binary script mods");
         Directory.Delete(srvSource, recursive: true);
         Directory.Delete(srvScript, recursive: true);
 
