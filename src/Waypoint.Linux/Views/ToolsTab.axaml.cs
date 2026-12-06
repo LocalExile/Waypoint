@@ -23,6 +23,9 @@ partial class ToolsTab : UserControl
         CrafterButton.Content = L.Text("Open item crafter");
         CrafterTitle.Text = L.Text("Item crafter");
         CrafterText.Text = L.Text("Make any item: a base, its rarity, modifiers with their values, sockets and influences. Save it to come back to it, and give it to the character in game.");
+        PobButton.Content = L.Text("Open PoB importer");
+        PobTitle.Text = L.Text("Path of Building importer");
+        PobText.Text = L.Text("Import a Path of Building 3.29 share code or XML file offline into a character: gear, gems, flasks, passive tree, ascendancy, and tattoos.");
         LootFilterButton.Content = L.Text("Open loot filter editor");
         LootFilterTitle.Text = L.Text("Loot filter");
         LootFilterText.Text = L.Text("Make your own loot filter from NeverSink's, at the strictness you like, and save it where the game finds it.");
@@ -36,6 +39,7 @@ partial class ToolsTab : UserControl
 
     Shared _shared = null!;
     ItemCrafterWindow? _crafter;
+    PobImportWindow? _pobImporter;
 
     MapViewerWindow? _mapViewer;
 
@@ -44,6 +48,9 @@ partial class ToolsTab : UserControl
         _shared = shared;
         MapButton.IsEnabled = !Repo.IsInstall && MapViewerHelper.IsAvailable(Environment.CurrentDirectory);
         ToolTip.SetTip(MapButton, MapButton.IsEnabled ? null : L.Text("The map viewer needs a source checkout with the terrain generator and extracted game data."));
+        bool pobReady = Waypoint.Pob.PobBuildImporter.IsDataAvailable(Environment.CurrentDirectory, out string? pobMissing);
+        PobButton.IsEnabled = pobReady;
+        ToolTip.SetTip(PobButton, pobReady ? null : (pobMissing ?? L.Text("Start LocalExile once to extract client.db before importing Path of Building builds.")));
     }
 
     void OpenMapViewer(object? sender, RoutedEventArgs e)
@@ -68,6 +75,20 @@ partial class ToolsTab : UserControl
         _crafter = new ItemCrafterWindow(_shared) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
         _crafter.Closed += (_, _) => _crafter = null;
         _crafter.Show();
+    }
+
+    /// <summary>The offline Path of Building 3.29 importer window, or the one already open brought forward.</summary>
+    void OpenPobImporter(object? sender, RoutedEventArgs e)
+    {
+        if (_pobImporter is { IsVisible: true })
+        {
+            if (_pobImporter.WindowState == WindowState.Minimized) _pobImporter.WindowState = WindowState.Normal;
+            _pobImporter.Activate();
+            return;
+        }
+        _pobImporter = new PobImportWindow(_shared) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        _pobImporter.Closed += (_, _) => _pobImporter = null;
+        _pobImporter.Show();
     }
 
     /// <summary>The two cards that lead to Console and Logs, for the mode whose list has neither.</summary>

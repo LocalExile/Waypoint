@@ -1,0 +1,127 @@
+<l:FormWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:icons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+              xmlns:l="clr-namespace:Waypoint"
+              x:Class="Waypoint.PobImportWindow"
+              Title="{l:Loc 'Path of Building importer'}" Width="980" Height="740" MinWidth="740" MinHeight="560">
+  <!-- The Linux copy of src/Waypoint/PobImportWindow.xaml, in Avalonia. -->
+  <DockPanel Margin="20,12,20,16">
+    <!-- Top guidance -->
+    <TextBlock DockPanel.Dock="Top" Foreground="{DynamicResource Shell.TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10"
+               Text="{l:Loc 'Import a Path of Building 3.29 build completely offline from a share code or XML file, or click Fetch URL for a sharing link. Preview works anytime; applying updates your character offline after backing up your saves.'}" />
+
+    <!-- Bottom target character & apply bar -->
+    <Border DockPanel.Dock="Bottom" Classes="card" Margin="0,12,0,0" Padding="14,12">
+      <StackPanel Spacing="8">
+        <DockPanel>
+          <Button x:Name="ApplyButton" DockPanel.Dock="Right" Classes="accent"
+                  Click="ApplyClicked" IsEnabled="False" Margin="12,0,0,0" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <icons:MaterialIcon Kind="DatabaseImportOutline" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Loc 'Backup &amp; import into character'}" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="ReloadCharsButton" DockPanel.Dock="Right" Click="ReloadCharactersClicked"
+                  Margin="8,0,0,0" VerticalAlignment="Center" Content="{l:Loc 'Reload'}" />
+          <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="{l:Loc 'Account'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+            <ComboBox x:Name="AccountCombo" Width="170" Margin="0,0,14,0" SelectionChanged="AccountChanged">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{l:Loc 'Character'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+            <ComboBox x:Name="CharacterCombo" Width="250" SelectionChanged="CharacterChanged" />
+          </WrapPanel>
+        </DockPanel>
+        <DockPanel>
+          <icons:MaterialIcon x:Name="ApplyStatusIcon" DockPanel.Dock="Left" Kind="InformationOutline"
+                              Width="16" Height="16" Margin="0,1,6,0" VerticalAlignment="Top"
+                              Foreground="{DynamicResource Shell.TextSecondary}" />
+          <TextBlock x:Name="ApplyStatus" Foreground="{DynamicResource Shell.TextSecondary}" TextWrapping="Wrap" />
+        </DockPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Main content: input on top, preview tabs below -->
+    <Grid RowDefinitions="Auto,130,Auto,*">
+      <!-- Input toolbar -->
+      <DockPanel Grid.Row="0" Margin="0,0,0,6">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+          <CheckBox x:Name="StrictBox" Content="{l:Loc 'Strict mode'}" VerticalAlignment="Center" Margin="0,0,4,0"
+                    ToolTip.Tip="{l:Loc 'Refuse the import if any item, gem, or passive node cannot be converted.'}"
+                    IsCheckedChanged="StrictChanged" />
+          <Button x:Name="LoadFileButton" Click="LoadFileClicked" Content="{l:Loc 'Load XML file…'}" />
+          <Button x:Name="FetchUrlButton" Click="FetchUrlClicked" IsEnabled="False" Content="{l:Loc 'Fetch URL'}" />
+          <Button x:Name="ClearButton" Click="ClearClicked" Content="{l:Loc 'Clear'}" />
+          <Button x:Name="PreviewButton" Classes="accent" Click="PreviewClicked" Content="{l:Loc 'Preview build'}" />
+        </StackPanel>
+        <TextBlock Text="{l:Loc 'POB SHARE CODE, XML, OR URL'}" FontSize="11" FontWeight="SemiBold"
+                   VerticalAlignment="Center" Foreground="{DynamicResource Shell.TextSecondary}" />
+      </DockPanel>
+
+      <!-- Input box -->
+      <TextBox x:Name="SourceBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="monospace" FontSize="12"
+               ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               VerticalContentAlignment="Top" TextChanged="SourceChanged" Padding="8"
+               PlaceholderText="{l:Loc 'Paste a Path of Building 3.29 export code, raw XML, or a pobb.in / poe.ninja / maxroll.gg link'}" />
+
+      <!-- Summary banner -->
+      <Border Grid.Row="2" Classes="card" Margin="0,12,0,8" Padding="12,10">
+        <DockPanel>
+          <icons:MaterialIcon x:Name="PreviewIcon" DockPanel.Dock="Left" Kind="InformationOutline"
+                              Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Top"
+                              Foreground="{DynamicResource Shell.Accent}" />
+          <StackPanel>
+            <TextBlock x:Name="BuildHeadline" FontSize="14" FontWeight="SemiBold"
+                       Text="{l:Loc 'Paste a PoB 3.29 code or load an XML file to preview.'}" />
+            <TextBlock x:Name="BuildDetails" Foreground="{DynamicResource Shell.TextSecondary}" Margin="0,3,0,0" TextWrapping="Wrap" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- Preview details tabs -->
+      <TabControl Grid.Row="3" x:Name="PreviewTabs">
+        <TabItem x:Name="ItemsTab" Header="{l:Loc 'Items'}">
+          <ListBox x:Name="ItemsList" BorderThickness="1" BorderBrush="{DynamicResource Shell.Border}" Margin="0,6,0,0">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel Margin="4,3">
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding Slot}" Width="145" FontWeight="SemiBold" />
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Meta}" Foreground="{DynamicResource Shell.TextSecondary}" Margin="10,0,0,0" />
+                  <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </TabItem>
+        <TabItem x:Name="SkillsTab" Header="{l:Loc 'Skills'}">
+          <ListBox x:Name="SkillsList" BorderThickness="1" BorderBrush="{DynamicResource Shell.Border}" Margin="0,6,0,0">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel Margin="4,3">
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding Slot}" Width="145" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Gems}" TextWrapping="Wrap" />
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </TabItem>
+        <TabItem x:Name="WarningsTab" Header="{l:Loc 'Warnings &amp; errors'}">
+          <ListBox x:Name="IssuesList" BorderThickness="1" BorderBrush="{DynamicResource Shell.Border}" Margin="0,6,0,0">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel Margin="4,3">
+                  <icons:MaterialIcon DockPanel.Dock="Left" Kind="{Binding Icon}" Foreground="{Binding Brush}"
+                                      Width="16" Height="16" Margin="0,1,8,0" VerticalAlignment="Top" />
+                  <TextBlock Text="{Binding Message}" Foreground="{Binding Brush}" TextWrapping="Wrap" />
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </TabItem>
+      </TabControl>
+    </Grid>
+  </DockPanel>
+</l:FormWindow>
