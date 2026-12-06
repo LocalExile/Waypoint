@@ -164,6 +164,26 @@ public static class ModCatalog
         return ids;
     }
 
+    /// <summary>Server project files in a mod's root folder (legacy) and its <c>Server/</c> subfolder.</summary>
+    internal static IEnumerable<string> ServerProjectsIn(string folder)
+    {
+        if (!Directory.Exists(folder) || !Physical(folder)) yield break;
+        foreach (string p in Directory.EnumerateFiles(folder, "*.csproj", SearchOption.TopDirectoryOnly)) yield return p;
+        string server = Path.Combine(folder, "Server");
+        if (Directory.Exists(server) && Physical(server))
+            foreach (string p in Directory.EnumerateFiles(server, "*.csproj", SearchOption.TopDirectoryOnly)) yield return p;
+    }
+
+    /// <summary>Script files in a mod's root folder (shared/legacy) and its <c>Server/</c> subfolder (excluding <c>Client/</c>).</summary>
+    internal static IEnumerable<string> ServerScriptsIn(string folder)
+    {
+        if (!Directory.Exists(folder) || !Physical(folder)) yield break;
+        foreach (string s in Directory.EnumerateFiles(folder, "*.cs", SearchOption.TopDirectoryOnly)) yield return s;
+        string server = Path.Combine(folder, "Server");
+        if (Directory.Exists(server) && Physical(server))
+            foreach (string s in Directory.EnumerateFiles(server, "*.cs", SearchOption.TopDirectoryOnly)) yield return s;
+    }
+
     public static ModEntry[] Read(RuntimeSnapshot snapshot)
     {
         var environment = snapshot.ModEnvironment;
@@ -176,7 +196,7 @@ public static class ModCatalog
             foreach (string folder in Directory.EnumerateDirectories(sourceRoot).Take(512))
             {
                 if (!Physical(folder)) continue;
-                foreach (string project in Directory.EnumerateFiles(folder, "*.csproj", SearchOption.TopDirectoryOnly).Take(8))
+                foreach (string project in ServerProjectsIn(folder).Take(8))
                 {
                     string id = Path.GetFileNameWithoutExtension(project).ToLowerInvariant();
                     string manifestPath = Path.Combine(folder, "mod.json");
@@ -205,8 +225,8 @@ public static class ModCatalog
             {
                 string id = Path.GetFileName(folder);
                 if (!Physical(folder)) continue;
-                // A script mod: loose .cs files the Gateway compiles when it loads the folder, with or without a mod.json.
-                string[] scripts = Directory.EnumerateFiles(folder, "*.cs", SearchOption.TopDirectoryOnly).Take(256).Order(StringComparer.Ordinal).ToArray();
+                // A script mod: loose .cs files in the mod root and Server/ that the Gateway compiles when it loads the folder.
+                string[] scripts = ServerScriptsIn(folder).Take(256).Order(StringComparer.Ordinal).ToArray();
                 bool hasManifest = File.Exists(Path.Combine(folder, "mod.json"));
                 if (!hasManifest && scripts.Length == 0) continue;
                 try
@@ -219,7 +239,7 @@ public static class ModCatalog
                     bool script = !assembly && scripts.Length > 0 && scripts.All(Physical);
                     bool built = assembly || script;
                     string hash = assembly ? Fingerprint(dll) : script ? Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-                        string.Join('\n', scripts.Select(f => Path.GetFileName(f) + "|" + Fingerprint(f)))))) : "";
+                        string.Join('\n', scripts.Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/') + "|" + Fingerprint(f)))))) : "";
                     entries[id] = new(id, manifest.Version, manifest.Kind, manifest.Depends, enabled, built ? "Not checked" : "Missing DLL",
                         built ? "Runtime status has not been confirmed." : "Build this mod or install its DLL.", folder, source.GetValueOrDefault(id, ""), hash,
                         manifest.Name, manifest.Description, manifest.Author, script, manifest.ClientVersions)

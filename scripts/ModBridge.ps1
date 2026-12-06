@@ -253,9 +253,13 @@ function Install-StagedMod($snapshot) {
         Require ((Split-Path $staged -Leaf) -ceq $id) 'The prepared mod folder does not match its id.'
         if ($target -eq 'Source') {
             # Installed only: the player builds it (BuildMod), or live.ps1 does before it starts a Gateway.
-            Require ([bool]@(Get-ChildItem -LiteralPath $staged -Filter *.csproj -File).Count) 'Only a project mod is installed as source.'
+            $serverDir = Join-Path $staged 'Server'
+            $hasProject = [bool]@(Get-ChildItem -LiteralPath $staged -Filter *.csproj -File).Count -or ((Test-Path -LiteralPath $serverDir -PathType Container) -and [bool]@(Get-ChildItem -LiteralPath $serverDir -Filter *.csproj -File).Count)
+            Require $hasProject 'Only a project mod is installed as source.'
         } else {
-            Require ((Test-Path -LiteralPath (Join-Path $staged 'mod.json') -PathType Leaf) -or [bool]@(Get-ChildItem -LiteralPath $staged -Filter *.cs -File).Count) "The prepared mod $id has no mod.json and no scripts."
+            $serverDir = Join-Path $staged 'Server'
+            $hasScripts = [bool]@(Get-ChildItem -LiteralPath $staged -Filter *.cs -File).Count -or ((Test-Path -LiteralPath $serverDir -PathType Container) -and [bool]@(Get-ChildItem -LiteralPath $serverDir -Filter *.cs -File).Count)
+            Require ((Test-Path -LiteralPath (Join-Path $staged 'mod.json') -PathType Leaf) -or $hasScripts) "The prepared mod $id has no mod.json and no scripts."
         }
         [pscustomobject]@{ Id = $id; Target = $target; Staged = $staged }
     })
