@@ -3159,6 +3159,9 @@
   <data name="Text_47cc14147fa7" xml:space="preserve">
     <value>构建完成。</value>
   </data>
+  <data name="Text_47d629734ae8" xml:space="preserve">
+    <value>导入从本机游戏客户端生成的 crafter.*.jsonl 物品翻译词库</value>
+  </data>
   <data name="Text_47d8440d8c62" xml:space="preserve">
     <value>请先关闭游戏。Gateway 将正常重启并启用采集。</value>
   </data>
@@ -3326,6 +3329,9 @@
   </data>
   <data name="Text_4b81201360c2" xml:space="preserve">
     <value>{0} 个角色</value>
+  </data>
+  <data name="Text_4b8d8588ca16" xml:space="preserve">
+    <value>导入词库…</value>
   </data>
   <data name="Text_4b8df1bf034b" xml:space="preserve">
     <value>客户端说明</value>
@@ -4894,6 +4900,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_709098e7c9a2" xml:space="preserve">
     <value>在模组中管理</value>
   </data>
+  <data name="Text_7095c53f0f8f" xml:space="preserve">
+    <value>不支持该语言的物品翻译词库。</value>
+  </data>
   <data name="Text_709e77536bf1" xml:space="preserve">
     <value>无效设置：{0}</value>
   </data>
@@ -5551,6 +5560,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7fc4ec9a335c" xml:space="preserve">
     <value>LECE 压缩包中的文件数量超过 {0} 个。</value>
   </data>
+  <data name="Text_7fcf1a39acea" xml:space="preserve">
+    <value>翻译词库文件超过 Waypoint 的 64 MB 限制。</value>
+  </data>
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>搜索分支名称、PR 标题、作者或提交哈希</value>
   </data>
@@ -5676,6 +5688,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_83803e58e024" xml:space="preserve">
     <value>Waypoint 尚无包含客户端物品名称的 LocalExile 文件夹，因此无法检查其他过滤器。</value>
+  </data>
+  <data name="Text_838478e641a1" xml:space="preserve">
+    <value>选择物品翻译词库</value>
   </data>
   <data name="Text_838557924a5c" xml:space="preserve">
     <value>备份</value>
@@ -6268,6 +6283,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_90facdb2d195" xml:space="preserve">
     <value>准星</value>
   </data>
+  <data name="Text_90fdf97e0172" xml:space="preserve">
+    <value>翻译词库文件中没有任何词条。</value>
+  </data>
   <data name="Text_9158396951bf" xml:space="preserve">
     <value>与“全部停止”相同：停止游戏、行走地图记录器、服务器和账号服务。</value>
   </data>
@@ -6403,6 +6421,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9455d6da063c" xml:space="preserve">
     <value>佣兵</value>
+  </data>
+  <data name="Text_9468352a8bae" xml:space="preserve">
+    <value>此文件不是 Waypoint 物品翻译词库。</value>
   </data>
   <data name="Text_947987206957" xml:space="preserve">
     <value>正在使用：{0}</value>
@@ -8369,6 +8390,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_bf79e7f0c6d3" xml:space="preserve">
     <value>缺少 Client/version.dll。请重新安装 LECE。</value>
+  </data>
+  <data name="Text_bfa631597eeb" xml:space="preserve">
+    <value>物品翻译词库</value>
   </data>
   <data name="Text_bfc5b531a3b4" xml:space="preserve">
     <value>限时挑战</value>
@@ -10479,6 +10503,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f151cd9e12c8" xml:space="preserve">
     <value>冰霜</value>
   </data>
+  <data name="Text_f15d6e14da83" xml:space="preserve">
+    <value>找不到所选的翻译词库文件。</value>
+  </data>
   <data name="Text_f18e2bb0aa10" xml:space="preserve">
     <value>使用独立的游戏设置</value>
   </data>
@@ -10872,6 +10899,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_fa77a5252d38" xml:space="preserve">
     <value>大门</value>
   </data>
+  <data name="Text_fa9955248f66" xml:space="preserve">
+    <value>已导入 {0:N0} 条物品翻译词条。</value>
+  </data>
   <data name="Text_faa0f28e0c5b" xml:space="preserve">
     <value>不再提示</value>
   </data>
@@ -11069,6 +11099,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fed12611d2d8" xml:space="preserve">
     <value>海洋</value>
+  </data>
+  <data name="Text_fed588aefea4" xml:space="preserve">
+    <value>无法导入物品翻译词库：{0}</value>
   </data>
   <data name="Text_feddcf308625" xml:space="preserve">
     <value>稀有度</value>

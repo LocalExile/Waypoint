@@ -3159,6 +3159,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_47cc14147fa7" xml:space="preserve">
     <value>Build completed.</value>
   </data>
+  <data name="Text_47d629734ae8" xml:space="preserve">
+    <value>Import a local crafter.*.jsonl catalog generated from your game client</value>
+  </data>
   <data name="Text_47d8440d8c62" xml:space="preserve">
     <value>Close the game first. Gateway restarts gracefully with capture enabled.</value>
   </data>
@@ -3326,6 +3329,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4b81201360c2" xml:space="preserve">
     <value>{0} character</value>
+  </data>
+  <data name="Text_4b8d8588ca16" xml:space="preserve">
+    <value>Import translations…</value>
   </data>
   <data name="Text_4b8df1bf034b" xml:space="preserve">
     <value>Client instructions</value>
@@ -4894,6 +4900,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_709098e7c9a2" xml:space="preserve">
     <value>Manage in Mods</value>
   </data>
+  <data name="Text_7095c53f0f8f" xml:space="preserve">
+    <value>Unsupported language for item translations.</value>
+  </data>
   <data name="Text_709e77536bf1" xml:space="preserve">
     <value>Invalid setting: {0}</value>
   </data>
@@ -5551,6 +5560,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7fc4ec9a335c" xml:space="preserve">
     <value>The LECE archive contains more than {0} files.</value>
   </data>
+  <data name="Text_7fcf1a39acea" xml:space="preserve">
+    <value>The translation file exceeds Waypoint's 64 MB limit.</value>
+  </data>
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Search branch names, PR titles, authors or commit hashes</value>
   </data>
@@ -5676,6 +5688,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_83803e58e024" xml:space="preserve">
     <value>Waypoint has no LocalExile folder with the client's item names yet, so it cannot check another filter.</value>
+  </data>
+  <data name="Text_838478e641a1" xml:space="preserve">
+    <value>Choose an item translation catalog</value>
   </data>
   <data name="Text_838557924a5c" xml:space="preserve">
     <value>Backup</value>
@@ -6268,6 +6283,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_90facdb2d195" xml:space="preserve">
     <value>Crosshairs</value>
   </data>
+  <data name="Text_90fdf97e0172" xml:space="preserve">
+    <value>The translation file contains no entries.</value>
+  </data>
   <data name="Text_9158396951bf" xml:space="preserve">
     <value>Same as Stop all: the game, the walk-map recorder, the servers and the account service.</value>
   </data>
@@ -6403,6 +6421,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_9455d6da063c" xml:space="preserve">
     <value>Mercenary</value>
+  </data>
+  <data name="Text_9468352a8bae" xml:space="preserve">
+    <value>This file is not a Waypoint item translation catalog.</value>
   </data>
   <data name="Text_947987206957" xml:space="preserve">
     <value>In use: {0}</value>
@@ -8369,6 +8390,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_bf79e7f0c6d3" xml:space="preserve">
     <value>Client/version.dll is missing. Reinstall LECE.</value>
+  </data>
+  <data name="Text_bfa631597eeb" xml:space="preserve">
+    <value>Item translation catalogs</value>
   </data>
   <data name="Text_bfc5b531a3b4" xml:space="preserve">
     <value>Timed challenge</value>
@@ -10479,6 +10503,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_f151cd9e12c8" xml:space="preserve">
     <value>Cold</value>
   </data>
+  <data name="Text_f15d6e14da83" xml:space="preserve">
+    <value>The selected translation file was not found.</value>
+  </data>
   <data name="Text_f18e2bb0aa10" xml:space="preserve">
     <value>Use separate game settings</value>
   </data>
@@ -10872,6 +10899,9 @@ Mods at backup: </value>
   <data name="Text_fa77a5252d38" xml:space="preserve">
     <value>Gate</value>
   </data>
+  <data name="Text_fa9955248f66" xml:space="preserve">
+    <value>Imported {0:N0} item translation entries.</value>
+  </data>
   <data name="Text_faa0f28e0c5b" xml:space="preserve">
     <value>Don't offer again</value>
   </data>
@@ -11069,6 +11099,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fed12611d2d8" xml:space="preserve">
     <value>Ocean</value>
+  </data>
+  <data name="Text_fed588aefea4" xml:space="preserve">
+    <value>Could not import item translations: {0}</value>
   </data>
   <data name="Text_feddcf308625" xml:space="preserve">
     <value>Rarity</value>

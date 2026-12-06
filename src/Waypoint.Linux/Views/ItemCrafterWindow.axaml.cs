@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Material.Icons;
@@ -112,6 +113,41 @@ partial class ItemCrafterWindow : FormWindow
         _rarityButtons["magic"].Content = L.Text("Magic");
         _rarityButtons["rare"].Content = L.Text("Rare");
         foreach (var (state, chip) in _stateButtons) chip.Content = StateName(state);
+        ImportTranslationsButton.IsVisible = CrafterLanguage.HasBundledCatalog(L.Current.Language);
+    }
+
+    async void ImportTranslations(object? sender, RoutedEventArgs e)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = L.Text("Choose an item translation catalog"),
+            FileTypeFilter =
+            [
+                new Avalonia.Platform.Storage.FilePickerFileType(L.Text("Item translation catalogs")) { Patterns = ["*.jsonl"] },
+                new Avalonia.Platform.Storage.FilePickerFileType(L.Text("All files")) { Patterns = ["*"] },
+            ],
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (path is null) return;
+        try
+        {
+            int count = CrafterLanguage.ImportFile(path, L.Current.Language);
+            if (_catalog is not null)
+            {
+                LoadDisplayLanguage();
+                ShowClasses();
+                ShowBases();
+                ShowModKinds();
+                ShowItem();
+                ShowSaved();
+            }
+            Status(L.Text("Imported {0:N0} item translation entries.", count));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+            or System.Text.Json.JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
+        {
+            Status(L.Text("Could not import item translations: {0}", ex.Message), error: true);
+        }
     }
 
     static string StateName(string state) => state switch

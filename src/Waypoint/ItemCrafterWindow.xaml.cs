@@ -103,6 +103,36 @@ public partial class ItemCrafterWindow : FormWindow
         _rarityButtons["magic"].Content = L.Text("Magic");
         _rarityButtons["rare"].Content = L.Text("Rare");
         foreach (var (state, chip) in _stateButtons) chip.Content = StateName(state);
+        ImportTranslationsButton.Visibility = CrafterLanguage.HasBundledCatalog(L.Current.Language) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void ImportTranslations(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = L.Text("Choose an item translation catalog"),
+            Filter = L.Text("Item translation catalogs") + " (*.jsonl)|*.jsonl|" + L.Text("All files") + " (*.*)|*.*",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            int count = CrafterLanguage.ImportFile(dialog.FileName, L.Current.Language);
+            if (_catalog is not null)
+            {
+                LoadDisplayLanguage();
+                ShowClasses();
+                ShowBases();
+                ShowModKinds();
+                ShowItem();
+                ShowSaved();
+            }
+            Status(L.Text("Imported {0:N0} item translation entries.", count));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+            or System.Text.Json.JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
+        {
+            Status(L.Text("Could not import item translations: {0}", ex.Message), error: true);
+        }
     }
 
     static string StateName(string state) => state switch
