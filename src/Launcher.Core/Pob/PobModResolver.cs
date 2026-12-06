@@ -1,0 +1,586 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Waypoint.Pob;
+
+// ---------------------------------------------------------------------------
+// NativeModText (PR #114: stat.Name + fixed global stats without description hidden)
+// ---------------------------------------------------------------------------
+
+internal static class NativeModText
+{
+    static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+    internal static readonly Regex Number = new(@"([+-]?)\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)|[+-]?\d+(?:\.\d+)?", RegexOptions.CultureInvariant);
+    static readonly Regex Placeholder = new(@"\{(\d*)(?::([^}]+))?\}", RegexOptions.CultureInvariant);
+
+    public sealed record Binding(int Stat, double Scale, double Literal = 0, int? Precision = null);
+    public sealed record Condition(int Stat, string Text);
+
+    public sealed record Pattern(string Id, string[] Lines, int[] Defaults, Binding[] Bindings, Condition[] Conditions)
+    {
+        public int[]? Values(double[] numbers)
+        {
+            if (numbers.Length != Bindings.Length) return null;
+            var values = Defaults.ToArray();
+            var assigned = new Dictionary<int, int>();
+            for (int n = 0; n < numbers.Length; n++)
+            {
+                var b = Bindings[n];
+                if (b.Stat < 0)
+                {
+                    if (Math.Abs(numbers[n] - b.Literal) > 1e-6) return null;
+                    continue;
+                }
+                double native = numbers[n] / b.Scale;
+                if (!double.IsFinite(native) || native < int.MinValue || native > int.MaxValue) return null;
+                if (Math.Abs(native - Math.Round(native)) > 1e-5)
+                {
+                    if (b.Precision is not int precision) return null;
+                    double chosen = Math.Round(native);
+                    double tolerance = Math.Pow(10, -precision) / 2 + 1e-9;
+                    bool Displays(double value) => Math.Abs(value * b.Scale - numbers[n]) < tolerance;
+                    if (!Displays(chosen) || Displays(chosen - 1) || Displays(chosen + 1)) return null;
+                    native = chosen;
+                }
+                int value = checked((int)Math.Round(native));
+                if (assigned.TryGetValue(b.Stat, out int previous) && previous != value) return null;
+                assigned[b.Stat] = values[b.Stat] = value;
+            }
+            return Conditions.All(c => Holds(c.Text, c.Stat < 0 ? 0 : values[c.Stat])) ? values : null;
+        }
+    }
+
+    sealed record Fragment(string Text, Binding[] Bindings);
+    sealed record State(int[] Low, int[] High, HashSet<string> Done, List<Fragment> Fragments, List<Condition> Conditions);
+
+    public static IReadOnlyList<Pattern> Build(PobDataContext ctx)
+    {
+        var descriptions = StatDescriptions.Load(ctx);
+        if (descriptions.All.Count == 0)
+            throw new InvalidDataException("Missing stat descriptions in data/client.db (or data/stat-descriptions.txt).");
+
+        var byStat = descriptions.All.SelectMany(d => d.Stats.Select(s => (Stat: s, Description: d)))
+            .ToLookup(p => p.Stat, p => p.Description);
+        var result = new List<Pattern>();
+
+        foreach (var mod in ctx.Mods.All)
+        {
+            var positions = mod.Stats.Select((s, i) => (Id: s.Name, i))
+                .GroupBy(x => x.Id)
+                .ToDictionary(g => g.Key, g => g.Last().i);
+            var states = new List<State>
+            {
+                new(mod.Stats.Select(s => Math.Min(s.Min, s.Max)).ToArray(),
+                    mod.Stats.Select(s => Math.Max(s.Min, s.Max)).ToArray(), [], [], []),
+            };
+
+            foreach (var stat in mod.Stats)
+            {
+                var next = new List<State>();
+                foreach (var state in states)
+                {
+                    if (state.Done.Contains(stat.Name)) { next.Add(state); continue; }
+                    int at = positions[stat.Name];
+                    if (stat.Name is "local_jewel_effect_base_radius" or "dummy_stat_display_nothing" or "number_of_stackable_unique_jewels"
+                        && state.Low[at] == state.High[at])
+                    {
+                        next.Add(state with { Done = new HashSet<string>(state.Done) { stat.Name } });
+                        continue;
+                    }
+                    // Fixed global stats with no description (e.g. grant_focus_skill on Jun unveiled mods) are hidden.
+                    bool hidden = state.Low[at] == state.High[at] && (stat.Name == "local_jewel_effect_base_radius"
+                        || state.Low[at] == 0 || !stat.Local && !byStat[stat.Name].Any());
+                    bool rendered = false;
+                    foreach (var description in byStat[stat.Name])
+                    {
+                        foreach (var variant in description.Variants)
+                        {
+                            int[] low = state.Low.ToArray(), high = state.High.ToArray();
+                            var conditions = state.Conditions.ToList();
+                            bool valid = true;
+                            for (int i = 0; i < description.Stats.Count; i++)
+                            {
+                                int position = positions.GetValueOrDefault(description.Stats[i], -1);
+                                string condition = variant.Conditions[i];
+                                if (position < 0) valid &= Holds(condition, 0);
+                                else valid &= Restrict(condition, ref low[position], ref high[position]);
+                                conditions.Add(new(position, condition));
+                            }
+                            if (!valid || Render(variant, description.Stats, positions, low, high) is not { } fragment) continue;
+                            var done = new HashSet<string>(state.Done);
+                            done.UnionWith(description.Stats);
+                            next.Add(new(low, high, done, [.. state.Fragments, fragment], conditions));
+                            rendered = true;
+                        }
+                        if (rendered) break;
+                    }
+                    if (!rendered && hidden)
+                        next.Add(state with { Done = new HashSet<string>(state.Done) { stat.Name } });
+                }
+                states = next;
+                if (states.Count == 0) break;
+            }
+
+            foreach (var state in states)
+            {
+                if (state.Fragments.Count == 0) continue;
+                var bindings = state.Fragments.SelectMany(f => f.Bindings).ToArray();
+                if (Enumerable.Range(0, mod.Stats.Count).Any(i => state.Low[i] != state.High[i] && !bindings.Any(b => b.Stat == i)))
+                    continue;
+                result.Add(new Pattern(
+                    mod.Id,
+                    state.Fragments.SelectMany(f => f.Text.Replace("\\n", "\n").Split('\n')).ToArray(),
+                    state.Low,
+                    bindings,
+                    state.Conditions.ToArray()));
+            }
+        }
+        return result;
+    }
+
+    static Fragment? Render(StatDescriptions.Variant variant, IReadOnlyList<string> stats,
+        Dictionary<string, int> positions, int[] low, int[] high)
+    {
+        var scales = Enumerable.Repeat(1d, stats.Count).ToArray();
+        var precision = new int?[stats.Count];
+        foreach (var (name, index) in variant.Handlers)
+        {
+            if (name == "canonical_stat") continue;
+            if (index < 1 || index > scales.Length) return null;
+            double? factor = name switch
+            {
+                "negate" => -1,
+                "divide_by_one_hundred" or "divide_by_one_hundred_2dp_if_required" => .01,
+                "per_minute_to_per_second" or "per_minute_to_per_second_2dp" or "per_minute_to_per_second_0dp"
+                    or "per_minute_to_per_second_1dp" or "per_minute_to_per_second_2dp_if_required" => 1d / 60,
+                "milliseconds_to_seconds" or "milliseconds_to_seconds_2dp" or "milliseconds_to_seconds_2dp_if_required" => .001,
+                "divide_by_ten" or "divide_by_ten_0dp" or "deciseconds_to_seconds" or "locations_to_metres" => .1,
+                "divide_by_two_0dp" => .5,
+                "divide_by_five" => .2,
+                "divide_by_one_thousand" => .001,
+                "double" => 2,
+                "times_twenty" => 20,
+                _ => null,
+            };
+            if (factor is null) return null;
+            scales[index - 1] *= factor.Value;
+            if (name.Contains("2dp", StringComparison.Ordinal)) precision[index - 1] = 2;
+            else if (name.Contains("1dp", StringComparison.Ordinal)) precision[index - 1] = 1;
+            else if (name.Contains("0dp", StringComparison.Ordinal)) precision[index - 1] = 0;
+            else if (name == "per_minute_to_per_second") precision[index - 1] = 2;
+        }
+
+        var output = new StringBuilder();
+        var bindings = new List<Binding>();
+
+        void Literal(string text)
+        {
+            output.Append(text);
+            foreach (Match number in Number.Matches(text))
+                bindings.Add(new(-1, 1, double.Parse(number.Value, NumberStyles.Float, Invariant)));
+        }
+
+        int end = 0, automatic = 0;
+        foreach (Match placeholder in Placeholder.Matches(variant.Text))
+        {
+            Literal(variant.Text[end..placeholder.Index]);
+            int index = placeholder.Groups[1].Length == 0 ? automatic++ : int.Parse(placeholder.Groups[1].Value, Invariant);
+            if (index >= stats.Count) return null;
+            int position = positions.GetValueOrDefault(stats[index], -1);
+            double lo = position < 0 ? 0 : low[position] * scales[index];
+            double hi = position < 0 ? 0 : high[position] * scales[index];
+            string Num(double n) => n.ToString("0.########", Invariant);
+            string sign = placeholder.Groups[2].Value.Contains('+') && lo >= 0 ? "+" : "";
+            output.Append(sign).Append(lo == hi ? Num(lo) : "(" + Num(lo) + "-" + Num(hi) + ")");
+            bindings.Add(new(position, scales[index], Precision: precision[index]));
+            end = placeholder.Index + placeholder.Length;
+        }
+        Literal(variant.Text[end..]);
+        return output.ToString().Contains('{') ? null : new(output.ToString(), bindings.ToArray());
+    }
+
+    static bool Restrict(string condition, ref int low, ref int high)
+    {
+        if (condition == "#") return true;
+        if (condition.StartsWith('!'))
+        {
+            int excluded = int.Parse(condition[1..], Invariant);
+            if (low == excluded) low++;
+            if (high == excluded) high--;
+        }
+        else if (condition.Split('|') is { Length: 2 } range)
+        {
+            if (range[0] != "#") low = Math.Max(low, int.Parse(range[0], Invariant));
+            if (range[1] != "#") high = Math.Min(high, int.Parse(range[1], Invariant));
+        }
+        else
+        {
+            int exact = int.Parse(condition, Invariant);
+            low = Math.Max(low, exact);
+            high = Math.Min(high, exact);
+        }
+        return low <= high;
+    }
+
+    static bool Holds(string condition, double value)
+    {
+        bool Bound(string s, bool lower) =>
+            s == "#" || double.TryParse(s, NumberStyles.Float, Invariant, out var n) && (lower ? value >= n : value <= n);
+        if (condition == "#") return true;
+        if (condition.StartsWith('!'))
+            return double.TryParse(condition[1..], NumberStyles.Float, Invariant, out var n) && value != n;
+        var range = condition.Split('|');
+        return range.Length == 2
+            ? Bound(range[0], true) && Bound(range[1], false)
+            : double.TryParse(condition, NumberStyles.Float, Invariant, out var exact) && value == exact;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// IndexedMods (PR #114: s.Name + per-context cached tables)
+// ---------------------------------------------------------------------------
+
+internal static class IndexedMods
+{
+    public static (IReadOnlyList<ModText.Line> Lines, int[] Source) ExpandSockets(
+        IReadOnlyList<ModText.Line> lines, IReadOnlyDictionary<string, string[]> entries)
+    {
+        var expanded = new List<ModText.Line>();
+        var source = new List<int>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            var match = Match(line.Text, @"^-(?<count>[2-3]) to maximum Sockets$");
+            int copies = 1;
+            if (match.Success)
+            {
+                int count = Number(match, "count");
+                int companions = lines.Count(other => other.Section == line.Section && entries.Any(e =>
+                    e.Key.StartsWith("DeepwaterTattooEnchant", StringComparison.Ordinal)
+                    && e.Value.Length == 2 && e.Value.Contains("-1 to maximum Sockets")
+                    && e.Value.Any(text => text != "-1 to maximum Sockets" && string.Equals(text, other.Text, StringComparison.OrdinalIgnoreCase))));
+                if (companions == count) copies = count;
+            }
+            for (int n = 0; n < copies; n++)
+            {
+                expanded.Add(copies > 1 ? line with { Text = "-1 to maximum Sockets" } : line);
+                source.Add(i);
+            }
+        }
+        return (expanded, source.ToArray());
+    }
+
+    sealed record IndexTables(
+        Dictionary<string, int> Skills,
+        Dictionary<string, int> Supports,
+        Dictionary<string, int> NonActive);
+
+    static IndexTables LoadTables(PobDataContext ctx) => ctx.Shared("indexed-mod-tables", static c =>
+    {
+        Dictionary<string, int> Read(string table, string field)
+        {
+            if (!c.HasTable(table)) return new(StringComparer.OrdinalIgnoreCase);
+            return c.Table(table)
+                .Where(r => r.TextOrNull(field) is { Length: > 0 })
+                .GroupBy(r => r.Text(field)!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Int("Index"), StringComparer.OrdinalIgnoreCase);
+        }
+        return new IndexTables(
+            Read("IndexableSkillGems", "Name1"),
+            Read("IndexableSupportGems", "Name"),
+            Read("IndexableNonActiveSupportGems", "Name"));
+    });
+
+    static Match Match(string line, string pattern) => Regex.Match(line, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static int Number(Match m, string group) => int.Parse(m.Groups[group].Value, CultureInfo.InvariantCulture);
+
+    public static IReadOnlyList<ModText.Found> Resolve(
+        IReadOnlyList<ModText.Line> lines, NativeItem item, ModCatalog mods, PobDataContext ctx)
+    {
+        var tables = LoadTables(ctx);
+        var result = new List<ModText.Found>();
+        var used = new HashSet<string>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            if (item.Rarity != PobItemRarity.Unique || line.Section != PobModSection.Explicit) continue;
+            string? id = null;
+            Dictionary<string, int>? values = null;
+            var skill = Match(line.Text, @"^(?<level>[+-]\d+) to Level of all (?<name>.+) Gems$");
+            var pearl = Match(line.Text, @"^Skills Socketed in your (?<slot>Helmet|Gloves|Boots) are Supported by level (?<level>\d+) (?<name>.+)$");
+            var tree = Match(line.Text, @"^Skills granted by your Passive Tree are Supported by level (?<level>\d+) (?<name>.+)$");
+            var support = Match(line.Text, @"^Socketed Gems are Supported by Level (?<level>\d+) (?<name>.+)$");
+
+            if (skill.Success && tables.Skills.TryGetValue(skill.Groups["name"].Value, out int skillIndex))
+            {
+                id = "RandomSkillUnique__1";
+                values = new() { ["random_skill_gem_level_+_level"] = Number(skill, "level"), ["random_skill_gem_level_+_index"] = skillIndex };
+            }
+            else if ((pearl.Success || tree.Success) && tables.NonActive.TryGetValue((pearl.Success ? pearl : tree).Groups["name"].Value, out int pearlIndex))
+            {
+                var match = pearl.Success ? pearl : tree;
+                int slot = !pearl.Success ? 4 : pearl.Groups["slot"].Value.ToLowerInvariant() switch { "helmet" => 1, "gloves" => 2, _ => 3 };
+                int n = used.Contains("UniquePearlSupportOne") ? 2 : 1;
+                id = n == 1 ? "UniquePearlSupportOne" : "UniquePearlSupportTwo";
+                values = new()
+                {
+                    [$"local_pearl_random_support_gem_{n}_slot_index"] = slot,
+                    [$"local_pearl_random_support_gem_{n}_index"] = pearlIndex,
+                    [$"local_pearl_random_support_gem_{n}_level"] = Number(match, "level"),
+                };
+            }
+            else if (support.Success && tables.Supports.TryGetValue(support.Groups["name"].Value, out int supportIndex))
+            {
+                int level = Number(support, "level");
+                bool high = level >= 25;
+                id = high ? "RandomSupportUnique__2" : "RandomSupportUnique__1";
+                string suffix = high ? "_1" : "";
+                values = new() { [$"local_random_support_gem_index{suffix}"] = supportIndex, [$"local_random_support_gem_level{suffix}"] = level };
+            }
+
+            if (id is null || values is null || used.Contains(id) || mods.ById(id) is not { } mod
+                || mod.Stats.Any(s => !values.ContainsKey(s.Name))) continue;
+            int[] native = [.. mod.Stats.Select(s => values[s.Name])];
+            bool outside = mod.Stats.Where((s, n) => native[n] < Math.Min(s.Min, s.Max) || native[n] > Math.Max(s.Min, s.Max)).Any();
+            used.Add(id);
+            result.Add(new(new ItemMod(line.Section, mod.Hash, native), [i], outside));
+        }
+        return result;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ModText (PR #114: Eldritch/Vestigial tags, TagsAgree, ImplicitFit, Domain 28, Enchantment)
+// ---------------------------------------------------------------------------
+
+internal sealed class ModText
+{
+    internal sealed record Line(PobModSection Section, string Text, int? Eldritch = null, bool Vestigial = false);
+    internal sealed record Found(ItemMod Mod, IReadOnlyList<int> Lines, bool OutsideRoll);
+
+    sealed record Entry(NativeModText.Pattern Pattern)
+    {
+        public string Id => Pattern.Id;
+        public string[] Lines => Pattern.Lines;
+    }
+
+    sealed record Token(double Low, double High)
+    {
+        public bool Holds(double value) => value >= Math.Min(Low, High) - 1e-6 && value <= Math.Max(Low, High) + 1e-6;
+        public double Distance(double value) => Math.Max(0, Math.Max(Math.Min(Low, High) - value, value - Math.Max(Low, High)));
+    }
+
+    sealed record Candidate(Entry Entry, ModCatalog.Mod Mod, PobModSection Section, int[] Lines, int[] Values, bool Outside, double Distance);
+
+    static readonly Regex Number = new(@"([+-]?)\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)|[+-]?\d+(?:\.\d+)?", RegexOptions.CultureInvariant);
+
+    readonly PobDataContext _ctx;
+    readonly IReadOnlyDictionary<string, string[]> _entries;
+    readonly Lazy<ILookup<string, Entry>> _byWording;
+
+    public ModText(IReadOnlyList<NativeModText.Pattern> patterns, PobDataContext ctx)
+    {
+        _ctx = ctx;
+        _entries = patterns.Select((p, i) => (p, i)).ToDictionary(x => x.p.Id + "#" + x.i, x => x.p.Lines);
+        _byWording = new(() => patterns
+            .Select(e => new Entry(e))
+            .SelectMany(e => e.Lines.Select(l => (Wording: Wording(l), Entry: e)))
+            .ToLookup(p => p.Wording, p => p.Entry));
+    }
+
+    static string Canonical(string line)
+    {
+        const string mana = " Mana per Enemy Killed", curse = "% reduced Curse Duration";
+        if (line.StartsWith("Lose ", StringComparison.OrdinalIgnoreCase) && line.EndsWith(mana, StringComparison.OrdinalIgnoreCase)
+            && Number.Match(line[5..^mana.Length]) is { Success: true } amount && amount.Value == line[5..^mana.Length])
+            return "Gain -" + amount.Value + mana;
+        if (line.EndsWith(curse, StringComparison.OrdinalIgnoreCase)
+            && Number.Match(line[..^curse.Length]) is { Success: true } duration && duration.Value == line[..^curse.Length])
+            return "-" + duration.Value + "% increased Curse Duration";
+        return line;
+    }
+
+    internal static string Wording(string line) => Number.Replace(Canonical(line), "#").ToLowerInvariant();
+    static double Parse(string value) => double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
+
+    static IEnumerable<Token> Tokens(string line) => Number.Matches(Canonical(line)).Select(m =>
+    {
+        if (!m.Groups[2].Success) { double value = Parse(m.Value); return new Token(value, value); }
+        int sign = m.Groups[1].Value == "-" ? -1 : 1;
+        return new Token(sign * Parse(m.Groups[2].Value), sign * Parse(m.Groups[3].Value));
+    });
+
+    static IEnumerable<double> Values(string line) => Number.Matches(Canonical(line)).Select(m => Parse(m.Value));
+
+    public IReadOnlyList<Found> Resolve(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
+    {
+        var classLines = new List<Line>();
+        var classSources = new List<int>();
+        int header = -1;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            if (line.Text == "While your Passive Skill Tree connects to a class' starting location, you gain:")
+            {
+                header = i;
+                continue;
+            }
+            int colon = line.Text.IndexOf(": ", StringComparison.Ordinal);
+            string cls = colon > 0 ? line.Text[..colon] : "";
+            if (header >= 0 && cls is "Marauder" or "Duelist" or "Ranger" or "Shadow" or "Witch" or "Templar" or "Scion")
+            {
+                classLines.Add(line with { Text = $"While your Passive Skill Tree connects to the {cls}'s starting location, you gain:" });
+                classSources.Add(header);
+                classLines.Add(line with { Text = line.Text[(colon + 2)..] });
+                classSources.Add(i);
+                continue;
+            }
+            if (header >= 0 && !classSources.Contains(header))
+            {
+                classLines.Add(lines[header]);
+                classSources.Add(header);
+            }
+            header = -1;
+            classLines.Add(line);
+            classSources.Add(i);
+        }
+        if (header >= 0 && !classSources.Contains(header))
+        {
+            classLines.Add(lines[header]);
+            classSources.Add(header);
+        }
+
+        var (expanded, socketSources) = IndexedMods.ExpandSockets(classLines, _entries);
+        int[] source = [.. socketSources.Select(i => classSources[i])];
+        return ResolveCore(expanded, type, item, mods)
+            .Select(f => f with { Lines = f.Lines.Select(i => source[i]).Distinct().ToArray() })
+            .ToArray();
+    }
+
+    IReadOnlyList<Found> ResolveCore(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
+    {
+        var candidates = new List<Candidate>();
+        var seen = new HashSet<(Entry, PobModSection)>();
+        foreach (var line in lines)
+        {
+            foreach (var entry in _byWording.Value[Wording(line.Text)])
+            {
+                if (seen.Add((entry, line.Section)) && mods.ById(entry.Id) is { } mod)
+                {
+                    var excluded = new HashSet<int>();
+                    while (Match(entry, mod, line.Section, lines, excluded) is { } candidate)
+                    {
+                        if (TagsAgree(candidate, lines)) candidates.Add(candidate);
+                        excluded.UnionWith(candidate.Lines);
+                    }
+                }
+            }
+        }
+
+        var result = type.Name == "Great Crown" ? IndexedMods.Resolve(lines, item, mods, _ctx).ToList() : new List<Found>();
+        var used = result.SelectMany(f => f.Lines).ToHashSet();
+
+        foreach (var candidate in candidates
+            .OrderByDescending(c => DomainFit(c.Mod, type) > 0 ? c.Lines.Length : 0)
+            .ThenByDescending(c => DomainFit(c.Mod, type))
+            .ThenByDescending(c => c.Lines.Length)
+            .ThenByDescending(c => LocalFit(c.Mod, type))
+            .ThenByDescending(c => SectionFits(c.Mod, c.Section, item))
+            .ThenByDescending(c => ImplicitFit(c, type, item))
+            .ThenBy(c => c.Outside)
+            .ThenByDescending(c => c.Lines.Length)
+            .ThenBy(c => c.Distance)
+            .ThenBy(c => c.Mod.Stats.Sum(s => (long)Math.Abs(s.Max - s.Min)))
+            .ThenByDescending(c => c.Mod.WeightFor(type.Tags) > 0)
+            .ThenByDescending(c => c.Mod.Level)
+            .ThenBy(c => c.Mod.Id, StringComparer.Ordinal))
+        {
+            var available = candidate;
+            if (candidate.Lines.Any(used.Contains))
+            {
+                if (candidate.Mod.Domain != 42
+                    || Match(candidate.Entry, candidate.Mod, candidate.Section, lines, used) is not { } retry
+                    || !TagsAgree(retry, lines))
+                    continue;
+                available = retry;
+            }
+            used.UnionWith(available.Lines);
+            result.Add(new Found(new ItemMod(available.Section, available.Mod.Hash, available.Values), available.Lines, available.Outside));
+        }
+
+        result.AddRange(IndexedMods.Resolve(lines, item, mods, _ctx).Where(f => !f.Lines.Any(used.Contains)));
+        return result;
+    }
+
+    // Domain 9 = crafting bench, Domain 28 = Jun unveiled modifiers, Domain 41/42 = special/socket mods.
+    static int DomainFit(ModCatalog.Mod mod, ItemCatalog.BaseType type) =>
+        mod.Domain == 42 && mod.Stats.Any(s => s.Name == "local_maximum_sockets_+") ? 3
+        : mod.Domain == type.ModDomain ? 2
+        : mod.Domain is 9 or 28 or 41 ? 1 : 0;
+
+    static int LocalFit(ModCatalog.Mod mod, ItemCatalog.BaseType type)
+    {
+        int local = mod.Stats.Count(s => s.Local);
+        return type.Components.Contains("Armour") || type.Components.Contains("Weapon") || type.Components.Contains("Flask") ? local : -local;
+    }
+
+    static bool SectionFits(ModCatalog.Mod mod, PobModSection section, NativeItem item) => section switch
+    {
+        PobModSection.Enchant => mod.Enchantment,
+        PobModSection.Implicit => mod.GenerationType is not (1 or 2),
+        PobModSection.Explicit => item.Rarity == PobItemRarity.Unique || mod.GenerationType is 1 or 2,
+        _ => true,
+    };
+
+    static bool TagsAgree(Candidate candidate, IReadOnlyList<Line> lines)
+    {
+        var tags = candidate.Lines.Select(i => (lines[i].Eldritch, lines[i].Vestigial)).Distinct().ToArray();
+        if (tags.Length != 1) return false;
+        var (eldritch, vestigial) = tags[0];
+        return eldritch == (candidate.Mod.GenerationType is 28 or 29 ? (int?)candidate.Mod.GenerationType : null)
+            && vestigial == candidate.Mod.Vestigial;
+    }
+
+    static int ImplicitFit(Candidate candidate, ItemCatalog.BaseType type, NativeItem item) =>
+        candidate.Section != PobModSection.Implicit ? 0
+        : type.Implicits?.Contains(candidate.Mod) == true ? 2
+        : item.Corrupted && candidate.Mod.GenerationType == 5 ? 1 : 0;
+
+    static Candidate? Match(Entry entry, ModCatalog.Mod mod, PobModSection section, IReadOnlyList<Line> lines, IReadOnlySet<int> excluded)
+    {
+        var chosen = new List<int>();
+        foreach (string text in entry.Lines)
+        {
+            string wording = Wording(text);
+            int index = Enumerable.Range(0, lines.Count)
+                .FirstOrDefault(i => !chosen.Contains(i) && !excluded.Contains(i) && lines[i].Section == section && Wording(lines[i].Text) == wording, -1);
+            if (index < 0) return null;
+            if (text == "-1 to maximum Sockets" && lines[index].Text != text) return null;
+            chosen.Add(index);
+        }
+        var tokens = entry.Lines.SelectMany(Tokens).ToArray();
+        var numbers = chosen.SelectMany(i => Values(lines[i].Text)).ToArray();
+        if (tokens.Length != numbers.Length) return null;
+
+        int offset = 0;
+        foreach (string text in entry.Lines)
+        {
+            int count = Number.Matches(text).Count;
+            if (Canonical(text) != text)
+                for (int n = 0; n < count; n++) numbers[offset + n] = -numbers[offset + n];
+            offset += count;
+        }
+
+        return entry.Pattern.Values(numbers) is { } values
+            ? new Candidate(
+                entry,
+                mod,
+                section,
+                [.. chosen],
+                values,
+                Enumerable.Range(0, tokens.Length).Any(i => !tokens[i].Holds(numbers[i])),
+                Enumerable.Range(0, tokens.Length).Sum(i => tokens[i].Distance(numbers[i])))
+            : null;
+    }
+}

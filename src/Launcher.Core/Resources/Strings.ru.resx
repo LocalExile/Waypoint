@@ -57,6 +57,9 @@
   <data name="Text_014292057452" xml:space="preserve">
     <value>Значок на миникарте</value>
   </data>
+  <data name="Text_014b08ed6d89" xml:space="preserve">
+    <value>Загрузить URL</value>
+  </data>
   <data name="Text_017e4fd8b59b" xml:space="preserve">
     <value>Проиграть звук</value>
   </data>
@@ -147,11 +150,19 @@
   <data name="Text_030d3f415374" xml:space="preserve">
     <value>Что входит в копии</value>
   </data>
+  <data name="Text_030ebe540e1b" xml:space="preserve">
+    <value>{0}
+
+Ваши сохранения были скопированы перед применением. Запустите серверы и войдите в игру.</value>
+  </data>
   <data name="Text_032ef1a0c2a1" xml:space="preserve">
     <value>Client/Game.exe: копия PathOfExile.exe (в Steam: PathOfExileSteam.exe)</value>
   </data>
   <data name="Text_03341d673f63" xml:space="preserve">
     <value>{0}: для этого семейства лиг вариант не определён; параметр недоступен.</value>
+  </data>
+  <data name="Text_0339a870300f" xml:space="preserve">
+    <value>Копия и перезаписать</value>
   </data>
   <data name="Text_035485f7a61d" xml:space="preserve">
     <value>Закреплённые:</value>
@@ -402,11 +413,17 @@
   <data name="Text_0a1a6f7bd9a3" xml:space="preserve">
     <value>Интервал записи состояния</value>
   </data>
+  <data name="Text_0a26f41abd00" xml:space="preserve">
+    <value>Ошибка импорта</value>
+  </data>
   <data name="Text_0a2cabf16dae" xml:space="preserve">
     <value>Ваш текущий LocalExile</value>
   </data>
   <data name="Text_0a63ffdd26c0" xml:space="preserve">
     <value>ТРЕБОВАНИЕ</value>
+  </data>
+  <data name="Text_0a66acdd673a" xml:space="preserve">
+    <value>Предупреждения и ошибки</value>
   </data>
   <data name="Text_0a6f2ed0b66a" xml:space="preserve">
     <value>Фильтр команд по имени или описанию</value>
@@ -789,6 +806,9 @@
   <data name="Text_122b49fe8f4e" xml:space="preserve">
     <value>Оформление сохранено.</value>
   </data>
+  <data name="Text_122fef58944f" xml:space="preserve">
+    <value>Запись сохранения персонажа…</value>
+  </data>
   <data name="Text_123717a7deae" xml:space="preserve">
     <value>LECE включён в режиме прокси, но Client/version.dll не активен.</value>
   </data>
@@ -861,6 +881,9 @@
   <data name="Text_143b270a3260" xml:space="preserve">
     <value>Завершено</value>
   </data>
+  <data name="Text_1440a7f63a8d" xml:space="preserve">
+    <value>ВНИМ.</value>
+  </data>
   <data name="Text_144d877d3f41" xml:space="preserve">
     <value>Дублировать аккаунт</value>
   </data>
@@ -876,6 +899,9 @@
   <data name="Text_14a35d80da45" xml:space="preserve">
     <value>Переключить без резервной копии?</value>
   </data>
+  <data name="Text_14a39a450c1f" xml:space="preserve">
+    <value>ПРЕДУПРЕЖДЕНИЯ И ОШИБКИ ({0})</value>
+  </data>
   <data name="Text_14c1130db95a" xml:space="preserve">
     <value>Уже открыта старая версия Waypoint без поддержки единственного экземпляра. Закройте её обычным способом, прежде чем открывать эту сборку. Ни один процесс не был остановлен.</value>
   </data>
@@ -884,6 +910,9 @@
   </data>
   <data name="Text_14e4872ee88d" xml:space="preserve">
     <value>Сборка клиента…</value>
+  </data>
+  <data name="Text_14f31cbbaee6" xml:space="preserve">
+    <value>Создать нового персонажа</value>
   </data>
   <data name="Text_1509f561f241" xml:space="preserve">
     <value>Сохранить</value>
@@ -948,6 +977,9 @@
   <data name="Text_1640b0da3e69" xml:space="preserve">
     <value>Проверить сведения</value>
   </data>
+  <data name="Text_164d9f89528d" xml:space="preserve">
+    <value>Вставьте код PoB 3.29 или откройте XML-файл для предпросмотра.</value>
+  </data>
   <data name="Text_16bf144aa29f" xml:space="preserve">
     <value>Изменения сохранены</value>
   </data>
@@ -981,6 +1013,9 @@
   <data name="Text_1723a89c9f51" xml:space="preserve">
     <value>{0:0.0} из {1:0.0} ГБ</value>
   </data>
+  <data name="Text_173960f2a0dd" xml:space="preserve">
+    <value>Уровень {0} {1}</value>
+  </data>
   <data name="Text_1744b96470b5" xml:space="preserve">
     <value>Сеть</value>
   </data>
@@ -1013,6 +1048,9 @@
   </data>
   <data name="Text_17f32fa1f4b5" xml:space="preserve">
     <value>Найдите репозиторий LocalExile</value>
+  </data>
+  <data name="Text_17ff40df92ec" xml:space="preserve">
+    <value>Выполните предпросмотр корректного билда Path of Building, чтобы включить импорт.</value>
   </data>
   <data name="Text_180eee2fdf76" xml:space="preserve">
     <value>Frida установлена (необязательные игровые инструменты)</value>
@@ -1128,6 +1166,9 @@
   <data name="Text_1ad2cac1be2c" xml:space="preserve">
     <value>IP или имя хоста сервера цен. Если поле пусто, мод получает цены напрямую у GGG.</value>
   </data>
+  <data name="Text_1ae2ddc41daf" xml:space="preserve">
+    <value>Обнаружена ссылка на билд</value>
+  </data>
   <data name="Text_1aee4597ab3b" xml:space="preserve">
     <value>Создать аккаунт…</value>
   </data>
@@ -1136,6 +1177,9 @@
   </data>
   <data name="Text_1af867a6888d" xml:space="preserve">
     <value>Реплики Фауста</value>
+  </data>
+  <data name="Text_1b08b89b497e" xml:space="preserve">
+    <value>{0} мастери</value>
   </data>
   <data name="Text_1b12c338d9d5" xml:space="preserve">
     <value>Метки предметов</value>
@@ -1200,6 +1244,9 @@
   </data>
   <data name="Text_1c487bf88ba7" xml:space="preserve">
     <value>Скрыта для новых персонажей</value>
+  </data>
+  <data name="Text_1c535ff5c202" xml:space="preserve">
+    <value>Выполните предпросмотр корректного билда Path of Building 3.29, чтобы включить импорт.</value>
   </data>
   <data name="Text_1c54b5836312" xml:space="preserve">
     <value>Не запущено: порт сервера всё ещё занят.</value>
@@ -1390,6 +1437,9 @@
   <data name="Text_2141a1190cb3" xml:space="preserve">
     <value>Аккаунт изменён.</value>
   </data>
+  <data name="Text_2144c2a325e1" xml:space="preserve">
+    <value>Проверка состояния сервера…</value>
+  </data>
   <data name="Text_215731ae9bf2" xml:space="preserve">
     <value>Клиент в этой папке переводился на Path of Exile {0}, и это не завершилось, поэтому запустить его нельзя. Откройте «Клиент игры» и завершите переключение.</value>
   </data>
@@ -1518,6 +1568,9 @@
   </data>
   <data name="Text_23c0a4391171" xml:space="preserve">
     <value>Номер PR LocalExile</value>
+  </data>
+  <data name="Text_23cc97b03f58" xml:space="preserve">
+    <value>Аккаунт:</value>
   </data>
   <data name="Text_23fa08e2f716" xml:space="preserve">
     <value>Копию можно восстановить в разделе «Резервные копии». Ваши персонажи в любом случае останутся в этом релизе.</value>
@@ -1656,6 +1709,9 @@
   </data>
   <data name="Text_26776921d6a2" xml:space="preserve">
     <value>Пошаговая подготовка → Использовать отдельные настройки игры…</value>
+  </data>
+  <data name="Text_2683cad48a14" xml:space="preserve">
+    <value>Имя:</value>
   </data>
   <data name="Text_268a710aa7e8" xml:space="preserve">
     <value>Это имя лиги уже используется. Выберите другое.</value>
@@ -1916,6 +1972,9 @@
   <data name="Text_2bf0f02086ac" xml:space="preserve">
     <value>Если такой папки нет, отметьте флажок ниже. Затем выберите «Клиент игры» в списке папок, чтобы загрузить игру из Steam.</value>
   </data>
+  <data name="Text_2bf254e29673" xml:space="preserve">
+    <value>Не удалось прочитать файл</value>
+  </data>
   <data name="Text_2bf6b86144e2" xml:space="preserve">
     <value>Закройте игру и остановите службы, чтобы создать лигу. Черновик сохранён в форме.</value>
   </data>
@@ -1940,6 +1999,9 @@
   <data name="Text_2c60146bb5dc" xml:space="preserve">
     <value>Удалить эту копию игры?</value>
   </data>
+  <data name="Text_2c657294701d" xml:space="preserve">
+    <value>Умения ({0})</value>
+  </data>
   <data name="Text_2c87000b832d" xml:space="preserve">
     <value>Внешний вид персонажей и предметов.</value>
   </data>
@@ -1951,6 +2013,9 @@
   </data>
   <data name="Text_2cdf3c95c8a5" xml:space="preserve">
     <value>Закрытие игры</value>
+  </data>
+  <data name="Text_2cff9baabf56" xml:space="preserve">
+    <value>Импорт</value>
   </data>
   <data name="Text_2d0370642087" xml:space="preserve">
     <value>игра не запущена</value>
@@ -2021,11 +2086,17 @@
   <data name="Text_2eb5f87b62ec" xml:space="preserve">
     <value>Выберите метку ({0})</value>
   </data>
+  <data name="Text_2ec25c10ff66" xml:space="preserve">
+    <value>Остановите игру и все серверы LocalExile перед импортом билда в персонажа.</value>
+  </data>
   <data name="Text_2eda4d8210b2" xml:space="preserve">
     <value>Добавить репозиторий</value>
   </data>
   <data name="Text_2eda866504a2" xml:space="preserve">
     <value>Всё равно использовать</value>
+  </data>
+  <data name="Text_2ee6882714cb" xml:space="preserve">
+    <value>{0} пассивок</value>
   </data>
   <data name="Text_2ee7e02cbde9" xml:space="preserve">
     <value>Сборка репозитория</value>
@@ -2128,6 +2199,9 @@
   </data>
   <data name="Text_30b783c80464" xml:space="preserve">
     <value>Другой файл…</value>
+  </data>
+  <data name="Text_30c78cdce713" xml:space="preserve">
+    <value>Не удалось загрузить билд</value>
   </data>
   <data name="Text_30cc92d87a1e" xml:space="preserve">
     <value>Монохромная</value>
@@ -2253,6 +2327,9 @@
   <data name="Text_3455a18c69a8" xml:space="preserve">
     <value>{0:0.0} из {1:0.0} ГБ · {2:0} МБ/с · {3}</value>
   </data>
+  <data name="Text_345ebd5ef54a" xml:space="preserve">
+    <value>На этом аккаунте нет персонажей для перезаписи. Переключитесь на «Создать нового персонажа».</value>
+  </data>
   <data name="Text_348589f30dfd" xml:space="preserve">
     <value>Забыто. Инструмент загрузки хранит собственный вход на этом ПК, пока Steam его не завершит.</value>
   </data>
@@ -2309,6 +2386,9 @@
   </data>
   <data name="Text_35583e7c37ff" xml:space="preserve">
     <value>Открыто, изменено правил: {0}.</value>
+  </data>
+  <data name="Text_357454b6fb06" xml:space="preserve">
+    <value>КОД POB, XML ИЛИ ССЫЛКА</value>
   </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>Играть в LocalExile можно будет только после завершения настройки. Этот мастер можно запустить снова позже.</value>
@@ -2390,6 +2470,9 @@
   </data>
   <data name="Text_37b8ab518ec4" xml:space="preserve">
     <value>Поиск баз</value>
+  </data>
+  <data name="Text_37eabdb7e63b" xml:space="preserve">
+    <value>Создать персонажа PoB</value>
   </data>
   <data name="Text_3803e51fb720" xml:space="preserve">
     <value>Сохранить выбор модулей</value>
@@ -2716,6 +2799,9 @@
   <data name="Text_3ee0b304b03f" xml:space="preserve">
     <value>Остановить и переключить</value>
   </data>
+  <data name="Text_3eec16766089" xml:space="preserve">
+    <value>Импорт билда PoB в персонажа</value>
+  </data>
   <data name="Text_3eef74210cb6" xml:space="preserve">
     <value>Внутриигровые команды и ответы на них.</value>
   </data>
@@ -2724,6 +2810,9 @@
   </data>
   <data name="Text_3ef49830a24a" xml:space="preserve">
     <value>Уникальные пояса</value>
+  </data>
+  <data name="Text_3f12fc81e2f6" xml:space="preserve">
+    <value>Преобразование билда офлайн…</value>
   </data>
   <data name="Text_3f8635c36da3" xml:space="preserve">
     <value>Вернуть отложенные изменения</value>
@@ -2788,6 +2877,9 @@
   <data name="Text_4109f096d29b" xml:space="preserve">
     <value>{0} (не установлен)</value>
   </data>
+  <data name="Text_410d5595dd74" xml:space="preserve">
+    <value>Предпросмотр билда</value>
+  </data>
   <data name="Text_4115d7cc67e2" xml:space="preserve">
     <value>Сохранения, сделанные до разделения баз данных, помещаются в data/saves.db, но этот LocalExile его не использует: его база данных персонажей указана в другом месте.</value>
   </data>
@@ -2815,6 +2907,9 @@
   <data name="Text_41bdda36bc99" xml:space="preserve">
     <value>В пакете LECE отсутствует обязательный файл среды выполнения {0}.</value>
   </data>
+  <data name="Text_41da12b48ceb" xml:space="preserve">
+    <value>Некорректное имя персонажа</value>
+  </data>
   <data name="Text_41e68f2cdb38" xml:space="preserve">
     <value>Молния</value>
   </data>
@@ -2823,6 +2918,9 @@
   </data>
   <data name="Text_41ff2410bb48" xml:space="preserve">
     <value>В пароле должно быть не меньше 4 символов.</value>
+  </data>
+  <data name="Text_421033396872" xml:space="preserve">
+    <value>Импортируйте билд Path of Building 3.29 полностью офлайн из кода или XML-файла, либо нажмите «Загрузить URL» для ссылки. Предпросмотр работает в любой момент; применение обновляет персонажа офлайн после резервного копирования сохранений.</value>
   </data>
   <data name="Text_42154791e774" xml:space="preserve">
     <value>Язык сохранён.</value>
@@ -2883,6 +2981,9 @@
   </data>
   <data name="Text_43b74e5aab5d" xml:space="preserve">
     <value>{0}, {1}, не найдена</value>
+  </data>
+  <data name="Text_43b9c45cca07" xml:space="preserve">
+    <value>Вставьте код экспорта Path of Building, откройте XML-файл (офлайн) или вставьте ссылку и нажмите «Импорт». По умолчанию создаётся новый персонаж после резервного копирования сохранений.</value>
   </data>
   <data name="Text_43df6aaa37a3" xml:space="preserve">
     <value>Коэффициент снижения эффекта эволюции в области</value>
@@ -3088,6 +3189,9 @@
   <data name="Text_4862da00cc97" xml:space="preserve">
     <value>Открыть папку журналов</value>
   </data>
+  <data name="Text_486b6ad257bd" xml:space="preserve">
+    <value>Отменить импорт, если какой-либо предмет, камень или пассивный узел не удаётся преобразовать, либо версия древа отличается от 3.29.</value>
+  </data>
   <data name="Text_48713a5c63fb" xml:space="preserve">
     <value>Закончить игру</value>
   </data>
@@ -3235,6 +3339,9 @@
   <data name="Text_4bfaeeb9b0a1" xml:space="preserve">
     <value>Предмет с любым из этих эффектов выпадает синтезированным, чтобы его было видно на земле и в подсказке.</value>
   </data>
+  <data name="Text_4c0389787259" xml:space="preserve">
+    <value>Создание резервной копии сохранений…</value>
+  </data>
   <data name="Text_4c1e3314daec" xml:space="preserve">
     <value>Множитель опыта за уровень штрафа</value>
   </data>
@@ -3249,6 +3356,9 @@
   </data>
   <data name="Text_4c764cb6248e" xml:space="preserve">
     <value>Бандит</value>
+  </data>
+  <data name="Text_4c85b8945a0e" xml:space="preserve">
+    <value>Другая операция Waypoint уже выполняется.</value>
   </data>
   <data name="Text_4c95462ff653" xml:space="preserve">
     <value>Настройка общих игровых систем; выбор лиг для них — в разделе «Лиги».</value>
@@ -3583,6 +3693,9 @@
   <data name="Text_5411795d179d" xml:space="preserve">
     <value>Закройте игру и перезапустите Gateway, чтобы включить запись.</value>
   </data>
+  <data name="Text_542a28b7bf55" xml:space="preserve">
+    <value>Лига:</value>
+  </data>
   <data name="Text_54377045445b" xml:space="preserve">
     <value>Сборка инструментов подготовки</value>
   </data>
@@ -3837,6 +3950,9 @@
   <data name="Text_5a086f134592" xml:space="preserve">
     <value>Мир и исследование</value>
   </data>
+  <data name="Text_5a24050f6671" xml:space="preserve">
+    <value>Открыть импорт PoB</value>
+  </data>
   <data name="Text_5a259fd9e329" xml:space="preserve">
     <value>Перенести персонажей</value>
   </data>
@@ -3966,6 +4082,9 @@
   <data name="Text_5e72e95aaebe" xml:space="preserve">
     <value>Выбор модов действует во всех лигах. Сохранённый выбор не подтверждает их загрузку на сервере.</value>
   </data>
+  <data name="Text_5e7a5bc9d74c" xml:space="preserve">
+    <value>Перезаписать персонажа</value>
+  </data>
   <data name="Text_5e9647ccdc6e" xml:space="preserve">
     <value>Выберите часть интерфейса для изменения. Цвета светлой и тёмной тем хранятся отдельно. Изменение готовой схемы создаёт пользовательскую палитру.</value>
   </data>
@@ -3996,6 +4115,11 @@
   <data name="Text_5f1b134f71ee" xml:space="preserve">
     <value>
 Достигнут лимит поиска; другие репозитории могут остаться ненайденными. Вы можете выбрать любую папку вручную.</value>
+  </data>
+  <data name="Text_5f1bc7681e40" xml:space="preserve">
+    <value>Импортировать уровень {0} {1} в {2} ({3})?
+
+Waypoint сначала создаст резервную копию. Экипировка, флаконы, гнёзда/камни, древо пассивных умений, мастери, татуировки, восхождение, пантеон и выбор бандитов будут заменены. Ваш рюкзак (MainInventory), точки перемещения, задания, золото и прогресс Атласа сохранятся.</value>
   </data>
   <data name="Text_5f3f9390f047" xml:space="preserve">
     <value>Оставить эту версию</value>
@@ -4207,6 +4331,9 @@
   <data name="Text_638e249f4a15" xml:space="preserve">
     <value>Фильтр</value>
   </data>
+  <data name="Text_63997f036c3b" xml:space="preserve">
+    <value>Готово к резервному копированию и созданию нового персонажа «{0}» ({1}) на аккаунте «{2}».</value>
+  </data>
   <data name="Text_63a1fa7ec176" xml:space="preserve">
     <value>Максимальный возраст цен</value>
   </data>
@@ -4248,6 +4375,9 @@
   </data>
   <data name="Text_646c61108060" xml:space="preserve">
     <value>Открыть папку Client</value>
+  </data>
+  <data name="Text_64794412273a" xml:space="preserve">
+    <value>Отменить импорт, если какой-либо предмет, камень или пассивный узел не удаётся преобразовать.</value>
   </data>
   <data name="Text_64a298faf914" xml:space="preserve">
     <value>Изаро</value>
@@ -4362,6 +4492,9 @@
   <data name="Text_66cdf7d3e93f" xml:space="preserve">
     <value>Включить LECE</value>
   </data>
+  <data name="Text_66d0f523a379" xml:space="preserve">
+    <value>Умения</value>
+  </data>
   <data name="Text_66d94a7468b2" xml:space="preserve">
     <value>реестр Windows</value>
   </data>
@@ -4379,6 +4512,9 @@
   </data>
   <data name="Text_6725e7bbcd28" xml:space="preserve">
     <value>Как в Windows</value>
+  </data>
+  <data name="Text_673578128905" xml:space="preserve">
+    <value>Готово к резервному копированию и замене экипировки, флаконов, камней умений и пассивок у {0} (рюкзак, точки перемещения, задания и Атлас сохранятся).</value>
   </data>
   <data name="Text_6737f194edf4" xml:space="preserve">
     <value>Начать с новой базы данных</value>
@@ -4460,6 +4596,9 @@
   </data>
   <data name="Text_68a30385dbf5" xml:space="preserve">
     <value>Для любой схемы доступны светлая, тёмная и системная темы.</value>
+  </data>
+  <data name="Text_68b49201289a" xml:space="preserve">
+    <value>Имя нового персонажа</value>
   </data>
   <data name="Text_68d50a81934f" xml:space="preserve">
     <value>Полустрогий</value>
@@ -4545,8 +4684,14 @@
   <data name="Text_6afb5f4184ac" xml:space="preserve">
     <value>Только папки, созданные здесь кнопкой «Создать», и никогда не используемую. Они перемещаются в корзину.</value>
   </data>
+  <data name="Text_6b2667ba394f" xml:space="preserve">
+    <value>Сначала зарегистрируйте аккаунт в LocalExile.</value>
+  </data>
   <data name="Text_6b43463e9003" xml:space="preserve">
     <value>Удалить локальные ветки закрытых запросов на слияние?</value>
+  </data>
+  <data name="Text_6b435c29cca6" xml:space="preserve">
+    <value>Не удалось прочитать базу сохранений: {0}</value>
   </data>
   <data name="Text_6b66c287b2d1" xml:space="preserve">
     <value>В LocalExile {0} есть ошибка, из-за которой большинство скачанных модов не загружается. Обновите LocalExile до {1} или новее, чтобы исправить это. Устанавливать, изменять и удалять моды здесь по-прежнему можно.</value>
@@ -4560,6 +4705,9 @@
   <data name="Text_6b9c67c85de7" xml:space="preserve">
     <value>Введите номер PR от 1 до 999999999, например 401.</value>
   </data>
+  <data name="Text_6b9e89a3b010" xml:space="preserve">
+    <value>Импортировано в «{0}»</value>
+  </data>
   <data name="Text_6bb4fd6d399a" xml:space="preserve">
     <value>Удалить выбранную копию</value>
   </data>
@@ -4569,11 +4717,17 @@
   <data name="Text_6be75605dc98" xml:space="preserve">
     <value>Припасы</value>
   </data>
+  <data name="Text_6bf45e014d95" xml:space="preserve">
+    <value>Нажмите «Загрузить URL», чтобы скачать код билда, или вставьте офлайн-код / XML напрямую.</value>
+  </data>
   <data name="Text_6c0c38812795" xml:space="preserve">
     <value>Удаление…</value>
   </data>
   <data name="Text_6c26340a1b96" xml:space="preserve">
     <value>База сохранений</value>
+  </data>
+  <data name="Text_6c2e951aa033" xml:space="preserve">
+    <value>Дождитесь завершения «{0}» перед изменением сохранений персонажей.</value>
   </data>
   <data name="Text_6c6d375befb8" xml:space="preserve">
     <value>Некоторые ваши папки или программы недоступны</value>
@@ -4842,6 +4996,9 @@
   <data name="Text_730840dd1dd4" xml:space="preserve">
     <value>Общие настройки: изменения влияют на все лиги, использующие этот модуль.</value>
   </data>
+  <data name="Text_7329fb09291c" xml:space="preserve">
+    <value>Запустите LocalExile один раз для извлечения client.db перед импортом билдов Path of Building.</value>
+  </data>
   <data name="Text_734ad2daafa5" xml:space="preserve">
     <value>Сохранить древо Атласа</value>
   </data>
@@ -4967,6 +5124,9 @@
   </data>
   <data name="Text_76624898cd35" xml:space="preserve">
     <value>{0} уже в списке.</value>
+  </data>
+  <data name="Text_767fe2cb2a70" xml:space="preserve">
+    <value>Импортировано как новый персонаж «{0}»</value>
   </data>
   <data name="Text_768b2e39ebba" xml:space="preserve">
     <value>Порт сервера цен. При значении 0 мод получает цены напрямую у GGG.</value>
@@ -5226,6 +5386,12 @@
   <data name="Text_7c0189e54acf" xml:space="preserve">
     <value>Открыть мастер настройки</value>
   </data>
+  <data name="Text_7c13ca99346d" xml:space="preserve">
+    <value>Импорт из Path of Building</value>
+  </data>
+  <data name="Text_7c2aa8eb78db" xml:space="preserve">
+    <value>Не удалось преобразовать билд.</value>
+  </data>
   <data name="Text_7c5cd03233bd" xml:space="preserve">
     <value>{0}: выберите от {1} до {2}</value>
   </data>
@@ -5234,6 +5400,9 @@
   </data>
   <data name="Text_7c6e4479d407" xml:space="preserve">
     <value>Не отображается при создании персонажа</value>
+  </data>
+  <data name="Text_7c960c05ed7f" xml:space="preserve">
+    <value>Персонаж с именем «{0}» уже существует. Выберите другое имя или переключитесь на «Перезаписать персонажа».</value>
   </data>
   <data name="Text_7ca41615c19b" xml:space="preserve">
     <value>Выбрать…</value>
@@ -5276,6 +5445,9 @@
   </data>
   <data name="Text_7d465fb9b931" xml:space="preserve">
     <value>Фиолетовый</value>
+  </data>
+  <data name="Text_7d52cb4c8468" xml:space="preserve">
+    <value>Вставьте код PoB, ссылку или откройте XML-файл для предпросмотра.</value>
   </data>
   <data name="Text_7d9eb7acb13e" xml:space="preserve">
     <value>Закрыть</value>
@@ -5439,6 +5611,9 @@
   <data name="Text_81f5df978e9d" xml:space="preserve">
     <value>Остановлено. Загруженное сохранено, и следующая попытка продолжит с этого места.</value>
   </data>
+  <data name="Text_81f849a744cf" xml:space="preserve">
+    <value>Загрузка билда по ссылке…</value>
+  </data>
   <data name="Text_821acaae8b95" xml:space="preserve">
     <value>Обновить на месте: дополнительное место не нужно, но {0} будет удалена с этого ПК.</value>
   </data>
@@ -5502,6 +5677,9 @@
   <data name="Text_839172afbc8c" xml:space="preserve">
     <value>Вмешательства и храм Ацоатль.</value>
   </data>
+  <data name="Text_8394eb5df7cd" xml:space="preserve">
+    <value>Уровень {0} {1} · {2} предм. · {3} камн. · {4} пасс. · {5} предупрежд. Резервная копия сохранена.</value>
+  </data>
   <data name="Text_83b12c2216ef" xml:space="preserve">
     <value>Очистить</value>
   </data>
@@ -5516,6 +5694,9 @@
   </data>
   <data name="Text_83c1e56fd1a7" xml:space="preserve">
     <value>Path of Exile, версия неизвестна</value>
+  </data>
+  <data name="Text_83c2b3139684" xml:space="preserve">
+    <value>Игра или сервер LocalExile запустились до начала импорта. Остановите их и попробуйте снова.</value>
   </data>
   <data name="Text_83c2e65fdc63" xml:space="preserve">
     <value>этот коммит</value>
@@ -5642,6 +5823,9 @@
   </data>
   <data name="Text_8730d3c2022a" xml:space="preserve">
     <value>Новейшая</value>
+  </data>
+  <data name="Text_874b6b48bf5f" xml:space="preserve">
+    <value>Введите корректное имя персонажа (3–23 буквы, цифры, _ или -).</value>
   </data>
   <data name="Text_87675db83a32" xml:space="preserve">
     <value>Ингредиенты</value>
@@ -5774,6 +5958,9 @@
   </data>
   <data name="Text_8a0ae6445e3d" xml:space="preserve">
     <value>Установлен v{0} (требуется внимание) · {1}</value>
+  </data>
+  <data name="Text_8a0eb0b9b8da" xml:space="preserve">
+    <value>Подробности смотрите на вкладке «Предупреждения и ошибки».</value>
   </data>
   <data name="Text_8a12ed1c823b" xml:space="preserve">
     <value>Эта копия — не клиент из Steam, поэтому Steam не может её завершить.</value>
@@ -5976,6 +6163,9 @@
   <data name="Text_8e8f728f3018" xml:space="preserve">
     <value>Ожидание процесса</value>
   </data>
+  <data name="Text_8e9a29e2340c" xml:space="preserve">
+    <value>Новый персонаж...</value>
+  </data>
   <data name="Text_8eab0f09df01" xml:space="preserve">
     <value>Опыт</value>
   </data>
@@ -6062,6 +6252,9 @@
   </data>
   <data name="Text_90eb3b815e3e" xml:space="preserve">
     <value>{0} — уникальный предмет: крафтер делает только обычные, магические и редкие.</value>
+  </data>
+  <data name="Text_90ecdc0c8c7f" xml:space="preserve">
+    <value>Загрузка кода билда…</value>
   </data>
   <data name="Text_90facdb2d195" xml:space="preserve">
     <value>Прицел</value>
@@ -6232,6 +6425,9 @@
   <data name="Text_950f063238c3" xml:space="preserve">
     <value>Сердце Рощи</value>
   </data>
+  <data name="Text_951cb4f6e4aa" xml:space="preserve">
+    <value>Открыть XML-файл…</value>
+  </data>
   <data name="Text_9530bfe0e8d8" xml:space="preserve">
     <value>Пещера</value>
   </data>
@@ -6374,6 +6570,9 @@
   <data name="Text_97bc1cb9f0ad" xml:space="preserve">
     <value>Перенести персонажей в «Новейшую»?</value>
   </data>
+  <data name="Text_97ce5234adcb" xml:space="preserve">
+    <value>Ошибка предпросмотра</value>
+  </data>
   <data name="Text_97d4be896069" xml:space="preserve">
     <value>Условия</value>
   </data>
@@ -6388,6 +6587,9 @@
   </data>
   <data name="Text_9839ef01de05" xml:space="preserve">
     <value>Другие инструменты модов</value>
+  </data>
+  <data name="Text_9840e96f8ed8" xml:space="preserve">
+    <value>Билд импортирован</value>
   </data>
   <data name="Text_984c29f084d4" xml:space="preserve">
     <value>Сборка из исходников</value>
@@ -6445,6 +6647,9 @@
   </data>
   <data name="Text_993f024b650e" xml:space="preserve">
     <value>Насыщенность</value>
+  </data>
+  <data name="Text_994e4c70ba26" xml:space="preserve">
+    <value>{0} татуировок</value>
   </data>
   <data name="Text_995c08ae21a7" xml:space="preserve">
     <value>Выберите рабочую папку</value>
@@ -6518,6 +6723,9 @@
   </data>
   <data name="Text_9b091b44d79b" xml:space="preserve">
     <value>Теперь в этой копии LocalExile для {0}. Нажмите «Играть».</value>
+  </data>
+  <data name="Text_9b0b5976617d" xml:space="preserve">
+    <value>Анализ билда офлайн…</value>
   </data>
   <data name="Text_9b1120c28631" xml:space="preserve">
     <value>Папка журналов</value>
@@ -6711,6 +6919,9 @@
   <data name="Text_9f088dbebd6c" xml:space="preserve">
     <value>Расширенный</value>
   </data>
+  <data name="Text_9f19fe134b71" xml:space="preserve">
+    <value>Строгий режим</value>
+  </data>
   <data name="Text_9f365252d60f" xml:space="preserve">
     <value>Устраните ошибку проверки в настройках, затем обновите состояние.</value>
   </data>
@@ -6771,6 +6982,9 @@
   <data name="Text_a06db67ffa92" xml:space="preserve">
     <value>Проверяем выбранную установку…</value>
   </data>
+  <data name="Text_a0765c4363ae" xml:space="preserve">
+    <value>Предметы ({0})</value>
+  </data>
   <data name="Text_a08f0f94673a" xml:space="preserve">
     <value>Не отображается</value>
   </data>
@@ -6798,6 +7012,9 @@
   <data name="Text_a14bac75fafd" xml:space="preserve">
     <value>Диалог</value>
   </data>
+  <data name="Text_a180b3e8038e" xml:space="preserve">
+    <value>Сначала создайте персонажа в LocalExile, затем нажмите «Обновить».</value>
+  </data>
   <data name="Text_a18f084c69b0" xml:space="preserve">
     <value>Этот модуль не объявляет редактируемых настроек.</value>
   </data>
@@ -6815,6 +7032,9 @@
   </data>
   <data name="Text_a25890814951" xml:space="preserve">
     <value>Остановить службы перед выходом</value>
+  </data>
+  <data name="Text_a25b73119e80" xml:space="preserve">
+    <value>Копия и создать персонажа</value>
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>ПАМЯТЬ</value>
@@ -7010,6 +7230,9 @@
   </data>
   <data name="Text_a5eeb9656c5c" xml:space="preserve">
     <value>Подготовка локальной службы учётных записей для этой установки.</value>
+  </data>
+  <data name="Text_a5efef3b8936" xml:space="preserve">
+    <value>ПРЕДУПРЕЖДЕНИЯ И ОШИБКИ</value>
   </data>
   <data name="Text_a5f17fa7132b" xml:space="preserve">
     <value>Перевёрнутый дом</value>
@@ -7215,6 +7438,9 @@
   <data name="Text_ab1b584484be" xml:space="preserve">
     <value>Установленный мод не предоставляет описание настроек для Waypoint. У него всё ещё могут быть отдельные файлы конфигурации.</value>
   </data>
+  <data name="Text_ab297e6421bb" xml:space="preserve">
+    <value>Вставьте код экспорта Path of Building 3.29, XML или ссылку pobb.in / poe.ninja / maxroll.gg</value>
+  </data>
   <data name="Text_ab4657748d92" xml:space="preserve">
     <value>Эти порты нужны LocalExile, но их занимает другая программа. Это может быть сервер из другой папки LocalExile или что-то совсем другое. Waypoint может завершить её, либо вы можете сначала посмотреть, что это. Сервер успеет сохраниться перед завершением; другая программа может потерять несохранённые данные.</value>
   </data>
@@ -7223,6 +7449,9 @@
   </data>
   <data name="Text_ab51004e9d71" xml:space="preserve">
     <value>дн.</value>
+  </data>
+  <data name="Text_ab5d8434a8e8" xml:space="preserve">
+    <value>Импортируйте код или XML-файл Path of Building 3.29 офлайн в персонажа: снаряжение, камни, флаконы, древо пассивок, восхождение и татуировки.</value>
   </data>
   <data name="Text_ab6dbf6ccc6e" xml:space="preserve">
     <value>Новый профиль на основе ваших обычных настроек игры, без сохранённого входа.</value>
@@ -7260,6 +7489,9 @@
   <data name="Text_ac00cc972e64" xml:space="preserve">
     <value>{0}: значение не соответствует объявлению настройки</value>
   </data>
+  <data name="Text_ac1488c5ec24" xml:space="preserve">
+    <value>Копия и создать</value>
+  </data>
   <data name="Text_ac15c0c9a3e0" xml:space="preserve">
     <value>Показаны первые 1000 открытых PR. Введите номер другого PR, чтобы получить его.</value>
   </data>
@@ -7289,6 +7521,9 @@
   </data>
   <data name="Text_acd55603f697" xml:space="preserve">
     <value>Выберите папку LECE dist/win-x64</value>
+  </data>
+  <data name="Text_acdf0279481b" xml:space="preserve">
+    <value>Проверьте рабочую папку в Настройках перед импортом в персонажа.</value>
   </data>
   <data name="Text_ad050d3449ef" xml:space="preserve">
     <value>Отслеживаемые файлы изменены</value>
@@ -7365,6 +7600,12 @@
   <data name="Text_ae985631f320" xml:space="preserve">
     <value>Персонажи не перенесены</value>
   </data>
+  <data name="Text_aeab012d130d" xml:space="preserve">
+    <value>Предупреждений и ошибок нет.</value>
+  </data>
+  <data name="Text_aeab5dd5f366" xml:space="preserve">
+    <value>Уровень {0} {1} · {2} предм. · {3} камн. · {4} пасс. Резервная копия сохранена.</value>
+  </data>
   <data name="Text_aeb11001d776" xml:space="preserve">
     <value>Башня</value>
   </data>
@@ -7412,6 +7653,11 @@
   </data>
   <data name="Text_afe3c1947d3b" xml:space="preserve">
     <value>Союз</value>
+  </data>
+  <data name="Text_affa0d77d45d" xml:space="preserve">
+    <value>Создать нового персонажа {0} уровня ({1}) с именем «{2}» в лиге {3} на аккаунте «{4}»?
+
+Waypoint сначала создаст резервную копию сохранений, а затем создаст персонажа со всей импортированной экипировкой, флаконами, камнями умений, древом пассивных умений, мастери, татуировками, восхождением, пантеоном и выбором бандитов.</value>
   </data>
   <data name="Text_b006f64653aa" xml:space="preserve">
     <value>Импорт локального zip…</value>
@@ -7487,6 +7733,9 @@
   </data>
   <data name="Text_b18923043162" xml:space="preserve">
     <value>Теперь используется {0}. Версия, которую она заменила, сохранена.</value>
+  </data>
+  <data name="Text_b18b9353e7f6" xml:space="preserve">
+    <value>Открыть файл билда Path of Building</value>
   </data>
   <data name="Text_b19d8f2b7795" xml:space="preserve">
     <value>Исходные значки модулей</value>
@@ -7719,6 +7968,9 @@
   <data name="Text_b72026d96f3c" xml:space="preserve">
     <value>Журнал Gateway</value>
   </data>
+  <data name="Text_b75106bf8e75" xml:space="preserve">
+    <value>Сделать копию и импортировать</value>
+  </data>
   <data name="Text_b75d0a0d3a21" xml:space="preserve">
     <value>Значок модуля по умолчанию</value>
   </data>
@@ -7779,6 +8031,9 @@
   <data name="Text_b83816513bac" xml:space="preserve">
     <value>Сборка службы учётных записей</value>
   </data>
+  <data name="Text_b83c0b92d23b" xml:space="preserve">
+    <value>Оставьте пустым для автоимени</value>
+  </data>
   <data name="Text_b8436e8702c8" xml:space="preserve">
     <value>Waypoint — нажмите, чтобы открыть</value>
   </data>
@@ -7805,6 +8060,9 @@
   </data>
   <data name="Text_b8aab09f074a" xml:space="preserve">
     <value>Останавливает службу аккаунтов</value>
+  </data>
+  <data name="Text_b8af7bc35ab8" xml:space="preserve">
+    <value>Копия и импорт</value>
   </data>
   <data name="Text_b8c0cdbb8278" xml:space="preserve">
     <value>Сражения и награды Безумия.</value>
@@ -8042,6 +8300,9 @@
   </data>
   <data name="Text_bdb4ae4706fa" xml:space="preserve">
     <value>Люди и спутники</value>
+  </data>
+  <data name="Text_bdc090ec61e3" xml:space="preserve">
+    <value>Обновить</value>
   </data>
   <data name="Text_bdd254b65baa" xml:space="preserve">
     <value>Сборка</value>
@@ -8655,6 +8916,9 @@
   <data name="Text_cce1939cf981" xml:space="preserve">
     <value>СОСТОЯНИЯ И ВЛИЯНИЯ</value>
   </data>
+  <data name="Text_cce21d95698e" xml:space="preserve">
+    <value>Создание резервной копии сохранений…</value>
+  </data>
   <data name="Text_ccf1fc04aa4b" xml:space="preserve">
     <value>Нет доступа для записи в эту папку.</value>
   </data>
@@ -8727,6 +8991,9 @@
   <data name="Text_cf051d46df67" xml:space="preserve">
     <value>игровые данные ещё не извлечены (шаг 7)</value>
   </data>
+  <data name="Text_cf0667ab61ca" xml:space="preserve">
+    <value>Не удалось записать билд в базу сохранений.</value>
+  </data>
   <data name="Text_cf3b204a9fd5" xml:space="preserve">
     <value>Отсутствует файл библиотеки адресов в Client/nativemods-host/addresses/.</value>
   </data>
@@ -8754,6 +9021,9 @@
   <data name="Text_cfdbaf444ec1" xml:space="preserve">
     <value>Из какой официальной лиги берутся цены для остальных местных лиг, включая Хардкор.</value>
   </data>
+  <data name="Text_cff5a8521746" xml:space="preserve">
+    <value>Предупреждения и ошибки ({0})</value>
+  </data>
   <data name="Text_cff965236d80" xml:space="preserve">
     <value>Папка LocalExile: {0}, {1}</value>
   </data>
@@ -8762,6 +9032,9 @@
   </data>
   <data name="Text_d010ff390617" xml:space="preserve">
     <value>Панели</value>
+  </data>
+  <data name="Text_d02ebe9aae2b" xml:space="preserve">
+    <value>{0} предупрежд.</value>
   </data>
   <data name="Text_d03a6edefa0c" xml:space="preserve">
     <value>Все ошибки</value>
@@ -8867,6 +9140,9 @@
   </data>
   <data name="Text_d33ce86357a9" xml:space="preserve">
     <value>Удобный для чтения текст</value>
+  </data>
+  <data name="Text_d340e91d99f3" xml:space="preserve">
+    <value>Персонаж с именем «{0}» уже существует. Выберите другое имя или выберите его в списке персонажей.</value>
   </data>
   <data name="Text_d352597ffd8f" xml:space="preserve">
     <value>Ошибка загрузки</value>
@@ -9012,6 +9288,9 @@
   <data name="Text_d6d6be81ee89" xml:space="preserve">
     <value>{0}: обновлено. «Перезапустить серверы» (или «Играть») соберёт новую версию.</value>
   </data>
+  <data name="Text_d6e2428f2f31" xml:space="preserve">
+    <value>{0} камней</value>
+  </data>
   <data name="Text_d6eafe823591" xml:space="preserve">
     <value>Загрузить</value>
   </data>
@@ -9023,6 +9302,9 @@
   </data>
   <data name="Text_d70ce91b2381" xml:space="preserve">
     <value>Интервал появления ботов</value>
+  </data>
+  <data name="Text_d71af6839ae9" xml:space="preserve">
+    <value>Импорт отменён</value>
   </data>
   <data name="Text_d72e311c4dda" xml:space="preserve">
     <value>Свернуть</value>
@@ -9135,11 +9417,20 @@
   <data name="Text_d958fa43d8ce" xml:space="preserve">
     <value>Не переключено: нет резервной копии.</value>
   </data>
+  <data name="Text_d98ee0e5f939" xml:space="preserve">
+    <value>ОШИБКА</value>
+  </data>
+  <data name="Text_d9ce79b7edd5" xml:space="preserve">
+    <value>Сначала зарегистрируйте аккаунт в LocalExile, затем нажмите «Обновить».</value>
+  </data>
   <data name="Text_d9fe67c04cb0" xml:space="preserve">
     <value>Древний</value>
   </data>
   <data name="Text_da12ab901ff9" xml:space="preserve">
     <value>Фильтрация</value>
+  </data>
+  <data name="Text_da1501bbd547" xml:space="preserve">
+    <value>Вставьте код экспорта Path of Building, XML или ссылку pobb.in / poe.ninja / maxroll.gg</value>
   </data>
   <data name="Text_da38d9a4af9b" xml:space="preserve">
     <value>Сколько часов отсутствия учитывается для исполнения заявки при возвращении игрока. 0 означает, что учитывается только цена текущего часа.</value>
@@ -9186,11 +9477,19 @@
   <data name="Text_db26b4cccea9" xml:space="preserve">
     <value>Оставить обе (рекомендуется)</value>
   </data>
+  <data name="Text_db27e20fd2c1" xml:space="preserve">
+    <value>{0}
+
+Предыдущее состояние персонажа было сохранено в резервную копию. Запустите серверы и войдите в игру.</value>
+  </data>
   <data name="Text_db2b02df46b9" xml:space="preserve">
     <value>Проверять обновления при запуске</value>
   </data>
   <data name="Text_db3370a43178" xml:space="preserve">
     <value>Установить мод</value>
+  </data>
+  <data name="Text_db35092907d3" xml:space="preserve">
+    <value>Импорт билда PoB</value>
   </data>
   <data name="Text_db4567524637" xml:space="preserve">
     <value>Использовать этот клиент?</value>
@@ -9203,6 +9502,9 @@
   </data>
   <data name="Text_db9a4c7d4c19" xml:space="preserve">
     <value>CPU</value>
+  </data>
+  <data name="Text_dbb7746cb50c" xml:space="preserve">
+    <value>Билд не может быть импортирован</value>
   </data>
   <data name="Text_dbcd5e7bb7a0" xml:space="preserve">
     <value>Светлая</value>
@@ -9300,6 +9602,9 @@
   <data name="Text_ddcc1ac4a538" xml:space="preserve">
     <value>Шестиугольник</value>
   </data>
+  <data name="Text_dddb1346fb8d" xml:space="preserve">
+    <value>Нельзя импортировать в погибшего персонажа режима Одна жизнь.</value>
+  </data>
   <data name="Text_ddeb42b088c7" xml:space="preserve">
     <value>В Steam есть {0}.</value>
   </data>
@@ -9332,6 +9637,9 @@
   </data>
   <data name="Text_de955093808e" xml:space="preserve">
     <value>Аккаунт {0} зарегистрирован: используйте его для входа в поле «Эл. почта» в игре.</value>
+  </data>
+  <data name="Text_dea6c5051ca2" xml:space="preserve">
+    <value>Персонаж:</value>
   </data>
   <data name="Text_deb973012571" xml:space="preserve">
     <value>Интерактивные объекты заданий.</value>
@@ -9964,6 +10272,9 @@
   <data name="Text_ec963ffc911b" xml:space="preserve">
     <value>Проверка…</value>
   </data>
+  <data name="Text_eca51872b51f" xml:space="preserve">
+    <value>Не удалось загрузить URL</value>
+  </data>
   <data name="Text_eca8f3a20a81" xml:space="preserve">
     <value>Показывать и свойства, которым нужен уровень предмета выше текущего</value>
   </data>
@@ -10339,6 +10650,9 @@
   <data name="Text_f5387f9bb6ed" xml:space="preserve">
     <value>Тип</value>
   </data>
+  <data name="Text_f5448f6ce185" xml:space="preserve">
+    <value>{0} кластерных узлов</value>
+  </data>
   <data name="Text_f548da9e4a23" xml:space="preserve">
     <value>Стопка {0}</value>
   </data>
@@ -10513,6 +10827,9 @@
   <data name="Text_f9bfa3dc7c8f" xml:space="preserve">
     <value>Отменить изменения</value>
   </data>
+  <data name="Text_f9ca3ca273ca" xml:space="preserve">
+    <value>Вставьте код экспорта Path of Building, откройте XML-файл (полностью офлайн) или вставьте ссылку pobb.in / poe.ninja / maxroll.gg и нажмите «Предпросмотр билда». По умолчанию импорт создаёт нового персонажа после резервного копирования сохранений.</value>
+  </data>
   <data name="Text_f9ce6b13b19a" xml:space="preserve">
     <value>Основные кнопки</value>
   </data>
@@ -10660,6 +10977,9 @@
   <data name="Text_fc5e4f92ee14" xml:space="preserve">
     <value>Для разработчиков: использовать саму эту папку вместо копии. LocalExile изменяет в ней файлы, и обновление Path of Exile в этой папке может сломать этот LocalExile.</value>
   </data>
+  <data name="Text_fc6635de7959" xml:space="preserve">
+    <value>Сейчас импорт невозможен</value>
+  </data>
   <data name="Text_fca91d59bc5a" xml:space="preserve">
     <value>Для начала выберите репозиторий.</value>
   </data>
@@ -10686,6 +11006,9 @@
   </data>
   <data name="Text_fd609750643a" xml:space="preserve">
     <value>не менее 4 символов</value>
+  </data>
+  <data name="Text_fd8223669ded" xml:space="preserve">
+    <value>Здесь появятся предупреждения и ошибки импорта.</value>
   </data>
   <data name="Text_fd87c0e90567" xml:space="preserve">
     <value>Удалить сохранённые предметы ({0} шт.)?</value>

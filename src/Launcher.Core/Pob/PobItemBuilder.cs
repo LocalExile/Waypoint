@@ -1,0 +1,1007 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Waypoint.Pob;
+
+internal static class PobItemBuilder
+{
+    public sealed record Result(
+        Dictionary<byte, List<PobSavedPlacement>> Inventories,
+        IReadOnlyList<PobItemSummary> ItemSummaries,
+        IReadOnlyList<PobSkillSummary> SkillSummaries,
+        IReadOnlyList<string> Warnings,
+        Dictionary<int, string> SkillBar);
+
+    sealed record Equipped(byte Row, byte X, ItemCatalog.BaseType Type, NativeItem Item, string Slot, string DisplayName, List<string> ItemWarnings);
+    sealed record ParsedMod(
+        string Text,
+        PobModSection Section,
+        bool Fractured,
+        bool Crafted,
+        bool Derived,
+        double Range,
+        bool Enabled = true,
+        bool HasInlineRange = false,
+        int? Eldritch = null,
+        bool Vestigial = false);
+    sealed record StatValue(string Id, int Value);
+
+    static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+    static readonly Regex Tags = new(@"\{([^}:]+)(?::([^}]+))?\}", RegexOptions.CultureInvariant);
+    static readonly Regex Ranges = new(@"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)", RegexOptions.CultureInvariant);
+
+    internal static readonly Dictionary<string, byte> EquipmentRows = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Body Armour"] = 1,
+        ["Weapon 1"] = 2,
+        ["Weapon 2"] = 3,
+        ["Helmet"] = 4,
+        ["Amulet"] = 5,
+        ["Ring 1"] = 6,
+        ["Ring 2"] = 7,
+        ["Ring 3"] = 102,
+        ["Gloves"] = 8,
+        ["Boots"] = 9,
+        ["Belt"] = 10,
+        ["Weapon 1 Swap"] = 14,
+        ["Weapon 2 Swap"] = 15,
+    };
+
+    public static Result Materialize(
+        ParsedPobBuild build,
+        PobDataContext ctx,
+        bool strict,
+        Func<ParsedPobItem, ItemCatalog.BaseType, NativeItem, List<string>, NativeItem>? finish = null)
+    {
+        var catalog = ctx.Items;
+        if (catalog.Error is { } unavailable)
+            throw new ArgumentException(unavailable);
+
+        var errors = new List<string>();
+        var warnings = new List<string>();
+        var equipped = new Dictionary<string, Equipped>(StringComparer.OrdinalIgnoreCase);
+        var definitions = build.Items.ToDictionary(i => i.Id);
+
+        foreach (var slot in build.Slots.Where(s => s.ItemId != 0))
+        {
+            // 3.29 Graft 1 / Graft 2 slots: warn & skip cleanly unless strict.
+            if (slot.Name.Equals("Graft 1", StringComparison.OrdinalIgnoreCase) ||
+                slot.Name.Equals("Graft 2", StringComparison.OrdinalIgnoreCase))
+            {
+                string msg = $"Skipped {slot.Name}: Graft equipment slots are not supported by LocalExile yet.";
+                if (strict) errors.Add(msg);
+                else warnings.Add(msg);
+                continue;
+            }
+
+            try
+            {
+                if (!definitions.TryGetValue(slot.ItemId, out var definition))
+                    throw new ArgumentException($"item ID {slot.ItemId} is missing");
+
+                byte row, x = 0;
+                if (EquipmentRows.TryGetValue(slot.Name, out byte equipment)) row = equipment;
+                else if (Regex.Match(slot.Name, @"^Flask ([1-5])$", RegexOptions.IgnoreCase) is { Success: true } flask)
+                {
+                    row = PlayerInventories.Flask;
+                    x = (byte)(flask.Groups[1].Value[0] - '1');
+                }
+                else
+                {
+                    throw new PobUnsupportedException($"equipment slot '{slot.Name}' is not implemented by the server");
+                }
+
+                var own = new List<string>();
+                var (type, item, displayName) = ParseItem(definition, ctx, own);
+                if (finish is not null) item = finish(definition, type, item, own);
+                warnings.AddRange(own);
+
+                if (!PlayerInventories.Accepts(row, type.Class))
+                    throw new ArgumentException($"{type.Name} ({type.Class}) cannot be equipped in {slot.Name}");
+                if (!equipped.TryAdd(slot.Name, new Equipped(row, x, type, item, slot.Name, displayName, own)))
+                    throw new ArgumentException($"the selected item set repeats slot '{slot.Name}'");
+            }
+            catch (PobUnsupportedException e)
+            {
+                warnings.Add($"Skipped item in {slot.Name}: {e.Message}.");
+            }
+            catch (ArgumentException e)
+            {
+                errors.Add($"{slot.Name}: {e.Message}");
+            }
+        }
+
+        ValidateHands(equipped, errors);
+
+        var skillBar = new Dictionary<int, string> { [0] = "Action/Move" };
+        var effectIds = LoadEffectIds(ctx);
+        var offsets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var skillSummaries = new List<PobSkillSummary>();
+        int key = 1;
+
+        foreach (var group in build.Skills)
+        {
+            string slotDisplay = group.Slot ?? "Unspecified";
+            skillSummaries.Add(new PobSkillSummary(
+                slotDisplay,
+                group.Enabled,
+                [.. group.Gems.Select(g => g.Name.Length > 0 ? $"{g.Name} (Lv {g.Level}/{g.Quality}%)" : g.GemId ?? g.SkillId ?? "Gem")],
+                group.Source,
+                group.ImbuedSupport));
+
+            // 3.29 imbuedSupport attribute: emit clear English warning; fail in strict mode, skip imbued attribute in non-strict.
+            if (!string.IsNullOrWhiteSpace(group.ImbuedSupport))
+            {
+                string msg = $"Skipped 3.29 imbued support '{group.ImbuedSupport}' in {slotDisplay}: imbued support gems are not supported yet.";
+                if (strict)
+                {
+                    warnings.Add($"Skipped skill group in {slotDisplay}: imbued support '{group.ImbuedSupport}' is not supported yet.");
+                    continue;
+                }
+                warnings.Add(msg);
+            }
+
+            int offset = 0;
+            if (group.Slot is { } slot)
+            {
+                offset = offsets.GetValueOrDefault(slot);
+                offsets[slot] = offset + group.Gems.Count;
+            }
+
+            if (group.Gems.Count == 0) continue;
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(group.Source))
+                    throw new PobUnsupportedException($"item-granted skill source '{group.Source}' cannot be imported as socketed gems");
+                if (group.Slot is not { Length: > 0 } slotName || !equipped.TryGetValue(slotName, out var host))
+                    throw new PobUnsupportedException("its equipment slot is unspecified, unsupported, or was skipped");
+
+                var gems = group.Gems.Select(g =>
+                {
+                    try { return CreateGem(g, ctx); }
+                    catch (PobUnsupportedException e)
+                    {
+                        warnings.Add($"Skipped gem '{g.Name}' in {slotName}: {e.Message}.");
+                        return null;
+                    }
+                }).ToArray();
+
+                if (gems.All(g => g is null)) continue;
+
+                var sockets = host.Item.Sockets.ToArray();
+                if (offset >= sockets.Length)
+                    throw new PobUnsupportedException($"{host.Type.Name} has no free socket for this group");
+                if (offset + gems.Length > sockets.Length)
+                    throw new PobUnsupportedException($"{host.Type.Name} has insufficient sockets for all {gems.Length} gems in this group");
+
+                for (int i = 0; i < gems.Length; i++)
+                {
+                    if (gems[i] is not null && sockets[offset + i].Colour == PobSocketColour.Abyss)
+                        throw new ArgumentException("a skill gem cannot be placed in an Abyss socket");
+                    sockets[offset + i] = sockets[offset + i] with { Gem = gems[i] };
+                }
+
+                equipped[slotName] = host with { Item = host.Item with { Sockets = sockets } };
+
+                bool inactiveWeapon = host.Row is 14 or 15;
+                if (build.UseSecondWeaponSet) inactiveWeapon = host.Row is 2 or 3;
+                if (!inactiveWeapon && group.Enabled)
+                {
+                    foreach (var gem in gems.OfType<NativeItem>())
+                        foreach (int effect in catalog.GemEffects(gem))
+                            if (key <= 12 && effect >= 0 && effect < effectIds.Length && effectIds[effect] is { Length: > 0 } id
+                                && !skillBar.ContainsValue(id))
+                                skillBar[key++] = id;
+                }
+            }
+            catch (PobUnsupportedException e)
+            {
+                warnings.Add($"Skipped skill group in {slotDisplay}: {e.Message}.");
+            }
+            catch (ArgumentException e)
+            {
+                errors.Add($"Skills ({slotDisplay}): {e.Message}");
+            }
+        }
+
+        if (errors.Count > 0)
+            throw new ArgumentException("PoB import contains invalid item or gem data:\n" + string.Join("\n", errors.Select(e => "- " + e)));
+
+        var inventories = new Dictionary<byte, List<PobSavedPlacement>>();
+        var summaries = new List<PobItemSummary>();
+        uint next = 1;
+        foreach (var entry in equipped.Values)
+        {
+            byte row = entry.Row;
+            if (build.UseSecondWeaponSet)
+                row = row switch { 2 => 14, 3 => 15, 14 => 2, 15 => 3, _ => row };
+            if (!inventories.TryGetValue(row, out var placements))
+                inventories[row] = placements = [];
+            placements.Add(new PobSavedPlacement(next++, entry.X, 0, PobSaveConverter.ToSaved(entry.Item, catalog.Mods)));
+
+            summaries.Add(new PobItemSummary(
+                entry.Slot,
+                entry.DisplayName,
+                entry.Type.Name,
+                entry.Item.Rarity.ToString(),
+                entry.Item.Sockets.Count,
+                entry.Item.Sockets.Count(s => s.Gem is not null),
+                entry.Item.Corrupted,
+                entry.Item.Synthesised,
+                entry.Item.Vestigial,
+                entry.ItemWarnings.Distinct().ToArray()));
+        }
+
+        return new Result(inventories, summaries, skillSummaries, warnings.Distinct().ToArray(), skillBar);
+    }
+
+    static string[] LoadEffectIds(PobDataContext ctx) => ctx.Shared<string[]>("granted-effect-ids", static c =>
+        c.HasTable("GrantedEffects")
+            ? [.. c.Table("GrantedEffects").Select(r => r.Text("Id") ?? "")]
+            : []);
+
+    static void ValidateHands(Dictionary<string, Equipped> items, List<string> errors)
+    {
+        foreach (string suffix in new[] { "", " Swap" })
+        {
+            items.TryGetValue("Weapon 1" + suffix, out var main);
+            items.TryGetValue("Weapon 2" + suffix, out var off);
+            if (off is null) continue;
+            bool twoHand = main?.Type.Class is "Staff" or "Warstaff" or "Two Hand Sword" or "Two Hand Axe" or "Two Hand Mace" or "FishingRod";
+            if (twoHand || main?.Type.Class == "Bow" && off.Type.Class != "Quiver"
+                || off.Type.Class == "Quiver" && main is not null && main.Type.Class != "Bow")
+                errors.Add($"Weapon set{suffix}: {main?.Type.Name ?? "empty main hand"} and {off.Type.Name} cannot be equipped together");
+        }
+    }
+
+    internal static NativeItem CreateGem(ParsedPobGem gem, PobDataContext ctx)
+    {
+        var catalog = ctx.Items;
+        var matches = catalog.ObtainableGems
+            .Where(x => string.IsNullOrWhiteSpace(gem.Name)
+                || string.Equals(x.Variant.Name, gem.Name, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(x.Variant.Name, gem.Name + " Support", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        if (gem.GemId is { Length: > 0 } id)
+        {
+            var byId = matches.Where(x => string.Equals(x.Type.Id, id, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (byId.Length == 0)
+                throw new PobUnsupportedException($"gem '{gem.Name}' does not match '{id}' in this client's obtainable gem catalogue");
+            matches = byId;
+        }
+        if (gem.VariantId is { Length: > 0 } variantId)
+            matches = matches.Where(x => x.Variant.Id == variantId).ToArray();
+
+        var effects = LoadEffectIds(ctx);
+        if (gem.SkillId is { Length: > 0 } requiredSkill)
+            matches = matches.Where(x => new[] { x.Variant.Effect, x.Variant.Effect2 }
+                .Any(e => e >= 0 && e < effects.Length && effects[e] == requiredSkill)).ToArray();
+
+        if (matches.Length == 0)
+            throw new PobUnsupportedException($"gem '{gem.Name}' is unavailable in this client's obtainable gem catalogue");
+
+        var match = matches[0];
+        var type = catalog.Gem(match.Type)!;
+        if (gem.QualityId is { Length: > 0 } qualityId && qualityId != "Default")
+            throw new PobUnsupportedException($"{gem.Name} uses unsupported historical quality '{qualityId}'");
+        if (gem.Level < 1 || gem.Level > type.MaxLevel + 1)
+            throw new ArgumentException($"{gem.Name} level {gem.Level} is outside the representable range 1..{type.MaxLevel + 1}");
+        if (gem.Quality is < 0 or > 23)
+            throw new ArgumentException($"{gem.Name} quality {gem.Quality} is outside the representable range 0..23");
+
+        return ItemCatalog.Create(match.Type, defenceBaseRoll: 0) with
+        {
+            GemVariant = match.Variant.Index,
+            GemExperience = gem.Level > type.MaxLevel ? -1 : type.ExperienceFor(gem.Level),
+            Quality = (byte)gem.Quality,
+            Corrupted = type.IsVaal || gem.Level > type.MaxLevel || gem.Quality > 20,
+        };
+    }
+
+    internal static (ItemCatalog.BaseType Type, NativeItem Item, string DisplayName) ParseItem(
+        ParsedPobItem definition, PobDataContext ctx, List<string> warnings)
+    {
+        var catalog = ctx.Items;
+        if (definition.HasAlternateVariants)
+            throw new PobUnsupportedException("alternate item variants are not supported");
+
+        var lines = definition.Text.Replace("\r", "")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(l => l != "--------")
+            .ToArray();
+
+        int pos = lines.FirstOrDefault()?.StartsWith("Item Class:", StringComparison.Ordinal) == true ? 1 : 0;
+        bool relicItem = pos < lines.Length && lines[pos] == "Rarity: RELIC";
+        if (pos >= lines.Length || !lines[pos].StartsWith("Rarity: ", StringComparison.Ordinal)
+            || !Enum.TryParse<PobItemRarity>(relicItem ? "Unique" : lines[pos][8..], true, out var rarity)
+            || !Enum.IsDefined(rarity))
+            throw new ArgumentException("item text must start with a supported Rarity: NORMAL, MAGIC, RARE, or UNIQUE header");
+        pos++;
+
+        if (pos >= lines.Length) throw new ArgumentException("the item has no base name");
+        string? title = rarity is PobItemRarity.Rare or PobItemRarity.Unique ? lines[pos++] : null;
+        if (pos >= lines.Length) throw new ArgumentException("the item has no base name");
+        string baseName = lines[pos++];
+
+        if (baseName.StartsWith("Vestigial ", StringComparison.Ordinal))
+            baseName = baseName["Vestigial ".Length..];
+
+        var ordinary = catalog.OrdinaryBases;
+        var bases = catalog.BasesNamed(baseName);
+        if (bases.Length == 0 && Regex.Match(baseName, @"^(.+?) \([^)]*\)$") is { Success: true } plainBase)
+            bases = ordinary.Where(t => string.Equals(t.Name, plainBase.Groups[1].Value, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (baseName is "Energy Blade One Handed" or "Energy Blade Two Handed")
+            bases = ordinary.Where(t => t.Id.EndsWith(baseName == "Energy Blade One Handed" ? "/StormBladeOneHand" : "/StormBladeTwoHand", StringComparison.Ordinal)).ToArray();
+        if (bases.Length == 0)
+            bases = ordinary.Where(t => string.Equals(Plain(t.Name), Plain(baseName), StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (bases.Length == 0 && rarity == PobItemRarity.Magic)
+        {
+            bases = ordinary.Where(t => baseName.Equals(t.Name, StringComparison.OrdinalIgnoreCase)
+                || baseName.Contains(" " + t.Name + " ", StringComparison.OrdinalIgnoreCase)
+                || baseName.StartsWith(t.Name + " ", StringComparison.OrdinalIgnoreCase)
+                || baseName.EndsWith(" " + t.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (bases.Length > 0) bases = bases.Where(t => t.Name.Length == bases.Max(b => b.Name.Length)).ToArray();
+        }
+        if (bases.Length == 0)
+            throw new PobUnsupportedException($"base '{baseName}' is unknown or unsupported in this client's data");
+
+        if (bases.Length > 1)
+        {
+            // PR #114: disambiguate shared base names (e.g. Greatwolf Talisman) via world.db unique_items.
+            if (rarity == PobItemRarity.Unique && title is not null && ctx.Uniques.UniqueBases(title) is { Count: > 0 } named
+                && bases.Where(b => named.Contains(b.Id)).ToArray() is { Length: > 0 } owned)
+                bases = owned;
+
+            // Disambiguate Two-Toned Boots and similar shared names using exported defence lines if present.
+            if (bases.Length > 1)
+            {
+                bool hasArmour = lines.Skip(pos).Any(l => l.StartsWith("Armour:", StringComparison.Ordinal));
+                bool hasEvasion = lines.Skip(pos).Any(l => l.StartsWith("Evasion:", StringComparison.Ordinal));
+                bool hasEs = lines.Skip(pos).Any(l => l.StartsWith("Energy Shield:", StringComparison.Ordinal) || l.StartsWith("EnergyShield:", StringComparison.Ordinal));
+                if (hasArmour || hasEvasion || hasEs)
+                {
+                    var matching = bases.Where(b => catalog.Defences(b) is { } d
+                        && (!hasArmour || d.ArmourMax > 0)
+                        && (!hasEvasion || d.EvasionMax > 0)
+                        && (!hasEs || d.EnergyShieldMax > 0)).ToArray();
+                    if (matching.Length > 0) bases = matching;
+                }
+            }
+
+            if (bases.Length > 1)
+                throw new ArgumentException($"the native base '{baseName}' is ambiguous");
+        }
+
+        var type = bases[0];
+        if (type.Components.Contains("Transformed"))
+            throw new PobUnsupportedException("transformed Energy Blade weapons omit calculated damage in PoB text and cannot be reconstructed offline");
+
+        var item = ItemCatalog.Create(type, defenceBaseRoll: NativeItem.MaximumDefenceBaseRoll) with
+        {
+            Rarity = rarity,
+            Mods = [],
+            RelicStyle = relicItem ? (byte)0 : null,
+        };
+
+        var rawMods = new List<ParsedMod>();
+        var directMods = new List<(ItemMod Mod, bool Fractured)>();
+        int implicitLines = 0, selectedVariant = definition.Variant ?? 1;
+        string? catalyst = null;
+        int? catalystQuality = null;
+        bool hasImplicitMarker = false;
+        int? exportedLevelRequirement = null;
+        var percentile = new List<double>();
+        var defenceDisplay = new Dictionary<string, int>();
+
+        foreach (string raw in lines.Skip(pos))
+        {
+            if (definition.Variant is null && raw.StartsWith("Selected Variant: ", StringComparison.Ordinal))
+            {
+                selectedVariant = Number(raw[18..], "selected variant", 1, 10000);
+                continue;
+            }
+        }
+
+        foreach (string raw in lines.Skip(pos))
+        {
+            if (raw == "Corrupted") { item = item with { Corrupted = true }; continue; }
+            if (raw == "Mirrored") { item = item with { Mirrored = true }; continue; }
+            if (raw.StartsWith("Requires Class ", StringComparison.Ordinal))
+            {
+                var allocated = Regex.Match(definition.Text, @"Allocates (.+?) if you have the matching modifier on Forbidden (?:Flame|Flesh)");
+                if (title is not ("Forbidden Flame" or "Forbidden Flesh") || !allocated.Success)
+                    throw new ArgumentException("a class restriction needs a native Forbidden jewel allocation");
+                var classes = ctx.Shared("forbidden-class-restrictions", static c =>
+                {
+                    var chars = c.Table("Characters").Select(r => r.Text("Name") ?? "").ToArray();
+                    var asc = c.Table("Ascendancy").Select(r => chars[r.Int("Character")]).ToArray();
+                    return c.Table("PassiveSkills")
+                        .Where(r => !r.IsNull("AscendancyKey"))
+                        .GroupBy(r => r.Text("Name") ?? "")
+                        .ToDictionary(g => g.Key, g => g.Select(r => asc[r.Int("AscendancyKey")]).ToHashSet());
+                });
+                if (!classes.TryGetValue(allocated.Groups[1].Value, out var allowed) || !allowed.Contains(raw[15..]))
+                    throw new ArgumentException("the exported class restriction disagrees with its native ascendancy notable");
+                continue;
+            }
+            if (raw is "Split" or "Fractured Item") continue;
+            if (raw == "Synthesised Item") { item = item with { Synthesised = true }; continue; }
+            if (raw.StartsWith("Rarity:", StringComparison.Ordinal))
+                throw new ArgumentException("multiple item records in one item definition");
+
+            int colon = raw.IndexOf(':');
+            string field = colon < 0 ? "" : raw[..colon];
+            string value = colon < 0 ? "" : raw[(colon + 1)..].Trim();
+
+            if (field == "Item Level") { item = item with { ItemLevel = (byte)Number(value, field, 1, 100) }; continue; }
+            if (field == "Quality") { item = item with { Quality = (byte)Number(value.TrimEnd('%'), field, 0, 255) }; continue; }
+            if (field is "LevelReq" or "Requires Level") { exportedLevelRequirement = Number(value, field, 0, 100); continue; }
+            if (field == "Sockets")
+            {
+                if (!Regex.IsMatch(value, @"^[RGBWA](?:-[RGBWA])*(?: +[RGBWA](?:-[RGBWA])*)*$", RegexOptions.CultureInvariant))
+                    throw new ArgumentException("socket groups must be colour letters separated by single links, for example R-G-B W-W");
+                var colours = new List<PobSocketColour>();
+                var links = new List<byte>();
+                foreach (string word in value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int n = 0;
+                    foreach (char c in word)
+                    {
+                        if (c == '-') continue;
+                        colours.Add(c switch
+                        {
+                            'R' => PobSocketColour.Red,
+                            'G' => PobSocketColour.Green,
+                            'B' => PobSocketColour.Blue,
+                            'W' => PobSocketColour.White,
+                            'A' => PobSocketColour.Abyss,
+                            _ => throw new ArgumentException($"unknown socket colour '{c}'"),
+                        });
+                        n++;
+                    }
+                    if (n > 0) links.Add((byte)n);
+                }
+                if (colours.Count > CurrencyEffects.SocketCapacity(item, type)
+                    && !(type.Class is "Quiver" or "Ring" or "Amulet" or "Belt" && type.Components.Contains("Sockets") && colours.Count <= 3))
+                {
+                    if (type.Class is "Quiver" or "Ring" or "Amulet" or "Belt")
+                        throw new PobUnsupportedException($"special sockets on {type.Name} are not supported");
+                    throw new ArgumentException($"{type.Name} cannot hold the exported {colours.Count} sockets");
+                }
+                item = item with { Sockets = [.. colours.Select(c => new ItemSocket(c))], Links = links };
+                continue;
+            }
+            if (field is "ArmourBasePercentile" or "EvasionBasePercentile" or "EnergyShieldBasePercentile" or "WardBasePercentile")
+            {
+                if (!double.TryParse(value, NumberStyles.Float, Invariant, out double p) || !double.IsFinite(p) || p < 0 || p > 1)
+                    throw new ArgumentException($"invalid {field}");
+                percentile.Add(p);
+                continue;
+            }
+            if (field == "Implicits")
+            {
+                implicitLines = Number(value, field, 0, 255);
+                hasImplicitMarker = true;
+                continue;
+            }
+            if (field is "Prefix" or "Suffix")
+            {
+                var (text, flags, ranges) = ReadTags(value, selectedVariant);
+                if (flags.Contains("excluded")) continue;
+                if (flags.Any(f => f is not ("fractured" or "unscalable" or "unveiled" or "mutated")))
+                    throw new PobUnsupportedException($"unsupported affix flags in '{raw}'");
+                if (text == "None") continue;
+                var mod = catalog.Mods.ById(text) ?? throw new PobUnsupportedException($"modifier '{text}' is absent from this client");
+                if (mod.GenerationType != (field == "Prefix" ? 1 : 2))
+                    throw new ArgumentException($"{text} is not a {field.ToLowerInvariant()}");
+                if (mod.Domain != type.ModDomain && mod.Domain != 9 && mod.Domain != 28)
+                    throw new ArgumentException($"{text} is not an item modifier for {type.Name}");
+                if (ranges.Length > 1 && ranges.Any(r => r != ranges[0]))
+                    throw new ArgumentException($"{text} has independent rolls which cannot be mapped safely to native stat order");
+                double range = ranges.Length == 0 ? 0.5 : ranges[0];
+                directMods.Add((new ItemMod(PobModSection.Explicit, mod.Hash,
+                    [.. mod.Stats.Select(s => checked((int)Math.Floor(s.Min + (s.Max - (double)s.Min) * range + 0.5)))]), flags.Contains("fractured")));
+                continue;
+            }
+            if (field is "Unique ID" or "League" or "Crafted" or "Variant" or "Selected Variant" or "Source" or "Upgrade"
+                or "Requirements" or "Item Class" or "Radius" or "Limited to")
+                continue;
+            if (field is "Intangibility" or "Memory Strands")
+            {
+                byte amount = checked((byte)Number(value.TrimEnd('%'), field, 0, field == "Intangibility" ? 100 : 255));
+                item = field == "Intangibility" ? item with { Intangibility = amount } : item with { MemoryStrands = amount };
+                continue;
+            }
+            if (raw.StartsWith("Foil Unique (", StringComparison.Ordinal) && raw.EndsWith(')'))
+            {
+                string style = raw[13..^1];
+                var styles = ctx.Shared("relic-styles", static c =>
+                {
+                    var result = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+                    if (!c.HasTable("RelicItemEffectVariations")) return result;
+                    var rows = c.Table("RelicItemEffectVariations");
+                    for (int i = 0; i < rows.Count; i++)
+                    {
+                        var r = rows[i];
+                        if (r.TextOrNull("Id") is { Length: > 0 } sid) result.TryAdd(sid, checked((byte)i));
+                        if (r.TextOrNull("Description") is { Length: > 0 } desc) result.TryAdd(desc, checked((byte)i));
+                    }
+                    if (result.TryGetValue("Default_Foil", out byte defFoil))
+                        result.TryAdd("Rainbow", defFoil);
+                    return result;
+                });
+                if (!styles.TryGetValue(style, out byte variant))
+                    throw new ArgumentException($"unknown native foil style '{style}'");
+                item = item with { RelicStyle = variant };
+                continue;
+            }
+            if (raw.EndsWith(" Item", StringComparison.Ordinal)
+                && Enum.TryParse<PobItemInfluence>(raw[..^5], out var influence)
+                && influence != PobItemInfluence.None)
+            {
+                item = item with { Influences = item.Influences | influence };
+                continue;
+            }
+            if (raw is "Searing Exarch Item" or "Eater of Worlds Item") continue;
+            if (field == "Catalyst") { catalyst = value; continue; }
+            if (field == "CatalystQuality") { catalystQuality = Number(value, field, 0, 255); continue; }
+            if (field is "Armour" or "Evasion" or "Energy Shield" or "EnergyShield" or "Ward")
+            {
+                defenceDisplay[field.Replace(" ", "")] = Number(value, field, 0, int.MaxValue);
+                continue;
+            }
+            if (field is "Version" or "Selected Version"
+                or "Cluster Jewel Skill" or "Cluster Jewel Node Count" or "Unreleased"
+                || raw.Contains(" Alt Variant", StringComparison.Ordinal)
+                || raw.StartsWith("Selected Variant Group", StringComparison.Ordinal))
+                throw new PobUnsupportedException($"unsupported item property '{raw}'");
+
+            var (line, tags, rangeValues) = ReadTags(raw, selectedVariant);
+            bool implicitSection = implicitLines-- > 0;
+            if (tags.Contains("excluded"))
+            {
+                rawMods.Add(new ParsedMod("", Section(tags, implicitSection), false, false, false, 1, Enabled: false));
+                continue;
+            }
+            if (tags.Any(t => t is not ("crafted" or "fractured" or "implicit" or "enchant" or "scourge" or "prefix" or "suffix"
+                or "exarch" or "eater" or "mutated" or "crucible" or "vestigial" or "unscalable" or "unveiled" or "synthesis")))
+                throw new PobUnsupportedException($"unsupported modifier flags in '{raw}'");
+            if (rangeValues.Length > 1)
+                throw new ArgumentException($"multiple independent ranges in '{raw}'");
+
+            double lineRange = rangeValues.Length == 0 ? 1 : rangeValues[0];
+            PobModSection section = Section(tags, implicitSection);
+            rawMods.Add(new ParsedMod(
+                line,
+                section,
+                tags.Contains("fractured"),
+                tags.Contains("crafted"),
+                tags.Contains("prefix") || tags.Contains("suffix"),
+                lineRange,
+                HasInlineRange: rangeValues.Length > 0,
+                Eldritch: tags.Contains("exarch") ? 28 : tags.Contains("eater") ? 29 : null,
+                Vestigial: tags.Contains("vestigial")));
+
+            if (tags.Contains("vestigial")) item = item with { Vestigial = true };
+            if (tags.Contains("synthesis")) item = item with { Synthesised = true };
+        }
+
+        if (implicitLines > 0)
+            throw new ArgumentException("the Implicits count exceeds the modifier lines");
+
+        // PR #114: Tinctures cannot be reconstructed from PoB text without double-scaling quality/effect.
+        if (type.Class == "Tincture" && rawMods.Any(m => m.Enabled))
+            throw new PobUnsupportedException($"{type.Name}: tincture modifiers are not supported from offline PoB text because client stat descriptions omit tincture stats and PoB pre-scales their values with quality and increased effect");
+
+        var mods = new List<(ItemMod Mod, bool Fractured)>(directMods);
+        var unresolved = new List<(ParsedMod Line, string Reason)>();
+        var translated = new List<(ParsedMod Line, ItemMod Mod)>();
+        var beyond = new List<(ItemMod Mod, string Text)>();
+        int modIndex = 0;
+
+        foreach (var rawMod in rawMods.OrderBy(m => m.Section switch
+            { PobModSection.Enchant => 0, PobModSection.Scourge => 1, PobModSection.Implicit => 2, _ => 3 }))
+        {
+            double roll = definition.ModRanges.GetValueOrDefault(++modIndex, rawMod.Range);
+            if (!rawMod.Enabled) continue;
+
+            if (type.Components.Contains("Flask") && type.Class is not ("LifeFlask" or "ManaFlask" or "HybridFlask")
+                && definition.ModRanges.Count > 0 && Ranges.IsMatch(rawMod.Text))
+            {
+                if (!rawMod.HasInlineRange)
+                {
+                    warnings.Add($"Skipped modifier on {type.Name}: legacy utility-flask roll needs an explicit range tag in its export.");
+                    continue;
+                }
+                roll = rawMod.Range;
+            }
+
+            var line = rawMod with
+            {
+                Text = Ranges.Replace(rawMod.Text, m => Math.Floor(
+                    double.Parse(m.Groups[1].Value, Invariant)
+                    + (double.Parse(m.Groups[2].Value, Invariant) - double.Parse(m.Groups[1].Value, Invariant)) * roll + 0.5)
+                    .ToString(Invariant)),
+            };
+            if (line.Derived && directMods.Count > 0) continue;
+            try { translated.Add((line, ResolveMod(line, type, item, catalog))); }
+            catch (PobUnsupportedException e) { unresolved.Add((line, e.Message)); }
+        }
+
+        if (unresolved.Count > 0)
+        {
+            var texts = unresolved.Select(u => u.Line).Concat(translated.Select(t => t.Line))
+                .Select(l => new ModText.Line(l.Section, l.Text, l.Eldritch, l.Vestigial))
+                .ToArray();
+            var found = ctx.ModText.Resolve(texts, type, item, catalog.Mods)
+                .Where(f => f.Lines.Any(i => i < unresolved.Count))
+                .ToArray();
+            foreach (var match in found)
+            {
+                mods.Add((match.Mod, match.Lines.Any(i => i < unresolved.Count ? unresolved[i].Line.Fractured : translated[i - unresolved.Count].Line.Fractured)));
+                if (match.OutsideRoll)
+                    beyond.Add((match.Mod, string.Join(", ", match.Lines.Select(i => texts[i].Text))));
+            }
+            var named = found.SelectMany(f => f.Lines).ToHashSet();
+            for (int i = 0; i < unresolved.Count; i++)
+                if (!named.Contains(i))
+                    warnings.Add($"Skipped modifier on {type.Name}: {unresolved[i].Reason}.");
+            translated = [.. translated.Where((_, i) => !named.Contains(i + unresolved.Count))];
+        }
+
+        mods.AddRange(translated.Select(t => (t.Mod, t.Line.Fractured)));
+        if (!hasImplicitMarker && type.Implicits is { Count: > 0 })
+            throw new ArgumentException("the export omits its implicit modifier values; re-save the item in PoB");
+
+        item = item with
+        {
+            Mods = [.. mods.Where(m => m.Fractured).Concat(mods.Where(m => !m.Fractured)).Select(m => m.Mod)],
+            FracturedCount = checked((byte)mods.Count(m => m.Fractured && m.Mod.Section == PobModSection.Explicit)),
+        };
+
+        if (catalyst is not null || catalystQuality is not null)
+        {
+            var catalysts = ctx.Shared("catalyst-quality-types", static c =>
+            {
+                var map = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+                if (!c.HasTable("AlternateQualityTypes") || !c.HasTable("BaseItemTypes")) return map;
+                var basesTable = c.Table("BaseItemTypes");
+                var qualTable = c.Table("AlternateQualityTypes");
+                for (int i = 0; i < qualTable.Count; i++)
+                {
+                    var r = qualTable[i];
+                    if (!r.BoolOrFalse("IsCatalyst")) continue;
+                    int itemRow = r.IntOrNull("Item") ?? -1;
+                    if (itemRow >= 0 && itemRow < basesTable.Count && basesTable[itemRow].TextOrNull("Name") is { Length: > 0 } bName)
+                        map.TryAdd(bName, checked((byte)i));
+                    if (r.TextOrNull("Description") is { Length: > 0 } desc)
+                        map.TryAdd(desc, checked((byte)i));
+                }
+                return map;
+            });
+
+            byte? typeFromName = catalyst is not null && catalysts.TryGetValue(catalyst + " Catalyst", out byte named) ? named : null;
+            if (catalyst is not null && typeFromName is null)
+                throw new PobUnsupportedException($"unknown native catalyst '{catalyst}'");
+            if (typeFromName is not byte qualityType || catalystQuality is null)
+                throw new PobUnsupportedException($"{type.Name}: catalyst identity and quality must both map to this client's quality table");
+            item = item with { Quality = checked((byte)catalystQuality.Value), AlternateQualityType = qualityType };
+        }
+
+        // PR #114: invert catalyst quality and Heist/talisman enchantment/implicit magnitude scaling.
+        var nativeRolls = new Dictionary<ItemMod, ItemMod>(ReferenceEqualityComparer.Instance);
+        if (!item.NativeMods && HeistModifierMagnitudes.For(item, catalog.Mods, ctx) is { } shown)
+        {
+            var exact = new HashSet<ItemMod>(directMods.Select(d => d.Mod), ReferenceEqualityComparer.Instance);
+            foreach (var mod in item.Mods)
+                if (!exact.Contains(mod) && catalog.Mods.ByHash(mod.Hash) is { } row)
+                    nativeRolls[mod] = NativeRoll(mod, row, shown, type.Name, warnings);
+            item = item with { Mods = [.. item.Mods.Select(m => nativeRolls.GetValueOrDefault(m, m))] };
+        }
+
+        foreach (var (mod, text) in beyond)
+        {
+            if (catalog.Mods.ByHash(mod.Hash) is { } row && nativeRolls.GetValueOrDefault(mod, mod).Values
+                .Where((v, i) => i < row.Stats.Count && (v < Math.Min(row.Stats[i].Min, row.Stats[i].Max) || v > Math.Max(row.Stats[i].Min, row.Stats[i].Max))).Any())
+                warnings.Add($"{type.Name}: kept a value beyond the native roll of '{text}'.");
+        }
+
+        if (!item.NativeMods && directMods.Count == 0 && item.Mods.Any(m => catalog.Mods.ByHash(m.Hash) is { } row
+            && row.Stats.Select((s, i) => (Id: s.Name, Value: m.Values[i])).Any(s => s.Value != 0
+                && s.Id is "local_explicit_mod_effect_+%" or "local_prefix_mod_effect_+%" or "local_suffix_mod_effect_+%")))
+            throw new PobUnsupportedException($"{type.Name}: the export shows already-scaled affixes; original rolls cannot be recovered safely from PoB text without applying modifier magnitudes twice");
+
+        item = WithHiddenDefenceMod(item, type, title, catalog.Mods);
+
+        if (percentile.Count > 0)
+            item = item with { DefenceBaseRoll = (byte)Math.Floor(percentile.Average() * NativeItem.MaximumDefenceBaseRoll + 0.5) };
+
+        if (defenceDisplay.Count > 0)
+        {
+            var expectedDefences = new Dictionary<string, int>(defenceDisplay);
+            var ownDefences = ItemModStats.Local(item, catalog.Mods, ctx);
+            if (ownDefences.GetValueOrDefault("local_no_energy_shield") != 0
+                || ownDefences.GetValueOrDefault("local_unique_tabula_rasa_no_requirement_or_energy_shield") != 0)
+                expectedDefences["EnergyShield"] = 0;
+
+            if (catalog.Defences(type) is not { } defences)
+                throw new ArgumentException($"{type.Name} exports defences but its native armour data is unavailable");
+
+            bool Matches(byte roll)
+            {
+                var values = ItemDefences.Calculate(item, defences, catalog.Mods, ctx, roll);
+                return expectedDefences.All(kv => kv.Value == (kv.Key == "Armour" ? values.Armour
+                    : kv.Key == "Evasion" ? values.Evasion
+                    : kv.Key == "Ward" ? ItemDefences.Ward(item, defences, catalog.Mods, ctx, roll)
+                    : values.EnergyShield));
+            }
+
+            var possible = Enumerable.Range(0, NativeItem.MaximumDefenceBaseRoll + 1)
+                .Select(n => (byte)n)
+                .Where(Matches)
+                .OrderBy(n => Math.Abs(n - item.DefenceBaseRoll))
+                .ToArray();
+            if (possible.Length > 0)
+                item = item with { DefenceBaseRoll = possible[0] };
+            else
+                warnings.Add($"{type.Name}: exported defence totals could not be matched to a single base roll; kept base roll {item.DefenceBaseRoll}.");
+        }
+
+        if (title is not null) item = NativeNames.WithName(item, title, ctx, warnings);
+        if (exportedLevelRequirement is int required) item = item with { RequiredLevel = required };
+
+        string displayName = string.IsNullOrWhiteSpace(title) ? type.Name : title;
+        return (type, item, displayName);
+    }
+
+    static ItemMod NativeRoll(ItemMod mod, ModCatalog.Mod row, ItemModStats.ModifierValueRule shown, string name, List<string> warnings)
+    {
+        var values = mod.Values.ToArray();
+        for (int i = 0; i < values.Length && i < row.Stats.Count; i++)
+        {
+            int displayed = values[i];
+            int? Shown(int roll)
+            {
+                var copy = values.ToArray();
+                copy[i] = roll;
+                return shown(mod with { Values = copy }, row, i, 0);
+            }
+            if (Shown(displayed) is null) continue;
+            const int probe = 1_000_000;
+            double factor = Shown(probe)!.Value / (double)probe;
+            double quotient = displayed / factor;
+            if (Math.Abs(factor) < 1e-3)
+            {
+                warnings.Add($"{name}: no native roll of {row.Id} displays as {displayed}; kept the exported value.");
+                continue;
+            }
+            int width = (int)Math.Ceiling(1 / Math.Abs(factor)) + 2;
+            int low = Math.Min(row.Stats[i].Min, row.Stats[i].Max);
+            int high = Math.Max(row.Stats[i].Min, row.Stats[i].Max);
+            var best = Enumerable.Range((int)Math.Floor(quotient) - width, 2 * width + 2)
+                .Select(r => (Roll: r, Shown: Shown(r)!.Value))
+                .OrderBy(r => Math.Abs((long)r.Shown - displayed))
+                .ThenBy(r => r.Roll < low || r.Roll > high)
+                .ThenBy(r => Math.Abs(r.Roll - quotient))
+                .First();
+            if (best.Shown != displayed)
+                warnings.Add($"{name}: no native roll of {row.Id} displays exactly as {displayed}; stored {best.Roll} (displays as {best.Shown}).");
+            values[i] = best.Roll;
+        }
+        return mod with { Values = values };
+    }
+
+    // PR #114: {crafted} inside Implicits: N is an enchantment (e.g. 3.29 talisman enchantments).
+    static PobModSection Section(HashSet<string> tags, bool implicitSection) =>
+        tags.Contains("enchant") || implicitSection && tags.Contains("crafted") ? PobModSection.Enchant
+        : tags.Contains("scourge") ? PobModSection.Scourge
+        : implicitSection || tags.Contains("implicit") ? PobModSection.Implicit
+        : PobModSection.Explicit;
+
+    static (string Text, HashSet<string> Flags, double[] Ranges) ReadTags(string raw, int selectedVariant)
+    {
+        var flags = new HashSet<string>(StringComparer.Ordinal);
+        double[] ranges = [];
+        foreach (Match tag in Tags.Matches(raw))
+        {
+            string name = tag.Groups[1].Value, value = tag.Groups[2].Value;
+            if (name == "range")
+            {
+                ranges = value.Split(',').Select(v =>
+                    double.TryParse(v, NumberStyles.Float, Invariant, out double r) && double.IsFinite(r) && r >= 0 && r <= 1
+                        ? r : throw new ArgumentException($"invalid roll range '{value}'")).ToArray();
+            }
+            else if (name == "variant")
+            {
+                if (!value.Split(',').Any(v => int.TryParse(v, out int variant) && variant == selectedVariant))
+                    flags.Add("excluded");
+            }
+            else if (name == "disabled")
+            {
+                flags.Add("excluded");
+            }
+            else if (name != "tags")
+            {
+                flags.Add(name);
+            }
+        }
+        return (Tags.Replace(raw, "").Trim(), flags, ranges);
+    }
+
+    static int Number(string value, string field, int min, int max) =>
+        int.TryParse(value, NumberStyles.Integer, Invariant, out int n) && n >= min && n <= max
+            ? n : throw new ArgumentException($"{field} must be {min}..{max}, got '{value}'");
+
+    static NativeItem WithHiddenDefenceMod(NativeItem item, ItemCatalog.BaseType type, string? title, ModCatalog mods)
+    {
+        if (item.Rarity != PobItemRarity.Unique) return item;
+        var identity = title switch
+        {
+            "Tabula Rasa" => (Base: "BodyInt1", Mod: "RemoveStatsFromTabulaRasa"),
+            "Skin of the Loyal" or "Skin of the Lords" => (Base: "BodyInt1", Mod: "RemoveStatsUnique__1"),
+            "The Apostate" => (Base: "BodyInt7", Mod: "RemoveStatsUnique__2"),
+            _ => default,
+        };
+        if (identity.Mod is null) return item;
+        if (type.Id != "Metadata/Items/Armours/BodyArmours/" + identity.Base)
+            throw new ArgumentException($"unique '{title}' does not match this native base");
+        var mod = mods.ById(identity.Mod);
+        if (mod is null || mod.Stats.Count != 1
+            || mod.Stats[0].Name != "local_unique_tabula_rasa_no_requirement_or_energy_shield"
+            || mod.Stats[0].Min != 1 || mod.Stats[0].Max != 1)
+            throw new ArgumentException($"the hidden defence modifier for '{title}' is unavailable in this client's data");
+        return item.Mods.Any(m => m.Hash == mod.Hash) ? item
+            : item with { Mods = [.. item.Mods, new ItemMod(PobModSection.Hidden, mod.Hash, [1])] };
+    }
+
+    static string Plain(string text) => string.Concat(text.Select(c =>
+        "àáâãäåèéêëìíîïòóôõöùúûüñçýÀÁÂÃÄÅÈÉÊËÌÍÎÏÒÓÔÕÖÙÚÛÜÑÇÝ".IndexOf(c) is int i and >= 0
+            ? "aaaaaaeeeeiiiiooooouuuuncyAAAAAAEEEEIIIIOOOOOUUUUNCY"[i] : c));
+
+    static ItemMod ResolveMod(ParsedMod line, ItemCatalog.BaseType type, NativeItem item, ItemCatalog catalog)
+    {
+        var values = Translate(line.Text, type);
+        if (values is null)
+            throw new PobUnsupportedException($"unsupported {line.Section.ToString().ToLowerInvariant()} modifier '{line.Text}'");
+
+        IEnumerable<ModCatalog.Mod> pool;
+        if (line.Eldritch is int eldritch)
+            pool = catalog.Mods.All.Where(m => m.Domain == type.ModDomain && m.GenerationType == eldritch);
+        else if (line.Vestigial)
+            pool = catalog.Mods.All.Where(m => m.Domain == type.ModDomain && m.Vestigial);
+        else if (line.Section == PobModSection.Implicit && type.Implicits is { Count: > 0 })
+            pool = type.Implicits;
+        else
+            pool = catalog.Mods.All.Where(m =>
+                line.Section == PobModSection.Enchant ? m.GenerationType == 10 || m.TalismanEnchantment && type.Class == "Amulet"
+                : line.Crafted ? m.Domain == 9 && m.GenerationType is 1 or 2
+                : item.Rarity == PobItemRarity.Unique ? m.Domain == type.ModDomain && m.GenerationType == 3
+                : line.Section == PobModSection.Implicit ? m.Domain == type.ModDomain && m.GenerationType == 3
+                : m.Domain == type.ModDomain && m.GenerationType is 1 or 2 && m.Level <= item.ItemLevel && m.WeightFor(type.Tags) > 0);
+
+        var candidates = pool
+            .Where(m => m.Vestigial == line.Vestigial && m.Stats.Count == values.Count
+                && m.Stats.All(s => values.Any(v => v.Id == s.Name && v.Value >= Math.Min(s.Min, s.Max) && v.Value <= Math.Max(s.Min, s.Max))))
+            .OrderBy(m => m.Stats.Sum(s => (long)Math.Abs(s.Max - s.Min)))
+            .ThenByDescending(m => m.Level)
+            .ThenBy(m => m.Id, StringComparer.Ordinal)
+            .ToArray();
+
+        if (candidates.Length == 0)
+            throw new PobUnsupportedException($"no native modifier with matching stats and rolls for '{line.Text}' on {type.Name} at item level {item.ItemLevel}");
+
+        var chosen = candidates[0];
+        return new ItemMod(line.Section, chosen.Hash, [.. chosen.Stats.Select(s => values.Single(v => v.Id == s.Name).Value)]);
+    }
+
+    static IReadOnlyList<StatValue>? Translate(string text, ItemCatalog.BaseType type)
+    {
+        bool weapon = type.Components.Contains("Weapon");
+        bool armour = type.Components.Contains("Armour");
+        bool flask = type.Components.Contains("Flask");
+        Match Match(string pattern) => Regex.Match(text, "^" + pattern + "$", RegexOptions.CultureInvariant);
+        IReadOnlyList<StatValue> One(string key, Match m) => [new(key, int.Parse(m.Groups[1].Value, Invariant))];
+
+        if (armour && text.Equals("Has no Energy Shield", StringComparison.OrdinalIgnoreCase))
+            return [new("local_no_energy_shield", 1)];
+        if (Match(@"(?i:(\d+)% increased maximum Energy Shield if Corrupted)") is { Success: true } conditionalEs)
+            return One("local_maximum_energy_shield_+%_if_item_corrupted", conditionalEs);
+        if (text.Equals("Gain Maximum Life instead of Maximum Energy Shield from Equipped Armour Items", StringComparison.OrdinalIgnoreCase))
+            return [new("gain_maximum_life_instead_of_maximum_es_from_armour", 1)];
+        if (Match(@"(?i:Gain Maximum Life instead of Maximum Energy Shield from Equipped Armour Items at (\d+)% of (?:the|its) value)") is { Success: true } conversion)
+            return One("gain_maximum_life_instead_of_maximum_es_from_armour_at_x%_of_the_value", conversion);
+
+        var flat = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["maximum Life"] = "base_maximum_life",
+            ["maximum Mana"] = "base_maximum_mana",
+            ["Strength"] = "additional_strength",
+            ["Dexterity"] = "additional_dexterity",
+            ["Intelligence"] = "additional_intelligence",
+            ["all Attributes"] = "additional_all_attributes",
+            ["Accuracy Rating"] = weapon ? "local_accuracy_rating" : "accuracy_rating",
+            ["Armour"] = armour ? "local_base_physical_damage_reduction_rating" : "base_physical_damage_reduction_rating",
+            ["Evasion Rating"] = armour ? "local_base_evasion_rating" : "base_evasion_rating",
+            ["maximum Energy Shield"] = armour ? "local_energy_shield" : "base_maximum_energy_shield",
+        };
+        foreach (var (label, stat) in flat)
+            if (Match(@"\+?(-?\d+) to " + Regex.Escape(label)) is { Success: true } m) return One(stat, m);
+
+        var increased = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["maximum Life"] = "maximum_life_+%",
+            ["maximum Mana"] = "maximum_mana_+%",
+            ["Spell Damage"] = "spell_damage_+%",
+            ["Physical Damage"] = weapon ? "local_physical_damage_+%" : "physical_damage_+%",
+            ["Fire Damage"] = "fire_damage_+%",
+            ["Cold Damage"] = "cold_damage_+%",
+            ["Lightning Damage"] = "lightning_damage_+%",
+            ["Chaos Damage"] = "chaos_damage_+%",
+            ["Elemental Damage"] = "elemental_damage_+%",
+            ["Attack Speed"] = weapon ? "local_attack_speed_+%" : "attack_speed_+%",
+            ["Cast Speed"] = "base_cast_speed_+%",
+            ["Movement Speed"] = "base_movement_velocity_+%",
+            ["Critical Strike Chance"] = weapon ? "local_critical_strike_chance_+%" : "critical_strike_chance_+%",
+            ["Global Critical Strike Chance"] = "critical_strike_chance_+%",
+            ["Critical Strike Chance for Spells"] = "spell_critical_strike_chance_+%",
+            ["Armour"] = armour ? "local_physical_damage_reduction_rating_+%" : "physical_damage_reduction_rating_+%",
+            ["Evasion Rating"] = armour ? "local_evasion_rating_+%" : "evasion_rating_+%",
+            ["Energy Shield"] = armour ? "local_energy_shield_+%" : "maximum_energy_shield_+%",
+            ["Armour and Evasion"] = armour ? "local_armour_and_evasion_+%" : "armour_and_evasion_+%",
+            ["Armour and Energy Shield"] = armour ? "local_armour_and_energy_shield_+%" : "armour_and_energy_shield_+%",
+            ["Evasion and Energy Shield"] = armour ? "local_evasion_and_energy_shield_+%" : "evasion_and_energy_shield_+%",
+            ["Flask Charges gained"] = "flask_charges_gained_+%",
+            ["Flask Effect Duration"] = "flask_duration_+%",
+        };
+        foreach (var (label, stat) in increased)
+            if (Match(@"(-?\d+)% increased " + Regex.Escape(label)) is { Success: true } m) return One(stat, m);
+
+        if (flask)
+        {
+            var flaskStats = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Charge Recovery"] = "local_charges_added_+%",
+                ["Charges per use"] = "local_charges_used_+%",
+                ["Duration"] = "local_flask_duration_+%",
+                ["Amount Recovered"] = "local_flask_amount_to_recover_+%",
+                ["Recovery rate"] = "local_flask_recovery_speed_+%",
+                ["effect"] = "local_flask_effect_+%",
+            };
+            foreach (var (label, stat) in flaskStats)
+            {
+                if (Match(@"(\d+)% increased " + Regex.Escape(label)) is { Success: true } inc) return One(stat, inc);
+                if (Match(@"(\d+)% reduced " + Regex.Escape(label)) is { Success: true } dec)
+                    return [new(stat, -int.Parse(dec.Groups[1].Value, Invariant))];
+            }
+            if (Match(@"\+(\d+) to Maximum Charges") is { Success: true } charges) return One("local_extra_max_charges", charges);
+            if (text == "Instant Recovery") return [new("local_flask_recovers_instantly", 1)];
+            if (Match(@"(\d+)% of Recovery applied Instantly") is { Success: true } instant)
+                return One("local_flask_recovery_amount_%_to_recover_instantly", instant);
+        }
+
+        foreach (string element in new[] { "Fire", "Cold", "Lightning", "Chaos" })
+            if (Match(@"\+?(-?\d+)% to " + element + " Resistance") is { Success: true } m)
+                return One("base_" + element.ToLowerInvariant() + "_damage_resistance_%", m);
+        if (Match(@"\+?(-?\d+)% to all Elemental Resistances") is { Success: true } all)
+            return One("base_resist_all_elements_%", all);
+        if (Match(@"\+?(-?\d+)% to Global Critical Strike Multiplier") is { Success: true } crit)
+            return One("base_critical_strike_multiplier_+", crit);
+
+        foreach (string element in new[] { "Physical", "Fire", "Cold", "Lightning", "Chaos" })
+        {
+            bool spells = text.EndsWith(" to Spells", StringComparison.Ordinal);
+            if (Match(@"Adds (\d+) to (\d+) " + element + " Damage" + (spells ? " to Spells" : "")) is not { Success: true } m) continue;
+            string prefix = spells ? "spell_" : weapon ? "local_" : "";
+            string damage = element.ToLowerInvariant();
+            return
+            [
+                new(prefix + "minimum_added_" + damage + "_damage", int.Parse(m.Groups[1].Value, Invariant)),
+                new(prefix + "maximum_added_" + damage + "_damage", int.Parse(m.Groups[2].Value, Invariant)),
+            ];
+        }
+
+        return null;
+    }
+}

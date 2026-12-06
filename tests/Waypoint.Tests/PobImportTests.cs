@@ -1,0 +1,1105 @@
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using Waypoint.Pob;
+
+namespace Waypoint.Tests;
+
+public sealed class PobImportTests : IDisposable
+{
+    readonly string _tempRoot;
+
+    public PobImportTests()
+    {
+        _tempRoot = Path.Combine(Path.GetTempPath(), "waypoint-pob-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempRoot);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_tempRoot))
+                Directory.Delete(_tempRoot, recursive: true);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    // -----------------------------------------------------------------------
+    // 1. Share code decoding, Adler-32 validation, DTD/XML security, URLs
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void DecodeToXml_ValidShareCodeWithWhitespace_DecodesCleanly()
+    {
+        string xml = MinimalXml(treeVersion: "3_29");
+        string code = EncodePobCode(xml);
+        string withWhitespace = code[..12] + " \r\n\t " + code[12..];
+
+        string decoded = PobParser.DecodeToXml(withWhitespace);
+        Assert.Equal(xml, decoded);
+    }
+
+    [Fact]
+    public void DecodeToXml_RawXmlWithBom_AcceptedDirectly()
+    {
+        string xml = MinimalXml(treeVersion: "3_29");
+        string decoded = PobParser.DecodeToXml("\uFEFF  " + xml + "\r\n");
+        Assert.Equal(xml, decoded);
+    }
+
+    [Fact]
+    public void DecodeToXml_Adler32Mismatch_ThrowsFormatException()
+    {
+        byte[] compressed = CompressZlib(MinimalXml(treeVersion: "3_29"));
+
+        // 1. Corrupt the big-endian Adler-32 checksum trailer (last 4 bytes).
+        byte[] corrupted = compressed.ToArray();
+        corrupted[^1] ^= 0xFF;
+        Assert.Throws<FormatException>(() => PobParser.DecodeToXml(ToBase64Url(corrupted)));
+
+        // 2. Truncate 2 bytes of the Adler-32 trailer (ZLibStream can succeed without throwing here; our trailer check catches it).
+        byte[] truncatedTrailer = compressed[..^2];
+        var ex = Assert.Throws<FormatException>(() => PobParser.DecodeToXml(ToBase64Url(truncatedTrailer)));
+        Assert.Contains("checksum", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void DecodeToXml_TruncatedStream_ThrowsFormatException()
+    {
+        string truncated = ToBase64Url([0x78, 0x9C, 0x01]);
+        Assert.Throws<FormatException>(() => PobParser.DecodeToXml(truncated));
+    }
+
+    [Fact]
+    public void Preview_DtdXmlRejectedWithoutNetwork()
+    {
+        string repo = CreateSyntheticRepo();
+        string xxeXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>
+            <PathOfBuilding><Build className="Witch" level="1" /></PathOfBuilding>
+            """;
+
+        var result = PobBuildImporter.Preview(xxeXml, repo);
+        Assert.False(result.Success);
+        Assert.Null(result.PreparedBuild);
+        Assert.Contains(result.Errors, e => e.Contains("Invalid PoB XML", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Preview_UrlInputIsNeverFetchedAutomatically()
+    {
+        string repo = CreateSyntheticRepo();
+        var result = PobBuildImporter.Preview("https://pobb.in/abc123XYZ", repo);
+        Assert.False(result.Success);
+        Assert.Null(result.PreparedBuild);
+        Assert.Contains(result.Errors, e => e.Contains("fetch", StringComparison.OrdinalIgnoreCase) || e.Contains("link", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("https://pobb.in/abc_123-XYZ", true)]
+    [InlineData("https://pobb.in/pob/abc_123-XYZ", true)]
+    [InlineData("https://pobb.in/abc_123/raw", true)]
+    [InlineData("https://poe.ninja/pob/7aBc1", true)]
+    [InlineData("https://poe.ninja/poe1/pob/7aBc1", true)]
+    [InlineData("https://poe.ninja/poe1/profile/OnlyMove-3933/covens/character/LocalExilee", false)]
+    [InlineData("https://maxroll.gg/poe/pob/abc123", true)]
+    [InlineData("https://pob.codes/a1b2c3", true)]
+    [InlineData("https://pob.codes/b/a1b2c3", true)]
+    [InlineData("https://pastebin.com/AbCd1234", true)]
+    [InlineData("https://poedb.tw/pob/xyz99", true)]
+    [InlineData("http://pobb.in/abc123", false)]
+    [InlineData("https://example.com/build", false)]
+    [InlineData("not-a-url", false)]
+    public void UrlFetcher_SupportedUrlValidation(string url, bool expected)
+    {
+        Assert.Equal(expected, PobUrlFetcher.IsSupportedUrl(url));
+    }
+
+    [Fact]
+    public async Task UrlFetcher_PoeNinjaProfileUrl_ReturnsClearCopyPobGuidance()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            PobUrlFetcher.FetchAsync("https://poe.ninja/poe1/profile/OnlyMove-3933/covens/character/LocalExilee"));
+        Assert.Contains("Copy PoB code", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. Tree version enforcement (3_29 / 3_29_ruthless vs 3_30 / 3_28)
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("3_30")]
+    [InlineData("3_28")]
+    [InlineData("3_25_ruthless")]
+    public void Preview_Non329TreeVersion_WarnsInNormalModeAndRejectsInStrictMode(string version)
+    {
+        string repo = CreateSyntheticRepo();
+
+        // Normal (non-strict) mode: warns and converts compatible nodes/items.
+        var lenient = PobBuildImporter.Preview(MinimalXml(treeVersion: version), repo, strict: false);
+        Assert.True(lenient.Success, string.Join("; ", lenient.Errors));
+        Assert.NotNull(lenient.PreparedBuild);
+        Assert.Contains(lenient.Warnings, w => w.Contains("3.29", StringComparison.Ordinal) && w.Contains(version, StringComparison.Ordinal));
+
+        // Strict mode: refuses non-3.29 trees.
+        var strict = PobBuildImporter.Preview(MinimalXml(treeVersion: version), repo, strict: true);
+        Assert.False(strict.Success);
+        Assert.Null(strict.PreparedBuild);
+        Assert.Contains(strict.Errors, e => e.Contains("3.29", StringComparison.Ordinal) && e.Contains(version, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("3_29")]
+    [InlineData("3_29_ruthless")]
+    public void Preview_329TreeVersions_Accepted(string version)
+    {
+        string repo = CreateSyntheticRepo();
+        var result = PobBuildImporter.Preview(MinimalXml(treeVersion: version), repo);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        Assert.NotNull(result.PreparedBuild);
+        Assert.Equal(version, result.TreeVersion);
+        Assert.Equal("Witch", result.Class);
+        Assert.Equal(90, result.Level);
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. Data availability checks
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void IsDataAvailable_MissingClientDb_ReturnsFalseWithReason()
+    {
+        string emptyRepo = Path.Combine(_tempRoot, "empty-repo");
+        Directory.CreateDirectory(emptyRepo);
+
+        bool available = PobBuildImporter.IsDataAvailable(emptyRepo, out string? reason);
+        Assert.False(available);
+        Assert.False(string.IsNullOrWhiteSpace(reason));
+        Assert.Contains("client.db", reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void IsDataAvailable_ValidSyntheticRepo_ReturnsTrue()
+    {
+        string repo = CreateSyntheticRepo();
+        bool available = PobBuildImporter.IsDataAvailable(repo, out string? reason);
+        Assert.True(available, reason);
+        Assert.Null(reason);
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. All 3.29 & PR #114 item/skill/cluster mechanics (synthetic DB)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Preview_329Features_TalismanVestigialEldritchCatalystGraftTinctureImbued()
+    {
+        string repo = CreateSyntheticRepo();
+        string xml = """
+            <PathOfBuilding>
+              <Build className="Witch" ascendClassName="Elementalist" level="90" bandit="Alira" pantheonMajorGod="TheBrineKing" pantheonMinorGod="None" />
+              <Tree activeSpec="1">
+                <Spec treeVersion="3_29" classId="3" ascendClassId="1" secondaryAscendClassId="0" nodes="100,101,102,200,65548" masteryEffects="{102,5001}">
+                  <Sockets />
+                  <Overrides />
+                </Spec>
+              </Tree>
+              <Items activeItemSet="1">
+                <Item id="1">
+            Rarity: UNIQUE
+            Eyes of the Greatwolf
+            Greatwolf Talisman
+            Item Level: 86
+            Implicits: 2
+            {crafted}20% increased Spell Damage
+            {vestigial}+30 to maximum Life
+            100% increased Implicit Modifier magnitudes
+                </Item>
+                <Item id="2">
+            Rarity: RARE
+            Dread Shell
+            Vaal Regalia
+            Item Level: 86
+            Sockets: B-B
+            Implicits: 2
+            {exarch}+15 to maximum Life
+            {eater}+12% to Fire Resistance
+            {unveiled}{unscalable}30% increased Attack Speed while Focused
+            {synthesis}{mutated}+20% to Cold Resistance
+            {disabled}+999 to maximum Life
+                </Item>
+                <Item id="3">
+            Rarity: RARE
+            Catalysed Band
+            Iron Ring
+            Catalyst: Life
+            CatalystQuality: 20
+            Item Level: 86
+            Implicits: 0
+            +60 to maximum Life
+                </Item>
+                <Item id="4">
+            Rarity: MAGIC
+            Prismatic Tincture
+            Item Level: 86
+            Implicits: 0
+            +20% to Fire Resistance
+                </Item>
+                <Item id="5">
+            Rarity: NORMAL
+            Vaal Regalia
+            Item Level: 80
+            Implicits: 0
+                </Item>
+                <ItemSet id="1">
+                  <Slot name="Amulet" itemId="1" />
+                  <Slot name="Body Armour" itemId="2" />
+                  <Slot name="Ring 1" itemId="3" />
+                  <Slot name="Flask 1" itemId="4" />
+                  <Slot name="Graft 1" itemId="5" />
+                </ItemSet>
+              </Items>
+              <Skills activeSkillSet="1">
+                <SkillSet id="1">
+                  <Skill slot="Body Armour" enabled="true" imbuedSupport="SupportSwiftAffliction">
+                    <Gem nameSpec="Fireball" level="20" quality="20" enabled="true" />
+                  </Skill>
+                </SkillSet>
+              </Skills>
+            </PathOfBuilding>
+            """;
+
+        // Non-strict mode: Graft 1, Tincture, imbuedSupport emit clear English warnings and skip cleanly.
+        var preview = PobBuildImporter.Preview(xml, repo, strict: false);
+        Assert.True(preview.Success, string.Join("; ", preview.Errors));
+        Assert.NotNull(preview.PreparedBuild);
+
+        Assert.Equal("Elementalist", preview.Ascendancy);
+        Assert.Equal("Alira", preview.Bandit);
+        Assert.Equal("TheBrineKing", preview.PantheonMajor);
+        Assert.Equal(2, preview.PassiveCount); // 101 + 102 (100 is start, 200 is ascendancy, 65548 is mastery decoration index 12)
+        Assert.Equal(1, preview.AscendancyNodeCount);
+        Assert.Equal(1, preview.MasteryCount);
+        Assert.Equal(0, preview.ClusterCount); // 65548 = 0x10000 | 12 (mastery decoration skipped!)
+
+        // Warnings must mention Graft 1, Tincture, and imbuedSupport in clear English.
+        Assert.Contains(preview.Warnings, w => w.Contains("Graft 1", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(preview.Warnings, w => w.Contains("tincture", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(preview.Warnings, w => w.Contains("imbued support", StringComparison.OrdinalIgnoreCase));
+
+        // 1. Amulet (row 5): Greatwolf Talisman disambiguated via world.db unique_items to TalismanGreatwolf,
+        //    {crafted} inside Implicits: 2 -> Enchant (TalismanEnchantSpellDmg),
+        //    {vestigial} -> Vestigial = true + DivergentLifeUnique,
+        //    Implicit magnitude 100% -> NativeRoll inverted +30 displayed -> +15 stored!
+        var amulet = Assert.Single(preview.PreparedBuild!.Inventories[5]).Item;
+        Assert.Equal(5002u, amulet.Type); // TalismanGreatwolf HASH32
+        Assert.True(amulet.Vestigial);
+        Assert.Contains(amulet.Mods!, m => m.Id == "TalismanEnchantSpellDmg" && m.Section == PobModSection.Enchant);
+        Assert.Contains(amulet.Mods!, m => m.Id == "DivergentLifeUnique" && m.Section == PobModSection.Implicit && m.Values[0] == 15);
+
+        // 2. Body Armour (row 1): Eldritch exarch (28) + eater (29) implicits preserved, {unveiled}/{unscalable}/{synthesis}/{mutated} accepted, {disabled} ignored, gem socketed!
+        var body = Assert.Single(preview.PreparedBuild.Inventories[1]).Item;
+        Assert.True(body.Synthesised);
+        Assert.Contains(body.Mods!, m => m.Id == "EldritchExarchLife1" && m.Section == PobModSection.Implicit);
+        Assert.Contains(body.Mods!, m => m.Id == "EldritchEaterFireRes1" && m.Section == PobModSection.Implicit);
+        Assert.Contains(body.Mods!, m => m.Id == "JunUnveiledFocus1" && m.Section == PobModSection.Explicit && m.Values[0] == 30 && m.Values[1] == 1);
+        Assert.DoesNotContain(body.Mods!, m => m.Values.Contains(999));
+        Assert.NotNull(body.Sockets);
+        Assert.Single(body.Sockets!, s => s.Gem is not null);
+
+        // 3. Ring 1 (row 6): Life Catalyst 20% -> displayed +60 life inverted via NativeRoll to native roll +50!
+        var ring = Assert.Single(preview.PreparedBuild.Inventories[6]).Item;
+        Assert.Equal((byte)20, ring.Quality);
+        Assert.Equal((byte)0, ring.AlternateQualityType);
+        Assert.Contains(ring.Mods!, m => m.Id == "IncreasedLifeRing1" && m.Values[0] == 50);
+
+        // 4. Flask 1 (tincture) skipped, not saved in row 11.
+        Assert.False(preview.PreparedBuild.Inventories.ContainsKey(11));
+
+        // Strict mode must reject the build cleanly due to Graft 1 / Tincture / imbuedSupport.
+        var strictPreview = PobBuildImporter.Preview(xml, repo, strict: true);
+        Assert.False(strictPreview.Success);
+        Assert.Null(strictPreview.PreparedBuild);
+        Assert.NotEmpty(strictPreview.Errors);
+    }
+
+    [Fact]
+    public void Preview_LegacyCatalogEntriesFallback_DisambiguatesUnique()
+    {
+        string repo = CreateSyntheticRepo(useLegacyCatalogEntries: true);
+        string xml = """
+            <PathOfBuilding>
+              <Build className="Witch" level="80" />
+              <Tree activeSpec="1">
+                <Spec treeVersion="3_29" classId="3" ascendClassId="0" nodes="100,101" />
+              </Tree>
+              <Items activeItemSet="1">
+                <Item id="1">
+            Rarity: UNIQUE
+            Foulborn Eyes of the Greatwolf
+            Greatwolf Talisman
+            Item Level: 86
+            Implicits: 1
+            {crafted}20% increased Spell Damage
+            100% increased Implicit Modifier magnitudes
+                </Item>
+                <ItemSet id="1">
+                  <Slot name="Amulet" itemId="1" />
+                </ItemSet>
+              </Items>
+              <Skills activeSkillSet="1"><SkillSet id="1" /></Skills>
+            </PathOfBuilding>
+            """;
+
+        var preview = PobBuildImporter.Preview(xml, repo);
+        Assert.True(preview.Success, string.Join("; ", preview.Errors));
+        var amulet = Assert.Single(preview.PreparedBuild!.Inventories[5]).Item;
+        Assert.Equal(5002u, amulet.Type); // Resolved via Foulborn fallback in catalog_entries!
+    }
+
+    [Fact]
+    public void DecodeClusterNodeId_V1AndV2AndMasteryDecoration()
+    {
+        // v1: index=3, size=2 (Large), large=4, medium=1
+        uint v1 = 0x10000u | (1u << 9) | (4u << 6) | (2u << 4) | 3u;
+        var (idx1, sz1, lg1, md1) = PobBuildImporter.DecodeClusterNodeId(v1);
+        Assert.Equal((3, 2, 4, 1), (idx1, sz1, lg1, md1));
+
+        // v2 (bit 11 set): index=5, size=1 (Medium), large=2, medium=0
+        uint v2 = 0x10000u | 0x800u | (0u << 9) | (2u << 6) | (1u << 4) | 5u;
+        var (idx2, sz2, lg2, md2) = PobBuildImporter.DecodeClusterNodeId(v2);
+        Assert.Equal((5, 1, 2, 0), (idx2, sz2, lg2, md2));
+
+        // Mastery decoration index 12
+        uint mastery = 0x10000u | (2u << 4) | 12u;
+        Assert.Equal(12, PobBuildImporter.DecodeClusterNodeId(mastery).Index);
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. Relational SQLite Save Applier round-trip + preservation + backup
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Apply_RelationalSplitDb_PreservesMainInventoryAndMetadataAndWritesBackup()
+    {
+        string repo = CreateSyntheticRepo();
+        var (accountId, charId, deadCharId) = SeedRelationalSplitDb(repo);
+
+        // 1. ListAccountsAndCharacters works offline without Python.
+        var accounts = PobSaveApplier.ListAccountsAndCharacters(repo);
+        var acc = Assert.Single(accounts);
+        Assert.Equal("TestAccount", acc.Name);
+        Assert.Equal(2, acc.Characters.Count);
+        var alive = acc.Characters.Single(c => c.Name == "HeroOne");
+        var dead = acc.Characters.Single(c => c.Name == "DeadHero");
+        Assert.False(alive.IsHardcoreDead);
+        Assert.True(dead.IsHardcoreDead);
+
+        // 2. Preview a build to apply.
+        string xml = """
+            <PathOfBuilding>
+              <Build className="Witch" ascendClassName="Elementalist" level="90" bandit="Alira" pantheonMajorGod="TheBrineKing" />
+              <Tree activeSpec="1">
+                <Spec treeVersion="3_29" classId="3" ascendClassId="1" nodes="100,101,102,200" masteryEffects="{102,5001}" />
+              </Tree>
+              <Items activeItemSet="1">
+                <Item id="1">
+            Rarity: RARE
+            Dread Shell
+            Vaal Regalia
+            Item Level: 86
+            Sockets: B-B
+            Implicits: 0
+            +80 to maximum Life
+                </Item>
+                <ItemSet id="1">
+                  <Slot name="Body Armour" itemId="1" />
+                </ItemSet>
+              </Items>
+              <Skills activeSkillSet="1">
+                <SkillSet id="1">
+                  <Skill slot="Body Armour" enabled="true">
+                    <Gem nameSpec="Fireball" level="20" quality="20" enabled="true" />
+                  </Skill>
+                </SkillSet>
+              </Skills>
+            </PathOfBuilding>
+            """;
+
+        var preview = PobBuildImporter.Preview(xml, repo);
+        Assert.True(preview.Success, string.Join("; ", preview.Errors));
+        var prepared = preview.PreparedBuild!;
+
+        // 3. Refuses permanently dead Hardcore character.
+        Assert.Throws<InvalidDataException>(() => PobSaveApplier.Apply(repo, "TestAccount", "DeadHero", prepared));
+
+        // 4. Create pure-C# SQLite backup before applying.
+        string backupDir = Path.Combine(_tempRoot, "sqlite-backup");
+        var backup = PobSaveApplier.CreateSqliteBackup(repo, backupDir);
+        Assert.Equal(2, backup.FilesBackedUp.Count);
+        Assert.True(File.Exists(Path.Combine(backupDir, "characters.db")));
+        Assert.True(File.Exists(Path.Combine(backupDir, "auth.db")));
+
+        // 5. Apply build transactionally.
+        var apply = PobSaveApplier.Apply(repo, "TestAccount", "HeroOne", prepared);
+        Assert.True(apply.Ok);
+        Assert.True(apply.IsRelational);
+        Assert.StartsWith($"character-build-backup/{Guid.Parse(charId):N}/", apply.BackupKey);
+
+        // 6. Verify DB state directly.
+        string charsDbPath = Path.Combine(repo, "data", "characters.db");
+        using var conn = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = charsDbPath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+        }.ToString());
+        conn.Open();
+
+        // Class and level updated on account_characters.
+        using (var c = conn.CreateCommand())
+        {
+            c.CommandText = "SELECT class, level FROM account_characters WHERE id = $id";
+            c.Parameters.AddWithValue("$id", charId);
+            using var r = c.ExecuteReader();
+            Assert.True(r.Read());
+            Assert.Equal((long)PobCharacterClass.Witch, r.GetInt64(0));
+            Assert.Equal(90L, r.GetInt64(1));
+        }
+
+        // Pre-import backup written into meta.
+        using (var c = conn.CreateCommand())
+        {
+            c.CommandText = "SELECT value FROM meta WHERE key = $k";
+            c.Parameters.AddWithValue("$k", apply.BackupKey!);
+            string? backupJson = c.ExecuteScalar() as string;
+            Assert.False(string.IsNullOrWhiteSpace(backupJson));
+            Assert.Contains("HeroOne", backupJson);
+        }
+
+        // Preserved waypoints, gold, atlas, custom module data; cleared vitals, auras, golems, tutorial.
+        using (var c = conn.CreateCommand())
+        {
+            c.CommandText = "SELECT waypoints, gold, active_auras, life, mana, vitals_character, pantheon_major, passives FROM character_saves WHERE name = 'HeroOne'";
+            using var r = c.ExecuteReader();
+            Assert.True(r.Read());
+            Assert.Contains("1_1_town", r.GetString(0));
+            Assert.Equal(12345L, r.GetInt64(1));
+            Assert.True(r.IsDBNull(2)); // active_auras cleared
+            Assert.True(r.IsDBNull(3)); // life cleared
+            Assert.True(r.IsDBNull(4)); // mana cleared
+            Assert.True(r.IsDBNull(5)); // vitals_character cleared
+            Assert.Equal("TheBrineKing", r.GetString(6));
+            Assert.Contains("101", r.GetString(7));
+        }
+
+        // MainInventory (row 0) item untouched with original placement=42; new Body Armour (row 1) has placement=43 + socketed Fireball gem + item_mods!
+        using (var c = conn.CreateCommand())
+        {
+            c.CommandText = "SELECT inventory, role, placement, type FROM items ORDER BY inventory, role";
+            using var r = c.ExecuteReader();
+            var rows = new List<(long Inv, string Role, long? Placement, long Type)>();
+            while (r.Read())
+                rows.Add((r.GetInt64(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetInt64(2), r.GetInt64(3)));
+
+            Assert.Contains(rows, x => x.Inv == 0 && x.Role == "placed" && x.Placement == 42 && x.Type == 9999);
+            Assert.Contains(rows, x => x.Inv == 1 && x.Role == "placed" && x.Placement == 43 && x.Type == 1001);
+            Assert.Contains(rows, x => x.Inv == 1 && x.Role == "socketed" && x.Type == 7001); // Fireball
+            Assert.DoesNotContain(rows, x => x.Type == 8888); // Old body armour replaced!
+        }
+
+        // Custom module_data preserved, Game.Golems removed, Game.ImportedBanditChoice = Alira.
+        using (var c = conn.CreateCommand())
+        {
+            c.CommandText = "SELECT key, value FROM character_module_data";
+            using var r = c.ExecuteReader();
+            var modData = new Dictionary<string, string>();
+            while (r.Read()) modData[r.GetString(0)] = r.GetString(1);
+            Assert.Equal("keep-me", modData["CustomMod.Flag"]);
+            Assert.False(modData.ContainsKey("Game.Golems"));
+            Assert.Equal("Alira", modData["Game.ImportedBanditChoice"]);
+        }
+
+        // Ascendancy written with family = "Normal".
+        using (var c = conn.CreateCommand())
+        {
+            c.CommandText = "SELECT family, ascendancy, nodes FROM character_ascendancies";
+            using var r = c.ExecuteReader();
+            Assert.True(r.Read());
+            Assert.Equal("Normal", r.GetString(0));
+            Assert.Equal("Elementalist", r.GetString(1));
+            Assert.Contains("200", r.GetString(2));
+        }
+
+        // PRAGMA integrity_check passes.
+        using (var c = conn.CreateCommand())
+        {
+            c.CommandText = "PRAGMA integrity_check";
+            Assert.Equal("ok", c.ExecuteScalar() as string);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. Legacy JSON saves.db round-trip test
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Apply_LegacyJsonSavesDb_PreservesMainInventoryAndWritesBackup()
+    {
+        string repo = CreateSyntheticRepo();
+        string charId = SeedLegacyJsonDb(repo);
+
+        var accounts = PobSaveApplier.ListAccountsAndCharacters(repo);
+        var acc = Assert.Single(accounts);
+        Assert.Equal("LegacyAcc", acc.Name);
+        Assert.Single(acc.Characters);
+
+        var preview = PobBuildImporter.Preview(MinimalXml("3_29"), repo);
+        Assert.True(preview.Success, string.Join("; ", preview.Errors));
+
+        var apply = PobSaveApplier.Apply(repo, "LegacyAcc", "LegacyChar", preview.PreparedBuild!);
+        Assert.True(apply.Ok);
+        Assert.False(apply.IsRelational);
+        Assert.StartsWith($"character-build-backup/{Guid.Parse(charId):N}/", apply.BackupKey);
+
+        using var conn = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(repo, "data", "saves.db"),
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+        }.ToString());
+        conn.Open();
+
+        using (var c = conn.CreateCommand())
+        {
+            c.CommandText = "SELECT save FROM characters WHERE name = 'LegacyChar'";
+            string json = (string)c.ExecuteScalar()!;
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            Assert.True(root.GetProperty("Inventories").TryGetProperty("0", out var bag));
+            Assert.Equal(1, bag.GetArrayLength());
+            Assert.Equal(5555u, bag[0].GetProperty("Item").GetProperty("Type").GetUInt32());
+            Assert.Equal(777u, root.GetProperty("Gold").GetUInt32());
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("ActiveAuras").ValueKind);
+            Assert.Equal("keep-legacy", root.GetProperty("ModuleData").GetProperty("Custom.Key").GetString());
+            Assert.False(root.GetProperty("ModuleData").TryGetProperty("Game.Golems", out _));
+        }
+
+        using (var c = conn.CreateCommand())
+        {
+            c.CommandText = "SELECT value FROM meta WHERE key = $k";
+            c.Parameters.AddWithValue("$k", apply.BackupKey!);
+            Assert.NotNull(c.ExecuteScalar());
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. Optional real LocalExile 3.29 data integration test
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Preview_RealLocalExile329Data_EndToEndIntegration()
+    {
+        const string localExileRoot = @"C:\Users\Frost\Desktop\Projects\LocalExile";
+        if (!PobBuildImporter.IsDataAvailable(localExileRoot, out _))
+            return; // Skipped cleanly in environments without extracted client.db.
+
+        string xml = """
+            <PathOfBuilding>
+              <Build className="Witch" ascendClassName="Elementalist" level="95" bandit="Alira" pantheonMajorGod="TheBrineKing" pantheonMinorGod="None" />
+              <Tree activeSpec="1">
+                <Spec treeVersion="3_29" classId="3" ascendClassId="1" secondaryAscendClassId="0" nodes="30439,42533" masteryEffects="{42533,57597}">
+                  <Sockets />
+                  <Overrides />
+                </Spec>
+              </Tree>
+              <Items activeItemSet="1">
+                <Item id="1">
+            Rarity: RARE
+            Dread Shroud
+            Vaal Regalia
+            Item Level: 86
+            Quality: 20
+            Sockets: B-B-B-B
+            Implicits: 0
+            +85 to maximum Life
+            +42% to Fire Resistance
+            +38% to Cold Resistance
+                </Item>
+                <Item id="2">
+            Rarity: UNIQUE
+            Tabula Rasa
+            Simple Robe
+            Item Level: 50
+            Sockets: W-W-W-W-W-W
+            Implicits: 0
+                </Item>
+                <ItemSet id="1">
+                  <Slot name="Body Armour" itemId="1" />
+                </ItemSet>
+              </Items>
+              <Skills activeSkillSet="1">
+                <SkillSet id="1">
+                  <Skill slot="Body Armour" enabled="true">
+                    <Gem nameSpec="Fireball" level="20" quality="20" enabled="true" />
+                    <Gem nameSpec="Spell Echo" level="20" quality="20" enabled="true" />
+                  </Skill>
+                </SkillSet>
+              </Skills>
+            </PathOfBuilding>
+            """;
+
+        // Test through compressed PoB share code round-trip!
+        string shareCode = EncodePobCode(xml);
+        var preview = PobBuildImporter.Preview(shareCode, localExileRoot, strict: false);
+
+        Assert.True(preview.Success, string.Join("; ", preview.Errors));
+        Assert.NotNull(preview.PreparedBuild);
+        Assert.Equal("Witch", preview.Class);
+        Assert.Equal("Elementalist", preview.Ascendancy);
+        Assert.Equal(95, preview.Level);
+        Assert.Equal("Alira", preview.Bandit);
+        Assert.Equal("TheBrineKing", preview.PantheonMajor);
+        Assert.Equal(2, preview.PassiveCount);
+        Assert.Equal(1, preview.MasteryCount);
+        Assert.Equal(1, preview.EquippedItemCount);
+        Assert.Equal(2, preview.SocketedGemCount);
+
+        var body = Assert.Single(preview.PreparedBuild!.Inventories[1]).Item;
+        Assert.True(body.Mods!.Count >= 3);
+        Assert.Equal(2, body.Sockets!.Count(s => s.Gem is not null));
+    }
+
+    // -----------------------------------------------------------------------
+    // Helpers
+    // -----------------------------------------------------------------------
+
+    static string MinimalXml(string treeVersion) => $"""
+        <PathOfBuilding>
+          <Build className="Witch" ascendClassName="None" level="90" />
+          <Tree activeSpec="1">
+            <Spec treeVersion="{treeVersion}" classId="3" ascendClassId="0" nodes="100,101" />
+          </Tree>
+          <Items activeItemSet="1"><ItemSet id="1" /></Items>
+          <Skills activeSkillSet="1"><SkillSet id="1" /></Skills>
+        </PathOfBuilding>
+        """;
+
+    static byte[] CompressZlib(string text)
+    {
+        using var ms = new MemoryStream();
+        using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            byte[] utf8 = Encoding.UTF8.GetBytes(text);
+            zlib.Write(utf8, 0, utf8.Length);
+        }
+        return ms.ToArray();
+    }
+
+    static string ToBase64Url(byte[] bytes) =>
+        Convert.ToBase64String(bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+
+    static string EncodePobCode(string xml) => ToBase64Url(CompressZlib(xml));
+
+    [Fact]
+    public void SaveApplier_CreateAndApply_CreatesNewCharacterOnRelationalAndLegacyDb()
+    {
+        // 1. Relational split DB
+        string relRepo = CreateSyntheticRepo();
+        SeedRelationalSplitDb(relRepo);
+        var preview = PobBuildImporter.Preview(MinimalXml(treeVersion: "3_29"), relRepo);
+        Assert.True(preview.Success, string.Join("; ", preview.Errors));
+
+        var created = PobSaveApplier.CreateAndApply(relRepo, "TestAccount", "FreshPobWitch", "Standard", preview.PreparedBuild!);
+        Assert.True(created.Ok);
+        Assert.True(created.IsRelational);
+
+        var accounts = PobSaveApplier.ListAccountsAndCharacters(relRepo);
+        var newChar = accounts.Single().Characters.Single(c => c.Name == "FreshPobWitch");
+        Assert.Equal("Witch", newChar.Class);
+        Assert.Equal(90, newChar.Level);
+        Assert.Equal("Standard", newChar.League);
+        Assert.True(newChar.HasSave);
+
+        // Duplicate name must fail cleanly.
+        Assert.Throws<InvalidDataException>(() =>
+            PobSaveApplier.CreateAndApply(relRepo, "TestAccount", "freshpobwitch", "Standard", preview.PreparedBuild!));
+
+        // Invalid name must fail cleanly.
+        Assert.Throws<ArgumentException>(() =>
+            PobSaveApplier.CreateAndApply(relRepo, "TestAccount", "ab", "Standard", preview.PreparedBuild!));
+
+        // 2. Legacy JSON DB
+        string legacyRepo = CreateSyntheticRepo();
+        SeedLegacyJsonDb(legacyRepo);
+        var createdLegacy = PobSaveApplier.CreateAndApply(legacyRepo, "LegacyAcc", "LegacyPobWitch", "SSF Standard", preview.PreparedBuild!);
+        Assert.True(createdLegacy.Ok);
+        Assert.False(createdLegacy.IsRelational);
+        var legacyAccounts = PobSaveApplier.ListAccountsAndCharacters(legacyRepo);
+        var legacyChar = legacyAccounts.Single().Characters.Single(c => c.Name == "LegacyPobWitch");
+        Assert.Equal("Witch", legacyChar.Class);
+        Assert.Equal(90, legacyChar.Level);
+        Assert.Equal("SSF Standard", legacyChar.League);
+    }
+
+    string CreateSyntheticRepo(bool useLegacyCatalogEntries = false)
+    {
+        string repo = Path.Combine(_tempRoot, "repo-" + Guid.NewGuid().ToString("N")[..8]);
+        string dataDir = Path.Combine(repo, "data");
+        Directory.CreateDirectory(dataDir);
+
+        BuildSyntheticClientDb(Path.Combine(dataDir, "client.db"));
+        BuildSyntheticWorldDb(Path.Combine(dataDir, "world.db"), useLegacyCatalogEntries);
+        return repo;
+    }
+
+    static void BuildSyntheticClientDb(string path)
+    {
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false,
+        }.ToString());
+        db.Open();
+
+        void Exec(string sql)
+        {
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = sql;
+            cmd.ExecuteNonQuery();
+        }
+
+        Exec("""
+            CREATE TABLE Characters (_row INTEGER PRIMARY KEY, Id TEXT, Name TEXT, IntegerId INTEGER);
+            INSERT INTO Characters VALUES (0, 'Scion', 'Scion', 0), (1, 'Marauder', 'Marauder', 1),
+                (2, 'Ranger', 'Ranger', 2), (3, 'Witch', 'Witch', 3), (4, 'Duelist', 'Duelist', 4),
+                (5, 'Templar', 'Templar', 5), (6, 'Shadow', 'Shadow', 6);
+
+            CREATE TABLE ExperienceLevels (_row INTEGER PRIMARY KEY, Level INTEGER, Experience INTEGER);
+            INSERT INTO ExperienceLevels VALUES (0, 1, 0), (1, 80, 800000000), (2, 90, 1934009687);
+
+            CREATE TABLE Ascendancy (_row INTEGER PRIMARY KEY, Id TEXT, Name TEXT, Character INTEGER);
+            INSERT INTO Ascendancy VALUES (0, 'Elementalist', 'Elementalist', 3);
+
+            CREATE TABLE Descendancy (_row INTEGER PRIMARY KEY, Id TEXT, Name TEXT);
+            INSERT INTO Descendancy VALUES (0, 'None', 'None');
+
+            CREATE TABLE PantheonPanelLayout (_row INTEGER PRIMARY KEY, Id TEXT, GodName1 TEXT);
+            INSERT INTO PantheonPanelLayout VALUES (0, 'TheBrineKing', 'Soul of the Brine King');
+
+            CREATE TABLE Tags (_row INTEGER PRIMARY KEY, Id TEXT);
+            INSERT INTO Tags VALUES (0, 'default'), (1, 'armour'), (2, 'body_armour'), (3, 'ring'), (4, 'amulet'), (5, 'life'), (6, 'tincture');
+
+            CREATE TABLE ItemClasses (_row INTEGER PRIMARY KEY, Id TEXT, ItemStance INTEGER);
+            INSERT INTO ItemClasses VALUES (0, 'Body Armour', 0), (1, 'Amulet', 0), (2, 'Ring', 0), (3, 'Tincture', 0), (4, 'Active Skill Gem', 0);
+
+            CREATE TABLE ItemVisualIdentity (_row INTEGER PRIMARY KEY, Id TEXT, HASH16 INTEGER, DDSFile TEXT);
+            INSERT INTO ItemVisualIdentity VALUES (0, 'BodyVis', 10, 'body.dds'), (1, 'TaliVis', 20, 'tali.dds'),
+                (2, 'RingVis', 30, 'ring.dds'), (3, 'TincVis', 40, 'tinc.dds'), (4, 'GemVis', 50, 'gem.dds'), (5, 'GreatwolfArt', 60, 'gw.dds');
+
+            CREATE TABLE Stats (_row INTEGER PRIMARY KEY, Id TEXT, IsLocal BOOLEAN, IsScalable BOOLEAN);
+            INSERT INTO Stats VALUES
+                (0, 'base_maximum_life', 0, 1),
+                (1, 'base_fire_damage_resistance_%', 0, 1),
+                (2, 'base_cold_damage_resistance_%', 0, 1),
+                (3, 'spell_damage_+%', 0, 1),
+                (4, 'local_implicit_stat_magnitude_+%', 1, 0),
+                (5, 'grant_focus_skill', 0, 0),
+                (6, 'attack_speed_+%_while_focused', 0, 1);
+
+            CREATE TABLE ModType (_row INTEGER PRIMARY KEY, Name TEXT);
+            INSERT INTO ModType VALUES (0, 'Life');
+
+            CREATE TABLE Mods (
+                _row INTEGER PRIMARY KEY, Id TEXT, HASH16 INTEGER, Name TEXT, Domain INTEGER, GenerationType INTEGER, Level INTEGER,
+                StatsKey1 INTEGER, Stat1Min INTEGER, Stat1Max INTEGER,
+                StatsKey2 INTEGER, Stat2Min INTEGER, Stat2Max INTEGER,
+                StatsKey3 INTEGER, Stat3Min INTEGER, Stat3Max INTEGER,
+                StatsKey4 INTEGER, Stat4Min INTEGER, Stat4Max INTEGER,
+                Families JSON, SpawnWeight_TagsKeys JSON, SpawnWeight_Values JSON,
+                GenerationWeight_TagsKeys JSON, GenerationWeight_Values JSON,
+                IsEssenceOnlyModifier BOOLEAN, ModTypeKey INTEGER, BuffTemplate1 INTEGER,
+                MonsterOnDeath TEXT, GrantedEffectsPerLevelKeys JSON, IsUnscalable BOOLEAN,
+                TagsKeys JSON, ImplicitTagsKeys JSON
+            );
+            INSERT INTO Mods VALUES
+                (0, 'IncreasedLifeRing1', 101, 'Healthy', 1, 1, 1, 0, 40, 70, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[3,0]', '[1000,1000]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[5]', '[]'),
+                (1, 'EldritchExarchLife1', 102, '', 1, 28, 1, 0, 10, 20, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[2]', '[1000]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[5]', '[]'),
+                (2, 'EldritchEaterFireRes1', 103, '', 1, 29, 1, 1, 10, 20, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[2]', '[1000]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                (3, 'JunUnveiledFocus1', 104, 'Jun', 28, 1, 1, 6, 25, 35, 5, 1, 1, NULL, 0, 0, NULL, 0, 0, '[]', '[2]', '[1000]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                (4, 'ColdResBody1', 105, 'Cold', 1, 2, 1, 2, 15, 30, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[2,0]', '[1000,1000]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                (5, 'TalismanEnchantSpellDmg', 106, '', 1, 3, 1, 3, 15, 25, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[4]', '[1000]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                (6, 'DivergentLifeUnique', 107, '', 1, 3, 1, 0, 10, 20, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[4]', '[1000]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[5]', '[]'),
+                (7, 'GreatwolfDoubleImplicit', 108, '', 1, 3, 1, 4, 100, 100, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[4]', '[1000]', '[]', '[]', 0, 0, NULL, '', '[]', 1, '[]', '[]');
+
+            CREATE TABLE BaseItemTypes (
+                _row INTEGER PRIMARY KEY, Id TEXT, Name TEXT, HASH32 INTEGER, Width INTEGER, Height INTEGER,
+                ItemVisualIdentity INTEGER, ItemClassesKey INTEGER, ItemStance INTEGER, DropLevel INTEGER,
+                Implicit_ModsKeys JSON, TagsKeys JSON, ModDomain INTEGER
+            );
+            INSERT INTO BaseItemTypes VALUES
+                (0, 'Metadata/Items/Armours/BodyArmours/BodyInt16', 'Vaal Regalia', 1001, 2, 3, 0, 0, 0, 68, '[]', '[1,2]', 1),
+                (1, 'Metadata/Items/Amulets/Talisman4', 'Greatwolf Talisman', 5001, 1, 1, 1, 1, 0, 1, '[]', '[4]', 1),
+                (2, 'Metadata/Items/Amulets/TalismanGreatwolf', 'Greatwolf Talisman', 5002, 1, 1, 1, 1, 0, 1, '[]', '[4]', 1),
+                (3, 'Metadata/Items/Rings/Ring1', 'Iron Ring', 3001, 1, 1, 2, 2, 0, 1, '[]', '[3]', 1),
+                (4, 'Metadata/Items/Flasks/Tincture1', 'Prismatic Tincture', 4001, 1, 2, 3, 3, 0, 1, '[]', '[6]', 34),
+                (5, 'Metadata/Items/Gems/SkillGemFireball', 'Fireball', 7001, 1, 1, 4, 4, 0, 1, '[]', '[]', 1);
+
+            CREATE TABLE item_types (_row INTEGER PRIMARY KEY, type TEXT, components JSON, read INTEGER, tags JSON);
+            INSERT INTO item_types VALUES
+                (0, 'Metadata/Items/Armours/BodyArmours/BodyInt16', '["Base","Armour","Mods","Quality","Sockets"]', 5, '["armour","body_armour"]'),
+                (1, 'Metadata/Items/Amulets/Talisman4', '["Base","Mods"]', 2, '["amulet"]'),
+                (2, 'Metadata/Items/Amulets/TalismanGreatwolf', '["Base","Mods"]', 2, '["amulet"]'),
+                (3, 'Metadata/Items/Rings/Ring1', '["Base","Mods","Quality"]', 3, '["ring"]'),
+                (4, 'Metadata/Items/Flasks/Tincture1', '["Base","Mods","Quality","Tincture"]', 4, '["tincture"]'),
+                (5, 'Metadata/Items/Gems/SkillGemFireball', '["Base","Quality","SkillGem"]', 3, '[]');
+
+            CREATE TABLE Words (_row INTEGER PRIMARY KEY, Text TEXT, Text2 TEXT, HASH32 INTEGER, Wordlist INTEGER);
+            INSERT INTO Words VALUES
+                (0, 'Dread ', '', 901, 1), (1, 'Shell', '', 902, 2),
+                (2, 'Catalysed ', '', 903, 1), (3, 'Band', '', 904, 2),
+                (4, 'Eyes of the Greatwolf', '', 905, 6);
+
+            CREATE TABLE UniqueStashLayout (_row INTEGER PRIMARY KEY, WordsKey INTEGER, ItemVisualIdentityKey INTEGER, IsAlternateArt BOOLEAN);
+            INSERT INTO UniqueStashLayout VALUES (0, 4, 5, 0);
+
+            CREATE TABLE ModEffectStats (_row INTEGER PRIMARY KEY, TagsKeys JSON, ApplyToExplicit BOOLEAN, ApplyToImplicit BOOLEAN, ApplyToPrefix BOOLEAN, ApplyToSuffix BOOLEAN, ApplyToEnchant BOOLEAN);
+            INSERT INTO ModEffectStats VALUES (0, '[5]', 1, 1, 0, 0, 0);
+
+            CREATE TABLE AlternateQualityTypes (_row INTEGER PRIMARY KEY, Id TEXT, Description TEXT, Item INTEGER, ModEffectStat INTEGER, IsCatalyst BOOLEAN);
+            INSERT INTO AlternateQualityTypes VALUES (0, 'LifeCatalyst', 'Life Catalyst', 3, 0, 1);
+
+            CREATE TABLE GrantedEffects (_row INTEGER PRIMARY KEY, Id TEXT, IsSupport BOOLEAN, ActiveSkill INTEGER);
+            INSERT INTO GrantedEffects VALUES (0, 'Fireball', 0, 1);
+
+            CREATE TABLE GemEffects (_row INTEGER PRIMARY KEY, Id TEXT, Name TEXT, GrantedEffect INTEGER, GrantedEffect2 INTEGER);
+            INSERT INTO GemEffects VALUES (0, 'Fireball', 'Fireball', 0, NULL);
+
+            CREATE TABLE ItemExperienceTypes (_row INTEGER PRIMARY KEY, Id TEXT);
+            INSERT INTO ItemExperienceTypes VALUES (0, 'NormalGem');
+
+            CREATE TABLE ItemExperiencePerLevel (_row INTEGER PRIMARY KEY, ItemExperienceType INTEGER, ItemCurrentLevel INTEGER, Experience INTEGER);
+            INSERT INTO ItemExperiencePerLevel VALUES
+                (0, 0, 1, 0), (1, 0, 2, 100), (2, 0, 3, 200), (3, 0, 4, 300), (4, 0, 5, 400),
+                (5, 0, 6, 500), (6, 0, 7, 600), (7, 0, 8, 700), (8, 0, 9, 800), (9, 0, 10, 900),
+                (10, 0, 11, 1000), (11, 0, 12, 1100), (12, 0, 13, 1200), (13, 0, 14, 1300), (14, 0, 15, 1400),
+                (15, 0, 16, 1500), (16, 0, 17, 1600), (17, 0, 18, 1700), (18, 0, 19, 1800), (19, 0, 20, 342051651);
+
+            CREATE TABLE SkillGems (_row INTEGER PRIMARY KEY, BaseItemTypesKey INTEGER, IsSupport BOOLEAN, GemVariants JSON, ItemExperienceType INTEGER, IsVaalVariant BOOLEAN, RegularVariant INTEGER, GemColour INTEGER);
+            INSERT INTO SkillGems VALUES (0, 5, 0, '[0]', 0, 0, NULL, 3);
+
+            CREATE TABLE PassiveSkills (
+                _row INTEGER PRIMARY KEY, Id TEXT, Name TEXT, PassiveSkillGraphId INTEGER,
+                Stats JSON, Stat1Value INTEGER, SkillPointsGranted INTEGER,
+                AscendancyKey INTEGER, IsAscendancyStartingNode BOOLEAN, Characters JSON,
+                MasteryGroup INTEGER, IsNotable BOOLEAN, IsKeystone BOOLEAN,
+                IsExpansion BOOLEAN, IsProxyPassive BOOLEAN, IsAnointmentOnly BOOLEAN,
+                IsJewelSocket BOOLEAN, SkillType INTEGER, DescendancyKey INTEGER
+            );
+            INSERT INTO PassiveSkills VALUES
+                (0, 'witch_start', 'Witch Start', 100, '[]', 0, 0, NULL, 0, '[3]', NULL, 0, 0, 0, 0, 0, 0, 0, NULL),
+                (1, 'spell_node', 'Spell Node', 101, '[3]', 10, 0, NULL, 0, '[]', NULL, 1, 0, 0, 0, 0, 0, 0, NULL),
+                (2, 'life_mastery', 'Life Mastery', 102, '[]', 0, 0, NULL, 0, '[]', 0, 0, 0, 0, 0, 0, 0, 0, NULL),
+                (3, 'elem_node', 'Shaper of Flames', 200, '[]', 0, 0, 0, 0, '[]', NULL, 1, 0, 0, 0, 0, 0, 0, NULL);
+
+            CREATE TABLE PassiveSkillMasteryEffects (_row INTEGER PRIMARY KEY, Id TEXT, HASH16 INTEGER, Stats JSON, Stat1Value INTEGER);
+            INSERT INTO PassiveSkillMasteryEffects VALUES (0, 'LifeMastery1', 5001, '[0]', 50);
+
+            CREATE TABLE PassiveSkillMasteryGroups (_row INTEGER PRIMARY KEY, MasteryEffects JSON);
+            INSERT INTO PassiveSkillMasteryGroups VALUES (0, '[0]');
+
+            CREATE TABLE PassiveJewelSlots (_row INTEGER PRIMARY KEY, Slot INTEGER, ClusterJewelSize INTEGER, ClusterIndex INTEGER, StartIndices JSON, ReplacesSlot INTEGER, __col6 BOOLEAN);
+            CREATE TABLE PassiveTreeExpansionJewels (_row INTEGER PRIMARY KEY, PassiveTreeExpansionJewelSizesKey INTEGER, SocketIndices JSON, TotalIndices INTEGER);
+            CREATE TABLE PassiveTreeExpansionSkills (_row INTEGER PRIMARY KEY, PassiveSkillsKey INTEGER);
+            CREATE TABLE stat_descriptions (_row INTEGER PRIMARY KEY, block TEXT);
+            INSERT INTO stat_descriptions VALUES
+                (0, 'description' || char(10) || '	1 base_maximum_life' || char(10) || '	1' || char(10) || '		# "{0:+d} to maximum Life"'),
+                (1, 'description' || char(10) || '	1 base_fire_damage_resistance_%' || char(10) || '	1' || char(10) || '		# "{0:+d}% to Fire Resistance"'),
+                (2, 'description' || char(10) || '	1 base_cold_damage_resistance_%' || char(10) || '	1' || char(10) || '		# "{0:+d}% to Cold Resistance"'),
+                (3, 'description' || char(10) || '	1 spell_damage_+%' || char(10) || '	1' || char(10) || '		# "{0}% increased Spell Damage"'),
+                (4, 'description' || char(10) || '	1 local_implicit_stat_magnitude_+%' || char(10) || '	1' || char(10) || '		# "{0}% increased Implicit Modifier magnitudes"'),
+                (5, 'description' || char(10) || '	1 attack_speed_+%_while_focused' || char(10) || '	1' || char(10) || '		# "{0}% increased Attack Speed while Focused"');
+            """);
+    }
+
+    static void BuildSyntheticWorldDb(string path, bool useLegacyCatalogEntries)
+    {
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false,
+        }.ToString());
+        db.Open();
+
+        using var cmd = db.CreateCommand();
+        if (useLegacyCatalogEntries)
+        {
+            cmd.CommandText = """
+                CREATE TABLE catalog_entries (kind TEXT, key TEXT, payload TEXT, enabled INTEGER);
+                INSERT INTO catalog_entries VALUES (
+                    'unique_item',
+                    'Eyes of the Greatwolf|Metadata/Items/Amulets/TalismanGreatwolf',
+                    '{"Name":"Eyes of the Greatwolf","BaseTypeId":"Metadata/Items/Amulets/TalismanGreatwolf","Mods":["GreatwolfDoubleImplicit"],"ItemLevel":86,"Corrupted":false}',
+                    1
+                );
+                """;
+        }
+        else
+        {
+            cmd.CommandText = """
+                CREATE TABLE unique_items (
+                    name TEXT NOT NULL, base_type TEXT NOT NULL, item_level INTEGER NOT NULL DEFAULT 86,
+                    corrupted INTEGER NOT NULL DEFAULT 0, own_implicits INTEGER NOT NULL DEFAULT 0,
+                    enabled INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (name, base_type)
+                );
+                CREATE TABLE unique_item_mods (
+                    name TEXT NOT NULL, base_type TEXT NOT NULL, implicit INTEGER NOT NULL,
+                    ord INTEGER NOT NULL, mod TEXT NOT NULL, PRIMARY KEY (name, base_type, implicit, ord)
+                );
+                INSERT INTO unique_items (name, base_type, item_level, corrupted, own_implicits, enabled)
+                VALUES ('Eyes of the Greatwolf', 'Metadata/Items/Amulets/TalismanGreatwolf', 86, 0, 0, 1);
+                INSERT INTO unique_item_mods (name, base_type, implicit, ord, mod)
+                VALUES ('Eyes of the Greatwolf', 'Metadata/Items/Amulets/TalismanGreatwolf', 0, 0, 'GreatwolfDoubleImplicit');
+                """;
+        }
+        cmd.ExecuteNonQuery();
+    }
+
+    static (string AccountId, string CharId, string DeadCharId) SeedRelationalSplitDb(string repo)
+    {
+        string dataDir = Path.Combine(repo, "data");
+        string authDbPath = Path.Combine(dataDir, "auth.db");
+        string charsDbPath = Path.Combine(dataDir, "characters.db");
+
+        string accId = Guid.NewGuid().ToString();
+        string charId = Guid.NewGuid().ToString();
+        string deadId = Guid.NewGuid().ToString();
+        string now = DateTimeOffset.UtcNow.ToString("O");
+
+        using (var auth = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = authDbPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString()))
+        {
+            auth.Open();
+            using var cmd = auth.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, account TEXT NOT NULL);
+                INSERT INTO accounts VALUES ($id, 'TestAccount', $json);
+                """;
+            cmd.Parameters.AddWithValue("$id", accId);
+            cmd.Parameters.AddWithValue("$json", JsonSerializer.Serialize(new { Id = accId, Name = "TestAccount", CreatedUtc = now }));
+            cmd.ExecuteNonQuery();
+        }
+
+        using (var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = charsDbPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString()))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE account_characters (
+                    id TEXT PRIMARY KEY, account_id TEXT NOT NULL, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                    class INTEGER NOT NULL, level INTEGER NOT NULL, league TEXT NOT NULL, area_id TEXT NOT NULL,
+                    created_utc TEXT NOT NULL, last_played_utc TEXT NOT NULL, last_town TEXT,
+                    portrait INTEGER NOT NULL DEFAULT 0, portrait_frame INTEGER NOT NULL DEFAULT 0,
+                    hardcore_death_league TEXT, hardcore_death_utc TEXT, hardcore_death_permanent INTEGER
+                ) STRICT;
+                CREATE TABLE character_saves (
+                    id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, deleted_utc TEXT,
+                    has_inventories INTEGER NOT NULL, experience INTEGER, passives TEXT, waypoints TEXT,
+                    visited TEXT, quest_flags TEXT, extra_passive_points INTEGER, gold INTEGER,
+                    refund_points INTEGER, portal_cosmetic INTEGER, active_auras TEXT, petrified_blood INTEGER,
+                    selected_hideout TEXT, life INTEGER, mana INTEGER, vitals_character TEXT,
+                    vitals_session TEXT, vitals_retired INTEGER, cluster_passives TEXT, sulphite INTEGER,
+                    atlas_passive_presets TEXT, atlas_passive_points INTEGER, selected_atlas_layout TEXT,
+                    quest_refunds_credited TEXT, pantheon_major TEXT, pantheon_minor TEXT,
+                    attack_in_place_slots INTEGER, skill_bar_mask52 INTEGER, stance TEXT,
+                    descendancy INTEGER, descendancy_nodes TEXT, unknown TEXT
+                ) STRICT;
+                CREATE TABLE character_inventories (save INTEGER NOT NULL REFERENCES character_saves(id), inventory INTEGER NOT NULL, PRIMARY KEY (save, inventory)) STRICT;
+                CREATE TABLE character_skill_bar (save INTEGER NOT NULL REFERENCES character_saves(id), slot INTEGER NOT NULL, skill TEXT NOT NULL, PRIMARY KEY (save, slot)) STRICT;
+                CREATE TABLE character_masteries (save INTEGER NOT NULL REFERENCES character_saves(id), node INTEGER NOT NULL, effect INTEGER NOT NULL, PRIMARY KEY (save, node)) STRICT;
+                CREATE TABLE character_tattoos (save INTEGER NOT NULL REFERENCES character_saves(id), node INTEGER NOT NULL, tattoo TEXT NOT NULL, PRIMARY KEY (save, node)) STRICT;
+                CREATE TABLE character_tattoo_keystones (save INTEGER NOT NULL REFERENCES character_saves(id), node INTEGER NOT NULL, keystone INTEGER NOT NULL, PRIMARY KEY (save, node)) STRICT;
+                CREATE TABLE character_module_data (save INTEGER NOT NULL REFERENCES character_saves(id), key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (save, key)) STRICT;
+                CREATE TABLE character_tutorials (save INTEGER PRIMARY KEY REFERENCES character_saves(id), tutorial_id TEXT) STRICT;
+                CREATE TABLE character_ascendancies (save INTEGER PRIMARY KEY REFERENCES character_saves(id), family TEXT, ascendancy TEXT, revision TEXT, selection_unknown TEXT, nodes TEXT, awards TEXT, unknown TEXT) STRICT;
+                CREATE TABLE items (
+                    id INTEGER PRIMARY KEY, character INTEGER REFERENCES character_saves(id), stash INTEGER,
+                    inventory INTEGER, role TEXT NOT NULL, parent INTEGER REFERENCES items(id), ord INTEGER NOT NULL,
+                    placement INTEGER, x INTEGER, y INTEGER, type INTEGER NOT NULL, item_level INTEGER NOT NULL,
+                    quality INTEGER NOT NULL, charges INTEGER NOT NULL, stack_size INTEGER NOT NULL,
+                    sockets TEXT, links TEXT, gem_experience INTEGER NOT NULL, rarity INTEGER NOT NULL,
+                    identified INTEGER NOT NULL, has_mods INTEGER NOT NULL, name TEXT, gem_variant INTEGER NOT NULL,
+                    corrupted INTEGER NOT NULL, fractured INTEGER NOT NULL, mirrored INTEGER NOT NULL,
+                    gem_flags INTEGER NOT NULL, visual INTEGER, defence_base_roll INTEGER NOT NULL,
+                    influences INTEGER NOT NULL, split INTEGER NOT NULL, synthesised INTEGER NOT NULL,
+                    foreseeing INTEGER NOT NULL, foresee_seed INTEGER NOT NULL, alternate_quality_type INTEGER,
+                    vestigial INTEGER NOT NULL DEFAULT 0
+                ) STRICT;
+                CREATE TABLE item_mods (item INTEGER NOT NULL REFERENCES items(id), ord INTEGER NOT NULL, mod TEXT NOT NULL, section INTEGER NOT NULL, stat_values TEXT NOT NULL, PRIMARY KEY (item, ord)) STRICT;
+
+                INSERT INTO account_characters VALUES
+                    ($cid, $aid, 'HeroOne', 1, 45, 'Standard', '1_1_town', $now, $now, '1_1_town', 0, 0, NULL, NULL, NULL),
+                    ($did, $aid, 'DeadHero', 1, 70, 'Hardcore', '1_1_town', $now, $now, '1_1_town', 0, 0, 'Hardcore', $now, 1);
+
+                INSERT INTO character_saves (id, name, has_inventories, experience, waypoints, gold, active_auras, life, mana, vitals_character)
+                VALUES (1, 'HeroOne', 1, 50000, '["1_1_town"]', 12345, '["Hatred"]', 1500, 400, $cid);
+
+                INSERT INTO character_inventories VALUES (1, 0), (1, 1);
+                INSERT INTO character_module_data VALUES (1, 'CustomMod.Flag', 'keep-me'), (1, 'Game.Golems', '["Stone"]');
+                INSERT INTO character_tutorials VALUES (1, 'intro');
+
+                -- Row 0 MainInventory item (must be preserved!)
+                INSERT INTO items (id, character, inventory, role, ord, placement, x, y, type, item_level, quality, charges, stack_size, gem_experience, rarity, identified, has_mods, gem_variant, corrupted, fractured, mirrored, gem_flags, defence_base_roll, influences, split, synthesised, foreseeing, foresee_seed)
+                VALUES (10, 1, 0, 'placed', 0, 42, 0, 0, 9999, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+                -- Row 1 old Body Armour (must be replaced!)
+                INSERT INTO items (id, character, inventory, role, ord, placement, x, y, type, item_level, quality, charges, stack_size, gem_experience, rarity, identified, has_mods, gem_variant, corrupted, fractured, mirrored, gem_flags, defence_base_roll, influences, split, synthesised, foreseeing, foresee_seed)
+                VALUES (11, 1, 1, 'placed', 0, 1, 0, 0, 8888, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+                """;
+            cmd.Parameters.AddWithValue("$aid", accId);
+            cmd.Parameters.AddWithValue("$cid", charId);
+            cmd.Parameters.AddWithValue("$did", deadId);
+            cmd.Parameters.AddWithValue("$now", now);
+            cmd.ExecuteNonQuery();
+        }
+
+        return (accId, charId, deadId);
+    }
+
+    static string SeedLegacyJsonDb(string repo)
+    {
+        string savesDb = Path.Combine(repo, "data", "saves.db");
+        string accId = Guid.NewGuid().ToString();
+        string charId = Guid.NewGuid().ToString();
+        string now = DateTimeOffset.UtcNow.ToString("O");
+
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = savesDb, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString());
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, account TEXT NOT NULL);
+            CREATE TABLE account_characters (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, name TEXT NOT NULL, created_utc TEXT NOT NULL, character TEXT NOT NULL);
+            CREATE TABLE characters (name TEXT PRIMARY KEY, save TEXT NOT NULL);
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+            INSERT INTO accounts VALUES ($aid, 'LegacyAcc', $ajson);
+            INSERT INTO account_characters VALUES ($cid, $aid, 'LegacyChar', $now, $cjson);
+            INSERT INTO characters VALUES ('LegacyChar', $sjson);
+            """;
+        cmd.Parameters.AddWithValue("$aid", accId);
+        cmd.Parameters.AddWithValue("$cid", charId);
+        cmd.Parameters.AddWithValue("$now", now);
+        cmd.Parameters.AddWithValue("$ajson", JsonSerializer.Serialize(new { Id = accId, Name = "LegacyAcc", CreatedUtc = now }));
+        cmd.Parameters.AddWithValue("$cjson", JsonSerializer.Serialize(new { Id = charId, AccountId = accId, Name = "LegacyChar", Class = 1, Level = 20, League = "Standard", AreaId = "1_1_town", CreatedUtc = now, LastPlayedUtc = now }));
+        cmd.Parameters.AddWithValue("$sjson", """{"Inventories":{"0":[{"Id":5,"X":0,"Y":0,"Item":{"Type":5555}}],"1":[{"Id":6,"X":0,"Y":0,"Item":{"Type":6666}}]},"Gold":777,"ActiveAuras":["Pride"],"ModuleData":{"Custom.Key":"keep-legacy","Game.Golems":"old"}}""");
+        cmd.ExecuteNonQuery();
+        return charId;
+    }
+}

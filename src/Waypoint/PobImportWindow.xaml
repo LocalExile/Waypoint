@@ -1,0 +1,138 @@
+<l:FormWindow x:Class="Waypoint.PobImportWindow"
+              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+              xmlns:l="clr-namespace:Waypoint"
+              Title="{l:Loc 'Path of Building importer'}" Width="920" Height="720" MinWidth="700" MinHeight="560"
+              WindowStartupLocation="CenterScreen">
+    <DockPanel Margin="20,12,20,16">
+        <!-- Top guidance -->
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10"
+                   Text="{l:Loc 'Paste a Path of Building share code, load an XML file (offline), or paste a sharing link and click Import. Creates a new character by default after backing up your saves.'}" />
+
+        <!-- Bottom 3-line target panel & single Import button -->
+        <Border DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="14,12" CornerRadius="8" BorderThickness="1"
+                Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}">
+            <StackPanel>
+                <DockPanel>
+                    <Button x:Name="ImportButton" DockPanel.Dock="Right" Style="{StaticResource Shell.PrimaryButton}"
+                            Click="ImportClicked" IsEnabled="False" Margin="16,0,0,0" VerticalAlignment="Bottom" MinWidth="115">
+                        <StackPanel Orientation="Horizontal">
+                            <md:PackIcon Kind="DatabaseImportOutline" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{l:Loc 'Import'}" />
+                        </StackPanel>
+                    </Button>
+
+                    <StackPanel>
+                        <!-- Line 1: Account -->
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBlock DockPanel.Dock="Left" Text="{l:Loc 'Account:'}" Width="82" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <ComboBox x:Name="AccountCombo" Width="280" HorizontalAlignment="Left" DisplayMemberPath="Name"
+                                      SelectionChanged="AccountChanged" />
+                        </DockPanel>
+
+                        <!-- Line 2: Character ("New character..." by default, then existing characters) -->
+                        <DockPanel Margin="0,0,0,0">
+                            <TextBlock DockPanel.Dock="Left" Text="{l:Loc 'Character:'}" Width="82" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <ComboBox x:Name="CharacterCombo" Width="360" HorizontalAlignment="Left"
+                                      SelectionChanged="CharacterChanged" />
+                        </DockPanel>
+
+                        <!-- Line 3 (with space above): Name + optional League when creating new -->
+                        <DockPanel Margin="0,12,0,0">
+                            <TextBlock DockPanel.Dock="Left" Text="{l:Loc 'Name:'}" Width="82" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBox x:Name="NameBox" Width="220" MaxLength="23" TextChanged="NameChanged"
+                                         VerticalContentAlignment="Center" md:HintAssist.Hint="{l:Loc 'Leave empty to auto-name'}" />
+                                <StackPanel x:Name="LeaguePanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                                    <TextBlock Text="{l:Loc 'League:'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                                    <ComboBox x:Name="LeagueCombo" Width="150" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </DockPanel>
+
+                <DockPanel x:Name="StatusRow" Margin="0,8,0,0" Visibility="Collapsed">
+                    <md:PackIcon x:Name="StatusIcon" DockPanel.Dock="Left" Kind="AlertOutline"
+                                 Width="16" Height="16" Margin="0,1,6,0" VerticalAlignment="Top"
+                                 Foreground="{DynamicResource Shell.Warning}" />
+                    <TextBlock x:Name="StatusText" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" />
+                </DockPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Main content: input, toast banner, and Warnings & Errors list -->
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="130" MinHeight="96" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" MinHeight="180" />
+            </Grid.RowDefinitions>
+
+            <!-- Input toolbar -->
+            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <CheckBox x:Name="StrictBox" Content="{l:Loc 'Strict mode'}" VerticalAlignment="Center" Margin="0,0,12,0"
+                              ToolTip="{l:Loc 'Refuse the import if any item, gem, or passive node cannot be converted, or if the tree version is not 3.29.'}" />
+                    <Button x:Name="LoadFileButton" Click="LoadFileClicked" Margin="0,0,8,0" Content="{l:Loc 'Load XML file…'}" />
+                    <Button x:Name="ClearButton" Click="ClearClicked" Content="{l:Loc 'Clear'}" />
+                </StackPanel>
+                <TextBlock Text="{l:Loc 'POB SHARE CODE, XML, OR URL'}" FontSize="11" FontWeight="SemiBold"
+                           VerticalAlignment="Center" Foreground="{DynamicResource Shell.TextSecondary}" />
+            </DockPanel>
+
+            <!-- Input box -->
+            <TextBox x:Name="SourceBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Top"
+                     TextChanged="SourceChanged" Style="{StaticResource MaterialDesignOutlinedTextBox}" Padding="8"
+                     md:HintAssist.Hint="{l:Loc 'Paste a Path of Building export code, raw XML, or a pobb.in / poe.ninja / maxroll.gg link'}" />
+
+            <!-- In-window Toast notification -->
+            <Border x:Name="ToastBanner" Grid.Row="2" Visibility="Collapsed" Margin="0,10,0,0" Padding="12,10" CornerRadius="6"
+                    BorderThickness="1.5" Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Click="DismissToastClicked" Padding="4,0" Height="22" MinWidth="22"
+                            VerticalAlignment="Top" Margin="8,0,0,0" Content="×" />
+                    <md:PackIcon x:Name="ToastIcon" DockPanel.Dock="Left" Kind="CheckCircleOutline"
+                                 Width="20" Height="20" Margin="0,1,10,0" VerticalAlignment="Top" />
+                    <StackPanel>
+                        <TextBlock x:Name="ToastTitle" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ToastDetail" Style="{StaticResource Shell.Secondary}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Warnings & errors heading -->
+            <TextBlock x:Name="IssuesHeading" Grid.Row="3" Text="{l:Loc 'WARNINGS &amp; ERRORS'}" FontSize="11" FontWeight="SemiBold"
+                       Margin="0,12,0,4" Foreground="{DynamicResource Shell.TextSecondary}" />
+
+            <!-- Warnings & errors list (sole results pane) -->
+            <Border Grid.Row="4" BorderThickness="1" BorderBrush="{DynamicResource Shell.Border}" CornerRadius="4">
+                <Grid>
+                    <ListBox x:Name="IssuesList" HorizontalContentAlignment="Stretch" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{Binding Background}" CornerRadius="4" Padding="8,5" Margin="2,2">
+                                    <DockPanel>
+                                        <md:PackIcon DockPanel.Dock="Left" Kind="{Binding Icon}" Foreground="{Binding Foreground}"
+                                                     Width="16" Height="16" Margin="0,1,8,0" VerticalAlignment="Top" />
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Tag}" Foreground="{Binding Foreground}"
+                                                   FontWeight="SemiBold" FontSize="11.5" Width="64" VerticalAlignment="Top" />
+                                        <TextBlock Text="{Binding Message}" Foreground="{Binding Foreground}" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="IssuesEmpty" Style="{StaticResource Shell.Secondary}" HorizontalAlignment="Center"
+                               VerticalAlignment="Center" TextWrapping="Wrap" Margin="20"
+                               Text="{l:Loc 'Warnings and errors from the import will appear here.'}" />
+                </Grid>
+            </Border>
+        </Grid>
+    </DockPanel>
+</l:FormWindow>
