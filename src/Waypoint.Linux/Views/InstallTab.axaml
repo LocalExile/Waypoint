@@ -50,7 +50,7 @@
           <TextBlock x:Name="Elapsed" DockPanel.Dock="Right" Classes="note" />
           <TextBlock Text="{l:Loc 'What is happening'}" FontWeight="SemiBold" />
         </DockPanel>
-        <Expander DockPanel.Dock="Bottom" Header="{l:Loc 'Details'}" IsExpanded="True" Margin="0,6,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+        <Expander x:Name="DetailsExpander" DockPanel.Dock="Bottom" Header="{l:Loc 'Details'}" IsExpanded="False" Margin="0,6,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <Expander.Resources>
             <!-- The theme's own panels would stand out from the card around them. -->
             <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="Transparent" />

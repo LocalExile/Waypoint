@@ -416,6 +416,9 @@
   <data name="Text_08f0236c1886" xml:space="preserve">
     <value>Выберите папку Path of Exile {0}: автономную установку (PathOfExile.exe и Content.ggpk) или установку Steam (PathOfExileSteam.exe и Bundles2).</value>
   </data>
+  <data name="Text_08f937157222" xml:space="preserve">
+    <value>Совместимый клиент {0} не найден. Укажите папку вручную или продолжите без клиента.</value>
+  </data>
   <data name="Text_090416e6e2e6" xml:space="preserve">
     <value>Записывает планировку каждой области через Frida</value>
   </data>
@@ -461,6 +464,9 @@
   <data name="Text_0a2cabf16dae" xml:space="preserve">
     <value>Ваш текущий LocalExile</value>
   </data>
+  <data name="Text_0a2cdc03830c" xml:space="preserve">
+    <value>Недостаточно места на диске: для Path of Exile {0} нужно {1:0.#} ГБ, свободно {2:0.#} ГБ.</value>
+  </data>
   <data name="Text_0a63ffdd26c0" xml:space="preserve">
     <value>ТРЕБОВАНИЕ</value>
   </data>
@@ -490,6 +496,9 @@
   </data>
   <data name="Text_0ad5bf6f475d" xml:space="preserve">
     <value>Не удалось установить Frida. Проверьте подключение и повторите попытку.</value>
+  </data>
+  <data name="Text_0af48047654f" xml:space="preserve">
+    <value>Локальный аккаунт хранится на этом ПК. Не используйте настоящий пароль.</value>
   </data>
   <data name="Text_0b012819fde4" xml:space="preserve">
     <value>Копирование используемого клиента в качестве основы: {0}</value>
@@ -746,6 +755,9 @@
   <data name="Text_0f45e54a225b" xml:space="preserve">
     <value>В папке Tools/ooz выполните npm install</value>
   </data>
+  <data name="Text_0f5a47413250" xml:space="preserve">
+    <value>Выберите папку Path of Exile {0} (обычную или Steam).</value>
+  </data>
   <data name="Text_0f5a9c5ec33d" xml:space="preserve">
     <value>Копирование клиента игры</value>
   </data>
@@ -859,6 +871,9 @@
   </data>
   <data name="Text_11bc449b8f55" xml:space="preserve">
     <value>Не сохранено в игру: она отклонит такой фильтр. Сначала исправьте это.</value>
+  </data>
+  <data name="Text_11c3283d89cb" xml:space="preserve">
+    <value>Включить расширение клиента LECE</value>
   </data>
   <data name="Text_11d3f9b625c9" xml:space="preserve">
     <value>Готово к записи новых загружаемых областей.</value>
@@ -1012,6 +1027,9 @@
   </data>
   <data name="Text_153565a001f1" xml:space="preserve">
     <value>Показатели процессов</value>
+  </data>
+  <data name="Text_154e12470486" xml:space="preserve">
+    <value>Чистая загрузка через Steam. Path of Exile должна быть в библиотеке Steam (бесплатно).</value>
   </data>
   <data name="Text_1551e89173ed" xml:space="preserve">
     <value>При сворачивании в трей Waypoint продолжает работать со значком рядом с часами. Нажмите на значок или снова запустите Waypoint, чтобы вернуться.</value>
@@ -2080,6 +2098,9 @@
   <data name="Text_2a954f0067b1" xml:space="preserve">
     <value>История резервных копий</value>
   </data>
+  <data name="Text_2ab98e761489" xml:space="preserve">
+    <value>Совместимый клиент {0} не найден. Неподдерживаемая установка (например, 3.30) пропущена.</value>
+  </data>
   <data name="Text_2ad562319767" xml:space="preserve">
     <value>Функциональный мод</value>
   </data>
@@ -2831,6 +2852,9 @@
   <data name="Text_3ad8589795b3" xml:space="preserve">
     <value>Проверить в игре</value>
   </data>
+  <data name="Text_3aeb71b0ef49" xml:space="preserve">
+    <value>Выберите пустую папку для LocalExile и клиента игры.</value>
+  </data>
   <data name="Text_3b0bd8704408" xml:space="preserve">
     <value>Куда установить LocalExile?</value>
   </data>
@@ -2881,6 +2905,9 @@
   </data>
   <data name="Text_3baed9f4ed86" xml:space="preserve">
     <value>Исказители</value>
+  </data>
+  <data name="Text_3bc6cd285d38" xml:space="preserve">
+    <value>Проверка размера загрузки…</value>
   </data>
   <data name="Text_3bc85df158e7" xml:space="preserve">
     <value> и ещё {0}</value>
@@ -3624,6 +3651,9 @@
   <data name="Text_4c49a6974e46" xml:space="preserve">
     <value>Перейти на старую версию</value>
   </data>
+  <data name="Text_4c4b460d9270" xml:space="preserve">
+    <value>Установить LocalExile</value>
+  </data>
   <data name="Text_4c5a0be141c4" xml:space="preserve">
     <value>Для игры нужны все три сервера: нажмите «Играть» или сначала «Запустить серверы».</value>
   </data>
@@ -4070,6 +4100,9 @@
   </data>
   <data name="Text_5594a1f9def3" xml:space="preserve">
     <value>Остановить серверы и игру перед выходом</value>
+  </data>
+  <data name="Text_559907d7cfa7" xml:space="preserve">
+    <value>Ожидание входа в Steam…</value>
   </data>
   <data name="Text_559c488cfe8b" xml:space="preserve">
     <value>Сделан для LocalExile {0}; эта копия работает на {1}.</value>
@@ -5074,6 +5107,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_6b66c287b2d1" xml:space="preserve">
     <value>В LocalExile {0} есть ошибка, из-за которой большинство скачанных модов не загружается. Обновите LocalExile до {1} или новее, чтобы исправить это. Устанавливать, изменять и удалять моды здесь по-прежнему можно.</value>
   </data>
+  <data name="Text_6b7729e02b6f" xml:space="preserve">
+    <value>Подготовка инструмента загрузки…</value>
+  </data>
   <data name="Text_6b8471643e7d" xml:space="preserve">
     <value>Отложенные изменения</value>
   </data>
@@ -5226,6 +5262,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_6f3c603b812d" xml:space="preserve">
     <value>СЛУЖБА</value>
+  </data>
+  <data name="Text_6f3dc2d635a6" xml:space="preserve">
+    <value>Неподдерживаемая версия (нужна {0})</value>
   </data>
   <data name="Text_6f59e69ea561" xml:space="preserve">
     <value>Горнило (3.21). Активируйте горнила в областях, чтобы раскрывать и развивать деревья пассивных умений оружия и щитов. Доступны награды при продаже, жеоды, остатки и объединение деревьев в Кузнице титанов.</value>
@@ -5650,6 +5689,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_788011833a5a" xml:space="preserve">
     <value>Уведомления</value>
   </data>
+  <data name="Text_788457f05ae4" xml:space="preserve">
+    <value>LocalExile не указал сборку Steam-клиента для загрузки.</value>
+  </data>
   <data name="Text_78ae647dc554" xml:space="preserve">
     <value>Мир</value>
   </data>
@@ -5947,11 +5989,17 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_7f06ea4f0831" xml:space="preserve">
     <value>Лига</value>
   </data>
+  <data name="Text_7f0b41f38980" xml:space="preserve">
+    <value>Можно остановить в любой момент: выполненные шаги сохраняются.</value>
+  </data>
   <data name="Text_7f0ec297210c" xml:space="preserve">
     <value>В папке Client/ отсутствует {0}.</value>
   </data>
   <data name="Text_7f1aa82e323e" xml:space="preserve">
     <value>dotnet build GameServer.slnx при остановленных серверах</value>
+  </data>
+  <data name="Text_7f1d706c67ce" xml:space="preserve">
+    <value>Использовать существующую папку 3.29.3c / 3.29.3d</value>
   </data>
   <data name="Text_7f2465ac7cef" xml:space="preserve">
     <value>Снаряжение</value>
@@ -5973,6 +6021,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_7f8ba52ba5d8" xml:space="preserve">
     <value>Готовый к игре выпуск (рекомендуется)</value>
+  </data>
+  <data name="Text_7f8e4dc83cf4" xml:space="preserve">
+    <value>В этой папке LocalExile уже есть клиент игры.</value>
   </data>
   <data name="Text_7fb7c720c0fb" xml:space="preserve">
     <value>Сфера хаоса</value>
@@ -6060,6 +6111,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_827f97b449fa" xml:space="preserve">
     <value>В цепочке родителей этой лиги есть пропуск или цикл. Восстановите её определение перед редактированием.</value>
+  </data>
+  <data name="Text_8280fb0ff956" xml:space="preserve">
+    <value>Установить / Обновить</value>
   </data>
   <data name="Text_82855c11ae69" xml:space="preserve">
     <value>Песочная</value>
@@ -6267,6 +6321,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_87044ee57fb3" xml:space="preserve">
     <value>Основные правила игры</value>
+  </data>
+  <data name="Text_871e019bee76" xml:space="preserve">
+    <value>Локальный аккаунт</value>
   </data>
   <data name="Text_871f22941bef" xml:space="preserve">
     <value>Доля от основной награды за продажу торговцу. Обычные рецепты из нескольких предметов отключены.</value>
@@ -7564,6 +7621,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a0e63d7c7125" xml:space="preserve">
     <value>Не сейчас</value>
   </data>
+  <data name="Text_a0f27c9b01f2" xml:space="preserve">
+    <value>Оставьте поле пустым для значения по умолчанию.</value>
+  </data>
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>Скачать Python</value>
   </data>
@@ -8733,6 +8793,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_ba3ceaa2d395" xml:space="preserve">
     <value>Устанавливайте, обновляйте и настраивайте модификации.</value>
   </data>
+  <data name="Text_ba3f57b0548c" xml:space="preserve">
+    <value>Ошибка на этапе «{0}». Исправьте проблему и повторите.</value>
+  </data>
   <data name="Text_ba441484ed1c" xml:space="preserve">
     <value>Обновить LocalExile?</value>
   </data>
@@ -9000,6 +9063,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_c02af3329071" xml:space="preserve">
     <value>Переименовать аккаунт</value>
   </data>
+  <data name="Text_c02cb39b4fad" xml:space="preserve">
+    <value>Пропущена неподдерживаемая установка Path of Exile на этом ПК (LocalExile требует {0}).</value>
+  </data>
   <data name="Text_c032d8c45d13" xml:space="preserve">
     <value>Выбор установки</value>
   </data>
@@ -9030,6 +9096,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_c0adcac645f4" xml:space="preserve">
     <value>Пустой аккаунт</value>
   </data>
+  <data name="Text_c0c826db4aed" xml:space="preserve">
+    <value>Скачать Path of Exile 3.29.3d из Steam (рекомендуется)</value>
+  </data>
   <data name="Text_c0d5bf6b1b74" xml:space="preserve">
     <value>Показать расширенные настройки</value>
   </data>
@@ -9041,6 +9110,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_c11092bc0861" xml:space="preserve">
     <value>Квадрат</value>
+  </data>
+  <data name="Text_c110d389c2fa" xml:space="preserve">
+    <value>Поиск совместимого клиента {0} на этом ПК…</value>
   </data>
   <data name="Text_c11b0d3fa16e" xml:space="preserve">
     <value>Сбор золота питомцем</value>
@@ -9388,6 +9460,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_c893fec1a12d" xml:space="preserve">
     <value>Заменить игровой клиент?</value>
   </data>
+  <data name="Text_c89d19c17eb8" xml:space="preserve">
+    <value>Отсканируйте в мобильном приложении Steam (Steam Guard), чтобы скачать Path of Exile {0}.</value>
+  </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway запустил новый процесс в том же сеансе отслеживания. Войдите повторно, если игра вернулась на экран входа.</value>
   </data>
@@ -9624,6 +9699,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_cdb2c0abea23" xml:space="preserve">
     <value>Третья ячейка кольца</value>
   </data>
+  <data name="Text_cdbe784c9e21" xml:space="preserve">
+    <value>Для разработчиков: из исходников…</value>
+  </data>
   <data name="Text_cdc36893b924" xml:space="preserve">
     <value>Завуалированная сфера хаоса</value>
   </data>
@@ -9725,6 +9803,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_d03a6edefa0c" xml:space="preserve">
     <value>Все ошибки</value>
+  </data>
+  <data name="Text_d05c2a0b11d9" xml:space="preserve">
+    <value>Совместимый клиент {0} на этом ПК не найден.</value>
   </data>
   <data name="Text_d07a6262689c" xml:space="preserve">
     <value>ваш форк</value>
@@ -10348,6 +10429,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_ddf65dfc3807" xml:space="preserve">
     <value>Копий пока нет. Нажмите «Создать копию», чтобы сохранить текущий прогресс.</value>
+  </data>
+  <data name="Text_ddf6b4094e30" xml:space="preserve">
+    <value>Неподдерживаемая версия клиента. LocalExile требует Path of Exile {0}.</value>
   </data>
   <data name="Text_de145e0ca17d" xml:space="preserve">
     <value>Требуется LECE (LocalExile Client Extender). Установите и включите его в «Настройках».</value>
@@ -11109,6 +11193,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_ede8bca6ce47" xml:space="preserve">
     <value>Запрос кода у Steam…</value>
   </data>
+  <data name="Text_edf778447333" xml:space="preserve">
+    <value>Добавьте Path of Exile в библиотеку Steam (это бесплатно), затем нажмите «Повторить».</value>
+  </data>
   <data name="Text_edf9c0fe52e3" xml:space="preserve">
     <value>Скорость прохождения карт</value>
   </data>
@@ -11219,6 +11306,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_f013cc16ddca" xml:space="preserve">
     <value>Нужно завершить подготовку. Проверьте пункты ниже.</value>
+  </data>
+  <data name="Text_f01d341b7027" xml:space="preserve">
+    <value>Скачать Path of Exile {0} из Steam</value>
   </data>
   <data name="Text_f020e0a7485a" xml:space="preserve">
     <value>Осквернённый</value>
@@ -11541,6 +11631,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_f7109e217509" xml:space="preserve">
     <value>Строгое ограничение сервера на число объектов предметов на земле, обрабатываемых за одно срабатывание.</value>
   </data>
+  <data name="Text_f73880283d12" xml:space="preserve">
+    <value>Добавить Path of Exile в библиотеку Steam…</value>
+  </data>
   <data name="Text_f73bbf129e06" xml:space="preserve">
     <value>Игра, моды и аккаунты. Waypoint сам обновляет LocalExile.</value>
   </data>
@@ -11606,6 +11699,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_f8f49a355205" xml:space="preserve">
     <value>имя: 3–32 латинские буквы, цифры, _ или -</value>
+  </data>
+  <data name="Text_f8f7b30e6b75" xml:space="preserve">
+    <value>Код истёк. Нажмите «Новый код», чтобы повторить.</value>
   </data>
   <data name="Text_f8fdc6337b21" xml:space="preserve">
     <value>Для {0} требуется LECE</value>
@@ -11906,6 +12002,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fea4f8f76fc1" xml:space="preserve">
     <value>Крепость</value>
+  </data>
+  <data name="Text_feb616c3917d" xml:space="preserve">
+    <value>На этом ПК найдено совместимых клиентов: {0}.</value>
   </data>
   <data name="Text_fece8604a2c2" xml:space="preserve">
     <value>Настройки игры</value>

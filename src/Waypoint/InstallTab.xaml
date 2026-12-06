@@ -73,7 +73,7 @@
                     <TextBlock x:Name="Elapsed" DockPanel.Dock="Right" Style="{StaticResource Shell.Secondary}" />
                     <TextBlock Text="{l:Loc 'What is happening'}" FontWeight="SemiBold" />
                 </DockPanel>
-                <Expander DockPanel.Dock="Bottom" Header="{l:Loc 'Details'}" IsExpanded="True" Margin="0,6,0,0">
+                <Expander x:Name="DetailsExpander" DockPanel.Dock="Bottom" Header="{l:Loc 'Details'}" IsExpanded="False" Margin="0,6,0,0">
                     <TextBox x:Name="Log" Height="130" IsReadOnly="True" FontFamily="{StaticResource Mono}" FontSize="11.5" TextWrapping="NoWrap"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
                 </Expander>

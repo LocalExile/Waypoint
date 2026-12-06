@@ -180,6 +180,10 @@ public sealed record SteamProgress(int Depot, int Depots, double Percent, string
 /// </summary>
 public static partial class SteamDownload
 {
+    /// <summary>Steam store page for Path of Exile (free-to-play; must be in the Steam library for DepotDownloader).</summary>
+    public const string StoreUrl = "https://store.steampowered.com/app/238960/";
+    public const string SteamStoreUri = "steam://store/238960";
+
     [GeneratedRegex(@"\A\s*(\d{1,3}\.\d{2})% (.+)\z")]
     private static partial Regex ProgressLine();
 

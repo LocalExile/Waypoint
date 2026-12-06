@@ -334,6 +334,7 @@ public partial class InstallTab : UserControl
         _row = null;
         _log.Clear();
         Log.Clear();
+        DetailsExpander.IsExpanded = false;
         Activity.Visibility = Visibility.Visible;
         _clock.Restart();
         Show();
@@ -610,6 +611,7 @@ public partial class InstallTab : UserControl
             return;
         }
         _failed = true;
+        DetailsExpander.IsExpanded = true;
         string? reason = failure ?? result?.Error?.Split('\n')[0];
         _row?.Show(SetupState.Failed, reason ?? "");
         _clientRefused = ClientExtractionFailure.IsBuildRefusal(failure ?? result?.Error);

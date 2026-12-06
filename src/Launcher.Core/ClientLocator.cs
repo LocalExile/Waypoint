@@ -23,8 +23,11 @@ public sealed record FoundClient(string Folder, ClientKind Kind, long Bytes, boo
         ClientKind.Standalone => "Standalone client",
         ClientKind.Steam => "Client from Steam",
         _ => "LocalExile cannot use this install",
-    }) + (Bytes > 0 ? $" · {Bytes / 1e9:0.#} GB" : "") + (Build is not null ? " · " + Build : KnownBuild == false ? " · " + L.Text("not a version LocalExile runs") : "");
+    }) + (Bytes > 0 ? $" · {Bytes / 1e9:0.#} GB" : "") + (Build is not null ? " · " + Build
+        : KnownBuild == false ? " · " + L.Text("Unsupported version (needs {0})", string.Join(" / ", ClientLocator.Current)) : "");
     public bool Usable => Kind != ClientKind.Unsupported;
+    /// <summary>Whether the folder has a usable layout AND a known client version LocalExile supports.</summary>
+    public bool SupportedVersion => Usable && Build is not null && ClientLocator.IsCurrent(Build);
     /// <summary>Its game files are Steam's loose ones, whether a LocalExile prepared it or not.</summary>
     public bool FromSteam => SteamIndexSha256 is not null;
 }
@@ -45,6 +48,26 @@ public static class ClientLocator
 
     /// <summary>The newest of <see cref="Current"/>.</summary>
     public static string Build => Current[0];
+
+    /// <summary>Whether <paramref name="client"/> is a verified, supported build for the target LocalExile folder.
+    /// Unknown builds (such as newer retail 3.30 installs where <see cref="FoundClient.Build"/> is null) are always
+    /// rejected so newcomers are never allowed to copy an incompatible client.</summary>
+    public static bool IsSupportedClient(FoundClient client, IReadOnlyList<string>? supportedBuilds = null,
+        IReadOnlyList<ListedBuild>? listedBuilds = null, bool allowOlderStandalone = false)
+    {
+        if (!client.Usable || client.Build is not { Length: > 0 } build) return false;
+        if (client.FromSteam)
+        {
+            if (listedBuilds is { Count: > 0 })
+            {
+                if (!listedBuilds.Any(b => b.Version == build && b.SteamIndexSha256 is not null)) return false;
+                if (!SteamFilesFit(listedBuilds, build, client.SteamIndexSha256)) return false;
+            }
+            return supportedBuilds is { Count: > 0 } ? supportedBuilds.Contains(build) : IsCurrent(build);
+        }
+        bool supported = supportedBuilds is { Count: > 0 } ? supportedBuilds.Contains(build) : IsCurrent(build);
+        return supported || (allowOlderStandalone && LastVersionFor(build) is not null);
+    }
 
     public static bool IsCurrent(string? build) => build is not null && Current.Contains(build);
 

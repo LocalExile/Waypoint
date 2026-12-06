@@ -107,7 +107,6 @@ partial class SettingsTab : UserControl
     void ShowTexts()
     {
         LanguageHeading.Text = L.Text("Language");
-        LanguageNote.Text = L.Text("This changes Waypoint's interface. Repository names, paths, commit hashes, in-game commands and raw logs keep their original text.");
         WindowHeading.Text = L.Text("Window behavior");
         ExitHeading.Text = L.Text("When Waypoint exits");
         LeaveServices.Content = L.Text("Leave the servers and the game running");
@@ -124,7 +123,7 @@ partial class SettingsTab : UserControl
         CheckoutHeading.Text = L.Text("Server checkout");
         PathsHeading.Text = L.Text("Folders and tools");
         GameSettingsHeading.Text = L.Text("Game settings");
-        PathsNote.Text = L.Text("Leave a field empty to use the default. A folder or program that is not there is skipped, and the default is used instead.");
+        PathsNote.Text = L.Text("Leave a field empty to use the default.");
         UseProfile.Content = L.Text("Use the checkout's local launch profile when it has one");
         FindButton.Content = L.Text("Find automatically…");
         ChangeButton.Content = L.Text("Change…");
@@ -132,12 +131,13 @@ partial class SettingsTab : UserControl
         OpenDataButton.Content = L.Text("Open Waypoint's data folder");
         ToolTip.SetTip(OpenDataButton, L.Text("Operation logs and save backups"));
         NativeModsHeading.Text = L.Text("LECE (LocalExile Client Extender)");
-        NativeModsEnabled.Content = L.Text("Enable LECE client extender (opt-in)");
-        NativeModsNote.Text = L.Text("Off by default. Loads client-side LECE overlays and plugins for PoE 3.29.3c/3.29.3d without modifying stock Game.exe or game archives.");
+        NativeModsEnabled.Content = L.Text("Enable LECE client extender");
+        NativeModsAdvancedExpander.Header = L.Text("Advanced");
+        AdvancedSettingsExpander.Header = L.Text("Advanced");
         NativeModsProxyMode.Content = L.Text("Proxy (version.dll)");
         NativeModsImportMode.Content = L.Text("Import patch (.nmimp)");
         ToolTip.SetTip(NativeModsImportMode, L.Text("Patches Client/Game.patched.exe import table reversibly (source checkouts only)."));
-        NativeModsGitHubButton.Content = L.Text("Install / Update from GitHub");
+        NativeModsGitHubButton.Content = L.Text("Install / Update");
         NativeModsZipButton.Content = L.Text("Import local zip…");
         NativeModsFolderButton.Content = L.Text("Import dist folder…");
         NativeModsVerifyButton.Content = L.Text("Verify");
@@ -277,6 +277,7 @@ partial class SettingsTab : UserControl
         // A power user's page: with Developer Mode, on a source copy in Advanced mode, and whenever something there is
         // chosen or cannot be used, so that what startup reports can always be changed here.
         PathsCard.IsVisible = S.Developer || !Repo.IsInstall && Editions.Advanced(S) || S.PathsChosen || Settings.PathProblems.Count > 0;
+        if (Settings.PathProblems.Count > 0) AdvancedSettingsExpander.IsExpanded = true;
         AddPathRow(PathKind.Data, null, L.Text("Waypoint's data"), S.DataFolder);
         AddPathRow(PathKind.Backups, null, L.Text("Save backups"), S.BackupsFolder);
         AddPathRow(PathKind.WinePrefix, null, L.Text("Wine prefix"), S.WinePrefix);
