@@ -30,6 +30,7 @@ public partial class LootFilterWindow : FormWindow
     // While controls are being filled their events change nothing.
     bool _filling;
     int _busy, _searches, _previews, _checks, _soundRun;
+    CancellationTokenSource? _openCts;
     string _page = "";
     string? _preset;
     int _seed;
@@ -61,9 +62,10 @@ public partial class LootFilterWindow : FormWindow
         _refresh.Tick += (_, _) => { _refresh.Stop(); if (_page == "preview" && _preset is not null) _ = PreviewAsync(); if (_page == "check") _ = CheckItemAsync(); };
         _pasted.Tick += (_, _) => { _pasted.Stop(); _ = CheckItemAsync(); };
         L.Current.PropertyChanged += LanguageChanged;
-        Loaded += async (_, _) => { KeepOnScreen(); await OpenAsync(() => _editor.OpenAsync()); };
+        Loaded += async (_, _) => { KeepOnScreen(); await OpenAsync(stop => _editor.OpenAsync(stop: stop), L.Text("Loading loot filter…")); };
         Closed += (_, _) =>
         {
+            _openCts?.Cancel();
             L.Current.PropertyChanged -= LanguageChanged;
             foreach (var timer in new[] { _save, _search, _refresh, _pasted }) timer.Stop();
             // The toolkit keeps bound rows that do not notify, and through them the whole window.
@@ -79,9 +81,14 @@ public partial class LootFilterWindow : FormWindow
     // ---- The open filter -------------------------------------------------------------------------------------------
 
     /// <summary>A step that may fail with something to tell; the window stays as it was.</summary>
-    async Task<bool> RunAsync(Func<Task> step)
+    async Task<bool> RunAsync(Func<Task> step, CancellationToken stop = default)
     {
         try { await step(); return true; }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            Say(L.Text("Cancelled."), false);
+            return false;
+        }
         catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or HttpRequestException
             or TaskCanceledException or JsonException or Win32Exception or ArgumentException)
         {
@@ -91,24 +98,36 @@ public partial class LootFilterWindow : FormWindow
     }
 
     /// <summary>Opens, switches or imports a filter: nothing can be edited meanwhile, since an edit belongs to what is shown.</summary>
-    async Task OpenAsync(Func<Task> open)
+    async Task OpenAsync(Func<CancellationToken, Task> open, string working)
     {
         _save.Stop();
         string? section = (SectionList.SelectedItem as EditorSection)?.Title, rule = _rule?.Id;
         var focused = Keyboard.FocusedElement;
         CommitTyped();
-        if (_busy++ == 0) TopBar.IsEnabled = Body.IsEnabled = false;
+        using var cts = new CancellationTokenSource();
+        var prior = _openCts;
+        _openCts = cts;
+        if (_busy++ == 0)
+        {
+            TopBar.IsEnabled = Body.IsEnabled = false;
+            RetryButton.Visibility = Visibility.Collapsed;
+            CancelButton.IsEnabled = true;
+            CancelButton.Visibility = Visibility.Visible;
+        }
+        Say(working, false);
         Mouse.OverrideCursor = Cursors.AppStarting;
         try
         {
-            if (await RunAsync(open)) ShowFilter(section, rule);
+            if (await RunAsync(() => open(cts.Token), cts.Token)) ShowFilter(section, rule);
             else if (_editor.Rules.Count > 0) ShowTop();
         }
         finally
         {
+            if (ReferenceEquals(_openCts, cts)) _openCts = prior;
             Mouse.OverrideCursor = null;
             if (--_busy == 0)
             {
+                CancelButton.Visibility = Visibility.Collapsed;
                 // Without a filter there is nothing to edit, only to try again.
                 TopBar.IsEnabled = Body.IsEnabled = _editor.Id.Length > 0;
                 RetryButton.Visibility = _editor.Id.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -117,7 +136,13 @@ public partial class LootFilterWindow : FormWindow
         }
     }
 
-    async void RetryClicked(object sender, RoutedEventArgs e) => await OpenAsync(() => _editor.OpenAsync());
+    void CancelClicked(object sender, RoutedEventArgs e)
+    {
+        CancelButton.IsEnabled = false;
+        _openCts?.Cancel();
+    }
+
+    async void RetryClicked(object sender, RoutedEventArgs e) => await OpenAsync(stop => _editor.OpenAsync(stop: stop), L.Text("Loading loot filter…"));
 
     void ShowFilter(string? section, string? rule)
     {
@@ -176,13 +201,13 @@ public partial class LootFilterWindow : FormWindow
 
     async void FilterChosen(object sender, SelectionChangedEventArgs e)
     {
-        if (!_filling && FilterBox.SelectedValue is string id && id != _editor.Id) await OpenAsync(() => _editor.OpenAsync(id));
+        if (!_filling && FilterBox.SelectedValue is string id && id != _editor.Id) await OpenAsync(stop => _editor.OpenAsync(id, stop), L.Text("Loading loot filter…"));
     }
 
     async void StrictnessClicked(object sender, RoutedEventArgs e)
     {
         string strictness = (string)((RadioButton)sender).Tag;
-        if (strictness != _editor.Custom.Strictness) await OpenAsync(() => _editor.SetStrictnessAsync(strictness));
+        if (strictness != _editor.Custom.Strictness) await OpenAsync(stop => _editor.SetStrictnessAsync(strictness, stop), L.Text("Switching strictness…"));
     }
 
     async void NameLeft(object sender, RoutedEventArgs e)
@@ -197,13 +222,13 @@ public partial class LootFilterWindow : FormWindow
         if (e.Key == Key.Enter) NameLeft(sender, e);
     }
 
-    async void NewClicked(object sender, RoutedEventArgs e) => await OpenAsync(() => _editor.NewAsync(copy: false));
-    async void CopyClicked(object sender, RoutedEventArgs e) => await OpenAsync(() => _editor.NewAsync(copy: true));
+    async void NewClicked(object sender, RoutedEventArgs e) => await OpenAsync(stop => _editor.NewAsync(copy: false, stop), L.Text("Loading loot filter…"));
+    async void CopyClicked(object sender, RoutedEventArgs e) => await OpenAsync(stop => _editor.NewAsync(copy: true, stop), L.Text("Loading loot filter…"));
 
     async void DeleteClicked(object sender, RoutedEventArgs e)
     {
         if (Dialog.Ask(this, DialogKind.Warning, L.Text("Delete"), L.Text("Delete \"{0}\" from Waypoint? A copy already saved to the game stays there.", _editor.Custom.Name), L.Text("Delete")))
-            await OpenAsync(_editor.DeleteAsync);
+            await OpenAsync(_editor.DeleteAsync, L.Text("Loading loot filter…"));
     }
 
     void TempBeamsClicked(object sender, RoutedEventArgs e)
@@ -844,8 +869,7 @@ public partial class LootFilterWindow : FormWindow
     async Task ImportAsync(string path, bool convert)
     {
         EditorResult? result = null;
-        string before = _editor.Id;
-        await OpenAsync(async () => result = await _editor.ImportAsync(path, convert));
+        await OpenAsync(async stop => result = await _editor.ImportAsync(path, convert, stop), L.Text("Importing loot filter…"));
         if (result is null) { ImportResult.Text = Status.Text; return; }
         if (result.File is not null) { ImportResult.Text = FilterEditorTexts.Written(result); Say("", false); return; }
         ShowPage("");

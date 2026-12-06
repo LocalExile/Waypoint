@@ -100,12 +100,12 @@ public sealed partial class FilterEditor
 
     /// <summary>Opens a filter, the first without an id (made when there is none). Nothing of the open one changes unless it
     /// could be opened whole.</summary>
-    public Task OpenAsync(string? id = null) => OpenAsync(id, null);
+    public Task OpenAsync(string? id = null, CancellationToken stop = default) => OpenAsync(id, null, stop: stop);
 
-    async Task OpenAsync(string? id, string? strictness, string? delete = null)
+    async Task OpenAsync(string? id, string? strictness, string? delete = null, CancellationToken stop = default)
     {
         await SaveAsync();
-        var loaded = await Background(() => LoadAsync(id, strictness, delete));
+        var loaded = await Background(() => LoadAsync(id, strictness, delete, stop), stop);
         (Id, Custom, Filters, ModProblems, SoundFiles) = (loaded.Id, loaded.Custom, loaded.Filters, loaded.Problems, loaded.Sounds);
         _saved = _edits;
         (Sections, Rules, _byId, _byKey) = loaded.Built;
@@ -116,7 +116,7 @@ public sealed partial class FilterEditor
 
     sealed record BuiltRules(IReadOnlyList<EditorSection> Sections, IReadOnlyList<EditorRule> Rules, Dictionary<string, EditorRule> ById, Dictionary<string, EditorRule> ByKey);
 
-    async Task<Loaded> LoadAsync(string? id, string? strictness, string? delete)
+    async Task<Loaded> LoadAsync(string? id, string? strictness, string? delete, CancellationToken stop)
     {
         id ??= _library.Names().FirstOrDefault().Key ?? _library.Save(null, new FilterCustomization(), Written);
         var custom = _library.Read(id) ?? throw new InvalidDataException(L.Text("This filter is gone."));
@@ -126,22 +126,26 @@ public sealed partial class FilterEditor
         try
         {
             (_prepared, _applied) = (null, null);
-            var prepared = await PreparedAsync(custom.Strictness, mods, problems);
-            var chapters = await ChaptersAsync(mods);
-            await CatalogAsync();
+            var prepared = await PreparedAsync(custom.Strictness, mods, problems, stop);
+            var chapters = await ChaptersAsync(mods, stop);
+            await CatalogAsync(stop);
+            stop.ThrowIfCancellationRequested();
             if (strictness is not null) _library.Save(id, custom, Written);
             if (delete is not null) _library.Delete(delete);
             // The rules are made here, off the window's thread; nothing has them yet.
             return new Loaded(id, custom, _library.Names(), prepared, Build(prepared.Filter, chapters), problems, CustomSounds.In(GameFolder));
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !stop.IsCancellationRequested)
         {
-            throw new IOException(L.Text("The base filter could not be downloaded; it is needed once. Check the connection and try again. ({0})", e.Message), e);
+            throw DownloadFailed(e);
         }
     }
 
+    static IOException DownloadFailed(Exception e) =>
+        new(L.Text("The base filter could not be downloaded; it is needed once. Check the connection and try again. ({0})", e.Message), e);
+
     /// <summary>The open filter at another strictness: the changes apply to each.</summary>
-    public Task SetStrictnessAsync(string strictness) => OpenAsync(Id.Length > 0 ? Id : null, strictness);
+    public Task SetStrictnessAsync(string strictness, CancellationToken stop = default) => OpenAsync(Id.Length > 0 ? Id : null, strictness, stop: stop);
 
     public async Task RenameAsync(string name)
     {
@@ -152,20 +156,20 @@ public sealed partial class FilterEditor
         Filters = await Background(() => Task.FromResult(_library.Names()));
     }
 
-    public async Task NewAsync(bool copy)
+    public async Task NewAsync(bool copy, CancellationToken stop = default)
     {
         await SaveAsync();
         var filter = copy ? Snapshot() : new FilterCustomization();
-        string id = await Background(() => Task.FromResult(_library.Save(null, filter, Written)));
-        try { await OpenAsync(id); }
+        string id = await Background(() => Task.FromResult(_library.Save(null, filter, Written)), stop);
+        try { await OpenAsync(id, stop); }
         catch { _library.Delete(id); throw; }
     }
 
     /// <summary>Deletes the open filter and opens another, or leaves everything as it is when either fails. Its copy in the
     /// game's folder stays.</summary>
-    public async Task DeleteAsync()
+    public async Task DeleteAsync(CancellationToken stop = default)
     {
-        if (Filters.FirstOrDefault(f => f.Key != Id).Key is { } next) await OpenAsync(next, null, delete: Id);
+        if (Filters.FirstOrDefault(f => f.Key != Id).Key is { } next) await OpenAsync(next, null, delete: Id, stop: stop);
     }
 
     /// <summary>Saves the open filter when it has changes. A name another filter has gets a number.</summary>
@@ -201,12 +205,12 @@ public sealed partial class FilterEditor
     bool Written(string file) => File.Exists(Path.Combine(GameFolder, file));
 
     /// <summary>One thing at a time off the window's thread: the caches and the files are not for two.</summary>
-    Task<T> Background<T>(Func<Task<T>> work) => Task.Run(async () =>
+    Task<T> Background<T>(Func<Task<T>> work, CancellationToken stop = default) => Task.Run(async () =>
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(stop);
         try { return await work(); }
         finally { _gate.Release(); }
-    });
+    }, stop);
 
     // ---- Sections and rules ----------------------------------------------------------------------------------------
 
@@ -458,39 +462,53 @@ public sealed partial class FilterEditor
     /// A filter made elsewhere. One with NeverSink's tags opens as a filter of the editor's own. With <paramref name="convert"/>,
     /// or without the tags, a copy the client loads goes straight into the game's folder.
     /// </summary>
-    public async Task<EditorResult> ImportAsync(string path, bool convert)
+    public async Task<EditorResult> ImportAsync(string path, bool convert, CancellationToken stop = default)
     {
         await SaveAsync();
         var (id, result) = await Background(async () =>
         {
-            string name = NameOf(path), text = await File.ReadAllTextAsync(path);
+            string name = NameOf(path), text = await File.ReadAllTextAsync(path, stop);
             // A synced filter starts with its own "#key:value" lines, which would make the copy look synced too.
             if (text.StartsWith("#Online Item Filter", StringComparison.Ordinal))
                 text = string.Join('\n', text.Split('\n').Skip(1).SkipWhile(l => SyncedHeader().IsMatch(l)));
             var theirs = FilterDocument.Parse(text);
             if (!theirs.Blocks.Any()) throw new InvalidDataException(L.Text("This file is not a loot filter."));
-            var names = await NamesAsync();
-            if (!names.Read) throw new InvalidOperationException(L.Text("Waypoint has no LocalExile folder with the client's item names yet, so it cannot check another filter."));
-            string strictness = FilterImport.Strictness(text);
-            var @base = FilterDocument.Parse(await BaseAsync(strictness));
-            if (!convert && FilterImport.Opens(theirs, @base))
+            try
             {
-                var filter = FilterImport.Read(theirs, @base, OptionFile.Rules(await ChaptersAsync([])), names);
-                (filter.Name, filter.Strictness) = (name.Length > 0 ? name : filter.Name, strictness);
-                return ((string?)_library.Save(null, filter, Written), new EditorResult(null, filter.Rules.Count, [], 0, [], []));
+                var names = await NamesAsync(stop);
+                if (!names.Read) throw new InvalidOperationException(L.Text("Waypoint has no LocalExile folder with the client's item names yet, so it cannot check another filter."));
+                if (!convert && theirs.ByKey().Count >= 100)
+                {
+                    string strictness = FilterImport.Strictness(text);
+                    var @base = FilterDocument.Parse(await BaseAsync(strictness, stop));
+                    if (FilterImport.Opens(theirs, @base))
+                    {
+                        var filter = FilterImport.Read(theirs, @base, OptionFile.Rules(await ChaptersAsync([], stop)), names);
+                        (filter.Name, filter.Strictness) = (name.Length > 0 ? name : filter.Name, strictness);
+                        stop.ThrowIfCancellationRequested();
+                        return ((string?)_library.Save(null, filter, Written), new EditorResult(null, filter.Rules.Count, [], 0, [], []));
+                    }
+                }
+                var converted = FilterConverter.Convert(text, names);
+                stop.ThrowIfCancellationRequested();
+                if (converted.DisabledRules * 4 > theirs.Blocks.Count())
+                    throw new InvalidDataException(L.Text("Most of this filter is for things this client does not have. It may be a Path of Exile 2 filter."));
+                string target = Path.Combine(GameFolder, OutputName(name));
+                for (int n = 2; File.Exists(target); n++) target = Path.Combine(GameFolder, OutputName($"{name} {n}"));
+                var document = FilterDocument.Parse(converted.Text);
+                LegacyItems.KeepShown(document, names);
+                var sounds = CustomSounds.MakeOptional(document, GameFolder);
+                await WriteFileAsync(target, document.ToString());
+                return (null, new EditorResult(target, 0, [.. converted.Removed], converted.DisabledRules, sounds, []));
             }
-            var converted = FilterConverter.Convert(text, names);
-            if (converted.DisabledRules * 4 > theirs.Blocks.Count())
-                throw new InvalidDataException(L.Text("Most of this filter is for things this client does not have. It may be a Path of Exile 2 filter."));
-            string target = Path.Combine(GameFolder, OutputName(name));
-            for (int n = 2; File.Exists(target); n++) target = Path.Combine(GameFolder, OutputName($"{name} {n}"));
-            var document = FilterDocument.Parse(converted.Text);
-            LegacyItems.KeepShown(document, names);
-            var sounds = CustomSounds.MakeOptional(document, GameFolder);
-            await WriteFileAsync(target, document.ToString());
-            return (null, new EditorResult(target, 0, [.. converted.Removed], converted.DisabledRules, sounds, []));
-        });
-        if (id is not null) await OpenAsync(id);
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !stop.IsCancellationRequested)
+            {
+                throw DownloadFailed(e);
+            }
+        }, stop);
+        if (id is not null)
+            try { await OpenAsync(id, stop); }
+            catch { _library.Delete(id); throw; }
         return result;
     }
 
@@ -504,21 +522,26 @@ public sealed partial class FilterEditor
 
     // ---- The base filter with everything over it; on the background thread --------------------------------------------
 
-    async Task<string> BaseAsync(string strictness) =>
-        _bases.TryGetValue(strictness, out string? text) ? text : _bases[strictness] = await FilterSources.ReadAsync(_http, FilterSources.For(strictness));
+    async Task<string> BaseAsync(string strictness, CancellationToken stop = default) =>
+        _bases.TryGetValue(strictness, out string? text) ? text : _bases[strictness] = await FilterSources.ReadAsync(_http, FilterSources.For(strictness), _data, stop);
 
-    async Task<IReadOnlyList<OptionChapter>> ChaptersAsync(IReadOnlyList<ModFilter> mods)
+    async Task<IReadOnlyList<OptionChapter>> ChaptersAsync(IReadOnlyList<ModFilter> mods, CancellationToken stop = default)
     {
-        _chapters ??= OptionFile.Parse(await FilterSources.ReadAsync(_http, FilterSources.Options));
+        _chapters ??= OptionFile.Parse(await FilterSources.ReadAsync(_http, FilterSources.Options, _data, stop));
         return ModFilters.Chapter(mods, L.Text("Mods")) is { } chapter ? [.. _chapters, chapter] : _chapters;
     }
 
-    async Task<ItemCatalog> CatalogAsync() => _catalog ??= ItemCatalog.Parse(await FilterSources.ReadAsync(_http, FilterSources.BaseTypes));
+    async Task<ItemCatalog> CatalogAsync(CancellationToken stop = default) => _catalog ??= ItemCatalog.Parse(await FilterSources.ReadAsync(_http, FilterSources.BaseTypes, _data, stop));
 
-    async Task<ClientItemNames> NamesAsync()
+    async Task<ClientItemNames> NamesAsync(CancellationToken stop = default)
     {
         string? checkout = _checkout();
-        if (_names is null || _names.Value.Checkout != checkout) _names = (checkout, ClientItemNames.Load(checkout, [.. (await CatalogAsync()).ByName.Keys]));
+        if (_names is null || _names.Value.Checkout != checkout)
+        {
+            var catalog = await CatalogAsync(stop);
+            stop.ThrowIfCancellationRequested();
+            _names = (checkout, ClientItemNames.Load(checkout, [.. catalog.ByName.Keys]));
+        }
         return _names.Value.Names;
     }
 
@@ -531,12 +554,12 @@ public sealed partial class FilterEditor
 
     /// <summary>NeverSink's filter at a strictness with the mods' rules and items: what the player's changes apply to. Made for
     /// 3.29, it fits that client as it is; for another, what that lacks goes first.</summary>
-    async Task<(string Key, FilterDocument Filter)> PreparedAsync(string strictness, IReadOnlyList<ModFilter> mods, List<string> problems)
+    async Task<(string Key, FilterDocument Filter)> PreparedAsync(string strictness, IReadOnlyList<ModFilter> mods, List<string> problems, CancellationToken stop = default)
     {
-        var names = await NamesAsync();
+        var names = await NamesAsync(stop);
         string key = strictness + "\n" + _checkout() + "\n" + JsonSerializer.Serialize(mods);
         if (_prepared is { } ready && ready.Key == key) return ready;
-        var filter = FilterDocument.Parse(FilterConverter.Convert(await BaseAsync(strictness), names).Text);
+        var filter = FilterDocument.Parse(FilterConverter.Convert(await BaseAsync(strictness, stop), names).Text);
         ModFilters.Apply(filter, mods, problems);
         return (_prepared = (key, filter)).Value;
     }
