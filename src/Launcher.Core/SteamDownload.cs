@@ -133,6 +133,8 @@ public enum SteamLineKind
     Other,
     /// <summary>A file of the depot is whole: how far the depot is, and the file.</summary>
     Progress,
+    /// <summary>An already-downloaded file is being verified on resume (or pre-allocated).</summary>
+    Validating,
     /// <summary>A new sign-in code follows, row by row.</summary>
     CodeStart,
     /// <summary>One row of the sign-in code.</summary>
@@ -164,7 +166,8 @@ public sealed record SteamResult(SteamOutcome Outcome, string? Message = null);
 
 /// <param name="Depot">Which of the build's depots is being fetched, from 1.</param>
 /// <param name="Percent">How far that depot is.</param>
-public sealed record SteamProgress(int Depot, int Depots, double Percent, string File);
+/// <param name="Validating">True while DepotDownloader is verifying already-downloaded files on resume.</param>
+public sealed record SteamProgress(int Depot, int Depots, double Percent, string File, bool Validating = false);
 
 /// <summary>
 /// A client build from Steam, through <see cref="DepotTool"/>: which build, and the app, depots and manifests that hold it,
@@ -180,6 +183,10 @@ public sealed record SteamProgress(int Depot, int Depots, double Percent, string
 /// </summary>
 public static partial class SteamDownload
 {
+    /// <summary>Steam store page for Path of Exile (free-to-play; must be in the Steam library for DepotDownloader).</summary>
+    public const string StoreUrl = "https://store.steampowered.com/app/238960/";
+    public const string SteamStoreUri = "steam://store/238960";
+
     [GeneratedRegex(@"\A\s*(\d{1,3}\.\d{2})% (.+)\z")]
     private static partial Regex ProgressLine();
 
@@ -195,6 +202,10 @@ public static partial class SteamDownload
         if (ProgressLine().Match(line) is { Success: true } progress
             && double.TryParse(progress.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double percent))
             return new(SteamLineKind.Progress, percent, progress.Groups[2].Value);
+        if (line.StartsWith("Validating ", StringComparison.Ordinal))
+            return new(SteamLineKind.Validating, File: line["Validating ".Length..].Trim());
+        if (line.StartsWith("Pre-allocating ", StringComparison.Ordinal))
+            return new(SteamLineKind.Validating, File: line["Pre-allocating ".Length..].Trim());
         if (line.Contains("sign in with this QR code", StringComparison.Ordinal)) return new(SteamLineKind.CodeStart);
         if (SignedInLine().Match(line) is { Success: true } signedIn) return new(SteamLineKind.SignedIn, Account: signedIn.Groups[1].Value);
         if (line.Contains("is not available from this account", StringComparison.Ordinal)) return new(SteamLineKind.NotAvailable);
@@ -215,7 +226,7 @@ public static partial class SteamDownload
     public static string? ForLog(string line, string? account)
     {
         var read = Read(line);
-        if (read.Kind is SteamLineKind.CodeRow or SteamLineKind.Progress || line.Trim().Length == 0) return null;
+        if (read.Kind is SteamLineKind.CodeRow or SteamLineKind.Progress or SteamLineKind.Validating || line.Trim().Length == 0) return null;
         if (read.Account is { } named) line = line.Replace(named, "<account>");
         if (account is { Length: > 0 }) line = line.Replace(account, "<account>");
         return Regex.Replace(line, @"Logging '[^']*' into", "Logging '<account>' into");
@@ -320,7 +331,7 @@ public static partial class SteamDownload
         {
             int depot = i + 1;
             var result = await RunAsync(tool, [.. Arguments(build, build.Depots[i], target), "-username", account, "-remember-password"], target, account,
-                progress is null ? null : (percent, file) => progress(new(depot, build.Depots.Count, percent, file)), log, stop);
+                progress is null ? null : (percent, file) => progress(new(depot, build.Depots.Count, Math.Max(0, percent), file, Validating: percent < 0)), log, stop);
             if (result.Outcome != SteamOutcome.Done) return result;
         }
         return new(SteamOutcome.Done);
@@ -330,6 +341,7 @@ public static partial class SteamDownload
     {
         bool notAvailable = false, signIn = false;
         string? last = null;
+        long lastReport = 0;
         void Line(string line)
         {
             var read = Read(line);
@@ -340,7 +352,26 @@ public static partial class SteamDownload
             }
             switch (read.Kind)
             {
-                case SteamLineKind.Progress: progress?.Invoke(read.Percent, Path.GetFileName(read.File!)); break;
+                case SteamLineKind.Progress:
+                {
+                    long now = Environment.TickCount64;
+                    if (read.Percent >= 100 || now - lastReport >= 100)
+                    {
+                        lastReport = now;
+                        progress?.Invoke(read.Percent, Path.GetFileName(read.File!));
+                    }
+                    break;
+                }
+                case SteamLineKind.Validating:
+                {
+                    long now = Environment.TickCount64;
+                    if (now - lastReport >= 150)
+                    {
+                        lastReport = now;
+                        progress?.Invoke(-1, Path.GetFileName(read.File ?? ""));
+                    }
+                    break;
+                }
                 case SteamLineKind.NotAvailable: notAvailable = true; break;
                 case SteamLineKind.SignInNeeded: signIn = true; break;
             }

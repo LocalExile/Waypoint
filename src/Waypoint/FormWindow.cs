@@ -309,8 +309,10 @@ public sealed class CheckoutDialog : FormWindow
 
     /// <summary>The checkout the player chose; null when they cancelled.</summary>
     public string? Chosen { get; private set; }
+    /// <summary>True when the player asked to go back to the setup wizard.</summary>
+    public bool OpenSetup { get; private set; }
 
-    public CheckoutDialog(Window? owner, string? current)
+    public CheckoutDialog(Window? owner, string? current, bool allowSetup = false)
     {
         _current = current;
         DialogLayout.Configure(this, owner, L.Text("Choose your LocalExile checkout"), 680);
@@ -320,6 +322,12 @@ public sealed class CheckoutDialog : FormWindow
         var browse = new Button { Content = L.Text("Browse…") };
         browse.Click += (_, _) => { if (App.ChooseServer(this) is { } root2) { Chosen = root2; DialogResult = true; } };
         buttons.Children.Add(browse);
+        if (allowSetup)
+        {
+            var setup = new Button { Content = L.Text("Run setup guide…") };
+            setup.Click += (_, _) => { OpenSetup = true; Close(); };
+            buttons.Children.Add(setup);
+        }
         buttons.Children.Add(new Button { Content = L.Text("Cancel"), IsCancel = true });
         root.Children.Add(buttons);
         var body = new StackPanel();

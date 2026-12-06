@@ -367,7 +367,7 @@ sealed class ClientVersionsWindow : FormWindow
     static bool RunsHere(string client, ClientLayout files, string? version, IReadOnlyList<ListedBuild>? listed, IReadOnlyList<string> versions) =>
         listed is not null
             ? ClientLocator.ListedBuildOf(client, listed) is { } mine && (files != ClientLayout.Steam || ClientLocator.SteamFilesFit(listed, mine.Version, ClientLocator.SteamIndexOf(client)))
-            : files != ClientLayout.Steam && (version is null || versions.Count == 0 || versions.Contains(version));
+            : files != ClientLayout.Steam && version is not null && (versions.Count == 0 ? ClientLocator.IsCurrent(version) : versions.Contains(version));
 
     /// <summary>The versions this LocalExile runs, as a line says them: "3.29.3c, 3.29.3d".</summary>
     string Runs => string.Join(", ", _runs);

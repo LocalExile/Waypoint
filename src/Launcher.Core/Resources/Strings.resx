@@ -416,6 +416,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_08f0236c1886" xml:space="preserve">
     <value>Choose your Path of Exile {0} folder: a standalone install (PathOfExile.exe and Content.ggpk) or a Steam install (PathOfExileSteam.exe and Bundles2).</value>
   </data>
+  <data name="Text_08f937157222" xml:space="preserve">
+    <value>No compatible {0} client found. Browse to one or set up without a client.</value>
+  </data>
   <data name="Text_090416e6e2e6" xml:space="preserve">
     <value>Records each area's walk map with Frida</value>
   </data>
@@ -461,6 +464,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0a2cabf16dae" xml:space="preserve">
     <value>Your current LocalExile</value>
   </data>
+  <data name="Text_0a2cdc03830c" xml:space="preserve">
+    <value>Not enough free space: Path of Exile {0} needs {1:0.#} GB, and {2:0.#} GB is free.</value>
+  </data>
   <data name="Text_0a63ffdd26c0" xml:space="preserve">
     <value>REQUIREMENT</value>
   </data>
@@ -482,6 +488,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0aa2be2a39a2" xml:space="preserve">
     <value>Setup did not finish</value>
   </data>
+  <data name="Text_0ab854117be1" xml:space="preserve">
+    <value>Ignored Path of Exile {0} on this PC (LocalExile requires {1}).</value>
+  </data>
   <data name="Text_0accac4403f2" xml:space="preserve">
     <value>network mode {0}: served, but Predictive is preferred</value>
   </data>
@@ -490,6 +499,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0ad5bf6f475d" xml:space="preserve">
     <value>Frida could not be installed. Check your connection and try again.</value>
+  </data>
+  <data name="Text_0af48047654f" xml:space="preserve">
+    <value>Offline account stored on this PC. Do not reuse a real password.</value>
   </data>
   <data name="Text_0b012819fde4" xml:space="preserve">
     <value>Copying the client in use as a start: {0}</value>
@@ -601,6 +613,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0c7f86506b86" xml:space="preserve">
     <value>Install dependency</value>
+  </data>
+  <data name="Text_0c923e130461" xml:space="preserve">
+    <value>No compatible {0} client found. Path of Exile {1} was ignored.</value>
   </data>
   <data name="Text_0c9b18bb8669" xml:space="preserve">
     <value>Choose a rule to change how its items look and sound.</value>
@@ -746,6 +761,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0f45e54a225b" xml:space="preserve">
     <value>From Tools/ooz run npm install</value>
   </data>
+  <data name="Text_0f5a47413250" xml:space="preserve">
+    <value>Browse to a Path of Exile {0} folder (standalone or Steam).</value>
+  </data>
   <data name="Text_0f5a9c5ec33d" xml:space="preserve">
     <value>Copying the game client</value>
   </data>
@@ -859,6 +877,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_11bc449b8f55" xml:space="preserve">
     <value>Not saved to the game: it would refuse the filter. Fix this first.</value>
+  </data>
+  <data name="Text_11c3283d89cb" xml:space="preserve">
+    <value>Enable LECE client extender</value>
   </data>
   <data name="Text_11d3f9b625c9" xml:space="preserve">
     <value>Ready to capture newly loaded areas.</value>
@@ -1012,6 +1033,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_153565a001f1" xml:space="preserve">
     <value>Process measurements</value>
+  </data>
+  <data name="Text_154e12470486" xml:space="preserve">
+    <value>Fresh download via Steam. Requires Path of Exile in your Steam library (free).</value>
   </data>
   <data name="Text_1551e89173ed" xml:space="preserve">
     <value>Minimize to tray keeps Waypoint running beside the clock. Click its icon, or open Waypoint again, to return.</value>
@@ -1617,6 +1641,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_2216ae5bf9d3" xml:space="preserve">
     <value>Link: the folder in use runs the game from this client's folder. Nothing is copied. LocalExile changes files there, and a Path of Exile update there can break this LocalExile.</value>
   </data>
+  <data name="Text_222212b8df6e" xml:space="preserve">
+    <value>Could not connect to Steam. Check your internet connection and click New code to try again.</value>
+  </data>
   <data name="Text_223e64b8fc5b" xml:space="preserve">
     <value>Automatic lookup runs on first use. You can also search again here.</value>
   </data>
@@ -2080,6 +2107,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2a954f0067b1" xml:space="preserve">
     <value>Save backup history</value>
   </data>
+  <data name="Text_2ab98e761489" xml:space="preserve">
+    <value>No compatible {0} client found. An unsupported install (e.g. 3.30) was ignored.</value>
+  </data>
   <data name="Text_2ad562319767" xml:space="preserve">
     <value>feature</value>
   </data>
@@ -2196,6 +2226,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2d0b83afa9d2" xml:space="preserve">
     <value>Mods are off for this checkout</value>
+  </data>
+  <data name="Text_2d1e3645565d" xml:space="preserve">
+    <value>Steam sign-in was cancelled. Click Continue to try again, or Back to choose another option.</value>
   </data>
   <data name="Text_2d27604639ed" xml:space="preserve">
     <value>Scales how fast Kingsmarch smelters convert mined ore into bars.</value>
@@ -2831,6 +2864,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3ad8589795b3" xml:space="preserve">
     <value>Check live status</value>
   </data>
+  <data name="Text_3aeb71b0ef49" xml:space="preserve">
+    <value>Choose an empty folder for LocalExile and its game client.</value>
+  </data>
   <data name="Text_3b0bd8704408" xml:space="preserve">
     <value>Where should LocalExile go?</value>
   </data>
@@ -2881,6 +2917,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3baed9f4ed86" xml:space="preserve">
     <value>Charge disruptors</value>
+  </data>
+  <data name="Text_3bc6cd285d38" xml:space="preserve">
+    <value>Checking download size…</value>
   </data>
   <data name="Text_3bc85df158e7" xml:space="preserve">
     <value> + {0} more</value>
@@ -2948,6 +2987,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3d1e378e3637" xml:space="preserve">
     <value>In-game mode links and combinations ({0})</value>
+  </data>
+  <data name="Text_3d20ce7b8789" xml:space="preserve">
+    <value>{0} (unsupported — needs {1})</value>
   </data>
   <data name="Text_3d246cebf3ac" xml:space="preserve">
     <value>Switch completed.</value>
@@ -3624,6 +3666,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4c49a6974e46" xml:space="preserve">
     <value>Go to the older version</value>
   </data>
+  <data name="Text_4c4b460d9270" xml:space="preserve">
+    <value>Install LocalExile</value>
+  </data>
   <data name="Text_4c5a0be141c4" xml:space="preserve">
     <value>The game needs all three servers: use Play, or Start servers first.</value>
   </data>
@@ -4070,6 +4115,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_5594a1f9def3" xml:space="preserve">
     <value>Stop the servers and the game before exiting</value>
+  </data>
+  <data name="Text_559907d7cfa7" xml:space="preserve">
+    <value>Waiting for Steam sign-in…</value>
   </data>
   <data name="Text_559c488cfe8b" xml:space="preserve">
     <value>Made for LocalExile {0}; this checkout runs {1}.</value>
@@ -5074,6 +5122,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_6b66c287b2d1" xml:space="preserve">
     <value>LocalExile {0} has a bug that stops most downloaded mods from loading. Update LocalExile to {1} or newer to fix it. You can still install, change and remove mods here.</value>
   </data>
+  <data name="Text_6b7729e02b6f" xml:space="preserve">
+    <value>Preparing download tool…</value>
+  </data>
   <data name="Text_6b8471643e7d" xml:space="preserve">
     <value>Stashed changes</value>
   </data>
@@ -5226,6 +5277,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_6f3c603b812d" xml:space="preserve">
     <value>SERVICE</value>
+  </data>
+  <data name="Text_6f3dc2d635a6" xml:space="preserve">
+    <value>Unsupported version (needs {0})</value>
   </data>
   <data name="Text_6f59e69ea561" xml:space="preserve">
     <value>Crucible (3.21): channel in-zone Crucible Forges to reveal and level Passive Skill Trees on weapons and shields, sell-bonus rewards, Geodes and Remnants, and the Forge of the Titans combining bench.</value>
@@ -5650,6 +5704,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_788011833a5a" xml:space="preserve">
     <value>Notifications</value>
   </data>
+  <data name="Text_788457f05ae4" xml:space="preserve">
+    <value>LocalExile did not list a Steam client build to download.</value>
+  </data>
   <data name="Text_78ae647dc554" xml:space="preserve">
     <value>World</value>
   </data>
@@ -5947,11 +6004,17 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7f06ea4f0831" xml:space="preserve">
     <value>League</value>
   </data>
+  <data name="Text_7f0b41f38980" xml:space="preserve">
+    <value>You can stop at any point: finished steps are kept.</value>
+  </data>
   <data name="Text_7f0ec297210c" xml:space="preserve">
     <value>Missing {0} in Client/.</value>
   </data>
   <data name="Text_7f1aa82e323e" xml:space="preserve">
     <value>dotnet build GameServer.slnx, with the servers stopped</value>
+  </data>
+  <data name="Text_7f1d706c67ce" xml:space="preserve">
+    <value>Use an existing 3.29.3c / 3.29.3d folder</value>
   </data>
   <data name="Text_7f2465ac7cef" xml:space="preserve">
     <value>Equipment</value>
@@ -5974,6 +6037,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7f8ba52ba5d8" xml:space="preserve">
     <value>The ready-to-play release (recommended)</value>
   </data>
+  <data name="Text_7f8e4dc83cf4" xml:space="preserve">
+    <value>This LocalExile folder already has a game client.</value>
+  </data>
   <data name="Text_7fb7c720c0fb" xml:space="preserve">
     <value>Chaos Orb</value>
   </data>
@@ -5985,6 +6051,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Search branch names, PR titles, authors or commit hashes</value>
+  </data>
+  <data name="Text_7fe8f088bca8" xml:space="preserve">
+    <value>Validating existing files · {0}</value>
   </data>
   <data name="Text_7fefa2a00ff5" xml:space="preserve">
     <value>{0} (not shown)</value>
@@ -6060,6 +6129,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_827f97b449fa" xml:space="preserve">
     <value>This league has a missing or cyclic parent chain. Restore its definition before editing.</value>
+  </data>
+  <data name="Text_8280fb0ff956" xml:space="preserve">
+    <value>Install / Update</value>
   </data>
   <data name="Text_82855c11ae69" xml:space="preserve">
     <value>Sand</value>
@@ -6267,6 +6339,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_87044ee57fb3" xml:space="preserve">
     <value>Core game rules</value>
+  </data>
+  <data name="Text_871e019bee76" xml:space="preserve">
+    <value>Local account</value>
   </data>
   <data name="Text_871f22941bef" xml:space="preserve">
     <value>Share of basic vendor-sale rewards; ordinary multi-item recipes stay disabled.</value>
@@ -7564,6 +7639,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a0e63d7c7125" xml:space="preserve">
     <value>Not now</value>
   </data>
+  <data name="Text_a0f27c9b01f2" xml:space="preserve">
+    <value>Leave a field empty to use the default.</value>
+  </data>
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>Get Python</value>
   </data>
@@ -7617,6 +7695,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a2e20a335700" xml:space="preserve">
     <value>Delete account</value>
+  </data>
+  <data name="Text_a2e2aaad7f17" xml:space="preserve">
+    <value>Path of Exile {0} is not supported. LocalExile requires {1}.</value>
   </data>
   <data name="Text_a2eb75051e19" xml:space="preserve">
     <value>Client is a link to {0}, not a copy. LocalExile changes files in that folder, and a Path of Exile update there can break this LocalExile. A separate copy is safe from both.</value>
@@ -8733,6 +8814,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_ba3ceaa2d395" xml:space="preserve">
     <value>Install, update and configure your modifications.</value>
   </data>
+  <data name="Text_ba3f57b0548c" xml:space="preserve">
+    <value>{0} failed. Fix what it says, then try again.</value>
+  </data>
   <data name="Text_ba441484ed1c" xml:space="preserve">
     <value>Update LocalExile?</value>
   </data>
@@ -9000,6 +9084,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_c02af3329071" xml:space="preserve">
     <value>Rename account</value>
   </data>
+  <data name="Text_c02cb39b4fad" xml:space="preserve">
+    <value>Ignored an unsupported Path of Exile install on this PC (LocalExile requires {0}).</value>
+  </data>
   <data name="Text_c032d8c45d13" xml:space="preserve">
     <value>Choose installation</value>
   </data>
@@ -9030,6 +9117,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_c0adcac645f4" xml:space="preserve">
     <value>Start empty</value>
   </data>
+  <data name="Text_c0c826db4aed" xml:space="preserve">
+    <value>Download Path of Exile 3.29.3d from Steam (recommended)</value>
+  </data>
   <data name="Text_c0d5bf6b1b74" xml:space="preserve">
     <value>Show advanced settings</value>
   </data>
@@ -9041,6 +9131,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_c11092bc0861" xml:space="preserve">
     <value>Square</value>
+  </data>
+  <data name="Text_c110d389c2fa" xml:space="preserve">
+    <value>Looking for a compatible {0} client on this PC…</value>
   </data>
   <data name="Text_c11b0d3fa16e" xml:space="preserve">
     <value>Pet gold pickup</value>
@@ -9388,6 +9481,9 @@ Last reported Gateway event. Open Gateway output for details.</value>
   <data name="Text_c893fec1a12d" xml:space="preserve">
     <value>Replace the game client?</value>
   </data>
+  <data name="Text_c89d19c17eb8" xml:space="preserve">
+    <value>Scan with the Steam mobile app (Steam Guard) to download Path of Exile {0}.</value>
+  </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway started a new process under the same watcher. Sign in again if the game returned to login.</value>
   </data>
@@ -9624,6 +9720,9 @@ Client: {2}</value>
   <data name="Text_cdb2c0abea23" xml:space="preserve">
     <value>Third Ring Slot</value>
   </data>
+  <data name="Text_cdbe784c9e21" xml:space="preserve">
+    <value>Developer: set up from source…</value>
+  </data>
   <data name="Text_cdc36893b924" xml:space="preserve">
     <value>Veiled Chaos Orb</value>
   </data>
@@ -9725,6 +9824,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d03a6edefa0c" xml:space="preserve">
     <value>All errors</value>
+  </data>
+  <data name="Text_d05c2a0b11d9" xml:space="preserve">
+    <value>No compatible {0} client found on this PC.</value>
   </data>
   <data name="Text_d07a6262689c" xml:space="preserve">
     <value>your fork</value>
@@ -10348,6 +10450,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_ddf65dfc3807" xml:space="preserve">
     <value>No backups yet. Use Back up now to save a copy of your current progress.</value>
+  </data>
+  <data name="Text_ddf6b4094e30" xml:space="preserve">
+    <value>Unsupported client version. LocalExile requires Path of Exile {0}.</value>
   </data>
   <data name="Text_de145e0ca17d" xml:space="preserve">
     <value>Requires LECE (LocalExile Client Extender). Install and enable it in Settings.</value>
@@ -11109,6 +11214,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_ede8bca6ce47" xml:space="preserve">
     <value>Asking Steam for a code …</value>
   </data>
+  <data name="Text_edf778447333" xml:space="preserve">
+    <value>Add Path of Exile to your Steam library (it is free), then click Try again.</value>
+  </data>
   <data name="Text_edf9c0fe52e3" xml:space="preserve">
     <value>Map runner speed</value>
   </data>
@@ -11219,6 +11327,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_f013cc16ddca" xml:space="preserve">
     <value>Setup needs attention. See the checks below.</value>
+  </data>
+  <data name="Text_f01d341b7027" xml:space="preserve">
+    <value>Download Path of Exile {0} from Steam</value>
   </data>
   <data name="Text_f020e0a7485a" xml:space="preserve">
     <value>Corrupted</value>
@@ -11541,6 +11652,9 @@ Mods at backup: </value>
   <data name="Text_f7109e217509" xml:space="preserve">
     <value>Hard server-enforced cap on ground item entities processed per trigger.</value>
   </data>
+  <data name="Text_f73880283d12" xml:space="preserve">
+    <value>Add Path of Exile to Steam Library…</value>
+  </data>
   <data name="Text_f73bbf129e06" xml:space="preserve">
     <value>Play, mods and accounts. Waypoint keeps LocalExile up to date.</value>
   </data>
@@ -11606,6 +11720,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f8f49a355205" xml:space="preserve">
     <value>names are 3–32 letters, digits, _ or -</value>
+  </data>
+  <data name="Text_f8f7b30e6b75" xml:space="preserve">
+    <value>Code expired. Click New code to try again.</value>
   </data>
   <data name="Text_f8fdc6337b21" xml:space="preserve">
     <value>LECE required for {0}</value>
@@ -11906,6 +12023,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fea4f8f76fc1" xml:space="preserve">
     <value>Fortress</value>
+  </data>
+  <data name="Text_feb616c3917d" xml:space="preserve">
+    <value>Found {0} compatible client(s) on this PC.</value>
   </data>
   <data name="Text_fece8604a2c2" xml:space="preserve">
     <value>Game settings</value>

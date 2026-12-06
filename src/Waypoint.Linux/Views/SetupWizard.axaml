@@ -49,7 +49,10 @@
 
     <DockPanel Grid.Column="1" Margin="24,12,24,16">
       <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-        <Button x:Name="SkipButton" DockPanel.Dock="Left" Click="SkipClicked" />
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="SkipButton" Click="SkipClicked" />
+          <Button x:Name="SourceRouteButton" Click="SourceRouteClicked" IsVisible="False" />
+        </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
           <Button x:Name="BackButton" Click="BackClicked" />
           <Button x:Name="NextButton" Classes="accent" Click="NextClicked" />
@@ -79,13 +82,13 @@
 
         <!-- Where the release goes -->
         <StackPanel x:Name="InstallPage" IsVisible="False">
-          <TextBlock x:Name="InstallTitle" Classes="page" />
-          <TextBlock x:Name="InstallText" Margin="0,6,0,10" />
+          <TextBlock x:Name="InstallTitle" Classes="title" />
+          <TextBlock x:Name="InstallText" Classes="note" Margin="0,6,0,14" />
           <DockPanel>
             <Button x:Name="ChooseInstall" DockPanel.Dock="Right" Click="ChooseInstallFolder" Margin="8,0,0,0" />
             <TextBox x:Name="InstallFolder" TextChanged="InstallFolderChanged" />
           </DockPanel>
-          <TextBlock x:Name="InstallNote" Classes="note" Margin="0,4,0,0" />
+          <TextBlock x:Name="InstallNote" Classes="note" Margin="0,6,0,0" />
         </StackPanel>
 
         <!-- Requirements -->
@@ -138,12 +141,17 @@
         <!-- The client -->
         <DockPanel x:Name="ClientPage" IsVisible="False">
           <TextBlock x:Name="ClientTitle" DockPanel.Dock="Top" Classes="page" />
-          <TextBlock x:Name="ClientStatus" DockPanel.Dock="Top" Margin="0,6,0,8" />
+          <TextBlock x:Name="ClientStatus" DockPanel.Dock="Top" Classes="note" Margin="0,4,0,10" />
+          <StackPanel DockPanel.Dock="Top" x:Name="SteamDownloadPanel" IsVisible="False" Margin="0,0,0,10">
+            <RadioButton x:Name="SteamDownloadChoice" GroupName="ClientSource" IsCheckedChanged="ClientSourceChanged" />
+            <TextBlock x:Name="SteamDownloadNote" Classes="note" Margin="27,0,0,8" />
+            <RadioButton x:Name="LocalClientChoice" GroupName="ClientSource" IsCheckedChanged="ClientSourceChanged" />
+          </StackPanel>
           <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
             <TextBlock x:Name="ClientNote" Classes="note" Margin="0,0,0,6" />
             <CheckBox x:Name="ShareClient" IsVisible="False" Margin="0,0,0,6" IsCheckedChanged="ShareChanged" />
             <CheckBox x:Name="LinkClient" IsVisible="False" Margin="0,0,0,6" IsCheckedChanged="ShareChanged" />
-            <WrapPanel>
+            <WrapPanel x:Name="LocalClientActions">
               <Button x:Name="BrowseClientButton" Click="BrowseClient" Margin="0,0,6,6" />
               <Button x:Name="SearchAgain" Click="SearchClientsClicked" Margin="0,0,6,6" />
             </WrapPanel>
@@ -153,7 +161,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <StackPanel Margin="2,1">
-                  <TextBlock Classes="folder" Classes.unusable="{Binding !Usable}" Text="{Binding Folder}" />
+                  <TextBlock Classes="folder" Text="{Binding Folder}" />
                   <TextBlock Text="{Binding Summary}" Classes="note" />
                 </StackPanel>
               </DataTemplate>
@@ -205,8 +213,9 @@
         <!-- Setting up -->
         <DockPanel x:Name="RunPage" IsVisible="False">
           <TextBlock x:Name="RunTitle" DockPanel.Dock="Top" Classes="page" />
-          <TextBlock x:Name="RunStatus" DockPanel.Dock="Top" Margin="0,6,0,10" />
-          <Expander x:Name="Details" DockPanel.Dock="Bottom" Margin="0,8,0,0" HorizontalAlignment="Stretch">
+          <TextBlock x:Name="RunStatus" DockPanel.Dock="Top" Classes="note" Margin="0,4,0,8" />
+          <Button x:Name="OpenSteamStoreButton" DockPanel.Dock="Top" Click="OpenSteamStoreClicked" HorizontalAlignment="Left" Margin="0,0,0,8" IsVisible="False" />
+          <Expander x:Name="Details" DockPanel.Dock="Bottom" IsExpanded="False" Expanded="DetailsExpanded" Margin="0,8,0,0" HorizontalAlignment="Stretch">
             <TextBox x:Name="Log" Height="120" IsReadOnly="True" AcceptsReturn="True" FontFamily="monospace" FontSize="11.5" TextWrapping="NoWrap"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" />
           </Expander>

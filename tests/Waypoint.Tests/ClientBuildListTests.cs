@@ -156,4 +156,74 @@ public class ClientBuildListTests : IDisposable
         Assert.True(ClientLocator.IsOlder("3.29.3d", "3.29.3z"));
         Assert.Single(ClientLocator.ExecutableHashesFor("3.29.3z"));
     }
+
+    [Fact]
+    public void Unknown_and_mismatched_clients_are_rejected_as_unsupported()
+    {
+        var listed = LocalExileBuilds.Parse(Answer);
+        var supported = new[] { "3.29.3d", "3.29.3c" };
+        const string valid329dIndex = "53560cc6391d2b11276f480ce5ebe86eb75a26935064c846aa99499f376bac29";
+
+        // Retail 3.30 (unrecognized executable hash -> Build is null, KnownBuild is false).
+        var retailSteam = new FoundClient(@"C:\Steam\Path of Exile", ClientKind.Steam, 45_000_000_000, KnownBuild: false, Build: null, SteamIndexSha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        var retailStandalone = new FoundClient(@"C:\GGG\Path of Exile", ClientKind.Standalone, 45_000_000_000, KnownBuild: false, Build: null);
+        Assert.False(retailSteam.SupportedVersion);
+        Assert.False(retailStandalone.SupportedVersion);
+        Assert.False(ClientLocator.IsSupportedClient(retailSteam, supported, listed));
+        Assert.False(ClientLocator.IsSupportedClient(retailStandalone, supported, listed));
+        Assert.False(ClientLocator.IsSupportedClient(retailStandalone, allowOlderStandalone: true));
+
+        // Steam client with matching exe version but wrong Bundles2 index hash (e.g. mixed/updated retail game files).
+        var mismatchedSteam = new FoundClient(@"C:\Steam\Mixed", ClientKind.Steam, 45_000_000_000, KnownBuild: true, Build: "3.29.3d", SteamIndexSha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        Assert.False(ClientLocator.IsSupportedClient(mismatchedSteam, supported, listed));
+
+        // Unsupported layout is always rejected even if a build name is present.
+        var unsupportedLayout = new FoundClient(@"C:\Epic\PoE", ClientKind.Unsupported, 45_000_000_000, KnownBuild: true, Build: "3.29.3d");
+        Assert.False(unsupportedLayout.SupportedVersion);
+        Assert.False(ClientLocator.IsSupportedClient(unsupportedLayout, supported, listed));
+
+        // Verified 3.29.3d Steam and Standalone clients are accepted.
+        var validSteam = new FoundClient(@"C:\Steam\PoE329d", ClientKind.Steam, 45_000_000_000, KnownBuild: true, Build: "3.29.3d", SteamIndexSha256: valid329dIndex);
+        var validStandalone = new FoundClient(@"C:\GGG\PoE329c", ClientKind.Standalone, 45_000_000_000, KnownBuild: true, Build: "3.29.3c");
+        Assert.True(validSteam.SupportedVersion);
+        Assert.True(validStandalone.SupportedVersion);
+        Assert.True(ClientLocator.IsSupportedClient(validSteam, supported, listed));
+        Assert.True(ClientLocator.IsSupportedClient(validStandalone, supported, listed));
+
+        // Older 3.29.3b standalone is only accepted when allowOlderStandalone is explicitly enabled.
+        var olderStandalone = new FoundClient(@"C:\GGG\PoE329b", ClientKind.Standalone, 45_000_000_000, KnownBuild: false, Build: "3.29.3b");
+        Assert.False(ClientLocator.IsSupportedClient(olderStandalone, supported, listed, allowOlderStandalone: false));
+        Assert.True(ClientLocator.IsSupportedClient(olderStandalone, supported, listed, allowOlderStandalone: true));
+    }
+
+    [Fact]
+    public void Full_sized_PathOfExile_is_authoritative_over_stale_Game_exe_and_exposes_embedded_version_tag()
+    {
+        ClientLocator.BuildOverride = null;
+        string client = Path.Combine(_top, "UpdatedTo330");
+        Directory.CreateDirectory(client);
+
+        // Stale known 3.29.3z Game.exe left behind beside an updated 3.30.0e PathOfExile.exe.
+        byte[] oldGame = new byte[17 << 20];
+        oldGame[0] = 0x4d;
+        oldGame[1] = 0x5a;
+        oldGame[^1] = 0x11;
+        File.WriteAllBytes(Path.Combine(client, "Game.exe"), oldGame);
+        ClientLocator.Learn([new("3.29.3y", "stale build", Convert.ToHexStringLower(SHA256.HashData(oldGame)))]);
+        Assert.Equal("3.29.3y", ClientLocator.BuildOf(client));
+
+        // Adding a small (< 16 MB) launcher PathOfExile.exe still falls back to Game.exe.
+        File.WriteAllBytes(Path.Combine(client, "PathOfExile.exe"), new byte[512 * 1024]);
+        Assert.Equal("3.29.3y", ClientLocator.BuildOf(client));
+
+        // Replacing PathOfExile.exe with a full-sized (>= 16 MB) 3.30.0e binary overrides stale Game.exe.
+        byte[] retail330 = new byte[17 << 20];
+        retail330[0] = 0x4d;
+        retail330[1] = 0x5a;
+        byte[] tag = System.Text.Encoding.ASCII.GetBytes("\0/tags/3.30.0e\0");
+        Buffer.BlockCopy(tag, 0, retail330, 1 << 20, tag.Length);
+        File.WriteAllBytes(Path.Combine(client, "PathOfExile.exe"), retail330);
+        Assert.Null(ClientLocator.BuildOf(client));
+        Assert.Equal("3.30.0e", ClientLocator.DetectedVersionOf(client));
+    }
 }

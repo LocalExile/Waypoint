@@ -54,17 +54,16 @@ public partial class App : Application
                 root = question.Chosen;
                 SessionLog.Current?.Write(root is null ? "Answer: the setup guide" : "Answer: " + root);
             }
-            if (root is null)
+            while (root is null)
             {
                 var guide = new SetupWizard(Settings, null, null);
                 guide.ShowDialog();
                 root = guide.Checkout;
                 _createAccount = guide.CreateAccountNext;
-                if (root is null && guide.Skipped)
-                {
-                    var chooser = new CheckoutDialog(null, Settings.ServerPath);
-                    if (chooser.ShowDialog() == true) root = chooser.Chosen;
-                }
+                if (root is not null || !guide.Skipped) break;
+                var chooser = new CheckoutDialog(null, Settings.ServerPath, allowSetup: true);
+                if (chooser.ShowDialog() == true) root = chooser.Chosen;
+                else if (!chooser.OpenSetup) break;
             }
             if (root is null) { Shutdown(0); return; }
             // A source copy its user went to on purpose (the guide, the chooser, --repo, the folder Waypoint was started

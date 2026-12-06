@@ -221,6 +221,7 @@ public partial class SettingsTab : UserControl
         // startup reports can always be changed here.
         PathsGroup.Visibility = S.Developer || !Repo.IsInstall && Editions.Advanced(S) || S.PathsChosen || Settings.PathProblems.Count > 0
             ? Visibility.Visible : Visibility.Collapsed;
+        if (Settings.PathProblems.Count > 0) AdvancedSettingsExpander.IsExpanded = true;
         AddPathRow(PathKind.Data, null, L.Text("Waypoint's data"), S.DataFolder);
         AddPathRow(PathKind.Backups, null, L.Text("Save backups"), S.BackupsFolder);
         AddGameSettingsRow();

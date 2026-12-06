@@ -84,12 +84,16 @@ public partial class SetupWizard : FormWindow
     readonly ObservableCollection<CheckoutRow> _checkouts = [];
     readonly ObservableCollection<FoundClient> _clients = [];
     readonly StringBuilder _log = new();
+    int _logFlushQueued;
+    long _lastLogFlush;
     readonly CancellationTokenSource _closing = new();
-    Page _page = Page.Welcome;
+    Page _page = Page.Install;
     CancellationTokenSource? _stop;
     Task? _running;
     SetupOutcome? _outcome;
-    bool _searchedCheckouts, _clientsSearched, _closeWhenStopped, _portsHeld, _accountAsked;
+    bool _searchedCheckouts, _clientsSearched, _closeWhenStopped, _portsHeld, _accountAsked, _steamNotAvailable, _steamSignInCancelled, _cameFromRelease, _userPickedClientSource;
+    int _unsupportedFound;
+    string? _ignoredVersion;
     /// <summary>The option LocalExile.exe stopped to ask for: the page that gives it shows next.</summary>
     string? _neededOption;
     readonly bool _newCopy;
@@ -98,6 +102,11 @@ public partial class SetupWizard : FormWindow
     /// <summary>What the release to leave holds, once read; negative until then.</summary>
     int _oldAccounts = -1, _oldCharacters = -1;
     bool _oldRead;
+
+    static SetupWizard()
+    {
+        DepotTool.Bundled ??= () => typeof(SetupWizard).Assembly.GetManifestResourceStream("Bundled/DepotDownloader.zip");
+    }
 
     /// <summary>The checkout the guide ended with; null when it ended without one.</summary>
     public string? Checkout { get; private set; }
@@ -134,7 +143,7 @@ public partial class SetupWizard : FormWindow
             _closing.Cancel();
             ForgetPassword();
         };
-        Show(newCopy ? Page.Requirements : Page.Welcome);
+        Show(newCopy || !UsingRelease ? Page.Requirements : Page.Install);
     }
 
     bool Running => _running is { IsCompleted: false };
@@ -142,11 +151,18 @@ public partial class SetupWizard : FormWindow
     /// <summary>The ready-to-play release rather than a source checkout.</summary>
     bool UsingRelease => ReleaseChoice.IsChecked == true;
 
+    /// <summary>Whether the Steam fresh-download option is offered on the Client page.</summary>
+    bool CanSteamDownload => UsingRelease && DepotTool.Supported && !HasClient(ChosenCheckout());
+
+    /// <summary>Whether the user selected fresh Steam download for the game client.</summary>
+    bool WantsSteamDownload => CanSteamDownload && SteamDownloadChoice.IsChecked == true;
+
     /// <summary>The release a player is leaving for a source copy, when the guide started on one.</summary>
     string? SwitchFrom => !UsingRelease && LocalExileReleases.IsInstall(_current) ? _current : null;
 
     /// <summary>A new install has no saves, so no account yet; LocalExile.exe asks when one with saves has none.</summary>
-    bool AccountNeeded => UsingRelease && NoClient.IsChecked != true && (_accountAsked || ChosenCheckout() is not { } folder || !LocalExileReleases.HasSaves(folder));
+    bool AccountNeeded => UsingRelease && (WantsSteamDownload || NoClient.IsChecked != true)
+        && (_accountAsked || ChosenCheckout() is not { } folder || !LocalExileReleases.HasSaves(folder));
 
     /// <summary>How the client will keep its settings once it is in place: a copy brings along the source's config.json. Null
     /// when there is no client yet.</summary>
@@ -154,7 +170,7 @@ public partial class SetupWizard : FormWindow
     {
         string? checkout = ChosenCheckout();
         if (HasClient(checkout)) return ClientSettings.Read(Path.Combine(checkout!, "Client"));
-        if (NoClient.IsChecked == true || ClientList.SelectedItem is not FoundClient client) return null;
+        if (WantsSteamDownload || NoClient.IsChecked == true || ClientList.SelectedItem is not FoundClient client) return null;
         return ClientSettings.Read(client.Folder, Sharing || Linking);
     }
 
@@ -162,7 +178,7 @@ public partial class SetupWizard : FormWindow
     bool AskSettings => PlannedSettings() is { Kind: ClientSettingsKind.Unknown };
 
     /// <summary>Settings of its own, unless it has them already or the player said to leave it.</summary>
-    bool OwnSettings => PlannedSettings() is { Kind: not ClientSettingsKind.Separate } && (!AskSettings || LeaveSettings.IsChecked != true);
+    bool OwnSettings => WantsSteamDownload || (PlannedSettings() is { Kind: not ClientSettingsKind.Separate } && (!AskSettings || LeaveSettings.IsChecked != true));
 
     /// <summary>The pages of the chosen route, in order.</summary>
     Page[] Flow
@@ -170,9 +186,9 @@ public partial class SetupWizard : FormWindow
         get
         {
             Page[] flow = UsingRelease
-                ? AccountNeeded ? [Page.Welcome, Page.Source, Page.Install, Page.Client, Page.Account, Page.Run, Page.Done] : [Page.Welcome, Page.Source, Page.Install, Page.Client, Page.Run, Page.Done]
-                : SwitchFrom is not null ? [Page.Welcome, Page.Source, Page.Requirements, Page.Checkout, Page.Client, Page.Switch, Page.Run, Page.Done]
-                : [Page.Welcome, Page.Source, Page.Requirements, Page.Checkout, Page.Client, Page.Run, Page.Done];
+                ? AccountNeeded ? [Page.Install, Page.Client, Page.Account, Page.Run, Page.Done] : [Page.Install, Page.Client, Page.Run, Page.Done]
+                : SwitchFrom is not null ? [Page.Requirements, Page.Checkout, Page.Client, Page.Switch, Page.Run, Page.Done]
+                : [Page.Requirements, Page.Checkout, Page.Client, Page.Run, Page.Done];
             return AskSettings ? [.. flow.SelectMany(p => p == Page.Client ? new[] { p, Page.Settings } : [p])] : flow;
         }
     }
@@ -229,17 +245,23 @@ public partial class SetupWizard : FormWindow
     void UpdateButtons()
     {
         bool running = Running;
+        Page[] flow = Flow;
+        int at = Array.IndexOf(flow, _page);
         SkipButton.Visibility = _page == Page.Done ? Visibility.Collapsed : Visibility.Visible;
         SkipButton.IsEnabled = !running;
         SkipButton.Content = _page == Page.Run && _outcome is SetupOutcome.Stopped or SetupOutcome.Failed ? L.Text("Finish later") : L.Text("Skip setup");
-        BackButton.Visibility = _page is Page.Welcome or Page.Done ? Visibility.Collapsed : Visibility.Visible;
+        SourceRouteButton.Visibility = _page == Page.Install && UsingRelease && !_newCopy && !running ? Visibility.Visible : Visibility.Collapsed;
+        BackButton.Visibility = (at <= 0 && !(_cameFromRelease && _page == Page.Requirements)) || _page == Page.Done ? Visibility.Collapsed : Visibility.Visible;
         BackButton.IsEnabled = !running;
         NextButton.IsEnabled = _page switch
         {
             Page.Requirements => RequirementList.Items.OfType<RequirementRow>().Any() && RequirementList.Items.OfType<RequirementRow>().All(r => r.Item.Ready),
             Page.Install or Page.Checkout => ChosenCheckout() is not null,
             Page.Account => AccountProblem() is null,
-            Page.Client => NoClient.IsChecked == true || ClientList.SelectedItem is FoundClient { Usable: true } picked && Fits(picked) || HasClient(ChosenCheckout()),
+            Page.Client => HasClient(ChosenCheckout())
+                || WantsSteamDownload
+                || (!CanSteamDownload && NoClient.IsChecked == true)
+                || (ClientList.SelectedItem is FoundClient picked && Fits(picked)),
             Page.Run => !running || _stop?.IsCancellationRequested != true,
             _ => true,
         };
@@ -253,6 +275,14 @@ public partial class SetupWizard : FormWindow
             Page.Done => L.Text("Open Waypoint"),
             _ => L.Text("Next"),
         };
+    }
+
+    void SourceRouteClicked(object sender, RoutedEventArgs e)
+    {
+        _cameFromRelease = true;
+        SourceChoice.IsChecked = true;
+        _clientsSearched = false;
+        Show(Page.Requirements);
     }
 
     void NextClicked(object sender, RoutedEventArgs e)
@@ -278,7 +308,18 @@ public partial class SetupWizard : FormWindow
 
     Page Next() => Flow[Array.IndexOf(Flow, _page) + 1];
 
-    void BackClicked(object sender, RoutedEventArgs e) => Show(Flow[Math.Max(Array.IndexOf(Flow, _page) - 1, 0)]);
+    void BackClicked(object sender, RoutedEventArgs e)
+    {
+        if (_cameFromRelease && _page == Page.Requirements)
+        {
+            _cameFromRelease = false;
+            ReleaseChoice.IsChecked = true;
+            _clientsSearched = false;
+            Show(Page.Install);
+            return;
+        }
+        Show(Flow[Math.Max(Array.IndexOf(Flow, _page) - 1, 0)]);
+    }
 
     void SourceChanged(object sender, RoutedEventArgs e)
     {
@@ -338,7 +379,7 @@ public partial class SetupWizard : FormWindow
     {
         if (_outcome is null && !Dialog.Ask(this, DialogKind.Question, L.Text("Skip setup?"),
                 L.Text("LocalExile won't be ready to play until setup is finished. You can run this guide again later."), L.Text("Skip setup"))) return;
-        Skipped = _outcome is null;
+        Skipped = Checkout is null;
         Close();
     }
 
@@ -518,72 +559,132 @@ public partial class SetupWizard : FormWindow
     bool RunsSteam(string? build) => FolderNeeds is not null && ChosenCheckout() is { } folder ? ClientLocator.RunsSteamFiles(folder)
         : build is null || ClientLocator.IsCurrent(build);
 
-    /// <summary>A client of a known build other than the one needed cannot be used: it would fail at the login. Nor can a
-    /// client from Steam with a LocalExile that runs only a standalone one. One of a build Waypoint does not know is the
-    /// player's call (<see cref="ClientWarning"/>).</summary>
-    bool Fits(FoundClient client) => client.FromSteam ? RunsSteam(client.Build) && (client.Build is not { } steam || Runs(steam))
-        : client.Build is not { } build || Runs(build) || CanGoBackFor(build);
+    /// <summary>Strict validation: only clients matching a known, supported build fit.
+    /// Unknown builds (such as retail 3.30) are always rejected so newcomers never copy an incompatible client.</summary>
+    bool Fits(FoundClient client)
+    {
+        string? folder = ChosenCheckout();
+        var supported = FolderNeeds is not null && folder is not null ? ClientLocator.Supported(folder) : null;
+        var listed = FolderNeeds is not null && folder is not null ? LocalExileBuilds.Of(folder) : null;
+        bool allowOlder = !client.FromSteam && client.Build is { } b && (FolderNeeds is null || CanGoBackFor(b));
+        return ClientLocator.IsSupportedClient(client, supported, listed, allowOlderStandalone: allowOlder);
+    }
 
     static bool HasClient(string? checkout) => checkout is not null && ClientLocator.IsClient(Path.Combine(checkout, "Client"));
 
     async void SearchClientsClicked(object sender, RoutedEventArgs e) => await FindClientsAsync();
 
+    void UpdateClientSourceUi()
+    {
+        bool hasExisting = HasClient(ChosenCheckout());
+        bool showSteam = CanSteamDownload && !hasExisting;
+        SteamDownloadPanel.Visibility = showSteam ? Visibility.Visible : Visibility.Collapsed;
+        bool showLocal = !hasExisting && (!showSteam || LocalClientChoice.IsChecked == true);
+        ClientList.Visibility = showLocal ? Visibility.Visible : Visibility.Collapsed;
+        LocalClientActions.Visibility = showLocal ? Visibility.Visible : Visibility.Collapsed;
+        NoClient.Visibility = !hasExisting && !showSteam ? Visibility.Visible : Visibility.Collapsed;
+        if (showSteam) NoClient.IsChecked = false;
+        LinkClient.Visibility = showLocal && UsingRelease && ClientList.SelectedItem is FoundClient && _settings.Developer ? Visibility.Visible : Visibility.Collapsed;
+        if (!showLocal) ShareClient.Visibility = Visibility.Collapsed;
+        UpdateClientNote();
+        ShowRail();
+        UpdateButtons();
+    }
+
+    void ClientSourceChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return;
+        if (_page == Page.Client && IsVisible) _userPickedClientSource = true;
+        UpdateClientSourceUi();
+    }
+
+    void UpdateClientNote()
+    {
+        if (HasClient(ChosenCheckout())) return;
+        string? ignored = _ignoredVersion is { Length: > 0 } ? _ignoredVersion : null;
+        if (WantsSteamDownload)
+        {
+            ClientNote.Text = _unsupportedFound > 0
+                ? (ignored is not null
+                    ? L.Text("Ignored Path of Exile {0} on this PC (LocalExile requires {1}).", ignored, string.Join(" / ", ClientLocator.Current))
+                    : L.Text("Ignored an unsupported Path of Exile install on this PC (LocalExile requires {0}).", string.Join(" / ", ClientLocator.Current)))
+                : "";
+            return;
+        }
+        if (ClientList.SelectedItem is FoundClient chosen)
+        {
+            ClientNote.Text = ClientWarning(chosen);
+            return;
+        }
+        ClientNote.Text = _unsupportedFound > 0
+            ? (ignored is not null
+                ? L.Text("No compatible {0} client found. Path of Exile {1} was ignored.", string.Join(" / ", ClientLocator.Current), ignored)
+                : L.Text("No compatible {0} client found. An unsupported install (e.g. 3.30) was ignored.", string.Join(" / ", ClientLocator.Current)))
+            : L.Text("Browse to a Path of Exile {0} folder (standalone or Steam).", string.Join(" / ", ClientLocator.Current));
+    }
+
     async Task FindClientsAsync()
     {
         _clientsSearched = true;
+        _userPickedClientSource = false;
         string? checkout = ChosenCheckout();
         SearchAgain.IsEnabled = false;
         NoClient.IsChecked = false;
         _clients.Clear();
+        _unsupportedFound = 0;
+        _ignoredVersion = null;
         ClientNote.Text = "";
+        UpdateClientSourceUi();
         if (HasClient(checkout))
         {
             ClientStatus.Text = (ClientLocator.Outdated(checkout!) ?? ClientLocator.Newer(checkout!)) is { } mismatch
                 ? L.Text("This LocalExile folder's game client is {0}, and its LocalExile needs {1}. Play offers what to do about it.", mismatch.Have, mismatch.Need)
-                : L.Text("This LocalExile folder already has a game client, so nothing needs copying.");
+                : L.Text("This LocalExile folder already has a game client.");
             SearchAgain.IsEnabled = true;
-            UpdateButtons();
+            UpdateClientSourceUi();
             return;
         }
-        ClientStatus.Text = L.Text("Looking for a game client on this PC…");
+        ClientStatus.Text = L.Text("Looking for a compatible {0} client on this PC…", string.Join(" / ", ClientLocator.Current));
         try
         {
             string[] others = OtherFolders(checkout);
             var result = await Task.Run(() => ClientLocator.Find(others, _closing.Token), _closing.Token);
-            foreach (var client in result.Clients) _clients.Add(client);
-            if (!string.IsNullOrEmpty(_settings.SetupClient) && ClientLocator.Describe(_settings.SetupClient) is { } earlier && !_clients.Any(c => c.Folder.Equals(earlier.Folder, StringComparison.OrdinalIgnoreCase)))
-                _clients.Insert(0, earlier);
-            // A client that can be shared comes first: it saves the whole copy.
-            FoundClient[] ready = _clients.Where(c => c.Kind == ClientKind.Ready && Fits(c)).ToArray();
+            var all = result.Clients.ToList();
+            if (!string.IsNullOrEmpty(_settings.SetupClient) && ClientLocator.Describe(_settings.SetupClient) is { } earlier && !all.Any(c => c.Folder.Equals(earlier.Folder, StringComparison.OrdinalIgnoreCase)))
+                all.Insert(0, earlier);
+            foreach (var client in all)
+            {
+                if (Fits(client)) _clients.Add(client);
+                else
+                {
+                    _unsupportedFound++;
+                    _ignoredVersion ??= client.DetectedVersion ?? client.Build;
+                }
+            }
+            FoundClient[] ready = _clients.Where(c => c.Kind == ClientKind.Ready).ToArray();
             var shareable = checkout is null ? null : await Task.Run(() => ready.FirstOrDefault(c => ClientCopy.SharedKeys(c.Folder, checkout, others) is not null), _closing.Token);
-            ClientList.SelectedItem = _clients.Where(Fits).FirstOrDefault(c => c.Folder.Equals(_settings.SetupClient, StringComparison.OrdinalIgnoreCase))
-                ?? _clients.Where(Fits).FirstOrDefault(IsOldClient) ?? shareable ?? _clients.FirstOrDefault(c => c.Usable && c.Build == NeededClient)
-                ?? _clients.FirstOrDefault(c => c.Usable && Fits(c)) ?? _clients.FirstOrDefault(c => c.Usable);
-            int usable = _clients.Count(c => c.Usable);
-            ClientStatus.Text = usable > 0 ? L.Text("Found {0} on this PC. Choose the one to use.", usable)
-                : L.Text("No usable client was found. Searched {0}.", string.Join(", ", result.Searched));
-            string warning = ClientList.SelectedItem is FoundClient chosen ? ClientWarning(chosen) : "";
-            // Without a client, Waypoint can download the game: said here, where the user is stuck, and only where it will
-            // hold. That is a LocalExile that lists a build Steam can deliver; one not installed yet will be the newest,
-            // which does. A release gets it from Finish setup on its Play page, a source copy from the Game client window.
-            bool download = usable == 0 && DepotTool.Supported && (UsingRelease
-                ? checkout is null || !LocalExileReleases.IsInstall(checkout) || await Task.Run(() => ClientVersions.FirstDownload(checkout) is not null)
-                : checkout is null || !RepositoryDiscovery.IsLocalExile(checkout) || await Task.Run(() => LocalExileBuilds.Of(checkout) is { } builds && builds.Any(b => b.FromSteam)));
-            ClientNote.Text = usable == 0
-                    ? L.Text("Choose your Path of Exile {0} folder: a standalone install (PathOfExile.exe and Content.ggpk) or a Steam install (PathOfExileSteam.exe and Bundles2).", NeededClient)
-                        + " " + (download && UsingRelease ? L.Text("If you have no such folder, tick the box below. Finish setup on the Play page can then download the game from Steam.")
-                            : download ? L.Text("If you have no such folder, tick the box below. Then choose Game client in the folder list to download the game from Steam.")
-                            : L.Text("Waypoint cannot download the game for this LocalExile."))
-                : warning.Length > 0 ? warning
-                : result.Limited ? L.Text("The search stopped at its time limit; Browse if your client is not listed.") : "";
+            ClientList.SelectedItem = _clients.FirstOrDefault(c => c.Folder.Equals(_settings.SetupClient, StringComparison.OrdinalIgnoreCase))
+                ?? _clients.FirstOrDefault(IsOldClient) ?? shareable ?? _clients.FirstOrDefault(c => c.Build == NeededClient)
+                ?? _clients.FirstOrDefault();
+            if (CanSteamDownload && _page == Page.Client && !_userPickedClientSource)
+            {
+                if (_clients.Count > 0) LocalClientChoice.IsChecked = true;
+                else SteamDownloadChoice.IsChecked = true;
+            }
+            ClientStatus.Text = _clients.Count > 0
+                ? L.Text("Found {0} compatible client(s) on this PC.", _clients.Count)
+                : CanSteamDownload
+                    ? L.Text("No compatible {0} client found on this PC.", string.Join(" / ", ClientLocator.Current))
+                    : L.Text("No compatible {0} client found. Browse to one or set up without a client.", string.Join(" / ", ClientLocator.Current));
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             ClientStatus.Text = L.Text("The search could not finish: ") + ex.Message;
+            if (CanSteamDownload) SteamDownloadChoice.IsChecked = true;
         }
         SearchAgain.IsEnabled = true;
-        UpdateButtons();
+        UpdateClientSourceUi();
     }
 
     /// <summary>The other LocalExile folders, whose clients are looked at first and can be shared.</summary>
@@ -599,15 +700,24 @@ public partial class SetupWizard : FormWindow
         var dialog = new OpenFolderDialog { Title = L.Text("Choose your Path of Exile folder") };
         if (dialog.ShowDialog(this) != true) return;
         var client = ClientLocator.Describe(dialog.FolderName);
-        if (client is null)
+        if (client is null || !client.Usable)
         {
-            ClientStatus.Text = L.Text("{0} has no Path of Exile client that LocalExile can use.", dialog.FolderName);
+            ClientNote.Text = L.Text("{0} has no Path of Exile client that LocalExile can use.", dialog.FolderName);
+            return;
+        }
+        if (!Fits(client))
+        {
+            string? foundVer = client.DetectedVersion ?? client.Build;
+            ClientNote.Text = foundVer is { Length: > 0 }
+                ? L.Text("Path of Exile {0} is not supported. LocalExile requires {1}.", foundVer, string.Join(" / ", ClientLocator.Current))
+                : L.Text("Unsupported client version. LocalExile requires Path of Exile {0}.", string.Join(" / ", ClientLocator.Current));
             return;
         }
         var existing = _clients.FirstOrDefault(c => c.Folder.Equals(client.Folder, StringComparison.OrdinalIgnoreCase));
         if (existing is null) _clients.Insert(0, existing = client);
-        if (client.Usable) ClientList.SelectedItem = existing;
-        else ClientNote.Text = L.Text("LocalExile cannot use this folder. Choose a standalone or a Steam install.");
+        if (CanSteamDownload) LocalClientChoice.IsChecked = true;
+        ClientList.SelectedItem = existing;
+        UpdateClientSourceUi();
     }
 
     async void ClientSelected(object sender, SelectionChangedEventArgs e)
@@ -779,15 +889,150 @@ public partial class SetupWizard : FormWindow
             (_, _) => Task.Run(() => ClientSettings.UseOwn(client, preferLockstep: release || Repo.PrefersLockstep(checkout))));
     }
 
-    /// <summary>A release's steps: the zip, then LocalExile.exe's own setup, which goes on from wherever it stopped.</summary>
-    IReadOnlyList<SetupTask> ReleasePlan(string folder, string? client, bool prepare, bool ownSettings)
+    /// <summary>A release's steps: the zip, optional fresh Steam download, then LocalExile.exe's own setup.</summary>
+    IReadOnlyList<SetupTask> ReleasePlan(string folder, string? client, bool steamDownload, bool prepare, bool ownSettings)
     {
-        string? older = OlderToSetUp;
+        string? older = steamDownload ? null : OlderToSetUp;
         var tasks = new List<SetupTask> { new(L.Text("Download LocalExile"), () => LocalExileReleases.IsInstall(folder), (detail, stop) => DownloadReleaseAsync(folder, older, detail, stop)) };
+        if (steamDownload)
+            tasks.Add(new(L.Text("Download Path of Exile {0} from Steam", ClientLocator.Build), () => HasClient(folder), (detail, stop) => DownloadSteamClientAsync(folder, detail, stop)));
         if (prepare) tasks.Add(new(L.Text("Prepare LocalExile"), null, (detail, stop) => PrepareReleaseAsync(folder, client, detail, stop)));
         if (prepare) tasks.Add(SettingsBack(folder));
         if (prepare && ownSettings) tasks.Add(SettingsStep(folder, release: true));
         return tasks;
+    }
+
+    async Task<string?> SignInSteamAsync(string tool, ListedBuild build, string scratch, CancellationToken stop)
+    {
+        string? account = null;
+        bool usePassword = false;
+        await Dispatcher.InvokeAsync(() =>
+        {
+            var signIn = new SteamSignInWindow(this, tool, build, scratch, Write);
+            signIn.ShowDialog();
+            account = signIn.Account;
+            usePassword = signIn.UsePassword;
+        });
+        if (usePassword)
+        {
+            string? name = null;
+            await Dispatcher.InvokeAsync(() =>
+            {
+                name = NameDialog.Ask(this, L.Text("Sign in with a password"),
+                    L.Text("Your Steam account name (what you sign in to Steam with):"), _settings.SteamAccount ?? "");
+            });
+            name = name?.Trim();
+            if (!SteamDownload.IsAccountName(name)) return null;
+            if (!await SteamDownload.PasswordSignInAsync(tool, build, name!, stop)) return null;
+            account = name;
+        }
+        if (account is null || !SteamDownload.IsAccountName(account)) return null;
+        _settings.SteamAccount = account;
+        _settings.Save();
+        return account;
+    }
+
+    void CancelSteamRun(bool signInCancelled = false)
+    {
+        if (signInCancelled) _steamSignInCancelled = true;
+        _stop?.Cancel();
+        _stop?.Token.ThrowIfCancellationRequested();
+        throw new OperationCanceledException();
+    }
+
+    async Task DownloadSteamClientAsync(string folder, Action<string> detail, CancellationToken stop)
+    {
+        if (!DepotTool.Supported) throw new IOException(L.Text("The Steam download works on 64-bit Windows and Linux only."));
+        detail(L.Text("Preparing download tool…"));
+        try
+        {
+            await DepotTool.InstallAsync(Settings.Home, Updates.Client,
+                (done, total) => Dispatcher.BeginInvoke(() => ShowProgress(done, total)), stop);
+        }
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException or InvalidDataException or TaskCanceledException && !stop.IsCancellationRequested)
+        {
+            throw new IOException(L.Text("The download failed: {0}", e.Message), e);
+        }
+        string tool = DepotTool.Executable(Settings.Home);
+        string scratch = Path.Combine(DepotTool.Folder(Settings.Home), "signin");
+
+        var build = await Task.Run(() => ClientVersions.FirstDownload(folder), stop)
+            ?? throw new InvalidOperationException(L.Text("LocalExile did not list a Steam client build to download."));
+
+        string? account = SteamDownload.IsAccountName(_settings.SteamAccount) ? _settings.SteamAccount : null;
+        if (account is null)
+        {
+            detail(L.Text("Waiting for Steam sign-in…"));
+            account = await SignInSteamAsync(tool, build, scratch, stop);
+            if (account is null) CancelSteamRun(signInCancelled: true);
+        }
+
+        detail(L.Text("Checking download size…"));
+        var (bytes, sized) = await SteamDownload.SizeAsync(tool, build, account!, scratch, Write, stop);
+        if (sized.Outcome == SteamOutcome.SignInNeeded)
+        {
+            _settings.SteamAccount = null;
+            _settings.Save();
+            detail(L.Text("Waiting for Steam sign-in…"));
+            account = await SignInSteamAsync(tool, build, scratch, stop);
+            if (account is null) CancelSteamRun(signInCancelled: true);
+            (bytes, sized) = await SteamDownload.SizeAsync(tool, build, account!, scratch, Write, stop);
+        }
+        if (sized.Outcome == SteamOutcome.SignInNeeded)
+        {
+            _settings.SteamAccount = null;
+            _settings.Save();
+            throw new IOException(SteamDownload.Explain(sized));
+        }
+        if (sized.Outcome == SteamOutcome.NotAvailable)
+        {
+            _steamNotAvailable = true;
+            throw new IOException(SteamDownload.Explain(sized));
+        }
+        if (sized.Outcome == SteamOutcome.Stopped) CancelSteamRun();
+        if (bytes is not { } size) throw new IOException(SteamDownload.Explain(sized));
+
+        long needed = size + ClientVersions.Margin;
+        if (ClientCopy.FreeSpace(folder) is { } free && free < needed)
+            throw new IOException(L.Text("Not enough free space: Path of Exile {0} needs {1:0.#} GB, and {2:0.#} GB is free.", build.Version, needed / 1e9, free / 1e9));
+
+        var result = await Task.Run(() => ClientVersions.SwitchAsync(folder, build, SwitchWay.KeepBoth, tool, account!,
+            progress => Dispatcher.BeginInvoke(() =>
+            {
+                detail(progress.Stage == "validate" ? progress.Detail : L.Text("Downloading from Steam. {0}", progress.Detail));
+                if (progress.Fraction is { } f)
+                {
+                    Progress.IsIndeterminate = false;
+                    Progress.Value = Math.Clamp(f, 0, 1) * 100d;
+                }
+                else
+                {
+                    Progress.IsIndeterminate = !Theme.Current.ReduceMotion;
+                }
+            }), Write, stop), CancellationToken.None);
+        Dispatcher.Invoke(() => Progress.IsIndeterminate = true);
+        if (result.Outcome == SteamOutcome.Stopped) CancelSteamRun();
+        if (result.Outcome == SteamOutcome.SignInNeeded)
+        {
+            _settings.SteamAccount = null;
+            _settings.Save();
+            throw new IOException(SteamDownload.Explain(result));
+        }
+        if (result.Outcome == SteamOutcome.NotAvailable)
+        {
+            _steamNotAvailable = true;
+            throw new IOException(SteamDownload.Explain(result));
+        }
+        if (result.Outcome != SteamOutcome.Done) throw new IOException(SteamDownload.Explain(result));
+    }
+
+    void OpenSteamStoreClicked(object sender, RoutedEventArgs e)
+    {
+        try { Open(SteamDownload.SteamStoreUri); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            try { Open(SteamDownload.StoreUrl); } catch { }
+        }
     }
 
     /// <param name="older">An older client build: its last release instead of the newest (<see cref="ClientLocator.LastVersionFor"/>).</param>
@@ -893,6 +1138,10 @@ public partial class SetupWizard : FormWindow
 
     void PrepareRun()
     {
+        _outcome = null;
+        _steamNotAvailable = false;
+        _steamSignInCancelled = false;
+        OpenSteamStoreButton.Visibility = Visibility.Collapsed;
         var tasks = Tasks();
         _steps.Clear();
         foreach (var task in tasks) _steps.Add(new(task.Name));
@@ -912,9 +1161,10 @@ public partial class SetupWizard : FormWindow
     IReadOnlyList<SetupTask> Tasks()
     {
         string checkout = ChosenCheckout() ?? Checkout ?? "";
-        var client = NoClient.IsChecked == true ? null : ClientList.SelectedItem as FoundClient;
-        bool hasClient = client is not null || HasClient(checkout);
-        if (UsingRelease) return ReleasePlan(checkout, HasClient(checkout) ? null : client?.Folder, hasClient, OwnSettings);
+        bool steam = WantsSteamDownload && !HasClient(checkout);
+        var client = steam || NoClient.IsChecked == true ? null : ClientList.SelectedItem as FoundClient;
+        bool hasClient = steam || client is not null || HasClient(checkout);
+        if (UsingRelease) return ReleasePlan(checkout, HasClient(checkout) || steam ? null : client?.Folder, steam, hasClient, OwnSettings);
         return Plan(checkout, DownloadChoice.IsChecked == true, HasClient(checkout) ? null : client?.Folder, Sharing ? _sharedKeys : null, hasClient, OwnSettings, SwitchFrom is null ? null : Choices());
     }
 
@@ -939,20 +1189,39 @@ public partial class SetupWizard : FormWindow
         _outcome = null;
         _portsHeld = false;
         _neededOption = null;
+        _steamNotAvailable = false;
+        _steamSignInCancelled = false;
+        OpenSteamStoreButton.Visibility = Visibility.Collapsed;
+        DetailsExpander.IsExpanded = false;
         RunTitle.Text = L.Text("Setting up");
-        RunStatus.Text = L.Text("You can stop at any point: what is finished stays finished.");
+        RunStatus.Text = L.Text("You can stop at any point: finished steps are kept.");
         ShowSummary(false);
         Progress.Visibility = Visibility.Visible;
         Progress.IsIndeterminate = !Theme.Current.ReduceMotion;
-        // Queued: a step reports from its tool's threads.
-        var run = SetupSequence.RunAsync(tasks, (index, state, detail) => Dispatcher.BeginInvoke(() =>
+        try
         {
-            _steps[index].Show(state, state == SetupState.Running && detail.Length > 110 ? detail[..110] : detail);
-            if (state == SetupState.Running && detail.Length == 0) Write($"> {_steps[index].Name}");
-        }), _stop.Token);
-        _outcome = await run;
-        Progress.Visibility = Visibility.Hidden;
-        _running = null;
+            // Queued: a step reports from its tool's threads.
+            var run = SetupSequence.RunAsync(tasks, (index, state, detail) => Dispatcher.BeginInvoke(() =>
+            {
+                _steps[index].Show(state, state == SetupState.Running && detail.Length > 110 ? detail[..110] : detail);
+                if (state == SetupState.Running && detail.Length == 0) Write($"> {_steps[index].Name}");
+            }), _stop.Token);
+            _outcome = await run;
+        }
+        catch (OperationCanceledException)
+        {
+            _outcome = SetupOutcome.Stopped;
+        }
+        catch (Exception ex)
+        {
+            Write("ERROR: " + ex.Message);
+            _outcome = SetupOutcome.Failed;
+        }
+        finally
+        {
+            Progress.Visibility = Visibility.Hidden;
+            _running = null;
+        }
         Finish(checkout);
     }
 
@@ -1003,25 +1272,51 @@ public partial class SetupWizard : FormWindow
             case SetupOutcome.Stopped:
                 RunTitle.Text = L.Text("Setup stopped");
                 RunStatus.Text = _portsHeld ? L.Text("The port is still in use. When you have looked at it, press Continue: Waypoint will ask again.")
+                    : _steamSignInCancelled ? L.Text("Steam sign-in was cancelled. Click Continue to try again, or Back to choose another option.")
                     : L.Text("What is finished stays finished, and a partial copy is kept. Continue picks up from here, now or another day.");
                 break;
             default:
                 RunTitle.Text = L.Text("Setup did not finish");
-                RunStatus.Text = L.Text("{0} failed. Fix what it says, then try again: finished steps are not repeated.", failed?.Name ?? "");
+                RunStatus.Text = _steamNotAvailable
+                    ? L.Text("Add Path of Exile to your Steam library (it is free), then click Try again.")
+                    : L.Text("{0} failed. Fix what it says, then try again.", failed?.Name ?? "");
+                OpenSteamStoreButton.Visibility = _steamNotAvailable ? Visibility.Visible : Visibility.Collapsed;
+                DetailsExpander.IsExpanded = !_steamNotAvailable;
+                FlushLog();
                 break;
         }
         UpdateButtons();
         if (_closeWhenStopped) Close();
     }
 
+    void DetailsExpanded(object sender, RoutedEventArgs e) => FlushLog();
+
+    void FlushLog()
+    {
+        if (!DetailsExpander.IsExpanded) return;
+        string text;
+        lock (_log) text = _log.ToString();
+        Log.Text = text;
+        Log.ScrollToEnd();
+        _lastLogFlush = Environment.TickCount64;
+    }
+
     void Write(string line)
     {
-        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => Write(line)); return; }
-        // The guide's own log goes with its window; the one on disk stays.
+        // Log directly off the UI thread and coalesce UI updates so high-frequency tool output never freezes WPF.
         SessionLog.Current?.Write("setup: " + line);
-        _log.AppendLine(line.TrimEnd());
-        if (_log.Length > 100_000) _log.Remove(0, _log.Length - 80_000);
-        Log.Text = _log.ToString();
-        Log.ScrollToEnd();
+        lock (_log)
+        {
+            _log.AppendLine(line.TrimEnd());
+            if (_log.Length > 100_000) _log.Remove(0, _log.Length - 80_000);
+        }
+        if (Interlocked.Exchange(ref _logFlushQueued, 1) != 0) return;
+        Dispatcher.BeginInvoke(async () =>
+        {
+            long wait = 150 - (Environment.TickCount64 - _lastLogFlush);
+            if (wait > 0) await Task.Delay((int)wait);
+            Volatile.Write(ref _logFlushQueued, 0);
+            FlushLog();
+        }, System.Windows.Threading.DispatcherPriority.Background);
     }
 }

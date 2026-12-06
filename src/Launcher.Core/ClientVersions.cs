@@ -405,7 +405,9 @@ public static class ClientVersions
             if (new DirectoryInfo(kept).LinkTarget is not null || FilesOf(kept) != ClientLayout.Steam)
                 return new(SteamOutcome.Failed, L.Text("That copy is not a client from Steam, so Steam cannot finish it."));
             var fetched = await SteamDownload.FetchAsync(tool, build, account, kept,
-                p => progress?.Invoke(new("download", (p.Depot - 1 + p.Percent / 100) / p.Depots, L.Text("Part {0} of {1}: {2:0.0}% · {3}", p.Depot, p.Depots, p.Percent, p.File))), log, stop);
+                p => progress?.Invoke(p.Validating
+                    ? new("validate", null, L.Text("Validating existing files · {0}", p.File))
+                    : new("download", (p.Depot - 1 + p.Percent / 100) / p.Depots, L.Text("Part {0} of {1}: {2:0.0}% · {3}", p.Depot, p.Depots, p.Percent, p.File))), log, stop);
             if (fetched.Outcome != SteamOutcome.Done) return fetched;
             if (!Holds(kept, build)) return new(SteamOutcome.Failed, L.Text("The download ended, but the client is not whole. Run it again."));
             ForgetPrepared(kept);
@@ -440,7 +442,9 @@ public static class ClientVersions
         // replaced by the build, and never set aside as if it were whole.
         if (marked && layout != ClientLayout.Steam) way = SwitchWay.UpdateInPlace;
         void Downloading(SteamProgress p) =>
-            progress?.Invoke(new("download", (p.Depot - 1 + p.Percent / 100) / p.Depots, L.Text("Part {0} of {1}: {2:0.0}% · {3}", p.Depot, p.Depots, p.Percent, p.File)));
+            progress?.Invoke(p.Validating
+                ? new("validate", null, L.Text("Validating existing files · {0}", p.File))
+                : new("download", (p.Depot - 1 + p.Percent / 100) / p.Depots, L.Text("Part {0} of {1}: {2:0.0}% · {3}", p.Depot, p.Depots, p.Percent, p.File)));
         try
         {
             // A source copy: git leaves alone what is made beside Client from here on.

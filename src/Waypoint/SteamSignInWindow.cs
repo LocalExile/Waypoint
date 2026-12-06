@@ -38,7 +38,7 @@ sealed class SteamSignInWindow : FormWindow
         root.Children.Add(new TextBlock
         {
             TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 14),
-            Text = L.Text("Scan this code with the Steam mobile app (Steam Guard, then the scan button) and approve the sign-in. The game comes from your own Steam account, which needs Path of Exile in its library."),
+            Text = L.Text("Scan with the Steam mobile app (Steam Guard) to download Path of Exile {0}.", _build.Version),
         });
         // A code is read against white, whatever the theme.
         root.Children.Add(new Border { Background = Brushes.White, Padding = new Thickness(10), HorizontalAlignment = HorizontalAlignment.Center, Child = _code });
@@ -65,10 +65,12 @@ sealed class SteamSignInWindow : FormWindow
     {
         _again.Visibility = Visibility.Collapsed;
         _status.Text = L.Text("Asking Steam for a code …");
+        bool shown = false;
         try
         {
             Account = await SteamDownload.SignInAsync(_tool, _build, _scratch, rows => Dispatcher.BeginInvoke(() =>
             {
+                shown = true;
                 _code.Source = Picture(rows);
                 _code.Opacity = 1;
                 _status.Text = L.Text("Waiting for you to scan and approve …");
@@ -84,7 +86,9 @@ sealed class SteamSignInWindow : FormWindow
         }
         // The code on screen is no longer good: it stays, greyed, so the window does not jump.
         _code.Opacity = 0.15;
-        _status.Text = L.Text("The code was not approved in time, so Steam let it go. Ask for a new one when you have the Steam app ready.");
+        _status.Text = shown
+            ? L.Text("Code expired. Click New code to try again.")
+            : L.Text("Could not connect to Steam. Check your internet connection and click New code to try again.");
         _again.Visibility = Visibility.Visible;
     }
 

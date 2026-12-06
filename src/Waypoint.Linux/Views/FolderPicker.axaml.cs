@@ -48,6 +48,8 @@ public partial class FolderPicker : UserControl
     /// <summary>"Game client…": the clients of the folder in use (<see cref="ClientVersionsWindow"/>). Here for a release
     /// and for a source copy, in Simple and in Advanced mode: one place, whatever shows beside the sidebar.</summary>
     internal event Action? GameClientRequested;
+    /// <summary>"Run setup guide…": launches the Setup Wizard from the start.</summary>
+    internal event Action? SetupGuideRequested;
 
     public FolderPicker() => InitializeComponent();
 
@@ -228,5 +230,11 @@ public partial class FolderPicker : UserControl
     {
         List.IsOpen = false;
         GameClientRequested?.Invoke();
+    }
+
+    void SetupGuideClicked(object? sender, RoutedEventArgs e)
+    {
+        List.IsOpen = false;
+        SetupGuideRequested?.Invoke();
     }
 }

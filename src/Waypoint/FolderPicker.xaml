@@ -187,6 +187,13 @@
                             <TextBlock Text="{l:Loc 'Set up a new copy…'}" FontSize="13" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button Style="{StaticResource FolderRow}" Click="SetupGuideClicked">
+                        <StackPanel Orientation="Horizontal">
+                            <md:PackIcon Kind="AutoFix" Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center"
+                                         Foreground="{DynamicResource Shell.TextSecondary}" />
+                            <TextBlock Text="{l:Loc 'Run setup guide…'}" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Border>
         </Popup>

@@ -22,7 +22,10 @@
 
         <DockPanel Grid.Column="1" Margin="24,12,24,16">
             <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                <Button x:Name="SkipButton" DockPanel.Dock="Left" Content="{l:Loc 'Skip setup'}" Click="SkipClicked" Margin="0" />
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button x:Name="SkipButton" Content="{l:Loc 'Skip setup'}" Click="SkipClicked" Margin="0,0,8,0" />
+                    <Button x:Name="SourceRouteButton" Content="{l:Loc 'Developer: set up from source…'}" Click="SourceRouteClicked" Visibility="Collapsed" Margin="0" />
+                </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="BackButton" Content="{l:Loc 'Back'}" Click="BackClicked" Margin="0,0,6,0" />
                     <Button x:Name="NextButton" Style="{StaticResource Shell.PrimaryButton}" Content="{l:Loc 'Next'}" Click="NextClicked" Margin="0" />
@@ -55,13 +58,13 @@
 
                 <!-- Where the release goes -->
                 <StackPanel x:Name="InstallPage" Visibility="Collapsed">
-                    <TextBlock Text="{l:Loc 'Where should LocalExile go?'}" FontSize="{DynamicResource Font18}" FontWeight="SemiBold" />
-                    <TextBlock Text="{l:Loc 'Choose a new or empty folder, or a release you already installed. Your game client is copied here too.'}" Margin="0,6,0,10" />
+                    <TextBlock Text="{l:Loc 'Install LocalExile'}" FontSize="{DynamicResource Font22}" FontWeight="SemiBold" />
+                    <TextBlock Text="{l:Loc 'Choose an empty folder for LocalExile and its game client.'}" Style="{StaticResource Caption}" Margin="0,6,0,14" />
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="{l:Loc 'Choose…'}" Click="ChooseInstallFolder" Margin="8,0,0,0" />
                         <TextBox x:Name="InstallFolder" TextChanged="InstallFolderChanged" />
                     </DockPanel>
-                    <TextBlock x:Name="InstallNote" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+                    <TextBlock x:Name="InstallNote" Style="{StaticResource Caption}" Margin="0,6,0,0" />
                 </StackPanel>
 
                 <!-- Requirements -->
@@ -115,42 +118,37 @@
 
                 <!-- The client -->
                 <DockPanel x:Name="ClientPage" Visibility="Collapsed">
-                    <TextBlock DockPanel.Dock="Top" Text="{l:Loc 'Your game client'}" FontSize="{DynamicResource Font18}" FontWeight="SemiBold" />
-                    <TextBlock DockPanel.Dock="Top" x:Name="ClientStatus" Margin="0,6,0,8" />
+                    <TextBlock DockPanel.Dock="Top" Text="{l:Loc 'Game client'}" FontSize="{DynamicResource Font18}" FontWeight="SemiBold" />
+                    <TextBlock DockPanel.Dock="Top" x:Name="ClientStatus" Style="{StaticResource Caption}" Margin="0,4,0,10" />
+                    <StackPanel DockPanel.Dock="Top" x:Name="SteamDownloadPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                        <RadioButton x:Name="SteamDownloadChoice" GroupName="ClientSource" Style="{StaticResource ChoiceRadio}"
+                                     Content="{l:Loc 'Download Path of Exile 3.29.3d from Steam (recommended)'}"
+                                     Checked="ClientSourceChanged" />
+                        <TextBlock Text="{l:Loc 'Fresh download via Steam. Requires Path of Exile in your Steam library (free).'}"
+                                   Style="{StaticResource Caption}" Margin="27,0,0,8" />
+                        <RadioButton x:Name="LocalClientChoice" GroupName="ClientSource" Style="{StaticResource ChoiceRadio}"
+                                     Content="{l:Loc 'Use an existing 3.29.3c / 3.29.3d folder'}"
+                                     Checked="ClientSourceChanged" />
+                    </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                         <TextBlock x:Name="ClientNote" Style="{StaticResource Caption}" Margin="0,0,0,6" />
                         <CheckBox x:Name="ShareClient" Visibility="Collapsed" Margin="0,0,0,6" Checked="ShareChanged" Unchecked="ShareChanged" />
                         <CheckBox x:Name="LinkClient" Visibility="Collapsed" Margin="0,0,0,6" Checked="ShareChanged" Unchecked="ShareChanged">
                             <TextBlock TextWrapping="Wrap" Text="{l:Loc 'For developers: use this folder itself instead of a copy. LocalExile changes files there, and a Path of Exile update in that folder can break this LocalExile.'}" />
                         </CheckBox>
-                        <WrapPanel>
+                        <WrapPanel x:Name="LocalClientActions">
                             <Button Content="{l:Loc 'Browse…'}" Click="BrowseClient" />
                             <Button x:Name="SearchAgain" Content="{l:Loc 'Search again'}" Click="SearchClientsClicked" />
                         </WrapPanel>
                         <CheckBox x:Name="NoClient" Content="{l:Loc 'Set up the rest now, and add the client later'}" Checked="NoClientChanged" Unchecked="NoClientChanged" />
                     </StackPanel>
                     <ListBox x:Name="ClientList" SelectionChanged="ClientSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Usable}" Value="False">
-                                        <Setter Property="IsEnabled" Value="False" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Margin="2,1">
                                     <TextBlock x:Name="Folder" Text="{Binding Folder}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                     <TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}" />
                                 </StackPanel>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding Usable}" Value="False">
-                                        <Setter TargetName="Folder" Property="TextDecorations" Value="Strikethrough" />
-                                        <Setter TargetName="Folder" Property="FontWeight" Value="Normal" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
@@ -197,8 +195,8 @@
 
                 <!-- The account of a release install -->
                 <StackPanel x:Name="AccountPage" Visibility="Collapsed">
-                    <TextBlock Text="{l:Loc 'Your local account'}" FontSize="{DynamicResource Font18}" FontWeight="SemiBold" />
-                    <TextBlock Text="{l:Loc 'You log in to the game with this. It stays on this PC, so do not reuse a real password.'}" Margin="0,6,0,12" />
+                    <TextBlock Text="{l:Loc 'Local account'}" FontSize="{DynamicResource Font18}" FontWeight="SemiBold" />
+                    <TextBlock Text="{l:Loc 'Offline account stored on this PC. Do not reuse a real password.'}" Style="{StaticResource Caption}" Margin="0,4,0,12" />
                     <TextBlock Text="{l:Loc 'Account name'}" />
                     <TextBox x:Name="AccountName" MaxLength="32" Margin="0,2,0,8" TextChanged="AccountChanged" ToolTip="{l:Loc '3–32 letters, digits, _ or -'}" />
                     <TextBlock Text="{l:Loc 'Password'}" />
@@ -211,8 +209,10 @@
                 <!-- Setting up -->
                 <DockPanel x:Name="RunPage" Visibility="Collapsed">
                     <TextBlock DockPanel.Dock="Top" x:Name="RunTitle" Text="{l:Loc 'Ready to set up'}" FontSize="{DynamicResource Font18}" FontWeight="SemiBold" />
-                    <TextBlock DockPanel.Dock="Top" x:Name="RunStatus" Margin="0,6,0,10" />
-                    <Expander DockPanel.Dock="Bottom" Header="{l:Loc 'Details'}" Margin="0,8,0,0">
+                    <TextBlock DockPanel.Dock="Top" x:Name="RunStatus" Style="{StaticResource Caption}" Margin="0,4,0,8" />
+                    <Button DockPanel.Dock="Top" x:Name="OpenSteamStoreButton" Content="{l:Loc 'Add Path of Exile to Steam Library…'}"
+                            Click="OpenSteamStoreClicked" HorizontalAlignment="Left" Margin="0,0,0,8" Visibility="Collapsed" />
+                    <Expander x:Name="DetailsExpander" DockPanel.Dock="Bottom" Header="{l:Loc 'Details'}" IsExpanded="False" Expanded="DetailsExpanded" Margin="0,8,0,0">
                         <TextBox x:Name="Log" Height="120" IsReadOnly="True" FontFamily="{StaticResource Mono}" FontSize="11.5" TextWrapping="NoWrap"
                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
                     </Expander>

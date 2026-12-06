@@ -7,31 +7,13 @@
             <GroupBox Header="{l:Loc 'Appearance'}">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="{l:Loc 'Change appearance…'}" Click="ChangeAppearance" Margin="12,0,0,0" />
-                    <StackPanel>
-                        <TextBlock x:Name="AppearanceSummary" FontWeight="SemiBold" />
-                        <TextBlock Text="{l:Loc 'Color schemes, custom colors, reading fonts, text size and accessibility preferences.'}"
-                                   Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                    </StackPanel>
+                    <TextBlock x:Name="AppearanceSummary" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
             </GroupBox>
 
             <GroupBox Header="{l:Loc 'Language'}">
-                <StackPanel>
-                    <!-- One choice per L.Languages, each named in its own language (SettingsTab.Attach). -->
-                    <WrapPanel x:Name="LanguageChoices" Margin="0,0,0,4" />
-                    <TextBlock Text="{l:Loc 'This changes Waypoint\'s interface. Repository names, paths, commit hashes, in-game commands and raw logs keep their original text.'}"
-                               Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" />
-                </StackPanel>
-            </GroupBox>
-
-            <GroupBox Header="{l:Loc 'Window behavior'}">
-                <StackPanel>
-                    <l:WindowBehaviorChoices x:Name="WindowChoices" ChoiceChanged="WindowChoicesChanged" />
-                    <Border Height="1" Background="{DynamicResource Shell.Border}" Margin="0,4,0,10" />
-                    <CheckBox x:Name="AlwaysAsk" Content="{l:Loc 'Always ask when I close the window'}" Checked="AlwaysAskChanged" Unchecked="AlwaysAskChanged" />
-                    <CheckBox x:Name="TrayWhileGame" Content="{l:Loc 'Tray while the game runs'}" Checked="TrayChanged" Unchecked="TrayChanged"
-                              ToolTip="{l:Loc 'Hide Waypoint in the tray when the game starts, and bring it back when the game closes'}" />
-                </StackPanel>
+                <!-- One choice per L.Languages, each named in its own language (SettingsTab.Attach). -->
+                <WrapPanel x:Name="LanguageChoices" />
             </GroupBox>
 
             <GroupBox Header="{l:Loc 'Updates'}">
@@ -42,87 +24,101 @@
                         <CheckBox x:Name="CheckAtStart" Content="{l:Loc 'Look for updates at start'}" Checked="CheckAtStartChanged" Unchecked="CheckAtStartChanged"
                                   ToolTip="{l:Loc 'Look for a newer Waypoint release whenever it starts (release builds)'}" />
                         <CheckBox x:Name="KeepUpToDate" Content="{l:Loc 'Keep LocalExile up to date'}" Checked="KeepUpToDateChanged" Unchecked="KeepUpToDateChanged"
-                                  ToolTip="{l:Loc 'Play gets the newest LocalExile at most once a day, after backing up your saves. A copy with your own changes is left alone.'}" />
+                                  ToolTip="{l:Loc 'When Waypoint starts, look for a newer LocalExile release and offer to install it.'}" />
                     </StackPanel>
                 </DockPanel>
-            </GroupBox>
-
-            <GroupBox x:Name="DeveloperGroup" Header="{l:Loc 'Developer'}">
-                <StackPanel>
-                    <CheckBox x:Name="DeveloperMode" Content="{l:Loc 'Developer Mode'}" Checked="DeveloperModeClicked" Unchecked="DeveloperModeClicked" />
-                    <TextBlock x:Name="DeveloperNote"
-                               Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" />
-                </StackPanel>
-            </GroupBox>
-
-            <GroupBox x:Name="CheckoutGroup" Header="{l:Loc 'Server checkout'}">
-                <StackPanel>
-                    <TextBlock x:Name="ServerFolder" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
-                    <CheckBox x:Name="UseProfile" Content="{l:Loc 'Use the checkout\'s local launch profile when it has one'}" Checked="ProfileChanged" Unchecked="ProfileChanged"
-                              ToolTip="scripts/dev/live.local.ps1, config/runtime.local.ps1" />
-                    <WrapPanel Margin="0,4,0,-6">
-                        <Button Content="{l:Loc 'Find automatically…'}" Click="FindCheckout" />
-                        <Button Content="{l:Loc 'Change…'}" Click="ChangeCheckout"
-                                ToolTip="{l:Loc 'Pick another LocalExile server checkout; Waypoint starts again on it'}" />
-                        <Button Content="{l:Loc 'Open Waypoint\'s data folder'}" Click="OpenData"
-                                ToolTip="{l:Loc 'Operation logs and save backups'}" />
-                    </WrapPanel>
-                </StackPanel>
-            </GroupBox>
-
-            <!-- How a release moves to another version of the game from Steam (ClientVersionsWindow). -->
-            <GroupBox x:Name="ClientSwitchGroup" Header="{l:Loc 'Game client versions'}">
-                <StackPanel>
-                    <TextBlock Text="{l:Loc 'When a LocalExile folder that has a game client gets another version from Steam:'}" TextWrapping="Wrap" Margin="0,0,0,6" />
-                    <RadioButton x:Name="SwitchAsk" GroupName="ClientSwitch" Content="{l:Loc 'Ask each time'}" Checked="ClientSwitchChanged" />
-                    <RadioButton x:Name="SwitchKeepBoth" GroupName="ClientSwitch" Content="{l:Loc 'Always keep both versions'}" Checked="ClientSwitchChanged"
-                                 ToolTip="{l:Loc 'The client in use is set aside and the other version is made beside it. It needs the room of both, and going back is instant.'}" />
-                    <RadioButton x:Name="SwitchInPlace" GroupName="ClientSwitch" Content="{l:Loc 'Always update the one client in place'}" Checked="ClientSwitchChanged"
-                                 ToolTip="{l:Loc 'The one client becomes the other version. Only what differs is downloaded and it needs no more room, but the version it was is gone.'}" />
-                    <TextBlock Text="{l:Loc 'A way the drive has no room for is asked about instead.'}" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                </StackPanel>
-            </GroupBox>
-
-            <!-- LocalExile's game settings profile, for everyone; Manage… opens the Profiles window. -->
-            <GroupBox Header="{l:Loc 'Game settings'}">
-                <StackPanel x:Name="GameSettingsRow" />
             </GroupBox>
 
             <!-- Opt-in LECE (LocalExile Client Extender) (OFF by default). -->
             <GroupBox x:Name="NativeModsGroup" Header="{l:Loc 'LECE (LocalExile Client Extender)'}">
                 <StackPanel>
-                    <CheckBox x:Name="NativeModsEnabled" Content="{l:Loc 'Enable LECE client extender (opt-in)'}"
-                              Checked="NativeModsPreferenceChanged" Unchecked="NativeModsPreferenceChanged" />
-                    <TextBlock Text="{l:Loc 'Off by default. Loads client-side LECE overlays and plugins for PoE 3.29.3c/3.29.3d without modifying stock Game.exe or game archives.'}"
-                               Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,2,0,8" />
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                        <RadioButton x:Name="NativeModsProxyMode" GroupName="NativeModsMode" Content="{l:Loc 'Proxy (version.dll)'}"
-                                     Margin="0,0,18,0" Checked="NativeModsPreferenceChanged" />
-                        <RadioButton x:Name="NativeModsImportMode" GroupName="NativeModsMode" Content="{l:Loc 'Import patch (.nmimp)'}"
-                                     Checked="NativeModsPreferenceChanged"
-                                     ToolTip="{l:Loc 'Patches Client/Game.patched.exe import table reversibly (source checkouts only).'}" />
-                    </StackPanel>
-                    <TextBlock x:Name="NativeModsStatus" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,2" />
-                    <TextBlock x:Name="NativeModsDetails" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed" />
-                    <WrapPanel Margin="0,2,0,-6">
-                        <Button x:Name="NativeModsGitHubButton" Content="{l:Loc 'Install / Update from GitHub'}" Click="InstallNativeModsGitHub" />
-                        <Button x:Name="NativeModsZipButton" Content="{l:Loc 'Import local zip…'}" Click="ImportNativeModsZip" />
-                        <Button x:Name="NativeModsFolderButton" Content="{l:Loc 'Import dist folder…'}" Click="ImportNativeModsFolder" />
-                        <Button x:Name="NativeModsVerifyButton" Content="{l:Loc 'Verify'}" Click="VerifyNativeMods" />
-                        <Button x:Name="NativeModsUninstallButton" Content="{l:Loc 'Uninstall'}" Click="UninstallNativeMods" />
-                    </WrapPanel>
+                    <DockPanel Margin="0,0,0,4">
+                        <Button DockPanel.Dock="Right" x:Name="NativeModsGitHubButton" Content="{l:Loc 'Install / Update'}" Click="InstallNativeModsGitHub" Margin="12,0,0,0" />
+                        <CheckBox x:Name="NativeModsEnabled" Content="{l:Loc 'Enable LECE client extender'}" VerticalAlignment="Center"
+                                  Checked="NativeModsPreferenceChanged" Unchecked="NativeModsPreferenceChanged" />
+                    </DockPanel>
+                    <TextBlock x:Name="NativeModsStatus" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,2,0,4" />
+                    <Expander Header="{l:Loc 'Advanced'}" IsExpanded="False" Margin="0,4,0,0">
+                        <StackPanel Margin="0,6,0,0">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <RadioButton x:Name="NativeModsProxyMode" GroupName="NativeModsMode" Content="{l:Loc 'Proxy (version.dll)'}"
+                                             Margin="0,0,18,0" Checked="NativeModsPreferenceChanged" />
+                                <RadioButton x:Name="NativeModsImportMode" GroupName="NativeModsMode" Content="{l:Loc 'Import patch (.nmimp)'}"
+                                             Checked="NativeModsPreferenceChanged"
+                                             ToolTip="{l:Loc 'Patches Client/Game.patched.exe import table reversibly (source checkouts only).'}" />
+                            </StackPanel>
+                            <TextBlock x:Name="NativeModsDetails" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed" />
+                            <WrapPanel Margin="0,0,0,-6">
+                                <Button x:Name="NativeModsZipButton" Content="{l:Loc 'Import local zip…'}" Click="ImportNativeModsZip" />
+                                <Button x:Name="NativeModsFolderButton" Content="{l:Loc 'Import dist folder…'}" Click="ImportNativeModsFolder" />
+                                <Button x:Name="NativeModsVerifyButton" Content="{l:Loc 'Verify'}" Click="VerifyNativeMods" />
+                                <Button x:Name="NativeModsUninstallButton" Content="{l:Loc 'Uninstall'}" Click="UninstallNativeMods" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
             </GroupBox>
 
-            <!-- Where Waypoint keeps its files and which programs it uses (PathChoices): rows made in code. Shown with Developer
-                 Mode, and whenever something there is chosen or cannot be used (SettingsTab.ShowPaths). -->
-            <GroupBox x:Name="PathsGroup" Header="{l:Loc 'Folders and tools'}">
-                <StackPanel>
-                    <TextBlock Text="{l:Loc 'Leave a field empty to use the default. A folder or program that is not there is skipped, and the default is used instead.'}"
-                               Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                    <StackPanel x:Name="PathRows" />
+            <Expander x:Name="AdvancedSettingsExpander" Header="{l:Loc 'Advanced'}" IsExpanded="False" Margin="0,6,0,0">
+                <StackPanel Margin="0,8,0,0">
+                    <GroupBox Header="{l:Loc 'Window behavior'}">
+                        <StackPanel>
+                            <l:WindowBehaviorChoices x:Name="WindowChoices" ChoiceChanged="WindowChoicesChanged" />
+                            <Border Height="1" Background="{DynamicResource Shell.Border}" Margin="0,4,0,10" />
+                            <CheckBox x:Name="AlwaysAsk" Content="{l:Loc 'Always ask when I close the window'}" Checked="AlwaysAskChanged" Unchecked="AlwaysAskChanged" />
+                            <CheckBox x:Name="TrayWhileGame" Content="{l:Loc 'Tray while the game runs'}" Checked="TrayChanged" Unchecked="TrayChanged"
+                                      ToolTip="{l:Loc 'Hide Waypoint in the tray when the game starts, and bring it back when the game closes'}" />
+                        </StackPanel>
+                    </GroupBox>
+
+                    <!-- How a release moves to another version of the game from Steam (ClientVersionsWindow). -->
+                    <GroupBox x:Name="ClientSwitchGroup" Header="{l:Loc 'Game client versions'}">
+                        <StackPanel>
+                            <RadioButton x:Name="SwitchAsk" GroupName="ClientSwitch" Content="{l:Loc 'Ask each time'}" Checked="ClientSwitchChanged" />
+                            <RadioButton x:Name="SwitchKeepBoth" GroupName="ClientSwitch" Content="{l:Loc 'Always keep both versions'}" Checked="ClientSwitchChanged"
+                                         ToolTip="{l:Loc 'The client in use is set aside and the other version is made beside it. It needs the room of both, and going back is instant.'}" />
+                            <RadioButton x:Name="SwitchInPlace" GroupName="ClientSwitch" Content="{l:Loc 'Always update the one client in place'}" Checked="ClientSwitchChanged"
+                                         ToolTip="{l:Loc 'The one client becomes the other version. Only what differs is downloaded and it needs no more room, but the version it was is gone.'}" />
+                        </StackPanel>
+                    </GroupBox>
+
+                    <!-- LocalExile's game settings profile; Manage… opens the Profiles window. -->
+                    <GroupBox Header="{l:Loc 'Game settings'}">
+                        <StackPanel x:Name="GameSettingsRow" />
+                    </GroupBox>
+
+                    <GroupBox x:Name="DeveloperGroup" Header="{l:Loc 'Developer'}">
+                        <StackPanel>
+                            <CheckBox x:Name="DeveloperMode" Content="{l:Loc 'Developer Mode'}" Checked="DeveloperModeClicked" Unchecked="DeveloperModeClicked" />
+                            <TextBlock x:Name="DeveloperNote" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </GroupBox>
+
+                    <GroupBox x:Name="CheckoutGroup" Header="{l:Loc 'Server checkout'}">
+                        <StackPanel>
+                            <TextBlock x:Name="ServerFolder" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+                            <CheckBox x:Name="UseProfile" Content="{l:Loc 'Use the checkout\'s local launch profile when it has one'}" Checked="ProfileChanged" Unchecked="ProfileChanged"
+                                      ToolTip="scripts/dev/live.local.ps1, config/runtime.local.ps1" />
+                            <WrapPanel Margin="0,4,0,-6">
+                                <Button Content="{l:Loc 'Find automatically…'}" Click="FindCheckout" />
+                                <Button Content="{l:Loc 'Change…'}" Click="ChangeCheckout"
+                                        ToolTip="{l:Loc 'Pick another LocalExile server checkout; Waypoint starts again on it'}" />
+                                <Button Content="{l:Loc 'Open Waypoint\'s data folder'}" Click="OpenData"
+                                        ToolTip="{l:Loc 'Operation logs and save backups'}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </GroupBox>
+
+                    <!-- Where Waypoint keeps its files and which programs it uses (PathChoices): rows made in code. -->
+                    <GroupBox x:Name="PathsGroup" Header="{l:Loc 'Folders and tools'}">
+                        <StackPanel>
+                            <TextBlock Text="{l:Loc 'Leave a field empty to use the default.'}"
+                                       Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                            <StackPanel x:Name="PathRows" />
+                        </StackPanel>
+                    </GroupBox>
                 </StackPanel>
-            </GroupBox>
+            </Expander>
         </StackPanel>
     </ScrollViewer>
 </UserControl>
