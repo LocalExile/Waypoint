@@ -194,6 +194,222 @@ public static class PobSaveApplier
     }
 
     /// <summary>
+    /// Validates a LocalExile character name (3-23 characters: letters, digits, underscores, or hyphens).
+    /// </summary>
+    public static bool IsValidCharacterName(string? name, out string? error)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            error = "Enter a character name.";
+            return false;
+        }
+        string trimmed = name.Trim();
+        if (trimmed.Length < 3 || trimmed.Length > 23)
+        {
+            error = "Character name must be between 3 and 23 characters.";
+            return false;
+        }
+        if (!trimmed.All(ch => char.IsLetterOrDigit(ch) || ch is '_' or '-'))
+        {
+            error = "Character name may only contain letters, digits, underscores (_), or hyphens (-).";
+            return false;
+        }
+        error = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Lists available leagues from the LocalExile <c>Leagues/</c> folder (putting Standard first and excluding Void),
+    /// merged with leagues found on existing characters.
+    /// </summary>
+    public static IReadOnlyList<string> ListLeagues(string repoRoot)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ordered = new List<string>();
+
+        void Add(string? league)
+        {
+            if (string.IsNullOrWhiteSpace(league)) return;
+            string trimmed = league.Trim();
+            if (string.Equals(trimmed, "Void", StringComparison.OrdinalIgnoreCase)) return;
+            if (seen.Add(trimmed)) ordered.Add(trimmed);
+        }
+
+        Add("Standard");
+
+        string leaguesDir = Path.Combine(repoRoot, "Leagues");
+        if (Directory.Exists(leaguesDir))
+        {
+            foreach (string dir in Directory.GetDirectories(leaguesDir).OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
+                Add(Path.GetFileName(dir));
+        }
+
+        try
+        {
+            foreach (var acc in ListAccountsAndCharacters(repoRoot))
+                foreach (var ch in acc.Characters)
+                    Add(ch.League);
+        }
+        catch
+        {
+            // Ignore read errors here; Standard + Leagues/ folder are still available.
+        }
+
+        return ordered;
+    }
+
+    /// <summary>
+    /// Creates a brand-new character on <paramref name="accountName"/> and applies <paramref name="build"/>
+    /// in a single atomic SQLite transaction (supporting both relational and legacy JSON save databases).
+    /// </summary>
+    public static PobApplyResult CreateAndApply(
+        string repoRoot,
+        string accountName,
+        string newCharacterName,
+        string league,
+        PobPreparedBuild build)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(accountName);
+        ArgumentNullException.ThrowIfNull(build);
+
+        if (!IsValidCharacterName(newCharacterName, out string? nameError))
+            throw new ArgumentException(nameError, nameof(newCharacterName));
+
+        string charName = newCharacterName.Trim();
+        string targetLeague = string.IsNullOrWhiteSpace(league) ? "Standard" : league.Trim();
+
+        var (mainDb, authDb) = LocateDatabases(repoRoot);
+        if (mainDb is null || !File.Exists(mainDb))
+            throw new FileNotFoundException("No LocalExile save database (data/characters.db or data/saves.db) was found.");
+
+        using var conn = Open(mainDb, readOnly: false);
+        bool split = AttachAuthIfNeeded(conn, authDb);
+        string authSchema = split ? "auth" : "main";
+        bool relational = IsRelational(conn);
+
+        using (var fk = conn.CreateCommand())
+        {
+            fk.CommandText = "PRAGMA foreign_keys = ON";
+            fk.ExecuteNonQuery();
+        }
+
+        using var tx = conn.BeginTransaction();
+        try
+        {
+            string? accountId;
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = $"SELECT id FROM {Quote(authSchema)}.accounts WHERE name = $name COLLATE NOCASE";
+                cmd.Parameters.AddWithValue("$name", accountName.Trim());
+                accountId = cmd.ExecuteScalar() as string;
+            }
+            if (string.IsNullOrEmpty(accountId))
+                throw new InvalidDataException($"Account '{accountName}' was not found.");
+
+            // Check name collision across all accounts and live saves.
+            using (var existsCmd = conn.CreateCommand())
+            {
+                existsCmd.Transaction = tx;
+                existsCmd.CommandText = "SELECT 1 FROM account_characters WHERE name = $name COLLATE NOCASE";
+                existsCmd.Parameters.AddWithValue("$name", charName);
+                if (existsCmd.ExecuteScalar() is not null)
+                    throw new InvalidDataException($"A character named '{charName}' already exists. Choose a different name or switch to Overwrite existing character.");
+            }
+            if (relational)
+            {
+                using var saveExists = conn.CreateCommand();
+                saveExists.Transaction = tx;
+                saveExists.CommandText = "SELECT 1 FROM character_saves WHERE name = $name COLLATE NOCASE AND deleted_utc IS NULL";
+                saveExists.Parameters.AddWithValue("$name", charName);
+                if (saveExists.ExecuteScalar() is not null)
+                    throw new InvalidDataException($"A live save named '{charName}' already exists. Choose a different name.");
+            }
+
+            string charId = Guid.NewGuid().ToString();
+            string now = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            string startArea = build.Level > 1 ? "1_1_town" : "1_1_1";
+            string? lastTown = build.Level > 1 ? "1_1_town" : null;
+
+            if (relational)
+            {
+                var acCols = GetColumns(conn, "main", "account_characters");
+                var insertCols = new List<(string Col, object Val)>
+                {
+                    ("id", charId),
+                    ("account_id", accountId),
+                    ("name", charName),
+                    ("class", (long)build.Class),
+                    ("level", (long)build.Level),
+                    ("league", targetLeague),
+                };
+                if (acCols.Contains("area_id")) insertCols.Add(("area_id", startArea));
+                if (acCols.Contains("created_utc")) insertCols.Add(("created_utc", now));
+                if (acCols.Contains("last_played_utc")) insertCols.Add(("last_played_utc", now));
+                if (acCols.Contains("last_town")) insertCols.Add(("last_town", (object?)lastTown ?? DBNull.Value));
+                if (acCols.Contains("portrait")) insertCols.Add(("portrait", 0L));
+                if (acCols.Contains("portrait_frame")) insertCols.Add(("portrait_frame", 0L));
+
+                using var ins = conn.CreateCommand();
+                ins.Transaction = tx;
+                ins.CommandText = $"INSERT INTO account_characters ({string.Join(", ", insertCols.Select(c => Quote(c.Col)))}) " +
+                    $"VALUES ({string.Join(", ", insertCols.Select((_, i) => $"$p{i}"))})";
+                for (int i = 0; i < insertCols.Count; i++)
+                    ins.Parameters.AddWithValue($"$p{i}", insertCols[i].Val);
+                ins.ExecuteNonQuery();
+            }
+            else
+            {
+                var recordObj = new JsonObject
+                {
+                    ["Id"] = charId,
+                    ["AccountId"] = accountId,
+                    ["Name"] = charName,
+                    ["Class"] = (int)build.Class,
+                    ["Level"] = build.Level,
+                    ["League"] = targetLeague,
+                    ["AreaId"] = startArea,
+                    ["CreatedUtc"] = now,
+                    ["LastPlayedUtc"] = now,
+                    ["LastTown"] = lastTown,
+                    ["Portrait"] = 0,
+                    ["PortraitFrame"] = 0,
+                };
+                using var ins = conn.CreateCommand();
+                ins.Transaction = tx;
+                ins.CommandText = "INSERT INTO account_characters (id, account_id, name, created_utc, character) VALUES ($id, $acc, $name, $utc, $json)";
+                ins.Parameters.AddWithValue("$id", charId);
+                ins.Parameters.AddWithValue("$acc", accountId);
+                ins.Parameters.AddWithValue("$name", charName);
+                ins.Parameters.AddWithValue("$utc", now);
+                ins.Parameters.AddWithValue("$json", recordObj.ToJsonString());
+                ins.ExecuteNonQuery();
+            }
+
+            string backupKey = relational
+                ? ApplyRelational(conn, tx, accountId, charName, build, seedTownWaypoint: build.Level > 1)
+                : ApplyLegacyJson(conn, tx, accountId, charName, build, seedTownWaypoint: build.Level > 1);
+
+            VerifyIntegrity(conn, tx);
+            if (relational) VerifyForeignKeys(conn, tx);
+
+            tx.Commit();
+            return new PobApplyResult(
+                Ok: true,
+                Message: $"Created character '{charName}' ({targetLeague}) on account '{accountName.Trim()}' with {build.Summary}.",
+                BackupKey: backupKey,
+                DatabasePath: mainDb,
+                IsRelational: relational);
+        }
+        catch
+        {
+            try { tx.Rollback(); } catch { }
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Transactionally applies a prepared PoB build to an existing character offline.
     /// Preserves <c>MainInventory</c> (row 0), non-replaced inventories, waypoints, quests, gold, atlas, and cosmetics.
     /// Writes a pre-import backup snapshot into <c>meta</c> and runs <c>PRAGMA integrity_check</c> before committing.
@@ -269,7 +485,8 @@ public static class PobSaveApplier
         SqliteTransaction tx,
         string accountId,
         string characterName,
-        PobPreparedBuild build)
+        PobPreparedBuild build,
+        bool seedTownWaypoint = false)
     {
         var acCols = GetColumns(conn, "main", "account_characters");
         bool hasHcDeath = acCols.Contains("hardcore_death_league");
@@ -355,6 +572,8 @@ public static class PobSaveApplier
         SetCol("descendancy_nodes", build.DescendancyNodes is { Count: > 0 } ? JsonSerializer.Serialize(build.DescendancyNodes, JsonOpts) : null);
         SetCol("pantheon_major", build.PantheonMajor);
         SetCol("pantheon_minor", build.PantheonMinor);
+        if (seedTownWaypoint)
+            SetCol("waypoints", "[\"1_1_town\"]");
 
         // Clear stale session state (exact parity with CharacterBuildImports.Merge).
         SetCol("active_auras", null);
@@ -606,7 +825,8 @@ public static class PobSaveApplier
         SqliteTransaction tx,
         string accountId,
         string characterName,
-        PobPreparedBuild build)
+        PobPreparedBuild build,
+        bool seedTownWaypoint = false)
     {
         string? charId = null;
         string? actualName = null;
@@ -724,6 +944,8 @@ public static class PobSaveApplier
             ? JsonSerializer.SerializeToNode(build.DescendancyNodes, JsonOpts) : null;
         save["PantheonMajor"] = build.PantheonMajor;
         save["PantheonMinor"] = build.PantheonMinor;
+        if (seedTownWaypoint && save["Waypoints"] is null)
+            save["Waypoints"] = new JsonArray("1_1_town");
 
         // Clear stale session vitals/auras/tutorial.
         foreach (string field in new[] { "ActiveAuras", "PetrifiedBlood", "Stance", "Life", "Mana", "VitalsOwner", "Tutorial", "StartWeapon", "AttackInPlaceSlots", "SkillBarMask52" })

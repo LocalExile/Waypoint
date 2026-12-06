@@ -101,10 +101,14 @@ public sealed class PobImportTests : IDisposable
 
     [Theory]
     [InlineData("https://pobb.in/abc_123-XYZ", true)]
+    [InlineData("https://pobb.in/pob/abc_123-XYZ", true)]
     [InlineData("https://pobb.in/abc_123/raw", true)]
     [InlineData("https://poe.ninja/pob/7aBc1", true)]
+    [InlineData("https://poe.ninja/poe1/pob/7aBc1", true)]
+    [InlineData("https://poe.ninja/poe1/profile/OnlyMove-3933/covens/character/LocalExilee", false)]
     [InlineData("https://maxroll.gg/poe/pob/abc123", true)]
     [InlineData("https://pob.codes/a1b2c3", true)]
+    [InlineData("https://pob.codes/b/a1b2c3", true)]
     [InlineData("https://pastebin.com/AbCd1234", true)]
     [InlineData("https://poedb.tw/pob/xyz99", true)]
     [InlineData("http://pobb.in/abc123", false)]
@@ -115,6 +119,14 @@ public sealed class PobImportTests : IDisposable
         Assert.Equal(expected, PobUrlFetcher.IsSupportedUrl(url));
     }
 
+    [Fact]
+    public async Task UrlFetcher_PoeNinjaProfileUrl_ReturnsClearCopyPobGuidance()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            PobUrlFetcher.FetchAsync("https://poe.ninja/poe1/profile/OnlyMove-3933/covens/character/LocalExilee"));
+        Assert.Contains("Copy PoB code", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     // -----------------------------------------------------------------------
     // 2. Tree version enforcement (3_29 / 3_29_ruthless vs 3_30 / 3_28)
     // -----------------------------------------------------------------------
@@ -123,14 +135,21 @@ public sealed class PobImportTests : IDisposable
     [InlineData("3_30")]
     [InlineData("3_28")]
     [InlineData("3_25_ruthless")]
-    public void Preview_Non329TreeVersion_RejectedWithSwitchAdvice(string version)
+    public void Preview_Non329TreeVersion_WarnsInNormalModeAndRejectsInStrictMode(string version)
     {
         string repo = CreateSyntheticRepo();
-        var result = PobBuildImporter.Preview(MinimalXml(treeVersion: version), repo);
 
-        Assert.False(result.Success);
-        Assert.Null(result.PreparedBuild);
-        Assert.Contains(result.Errors, e => e.Contains("3.29", StringComparison.Ordinal) && e.Contains(version, StringComparison.Ordinal));
+        // Normal (non-strict) mode: warns and converts compatible nodes/items.
+        var lenient = PobBuildImporter.Preview(MinimalXml(treeVersion: version), repo, strict: false);
+        Assert.True(lenient.Success, string.Join("; ", lenient.Errors));
+        Assert.NotNull(lenient.PreparedBuild);
+        Assert.Contains(lenient.Warnings, w => w.Contains("3.29", StringComparison.Ordinal) && w.Contains(version, StringComparison.Ordinal));
+
+        // Strict mode: refuses non-3.29 trees.
+        var strict = PobBuildImporter.Preview(MinimalXml(treeVersion: version), repo, strict: true);
+        Assert.False(strict.Success);
+        Assert.Null(strict.PreparedBuild);
+        Assert.Contains(strict.Errors, e => e.Contains("3.29", StringComparison.Ordinal) && e.Contains(version, StringComparison.Ordinal));
     }
 
     [Theory]
@@ -686,6 +705,47 @@ public sealed class PobImportTests : IDisposable
         Convert.ToBase64String(bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
 
     static string EncodePobCode(string xml) => ToBase64Url(CompressZlib(xml));
+
+    [Fact]
+    public void SaveApplier_CreateAndApply_CreatesNewCharacterOnRelationalAndLegacyDb()
+    {
+        // 1. Relational split DB
+        string relRepo = CreateSyntheticRepo();
+        SeedRelationalSplitDb(relRepo);
+        var preview = PobBuildImporter.Preview(MinimalXml(treeVersion: "3_29"), relRepo);
+        Assert.True(preview.Success, string.Join("; ", preview.Errors));
+
+        var created = PobSaveApplier.CreateAndApply(relRepo, "TestAccount", "FreshPobWitch", "Standard", preview.PreparedBuild!);
+        Assert.True(created.Ok);
+        Assert.True(created.IsRelational);
+
+        var accounts = PobSaveApplier.ListAccountsAndCharacters(relRepo);
+        var newChar = accounts.Single().Characters.Single(c => c.Name == "FreshPobWitch");
+        Assert.Equal("Witch", newChar.Class);
+        Assert.Equal(90, newChar.Level);
+        Assert.Equal("Standard", newChar.League);
+        Assert.True(newChar.HasSave);
+
+        // Duplicate name must fail cleanly.
+        Assert.Throws<InvalidDataException>(() =>
+            PobSaveApplier.CreateAndApply(relRepo, "TestAccount", "freshpobwitch", "Standard", preview.PreparedBuild!));
+
+        // Invalid name must fail cleanly.
+        Assert.Throws<ArgumentException>(() =>
+            PobSaveApplier.CreateAndApply(relRepo, "TestAccount", "ab", "Standard", preview.PreparedBuild!));
+
+        // 2. Legacy JSON DB
+        string legacyRepo = CreateSyntheticRepo();
+        SeedLegacyJsonDb(legacyRepo);
+        var createdLegacy = PobSaveApplier.CreateAndApply(legacyRepo, "LegacyAcc", "LegacyPobWitch", "SSF Standard", preview.PreparedBuild!);
+        Assert.True(createdLegacy.Ok);
+        Assert.False(createdLegacy.IsRelational);
+        var legacyAccounts = PobSaveApplier.ListAccountsAndCharacters(legacyRepo);
+        var legacyChar = legacyAccounts.Single().Characters.Single(c => c.Name == "LegacyPobWitch");
+        Assert.Equal("Witch", legacyChar.Class);
+        Assert.Equal(90, legacyChar.Level);
+        Assert.Equal("SSF Standard", legacyChar.League);
+    }
 
     string CreateSyntheticRepo(bool useLegacyCatalogEntries = false)
     {

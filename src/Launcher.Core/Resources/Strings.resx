@@ -150,11 +150,19 @@
   <data name="Text_030d3f415374" xml:space="preserve">
     <value>What backups include</value>
   </data>
+  <data name="Text_030ebe540e1b" xml:space="preserve">
+    <value>{0}
+
+Your saves were backed up before applying. Start the servers and log in to play.</value>
+  </data>
   <data name="Text_032ef1a0c2a1" xml:space="preserve">
     <value>Client/Game.exe: a copy of PathOfExile.exe (Steam: PathOfExileSteam.exe)</value>
   </data>
   <data name="Text_03341d673f63" xml:space="preserve">
     <value>{0}: no variant is defined for this league family; this option is unavailable.</value>
+  </data>
+  <data name="Text_0339a870300f" xml:space="preserve">
+    <value>Backup &amp; overwrite character</value>
   </data>
   <data name="Text_035485f7a61d" xml:space="preserve">
     <value>Pinned:</value>
@@ -894,6 +902,9 @@
   <data name="Text_14e4872ee88d" xml:space="preserve">
     <value>Building client…</value>
   </data>
+  <data name="Text_14f31cbbaee6" xml:space="preserve">
+    <value>Create new character</value>
+  </data>
   <data name="Text_1509f561f241" xml:space="preserve">
     <value>Save</value>
   </data>
@@ -1028,6 +1039,9 @@
   </data>
   <data name="Text_17f32fa1f4b5" xml:space="preserve">
     <value>Find your LocalExile checkout</value>
+  </data>
+  <data name="Text_17ff40df92ec" xml:space="preserve">
+    <value>Preview a valid Path of Building build to enable import.</value>
   </data>
   <data name="Text_180eee2fdf76" xml:space="preserve">
     <value>Frida installed (optional game tools)</value>
@@ -2165,6 +2179,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_30b783c80464" xml:space="preserve">
     <value>Other file…</value>
   </data>
+  <data name="Text_30c78cdce713" xml:space="preserve">
+    <value>Could not load build</value>
+  </data>
   <data name="Text_30cc92d87a1e" xml:space="preserve">
     <value>Monochrome</value>
   </data>
@@ -2288,6 +2305,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3455a18c69a8" xml:space="preserve">
     <value>{0:0.0} of {1:0.0} GB · {2:0} MB/s · {3}</value>
+  </data>
+  <data name="Text_345ebd5ef54a" xml:space="preserve">
+    <value>This account has no existing characters to overwrite. Switch to Create new character.</value>
   </data>
   <data name="Text_348589f30dfd" xml:space="preserve">
     <value>Forgotten. The download tool keeps its own sign-in on this PC until Steam ends it.</value>
@@ -2429,6 +2449,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_37b8ab518ec4" xml:space="preserve">
     <value>Search bases</value>
+  </data>
+  <data name="Text_37eabdb7e63b" xml:space="preserve">
+    <value>Create PoB character</value>
   </data>
   <data name="Text_3803e51fb720" xml:space="preserve">
     <value>Save module choices</value>
@@ -2860,6 +2883,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_41bdda36bc99" xml:space="preserve">
     <value>The LECE bundle is missing required runtime file {0}.</value>
   </data>
+  <data name="Text_41da12b48ceb" xml:space="preserve">
+    <value>Invalid character name</value>
+  </data>
   <data name="Text_41e68f2cdb38" xml:space="preserve">
     <value>Lightning</value>
   </data>
@@ -3135,6 +3161,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4862da00cc97" xml:space="preserve">
     <value>Open log folder</value>
+  </data>
+  <data name="Text_486b6ad257bd" xml:space="preserve">
+    <value>Refuse the import if any item, gem, or passive node cannot be converted, or if the tree version is not 3.29.</value>
   </data>
   <data name="Text_48713a5c63fb" xml:space="preserve">
     <value>Stop playing</value>
@@ -4020,6 +4049,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   <data name="Text_5e72e95aaebe" xml:space="preserve">
     <value>Mod choices apply across all leagues. Saved choices do not confirm live load status.</value>
   </data>
+  <data name="Text_5e7a5bc9d74c" xml:space="preserve">
+    <value>Overwrite existing character</value>
+  </data>
   <data name="Text_5e9647ccdc6e" xml:space="preserve">
     <value>Choose a part of the interface to edit. Light and dark colors are stored separately. Editing a preset creates your Custom scheme.</value>
   </data>
@@ -4265,6 +4297,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   </data>
   <data name="Text_638e249f4a15" xml:space="preserve">
     <value>Filter</value>
+  </data>
+  <data name="Text_63997f036c3b" xml:space="preserve">
+    <value>Ready to back up saves and create new character '{0}' ({1}) on account '{2}'.</value>
   </data>
   <data name="Text_63a1fa7ec176" xml:space="preserve">
     <value>Oldest rates</value>
@@ -4528,6 +4563,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_68a30385dbf5" xml:space="preserve">
     <value>Every color scheme supports Light, Dark and System.</value>
+  </data>
+  <data name="Text_68b49201289a" xml:space="preserve">
+    <value>New character name</value>
   </data>
   <data name="Text_68d50a81934f" xml:space="preserve">
     <value>Semi-strict</value>
@@ -5318,6 +5356,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7c6e4479d407" xml:space="preserve">
     <value>Not shown at character creation</value>
   </data>
+  <data name="Text_7c960c05ed7f" xml:space="preserve">
+    <value>A character named '{0}' already exists. Pick a different name or switch to Overwrite existing character.</value>
+  </data>
   <data name="Text_7ca41615c19b" xml:space="preserve">
     <value>Choose…</value>
   </data>
@@ -5359,6 +5400,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_7d465fb9b931" xml:space="preserve">
     <value>Purple</value>
+  </data>
+  <data name="Text_7d52cb4c8468" xml:space="preserve">
+    <value>Paste a PoB code, link, or load an XML file to preview.</value>
   </data>
   <data name="Text_7d9eb7acb13e" xml:space="preserve">
     <value>Close</value>
@@ -5521,6 +5565,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_81f5df978e9d" xml:space="preserve">
     <value>Stopped. What was downloaded is kept, and the next try goes on from it.</value>
+  </data>
+  <data name="Text_81f849a744cf" xml:space="preserve">
+    <value>Fetching build from URL…</value>
   </data>
   <data name="Text_821acaae8b95" xml:space="preserve">
     <value>Update in place: it needs no extra space, but {0} is removed from this PC.</value>
@@ -5728,6 +5775,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8730d3c2022a" xml:space="preserve">
     <value>Latest</value>
+  </data>
+  <data name="Text_874b6b48bf5f" xml:space="preserve">
+    <value>Enter a valid character name (3-23 letters, digits, _ or -).</value>
   </data>
   <data name="Text_87675db83a32" xml:space="preserve">
     <value>Ingredients</value>
@@ -6932,6 +6982,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a25890814951" xml:space="preserve">
     <value>Stop services before exiting</value>
   </data>
+  <data name="Text_a25b73119e80" xml:space="preserve">
+    <value>Backup &amp; create character</value>
+  </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>MEMORY</value>
   </data>
@@ -7382,6 +7435,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_ac00cc972e64" xml:space="preserve">
     <value>{0}: the value does not match its declaration</value>
   </data>
+  <data name="Text_ac1488c5ec24" xml:space="preserve">
+    <value>Backup &amp; create</value>
+  </data>
   <data name="Text_ac15c0c9a3e0" xml:space="preserve">
     <value>Showing the first 1,000 open PRs. Enter a PR number to fetch another.</value>
   </data>
@@ -7537,6 +7593,11 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_afe3c1947d3b" xml:space="preserve">
     <value>Alliance</value>
+  </data>
+  <data name="Text_affa0d77d45d" xml:space="preserve">
+    <value>Create new Level {0} {1} named '{2}' in {3} on account '{4}'?
+
+Waypoint will create a save backup first, then create the character with all imported gear, flasks, skill gems, passive tree, masteries, tattoos, ascendancy, pantheon, and bandit choice.</value>
   </data>
   <data name="Text_b006f64653aa" xml:space="preserve">
     <value>Import local zip…</value>
@@ -9290,11 +9351,17 @@ Client: {2}</value>
   <data name="Text_d958fa43d8ce" xml:space="preserve">
     <value>Not switched: no backup.</value>
   </data>
+  <data name="Text_d9ce79b7edd5" xml:space="preserve">
+    <value>Register an account in LocalExile first, then click Reload.</value>
+  </data>
   <data name="Text_d9fe67c04cb0" xml:space="preserve">
     <value>Elder</value>
   </data>
   <data name="Text_da12ab901ff9" xml:space="preserve">
     <value>Filtering</value>
+  </data>
+  <data name="Text_da1501bbd547" xml:space="preserve">
+    <value>Paste a Path of Building export code, raw XML, or a pobb.in / poe.ninja / maxroll.gg link</value>
   </data>
   <data name="Text_da38d9a4af9b" xml:space="preserve">
     <value>How many hours away an order catches up on when the player returns. 0: only the current hour's price counts.</value>
@@ -10687,6 +10754,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f9bfa3dc7c8f" xml:space="preserve">
     <value>Discard changes</value>
+  </data>
+  <data name="Text_f9ca3ca273ca" xml:space="preserve">
+    <value>Paste a Path of Building share code, load an XML file (100% offline), or paste a pobb.in / poe.ninja / maxroll.gg link and click Preview build. Importing creates a new character by default after backing up your saves.</value>
   </data>
   <data name="Text_f9ce6b13b19a" xml:space="preserve">
     <value>Primary buttons</value>

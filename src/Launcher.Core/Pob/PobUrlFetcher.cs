@@ -1,11 +1,12 @@
+using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Waypoint.Pob;
 
 /// <summary>
-/// Optional, explicit-only fetcher for supported Path of Building sharing URLs.
-/// Never invoked automatically during offline parsing or previewing.
+/// Fetcher for supported Path of Building sharing URLs.
+/// Invoked automatically by the UI when the user previews a URL; offline share codes and XML files make zero network calls.
 /// </summary>
 public static class PobUrlFetcher
 {
@@ -19,12 +20,22 @@ public static class PobUrlFetcher
         return client;
     }
 
+    /// <summary>Returns true when <paramref name="input"/> looks like an HTTP(S) URL.</summary>
+    public static bool IsUrl(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return false;
+        string s = input.Trim();
+        return Uri.TryCreate(s, UriKind.Absolute, out var uri)
+            && (string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Returns true when <paramref name="input"/> is a supported HTTPS PoB sharing URL.</summary>
     public static bool IsSupportedUrl(string? input) =>
         !string.IsNullOrWhiteSpace(input) && TryResolveRawUrl(input.Trim(), out _, out _);
 
     /// <summary>
-    /// Explicitly downloads a PoB share code from a supported sharing URL
+    /// Downloads a PoB share code from a supported sharing URL
     /// (<c>pobb.in</c>, <c>poe.ninja</c>, <c>maxroll.gg</c>, <c>pob.codes</c>, <c>pastebin.com</c>, <c>poedb.tw</c>).
     /// </summary>
     public static Task<string> FetchAsync(string url, CancellationToken ct = default) =>
@@ -34,35 +45,62 @@ public static class PobUrlFetcher
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
         if (!TryResolveRawUrl(url.Trim(), out Uri? rawUri, out string? error))
-            throw new ArgumentException(error ?? "Unsupported PoB sharing URL.", nameof(url));
+            throw new InvalidOperationException(error ?? "Unsupported PoB sharing URL.");
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, rawUri);
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Failed to fetch PoB code from {rawUri!.Host} (HTTP {(int)response.StatusCode}).");
-
-        if (response.Content.Headers.ContentLength is long declared && declared > PobParser.MaximumCodeCharacters)
-            throw new InvalidDataException("The fetched PoB code exceeds the 2 MiB size limit.");
-
-        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var memory = new MemoryStream();
-        byte[] buffer = new byte[8192];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        HttpResponseMessage response;
+        try
         {
-            if (memory.Length + read > PobParser.MaximumCodeCharacters)
-                throw new InvalidDataException("The fetched PoB code exceeds the 2 MiB size limit.");
-            memory.Write(buffer, 0, read);
+            using var request = new HttpRequestMessage(HttpMethod.Get, rawUri);
+            response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (IsOfflineError(ex))
+        {
+            throw new InvalidOperationException(
+                $"No internet connection (could not reach {rawUri!.Host}). You can still import offline by pasting a PoB share code or loading an XML file.", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException(
+                $"Could not download build from {rawUri!.Host}: {ex.Message}. You can still import offline by pasting a PoB share code or loading an XML file.", ex);
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new InvalidOperationException(
+                $"Timed out reaching {rawUri!.Host}. Check your internet connection, or import offline by pasting a PoB share code or loading an XML file.", ex);
         }
 
-        string text = Encoding.UTF8.GetString(memory.ToArray()).Trim();
-        if (text.Length == 0)
-            throw new InvalidDataException($"The response from {rawUri!.Host} was empty.");
-        if (text.StartsWith("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) ||
-            text.StartsWith("<html", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException($"The URL on {rawUri!.Host} returned a web page instead of a raw PoB export code.");
-        return text;
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Failed to fetch PoB code from {rawUri!.Host} (HTTP {(int)response.StatusCode}).");
+
+            if (response.Content.Headers.ContentLength is long declared && declared > PobParser.MaximumCodeCharacters)
+                throw new InvalidDataException("The fetched PoB code exceeds the 2 MiB size limit.");
+
+            await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var memory = new MemoryStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+            {
+                if (memory.Length + read > PobParser.MaximumCodeCharacters)
+                    throw new InvalidDataException("The fetched PoB code exceeds the 2 MiB size limit.");
+                memory.Write(buffer, 0, read);
+            }
+
+            string text = Encoding.UTF8.GetString(memory.ToArray()).Trim();
+            if (text.Length == 0)
+                throw new InvalidDataException($"The response from {rawUri!.Host} was empty.");
+            if (text.StartsWith("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) ||
+                text.StartsWith("<html", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"The URL on {rawUri!.Host} returned a web page instead of a raw PoB export code.");
+            return text;
+        }
     }
+
+    static bool IsOfflineError(HttpRequestException ex) =>
+        ex.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError
+        || ex.InnerException is SocketException;
 
     internal static bool TryResolveRawUrl(string url, out Uri? rawUri, out string? error)
     {
@@ -94,13 +132,15 @@ public static class PobUrlFetcher
         {
             case "pobb.in":
             {
-                string id = path.EndsWith("/raw", StringComparison.OrdinalIgnoreCase) ? path[..^4] : path;
+                string id = path;
+                if (id.StartsWith("pob/", StringComparison.OrdinalIgnoreCase)) id = id[4..];
+                if (id.EndsWith("/raw", StringComparison.OrdinalIgnoreCase)) id = id[..^4];
                 if (!Regex.IsMatch(id, @"^[A-Za-z0-9_-]+$"))
                 {
                     error = "Invalid pobb.in build URL.";
                     return false;
                 }
-                rawUri = new Uri($"https://pobb.in/{id}/raw");
+                rawUri = new Uri($"https://pobb.in/pob/{id}");
                 return true;
             }
             case "pastebin.com":
@@ -116,19 +156,20 @@ public static class PobUrlFetcher
             }
             case "poe.ninja":
             {
-                var m = Regex.Match(path, @"^pob/([A-Za-z0-9_-]+)(?:/raw)?$", RegexOptions.IgnoreCase);
+                var m = Regex.Match(path, @"^(?:poe1/)?pob/(?:raw/)?([A-Za-z0-9_-]+)(?:/raw)?$", RegexOptions.IgnoreCase);
                 if (m.Success)
                 {
-                    rawUri = new Uri($"https://poe.ninja/pob/raw/{m.Groups[1].Value}");
+                    rawUri = new Uri($"https://poe.ninja/poe1/pob/raw/{m.Groups[1].Value}");
                     return true;
                 }
-                var mRaw = Regex.Match(path, @"^pob/raw/([A-Za-z0-9_-]+)$", RegexOptions.IgnoreCase);
-                if (mRaw.Success)
+                if (path.Contains("/profile/", StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWith("profile/", StringComparison.OrdinalIgnoreCase)
+                    || path.Contains("/character/", StringComparison.OrdinalIgnoreCase))
                 {
-                    rawUri = new Uri($"https://poe.ninja/pob/raw/{mRaw.Groups[1].Value}");
-                    return true;
+                    error = "poe.ninja character profile pages do not allow direct automated export. Open the character page in your browser, click 'Copy PoB code' (or 'Open in PoB'), and paste the share code or poe.ninja/poe1/pob/<id> link here.";
+                    return false;
                 }
-                error = "Unsupported poe.ninja URL format. Use a poe.ninja/pob/<id> link or paste the PoB export code directly.";
+                error = "Unsupported poe.ninja URL format. Use a poe.ninja/poe1/pob/<id> link or paste the PoB export code directly.";
                 return false;
             }
             case "maxroll.gg":
@@ -150,14 +191,16 @@ public static class PobUrlFetcher
             }
             case "pob.codes":
             {
-                string id = path.StartsWith("raw/", StringComparison.OrdinalIgnoreCase) ? path[4..]
-                    : path.EndsWith("/raw", StringComparison.OrdinalIgnoreCase) ? path[..^4] : path;
+                string id = path;
+                if (id.StartsWith("b/", StringComparison.OrdinalIgnoreCase)) id = id[2..];
+                if (id.StartsWith("raw/", StringComparison.OrdinalIgnoreCase)) id = id[4..];
+                if (id.EndsWith("/raw", StringComparison.OrdinalIgnoreCase)) id = id[..^4];
                 if (!Regex.IsMatch(id, @"^[A-Za-z0-9_-]+$"))
                 {
                     error = "Invalid pob.codes URL.";
                     return false;
                 }
-                rawUri = new Uri($"https://pob.codes/{id}/raw");
+                rawUri = new Uri($"https://api.pob.codes/{id}/raw");
                 return true;
             }
             case "poedb.tw":

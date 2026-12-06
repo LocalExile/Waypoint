@@ -9,8 +9,9 @@ using Waypoint.Pob;
 namespace Waypoint;
 
 /// <summary>
-/// Offline Path of Building (PoE 1, 3.29) build importer: previews share codes and XML files completely offline
-/// (with an explicit button to fetch sharing URLs) and applies the build to a character after backing up saves.
+/// Path of Building (PoE 1, 3.29) build importer: previews share codes and XML files completely offline,
+/// automatically fetches supported sharing links when Preview is clicked, and creates a new character by default
+/// (or optionally overwrites an existing one) after backing up saves.
 /// </summary>
 public partial class PobImportWindow : FormWindow
 {
@@ -30,6 +31,11 @@ public partial class PobImportWindow : FormWindow
     readonly Shared _shared;
     PobPreviewResult? _preview;
     CancellationTokenSource? _previewCts;
+    IReadOnlyList<PobAccountInfo> _accounts = [];
+    string? _lastFetchedUrl;
+    string? _lastFetchedCode;
+    bool _userEditedName;
+    bool _settingName;
     bool _busy;
 
     internal PobImportWindow(Shared shared)
@@ -38,12 +44,14 @@ public partial class PobImportWindow : FormWindow
         InitializeComponent();
         Standalone = true;
         ShowInTaskbar = true;
+        ModeCombo.SelectedIndex = 0; // Create new character by default
         _shared.Workspace.Changed += OnWorkspaceChanged;
         _shared.LiveRunning += OnLiveRunning;
         Loaded += (_, _) =>
         {
             KeepOnScreen();
             ReloadCharacters();
+            UpdateModeUi();
             UpdateApplyAvailability();
         };
         Closed += (_, _) =>
@@ -56,19 +64,39 @@ public partial class PobImportWindow : FormWindow
     }
 
     string RepoRoot => Environment.CurrentDirectory;
+    bool IsCreateMode => ModeCombo.SelectedIndex != 1;
 
     void OnWorkspaceChanged() => Dispatcher.BeginInvoke(UpdateApplyAvailability);
     void OnLiveRunning(bool _) => Dispatcher.BeginInvoke(UpdateApplyAvailability);
 
     void SourceChanged(object sender, TextChangedEventArgs e)
     {
-        string text = SourceBox.Text.Trim();
-        FetchUrlButton.IsEnabled = !_busy && PobUrlFetcher.IsSupportedUrl(text);
         if (_preview is not null)
         {
             _preview = null;
             UpdateApplyAvailability();
         }
+    }
+
+    void ModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        UpdateModeUi();
+        UpdateApplyAvailability();
+    }
+
+    void UpdateModeUi()
+    {
+        bool create = IsCreateMode;
+        CreateCharPanel.Visibility = create ? Visibility.Visible : Visibility.Collapsed;
+        OverwriteCharPanel.Visibility = create ? Visibility.Collapsed : Visibility.Visible;
+        ApplyButtonText.Text = create ? L.Text("Backup & create character") : L.Text("Backup & overwrite character");
+    }
+
+    void NewCharNameChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_settingName) _userEditedName = true;
+        UpdateApplyAvailability();
     }
 
     void StrictChanged(object sender, RoutedEventArgs e)
@@ -82,13 +110,15 @@ public partial class PobImportWindow : FormWindow
         _previewCts?.Cancel();
         SourceBox.Clear();
         _preview = null;
+        _lastFetchedUrl = null;
+        _lastFetchedCode = null;
         ItemsList.ItemsSource = null;
         SkillsList.ItemsSource = null;
         IssuesList.ItemsSource = null;
         ItemsTab.Header = L.Text("Items");
         SkillsTab.Header = L.Text("Skills");
         WarningsTab.Header = L.Text("Warnings & errors");
-        SetPreviewBanner(L.Text("Paste a PoB 3.29 code or load an XML file to preview."), "", PackIconKind.InformationOutline, "Shell.Accent");
+        SetPreviewBanner(L.Text("Paste a PoB code, link, or load an XML file to preview."), "", PackIconKind.InformationOutline, "Shell.Accent");
         UpdateApplyAvailability();
     }
 
@@ -112,28 +142,6 @@ public partial class PobImportWindow : FormWindow
         }
     }
 
-    async void FetchUrlClicked(object sender, RoutedEventArgs e)
-    {
-        string url = SourceBox.Text.Trim();
-        if (!PobUrlFetcher.IsSupportedUrl(url)) return;
-        SetBusy(true);
-        SetPreviewBanner(L.Text("Fetching build code…"), url, PackIconKind.CloudDownloadOutline, "Shell.Accent");
-        try
-        {
-            string code = await PobUrlFetcher.FetchAsync(url);
-            if (!IsLoaded) return;
-            SourceBox.Text = code;
-            SetBusy(false);
-            await RunPreviewAsync();
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ArgumentException or InvalidOperationException or InvalidDataException)
-        {
-            if (!IsLoaded) return;
-            SetBusy(false);
-            SetPreviewBanner(L.Text("Could not fetch URL"), ex.Message, PackIconKind.AlertCircleOutline, "Shell.Error");
-        }
-    }
-
     async void PreviewClicked(object sender, RoutedEventArgs e) => await RunPreviewAsync();
 
     async Task RunPreviewAsync()
@@ -141,12 +149,7 @@ public partial class PobImportWindow : FormWindow
         string input = SourceBox.Text.Trim();
         if (input.Length == 0)
         {
-            SetPreviewBanner(L.Text("Paste a PoB 3.29 code or load an XML file to preview."), "", PackIconKind.InformationOutline, "Shell.Accent");
-            return;
-        }
-        if (PobUrlFetcher.IsSupportedUrl(input))
-        {
-            SetPreviewBanner(L.Text("Sharing link detected"), L.Text("Click Fetch URL to download this build code, or paste an offline share code / XML directly."), PackIconKind.LinkVariant, "Shell.Warning");
+            SetPreviewBanner(L.Text("Paste a PoB code, link, or load an XML file to preview."), "", PackIconKind.InformationOutline, "Shell.Accent");
             return;
         }
 
@@ -157,16 +160,44 @@ public partial class PobImportWindow : FormWindow
         string root = RepoRoot;
 
         SetBusy(true);
-        SetPreviewBanner(L.Text("Analyzing build offline…"), "", PackIconKind.ProgressClock, "Shell.Accent");
         try
         {
-            var result = await Task.Run(() => PobBuildImporter.Preview(input, root, strict, cts.Token), cts.Token);
+            string buildInput = input;
+            if (PobUrlFetcher.IsUrl(input))
+            {
+                if (string.Equals(input, _lastFetchedUrl, StringComparison.Ordinal) && _lastFetchedCode is not null)
+                {
+                    buildInput = _lastFetchedCode;
+                }
+                else
+                {
+                    SetPreviewBanner(L.Text("Fetching build from URL…"), input, PackIconKind.CloudDownloadOutline, "Shell.Accent");
+                    buildInput = await PobUrlFetcher.FetchAsync(input, cts.Token);
+                    if (cts.IsCancellationRequested || !IsLoaded) return;
+                    _lastFetchedUrl = input;
+                    _lastFetchedCode = buildInput;
+                }
+            }
+
+            SetPreviewBanner(L.Text("Analyzing build offline…"), "", PackIconKind.ProgressClock, "Shell.Accent");
+            var result = await Task.Run(() => PobBuildImporter.Preview(buildInput, root, strict, cts.Token), cts.Token);
             if (cts.IsCancellationRequested || !IsLoaded) return;
             _preview = result;
             ShowPreview(result);
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (Exception ex) when (ex is HttpRequestException or ArgumentException or InvalidOperationException or InvalidDataException)
+        {
+            if (!IsLoaded) return;
+            _preview = null;
+            ItemsList.ItemsSource = null;
+            SkillsList.ItemsSource = null;
+            IssuesList.ItemsSource = new[] { new IssueRow(ex.Message, PackIconKind.AlertCircleOutline, ResourceBrush("Shell.Error")) };
+            WarningsTab.Header = L.Text("Warnings & errors ({0})", 1);
+            PreviewTabs.SelectedItem = WarningsTab;
+            SetPreviewBanner(L.Text("Could not load build"), ex.Message, PackIconKind.AlertCircleOutline, "Shell.Error");
         }
         catch (Exception ex)
         {
@@ -231,6 +262,9 @@ public partial class PobImportWindow : FormWindow
             return;
         }
 
+        if (!_userEditedName || string.IsNullOrWhiteSpace(NewCharNameBox.Text))
+            SuggestCharacterName(result);
+
         string role = string.IsNullOrWhiteSpace(result.Ascendancy) ? result.Class : $"{result.Class} ({result.Ascendancy})";
         if (!string.IsNullOrWhiteSpace(result.Bloodline)) role += $" / {result.Bloodline}";
         string headline = L.Text("Level {0} {1}", result.Level, role);
@@ -253,6 +287,25 @@ public partial class PobImportWindow : FormWindow
             result.Warnings.Count > 0 ? "Shell.Warning" : "Shell.Success");
     }
 
+    void SuggestCharacterName(PobPreviewResult result)
+    {
+        string raw = string.IsNullOrWhiteSpace(result.Ascendancy) ? result.Class : result.Ascendancy;
+        string clean = new([.. raw.Where(char.IsLetterOrDigit)]);
+        if (clean.Length == 0) clean = "Build";
+        string baseName = $"PoB_{clean}";
+        if (baseName.Length > 20) baseName = baseName[..20];
+
+        var existing = _accounts.SelectMany(a => a.Characters).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string candidate = baseName;
+        for (int n = 2; existing.Contains(candidate) && n < 1000; n++)
+            candidate = $"{baseName}_{n}";
+
+        _settingName = true;
+        NewCharNameBox.Text = candidate;
+        _settingName = false;
+        _userEditedName = false;
+    }
+
     void ReloadCharactersClicked(object sender, RoutedEventArgs e)
     {
         ReloadCharacters();
@@ -263,17 +316,24 @@ public partial class PobImportWindow : FormWindow
     {
         string? prevAcc = (AccountCombo.SelectedItem as PobAccountInfo)?.Name;
         string? prevChar = (CharacterCombo.SelectedItem as CharacterChoice)?.Info.Name;
+        string? prevLeague = LeagueCombo.SelectedItem as string;
         try
         {
-            var accounts = PobSaveApplier.ListAccountsAndCharacters(RepoRoot);
-            AccountCombo.ItemsSource = accounts;
-            var pickedAcc = accounts.FirstOrDefault(a => string.Equals(a.Name, prevAcc, StringComparison.OrdinalIgnoreCase))
-                ?? accounts.FirstOrDefault();
+            _accounts = PobSaveApplier.ListAccountsAndCharacters(RepoRoot);
+            AccountCombo.ItemsSource = _accounts;
+            var pickedAcc = _accounts.FirstOrDefault(a => string.Equals(a.Name, prevAcc, StringComparison.OrdinalIgnoreCase))
+                ?? _accounts.FirstOrDefault();
             AccountCombo.SelectedItem = pickedAcc;
             PopulateCharacters(pickedAcc, prevChar);
+
+            var leagues = PobSaveApplier.ListLeagues(RepoRoot);
+            LeagueCombo.ItemsSource = leagues;
+            LeagueCombo.SelectedItem = leagues.FirstOrDefault(l => string.Equals(l, prevLeague, StringComparison.OrdinalIgnoreCase))
+                ?? leagues.FirstOrDefault();
         }
         catch (Exception ex)
         {
+            _accounts = [];
             AccountCombo.ItemsSource = null;
             CharacterCombo.ItemsSource = null;
             SetApplyStatus(L.Text("Could not read save database: {0}", ex.Message), PackIconKind.AlertCircleOutline, "Shell.Error");
@@ -328,7 +388,6 @@ public partial class PobImportWindow : FormWindow
     void UpdateApplyAvailability()
     {
         var acc = AccountCombo.SelectedItem as PobAccountInfo;
-        var ch = (CharacterCombo.SelectedItem as CharacterChoice)?.Info;
         bool hasPreview = _preview is { Success: true, PreparedBuild: not null };
 
         if (!AreServicesStopped(out string stopReason))
@@ -337,22 +396,53 @@ public partial class PobImportWindow : FormWindow
             SetApplyStatus(stopReason, PackIconKind.AlertOutline, "Shell.Warning");
             return;
         }
-        if (acc is null || ch is null)
+        if (acc is null)
         {
             ApplyButton.IsEnabled = false;
-            SetApplyStatus(L.Text("Create a character in LocalExile first, then click Reload."), PackIconKind.InformationOutline, "Shell.TextSecondary");
+            SetApplyStatus(L.Text("Register an account in LocalExile first, then click Reload."), PackIconKind.InformationOutline, "Shell.TextSecondary");
+            return;
+        }
+        if (!hasPreview)
+        {
+            ApplyButton.IsEnabled = false;
+            SetApplyStatus(L.Text("Preview a valid Path of Building build to enable import."), PackIconKind.InformationOutline, "Shell.TextSecondary");
+            return;
+        }
+
+        if (IsCreateMode)
+        {
+            string newName = NewCharNameBox.Text.Trim();
+            if (!PobSaveApplier.IsValidCharacterName(newName, out string? nameError))
+            {
+                ApplyButton.IsEnabled = false;
+                SetApplyStatus(nameError ?? L.Text("Enter a valid character name (3-23 letters, digits, _ or -)."), PackIconKind.InformationOutline, "Shell.TextSecondary");
+                return;
+            }
+            if (_accounts.SelectMany(a => a.Characters).Any(c => string.Equals(c.Name, newName, StringComparison.OrdinalIgnoreCase)))
+            {
+                ApplyButton.IsEnabled = false;
+                SetApplyStatus(L.Text("A character named '{0}' already exists. Pick a different name or switch to Overwrite existing character.", newName), PackIconKind.AlertOutline, "Shell.Warning");
+                return;
+            }
+            string league = LeagueCombo.SelectedItem as string ?? "Standard";
+            ApplyButton.IsEnabled = !_busy;
+            SetApplyStatus(
+                L.Text("Ready to back up saves and create new character '{0}' ({1}) on account '{2}'.", newName, league, acc.Name),
+                PackIconKind.CheckCircleOutline, "Shell.Success");
+            return;
+        }
+
+        var ch = (CharacterCombo.SelectedItem as CharacterChoice)?.Info;
+        if (ch is null)
+        {
+            ApplyButton.IsEnabled = false;
+            SetApplyStatus(L.Text("This account has no existing characters to overwrite. Switch to Create new character."), PackIconKind.InformationOutline, "Shell.TextSecondary");
             return;
         }
         if (ch.IsHardcoreDead)
         {
             ApplyButton.IsEnabled = false;
             SetApplyStatus(L.Text("Cannot import into a dead Hardcore character."), PackIconKind.AlertCircleOutline, "Shell.Error");
-            return;
-        }
-        if (!hasPreview)
-        {
-            ApplyButton.IsEnabled = false;
-            SetApplyStatus(L.Text("Preview a valid Path of Building 3.29 build to enable import."), PackIconKind.InformationOutline, "Shell.TextSecondary");
             return;
         }
         ApplyButton.IsEnabled = !_busy;
@@ -364,22 +454,42 @@ public partial class PobImportWindow : FormWindow
     async void ApplyClicked(object sender, RoutedEventArgs e)
     {
         if (_preview is not { Success: true, PreparedBuild: { } prepared }) return;
-        if (AccountCombo.SelectedItem is not PobAccountInfo account || CharacterCombo.SelectedItem is not CharacterChoice { Info: var character }) return;
-        if (character.IsHardcoreDead) return;
+        if (AccountCombo.SelectedItem is not PobAccountInfo account) return;
         if (!AreServicesStopped(out string stopReason))
         {
             Dialog.Tell(this, DialogKind.Warning, L.Text("Cannot import right now"), stopReason);
             return;
         }
 
-        string confirmText = L.Text(
-            "Import Level {0} {1} into {2} ({3})?\n\nWaypoint will create a backup first. Equipped gear, flasks, sockets/gems, passive tree, masteries, tattoos, ascendancy, pantheon, and bandit choice will be replaced. Your backpack (MainInventory), waypoints, quests, gold, and Atlas progress will be preserved.",
-            prepared.Level,
-            string.IsNullOrWhiteSpace(prepared.AscendancyName) ? prepared.Class.ToString() : $"{prepared.Class} / {prepared.AscendancyName}",
-            character.Name,
-            account.Name);
-        if (!Dialog.Ask(this, DialogKind.Warning, L.Text("Import PoB build into character"), confirmText, L.Text("Backup & import"), L.Text("Cancel"), cancelByDefault: true))
-            return;
+        bool create = IsCreateMode;
+        string targetCharName;
+        string targetLeague = LeagueCombo.SelectedItem as string ?? "Standard";
+        string roleLabel = string.IsNullOrWhiteSpace(prepared.AscendancyName) ? prepared.Class.ToString() : $"{prepared.Class} / {prepared.AscendancyName}";
+
+        if (create)
+        {
+            targetCharName = NewCharNameBox.Text.Trim();
+            if (!PobSaveApplier.IsValidCharacterName(targetCharName, out string? nameError))
+            {
+                Dialog.Tell(this, DialogKind.Warning, L.Text("Invalid character name"), nameError ?? "");
+                return;
+            }
+            string confirmText = L.Text(
+                "Create new Level {0} {1} named '{2}' in {3} on account '{4}'?\n\nWaypoint will create a save backup first, then create the character with all imported gear, flasks, skill gems, passive tree, masteries, tattoos, ascendancy, pantheon, and bandit choice.",
+                prepared.Level, roleLabel, targetCharName, targetLeague, account.Name);
+            if (!Dialog.Ask(this, DialogKind.Question, L.Text("Create PoB character"), confirmText, L.Text("Backup & create"), L.Text("Cancel")))
+                return;
+        }
+        else
+        {
+            if (CharacterCombo.SelectedItem is not CharacterChoice { Info: var character } || character.IsHardcoreDead) return;
+            targetCharName = character.Name;
+            string confirmText = L.Text(
+                "Import Level {0} {1} into {2} ({3})?\n\nWaypoint will create a backup first. Equipped gear, flasks, sockets/gems, passive tree, masteries, tattoos, ascendancy, pantheon, and bandit choice will be replaced. Your backpack (MainInventory), waypoints, quests, gold, and Atlas progress will be preserved.",
+                prepared.Level, roleLabel, character.Name, account.Name);
+            if (!Dialog.Ask(this, DialogKind.Warning, L.Text("Import PoB build into character"), confirmText, L.Text("Backup & import"), L.Text("Cancel"), cancelByDefault: true))
+                return;
+        }
 
         SetBusy(true);
         try
@@ -389,7 +499,6 @@ public partial class PobImportWindow : FormWindow
             string root = RepoRoot;
             if (backup is not { Ok: true })
             {
-                // Pure-C# offline SQLite backup fallback when Python/bridge backup is unavailable.
                 string fallbackDir = Path.Combine(root, "data", "backups", $"pob-import-{DateTime.UtcNow:yyyyMMdd-HHmmss}");
                 await Task.Run(() => PobSaveApplier.CreateSqliteBackup(root, fallbackDir));
             }
@@ -405,7 +514,9 @@ public partial class PobImportWindow : FormWindow
                     applyError = L.Text("The game or a LocalExile server started before the import could run. Stop them and try again.");
                     return;
                 }
-                applyResult = await Task.Run(() => PobSaveApplier.Apply(root, account.Name, character.Name, prepared));
+                applyResult = await Task.Run(() => create
+                    ? PobSaveApplier.CreateAndApply(root, account.Name, targetCharName, targetLeague, prepared)
+                    : PobSaveApplier.Apply(root, account.Name, targetCharName, prepared));
             });
 
             if (!IsLoaded) return;
@@ -428,12 +539,13 @@ public partial class PobImportWindow : FormWindow
                 return;
             }
 
-            _shared.Logs.Write($"PoB import applied to {account.Name}/{character.Name}: {prepared.Summary}", Severity.Info);
+            _shared.Logs.Write($"PoB import applied to {account.Name}/{targetCharName}: {prepared.Summary}", Severity.Info);
             ReloadCharacters();
+            if (create && _preview is not null) SuggestCharacterName(_preview);
             await _shared.Workspace.ReadAccountsAsync();
             SetApplyStatus(applyResult.Message, PackIconKind.CheckCircleOutline, "Shell.Success");
             Dialog.Tell(this, DialogKind.Info, L.Text("Build imported"),
-                L.Text("{0}\n\nYour previous character state was backed up before applying. Start the servers and log in to play.", applyResult.Message));
+                L.Text("{0}\n\nYour saves were backed up before applying. Start the servers and log in to play.", applyResult.Message));
         }
         catch (Exception ex)
         {
@@ -460,7 +572,7 @@ public partial class PobImportWindow : FormWindow
         ClearButton.IsEnabled = !busy;
         StrictBox.IsEnabled = !busy;
         ReloadCharsButton.IsEnabled = !busy;
-        FetchUrlButton.IsEnabled = !busy && PobUrlFetcher.IsSupportedUrl(SourceBox.Text.Trim());
+        ModeCombo.IsEnabled = !busy;
         if (busy) ApplyButton.IsEnabled = false;
     }
 

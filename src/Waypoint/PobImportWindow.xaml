@@ -3,12 +3,12 @@
               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
               xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
               xmlns:l="clr-namespace:Waypoint"
-              Title="{l:Loc 'Path of Building importer'}" Width="980" Height="740" MinWidth="740" MinHeight="560"
+              Title="{l:Loc 'Path of Building importer'}" Width="1000" Height="760" MinWidth="760" MinHeight="580"
               WindowStartupLocation="CenterScreen">
     <DockPanel Margin="20,12,20,16">
         <!-- Top guidance -->
         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10"
-                   Text="{l:Loc 'Import a Path of Building 3.29 build completely offline from a share code or XML file, or click Fetch URL for a sharing link. Preview works anytime; applying updates your character offline after backing up your saves.'}" />
+                   Text="{l:Loc 'Paste a Path of Building share code, load an XML file (100% offline), or paste a pobb.in / poe.ninja / maxroll.gg link and click Preview build. Importing creates a new character by default after backing up your saves.'}" />
 
         <!-- Bottom target character & apply bar -->
         <Border DockPanel.Dock="Bottom" Margin="0,12,0,0" Padding="14,12" CornerRadius="8" BorderThickness="1"
@@ -19,17 +19,35 @@
                             Click="ApplyClicked" IsEnabled="False" Margin="12,0,0,0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <md:PackIcon Kind="DatabaseImportOutline" Margin="0,0,6,0" VerticalAlignment="Center" />
-                            <TextBlock Text="{l:Loc 'Backup &amp; import into character'}" />
+                            <TextBlock x:Name="ApplyButtonText" Text="{l:Loc 'Backup &amp; create character'}" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="ReloadCharsButton" DockPanel.Dock="Right" Click="ReloadCharactersClicked"
                             Margin="8,0,0,0" VerticalAlignment="Center" Content="{l:Loc 'Reload'}" />
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ComboBox x:Name="ModeCombo" Width="195" Margin="0,0,12,0" SelectionChanged="ModeChanged">
+                            <ComboBoxItem Content="{l:Loc 'Create new character'}" />
+                            <ComboBoxItem Content="{l:Loc 'Overwrite existing character'}" />
+                        </ComboBox>
                         <TextBlock Text="{l:Loc 'Account'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
-                        <ComboBox x:Name="AccountCombo" Width="170" Margin="0,0,14,0" DisplayMemberPath="Name"
+                        <ComboBox x:Name="AccountCombo" Width="145" Margin="0,0,12,0" DisplayMemberPath="Name"
                                   SelectionChanged="AccountChanged" />
-                        <TextBlock Text="{l:Loc 'Character'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
-                        <ComboBox x:Name="CharacterCombo" Width="250" SelectionChanged="CharacterChanged" />
+
+                        <!-- Create new character inputs (default) -->
+                        <StackPanel x:Name="CreateCharPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{l:Loc 'Name'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                            <TextBox x:Name="NewCharNameBox" Width="155" Margin="0,0,12,0" MaxLength="23"
+                                     TextChanged="NewCharNameChanged" VerticalContentAlignment="Center"
+                                     md:HintAssist.Hint="{l:Loc 'New character name'}" />
+                            <TextBlock Text="{l:Loc 'League'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                            <ComboBox x:Name="LeagueCombo" Width="135" />
+                        </StackPanel>
+
+                        <!-- Overwrite existing character selector (optional) -->
+                        <StackPanel x:Name="OverwriteCharPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock Text="{l:Loc 'Character'}" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold" />
+                            <ComboBox x:Name="CharacterCombo" Width="260" SelectionChanged="CharacterChanged" />
+                        </StackPanel>
                     </WrapPanel>
                 </DockPanel>
                 <DockPanel Margin="0,8,0,0">
@@ -54,10 +72,9 @@
             <DockPanel Grid.Row="0" Margin="0,0,0,6">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <CheckBox x:Name="StrictBox" Content="{l:Loc 'Strict mode'}" VerticalAlignment="Center" Margin="0,0,12,0"
-                              ToolTip="{l:Loc 'Refuse the import if any item, gem, or passive node cannot be converted.'}"
+                              ToolTip="{l:Loc 'Refuse the import if any item, gem, or passive node cannot be converted, or if the tree version is not 3.29.'}"
                               Checked="StrictChanged" Unchecked="StrictChanged" />
                     <Button x:Name="LoadFileButton" Click="LoadFileClicked" Margin="0,0,8,0" Content="{l:Loc 'Load XML file…'}" />
-                    <Button x:Name="FetchUrlButton" Click="FetchUrlClicked" Margin="0,0,8,0" IsEnabled="False" Content="{l:Loc 'Fetch URL'}" />
                     <Button x:Name="ClearButton" Click="ClearClicked" Margin="0,0,8,0" Content="{l:Loc 'Clear'}" />
                     <Button x:Name="PreviewButton" Style="{StaticResource Shell.PrimaryButton}" Click="PreviewClicked" Content="{l:Loc 'Preview build'}" />
                 </StackPanel>
@@ -69,7 +86,7 @@
             <TextBox x:Name="SourceBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Top"
                      TextChanged="SourceChanged" Style="{StaticResource MaterialDesignOutlinedTextBox}" Padding="8"
-                     md:HintAssist.Hint="{l:Loc 'Paste a Path of Building 3.29 export code, raw XML, or a pobb.in / poe.ninja / maxroll.gg link'}" />
+                     md:HintAssist.Hint="{l:Loc 'Paste a Path of Building export code, raw XML, or a pobb.in / poe.ninja / maxroll.gg link'}" />
 
             <!-- Summary banner -->
             <Border Grid.Row="2" Margin="0,12,0,8" Padding="12,10" CornerRadius="6" BorderThickness="1"
@@ -80,7 +97,7 @@
                                  Foreground="{DynamicResource Shell.Accent}" />
                     <StackPanel>
                         <TextBlock x:Name="BuildHeadline" FontSize="14" FontWeight="SemiBold"
-                                   Text="{l:Loc 'Paste a PoB 3.29 code or load an XML file to preview.'}" />
+                                   Text="{l:Loc 'Paste a PoB code, link, or load an XML file to preview.'}" />
                         <TextBlock x:Name="BuildDetails" Style="{StaticResource Shell.Secondary}" Margin="0,3,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </DockPanel>

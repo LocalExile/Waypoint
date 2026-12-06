@@ -150,11 +150,19 @@
   <data name="Text_030d3f415374" xml:space="preserve">
     <value>备份包含的内容</value>
   </data>
+  <data name="Text_030ebe540e1b" xml:space="preserve">
+    <value>{0}
+
+应用前已备份您的存档。启动服务器并登录即可游玩。</value>
+  </data>
   <data name="Text_032ef1a0c2a1" xml:space="preserve">
     <value>Client/Game.exe：PathOfExile.exe（Steam 版为 PathOfExileSteam.exe）的副本</value>
   </data>
   <data name="Text_03341d673f63" xml:space="preserve">
     <value>{0}：此联赛系列未定义相应变体，该选项不可用。</value>
+  </data>
+  <data name="Text_0339a870300f" xml:space="preserve">
+    <value>备份并覆盖角色</value>
   </data>
   <data name="Text_035485f7a61d" xml:space="preserve">
     <value>已固定：</value>
@@ -894,6 +902,9 @@
   <data name="Text_14e4872ee88d" xml:space="preserve">
     <value>正在构建客户端…</value>
   </data>
+  <data name="Text_14f31cbbaee6" xml:space="preserve">
+    <value>创建新角色</value>
+  </data>
   <data name="Text_1509f561f241" xml:space="preserve">
     <value>保存</value>
   </data>
@@ -1028,6 +1039,9 @@
   </data>
   <data name="Text_17f32fa1f4b5" xml:space="preserve">
     <value>查找你的 LocalExile 源码副本</value>
+  </data>
+  <data name="Text_17ff40df92ec" xml:space="preserve">
+    <value>请先预览有效的 Path of Building 构筑以启用导入。</value>
   </data>
   <data name="Text_180eee2fdf76" xml:space="preserve">
     <value>Frida 已安装（可选游戏工具）</value>
@@ -2165,6 +2179,9 @@
   <data name="Text_30b783c80464" xml:space="preserve">
     <value>其他文件…</value>
   </data>
+  <data name="Text_30c78cdce713" xml:space="preserve">
+    <value>无法加载构筑</value>
+  </data>
   <data name="Text_30cc92d87a1e" xml:space="preserve">
     <value>单色</value>
   </data>
@@ -2288,6 +2305,9 @@
   </data>
   <data name="Text_3455a18c69a8" xml:space="preserve">
     <value>{0:0.0} / {1:0.0} GB · {2:0} MB/s · {3}</value>
+  </data>
+  <data name="Text_345ebd5ef54a" xml:space="preserve">
+    <value>此账号下没有可覆盖的已有角色。请切换为“创建新角色”。</value>
   </data>
   <data name="Text_348589f30dfd" xml:space="preserve">
     <value>已忘记。下载工具会在这台电脑上保留它自己的登录状态，直到 Steam 将其终止。</value>
@@ -2429,6 +2449,9 @@
   </data>
   <data name="Text_37b8ab518ec4" xml:space="preserve">
     <value>搜索基础类型</value>
+  </data>
+  <data name="Text_37eabdb7e63b" xml:space="preserve">
+    <value>创建 PoB 角色</value>
   </data>
   <data name="Text_3803e51fb720" xml:space="preserve">
     <value>保存模块选择</value>
@@ -2860,6 +2883,9 @@
   <data name="Text_41bdda36bc99" xml:space="preserve">
     <value>LECE 套件缺少必需的运行时文件 {0}。</value>
   </data>
+  <data name="Text_41da12b48ceb" xml:space="preserve">
+    <value>无效的角色名称</value>
+  </data>
   <data name="Text_41e68f2cdb38" xml:space="preserve">
     <value>闪电</value>
   </data>
@@ -3135,6 +3161,9 @@
   </data>
   <data name="Text_4862da00cc97" xml:space="preserve">
     <value>打开日志文件夹</value>
+  </data>
+  <data name="Text_486b6ad257bd" xml:space="preserve">
+    <value>若有任何物品、技能宝石或天赋节点无法转换，或天赋树版本不是 3.29，则拒绝导入。</value>
   </data>
   <data name="Text_48713a5c63fb" xml:space="preserve">
     <value>停止游戏</value>
@@ -4020,6 +4049,9 @@
   <data name="Text_5e72e95aaebe" xml:space="preserve">
     <value>模组选择适用于所有赛季。已保存的选项不代表实际加载状态。</value>
   </data>
+  <data name="Text_5e7a5bc9d74c" xml:space="preserve">
+    <value>覆盖已有角色</value>
+  </data>
   <data name="Text_5e9647ccdc6e" xml:space="preserve">
     <value>选择要编辑的界面部分。浅色和深色的颜色分开保存。编辑预设方案会创建你的“自定义”方案。</value>
   </data>
@@ -4265,6 +4297,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_638e249f4a15" xml:space="preserve">
     <value>筛选</value>
+  </data>
+  <data name="Text_63997f036c3b" xml:space="preserve">
+    <value>已准备就绪：将备份存档并在账号“{2}”下创建新角色“{0}”（{1}）。</value>
   </data>
   <data name="Text_63a1fa7ec176" xml:space="preserve">
     <value>最长报价时效</value>
@@ -4528,6 +4563,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_68a30385dbf5" xml:space="preserve">
     <value>每种配色方案都支持“浅色”“深色”和“跟随系统”。</value>
+  </data>
+  <data name="Text_68b49201289a" xml:space="preserve">
+    <value>新角色名称</value>
   </data>
   <data name="Text_68d50a81934f" xml:space="preserve">
     <value>半严格</value>
@@ -5318,6 +5356,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7c6e4479d407" xml:space="preserve">
     <value>角色创建时不显示</value>
   </data>
+  <data name="Text_7c960c05ed7f" xml:space="preserve">
+    <value>名为“{0}”的角色已存在。请更换名称或切换为“覆盖已有角色”。</value>
+  </data>
   <data name="Text_7ca41615c19b" xml:space="preserve">
     <value>选择…</value>
   </data>
@@ -5359,6 +5400,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_7d465fb9b931" xml:space="preserve">
     <value>紫色</value>
+  </data>
+  <data name="Text_7d52cb4c8468" xml:space="preserve">
+    <value>粘贴 PoB 代码、链接或加载 XML 文件以预览。</value>
   </data>
   <data name="Text_7d9eb7acb13e" xml:space="preserve">
     <value>关闭</value>
@@ -5521,6 +5565,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_81f5df978e9d" xml:space="preserve">
     <value>已停止。已下载的内容会保留，下次将从这里继续。</value>
+  </data>
+  <data name="Text_81f849a744cf" xml:space="preserve">
+    <value>正在从链接获取构筑…</value>
   </data>
   <data name="Text_821acaae8b95" xml:space="preserve">
     <value>原地更新：不需要额外空间，但 {0} 会从这台电脑上移除。</value>
@@ -5728,6 +5775,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_8730d3c2022a" xml:space="preserve">
     <value>最新版</value>
+  </data>
+  <data name="Text_874b6b48bf5f" xml:space="preserve">
+    <value>请输入有效的角色名称（3-23 个字母、数字、_ 或 -）。</value>
   </data>
   <data name="Text_87675db83a32" xml:space="preserve">
     <value>材料</value>
@@ -6932,6 +6982,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a25890814951" xml:space="preserve">
     <value>退出前停止服务</value>
   </data>
+  <data name="Text_a25b73119e80" xml:space="preserve">
+    <value>备份并创建角色</value>
+  </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>内存</value>
   </data>
@@ -7382,6 +7435,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_ac00cc972e64" xml:space="preserve">
     <value>{0}：值不符合设置声明</value>
   </data>
+  <data name="Text_ac1488c5ec24" xml:space="preserve">
+    <value>备份并创建</value>
+  </data>
   <data name="Text_ac15c0c9a3e0" xml:space="preserve">
     <value>显示前 1000 个打开的 PR。输入 PR 编号以获取其他 PR。</value>
   </data>
@@ -7537,6 +7593,11 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_afe3c1947d3b" xml:space="preserve">
     <value>联盟</value>
+  </data>
+  <data name="Text_affa0d77d45d" xml:space="preserve">
+    <value>要在账号“{4}”的 {3} 赛季中创建名为“{2}”的 {0} 级 {1} 新角色吗？
+
+Waypoint 会先创建存档备份，然后创建包含全部导入装备、药剂、技能宝石、天赋树、专精、纹身、升华、万神殿和盗贼选择的角色。</value>
   </data>
   <data name="Text_b006f64653aa" xml:space="preserve">
     <value>导入本地 zip…</value>
@@ -9290,11 +9351,17 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d958fa43d8ce" xml:space="preserve">
     <value>未切换：没有备份。</value>
   </data>
+  <data name="Text_d9ce79b7edd5" xml:space="preserve">
+    <value>请先在 LocalExile 中注册账号，然后点击“重新加载”。</value>
+  </data>
   <data name="Text_d9fe67c04cb0" xml:space="preserve">
     <value>异界尊师</value>
   </data>
   <data name="Text_da12ab901ff9" xml:space="preserve">
     <value>筛选</value>
+  </data>
+  <data name="Text_da1501bbd547" xml:space="preserve">
+    <value>粘贴 Path of Building 导出代码、原始 XML 或 pobb.in / poe.ninja / maxroll.gg 链接</value>
   </data>
   <data name="Text_da38d9a4af9b" xml:space="preserve">
     <value>玩家返回时可补算离线期间多少小时的订单成交。0 表示只使用当前一小时的价格。</value>
@@ -10687,6 +10754,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f9bfa3dc7c8f" xml:space="preserve">
     <value>放弃更改</value>
+  </data>
+  <data name="Text_f9ca3ca273ca" xml:space="preserve">
+    <value>粘贴 Path of Building 分享代码、加载 XML 文件（完全离线），或粘贴 pobb.in / poe.ninja / maxroll.gg 链接后点击“预览构筑”。默认会在备份存档后创建新角色。</value>
   </data>
   <data name="Text_f9ce6b13b19a" xml:space="preserve">
     <value>主要按钮</value>

@@ -44,13 +44,21 @@ public static class PobBuildImporter
 
         ct.ThrowIfCancellationRequested();
 
-        // Enforce 3.29 passive tree version (e.g. 3_29, 3_29_ruthless, 3.29).
+        var warnings = new List<string>();
+        var errors = new List<string>();
+
+        // In strict mode, enforce 3.29 passive tree version; in normal mode, warn and convert every node/item that matches 3.29.
         if (build.Tree.Version is { Length: > 0 } treeVersion && !IsSupportedTreeVersion(treeVersion))
         {
-            return Failure(
-                $"This build uses passive tree version '{treeVersion}', which is not compatible with LocalExile 3.29. " +
-                "Please switch the passive tree version to 3.29 in Path of Building (Manage Trees -> Convert to 3.29) and re-export.",
-                build);
+            if (strict)
+            {
+                return Failure(
+                    $"This build uses passive tree version '{treeVersion}', which does not match LocalExile 3.29. " +
+                    "Switch the passive tree version to 3.29 in Path of Building or turn off Strict mode to import compatible nodes and items.",
+                    build);
+            }
+            warnings.Add(
+                $"This build uses passive tree version '{treeVersion}' (LocalExile runs 3.29). Any passive nodes, masteries, or items changed between versions will be skipped and listed below.");
         }
 
         PobDataContext ctx;
@@ -62,9 +70,6 @@ public static class PobBuildImporter
         {
             return Failure($"Failed to open game data: {ex.Message}", build);
         }
-
-        var warnings = new List<string>();
-        var errors = new List<string>();
 
         try
         {
