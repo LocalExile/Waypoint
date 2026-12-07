@@ -52,7 +52,9 @@ public partial class AccountsTab : UserControl
         var (inventory, problem) = await _shared.Workspace.ReadAccountsAsync();
         if (inventory is null)
         {
+            _inventory = null;
             Say(Explain(problem ?? ""), true);
+            ShowAccess();
             return;
         }
         _inventory = inventory;

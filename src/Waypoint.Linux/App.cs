@@ -193,6 +193,8 @@ static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (SqliteHelperCli.TryRun(args) is { } helperExit) return helperExit;
+        RuntimeClient.RegisterCurrentProcessHelper();
         // Until the folder exists its path reads as empty, and the settings would land in the working directory: a machine
         // with no ~/.local/share would never remember its checkout.
         _ = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create);

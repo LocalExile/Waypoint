@@ -2,6 +2,9 @@ using System.Diagnostics;
 using System.Text.Json;
 using Launcher.Core;
 
+if (SqliteHelperCli.TryRun(args) is { } helperExit) return helperExit;
+RuntimeClient.RegisterCurrentProcessHelper();
+
 var client = new RuntimeClient();
 if (OperatingSystem.IsWindows() && args.Length == 2 && args[0] == "--instance-host")
 {

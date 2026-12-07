@@ -136,10 +136,60 @@ function Get-SavePaths {
     if ($script:earlierSavePath) { $paths += $script:earlierSavePath }
     foreach ($path in $paths) { foreach ($suffix in @('','-wal','-shm')) { $path + $suffix } }
 }
-# Copies save files with the online backup (SaveBackup.py), all in one consistent read. $files: @{ Name; Path } each.
+# Waypoint's own .NET executable (--waypoint-helper) runs SQLite backups, empty DB creation and account
+# operations natively without requiring Python. Standalone adapter invocations fall back to Python when unset.
+function Get-WaypointHelper {
+    if (-not $env:WAYPOINT_HELPER -or -not (Test-Path -LiteralPath $env:WAYPOINT_HELPER -PathType Leaf)) { return $null }
+    $prefix = @()
+    if ($env:WAYPOINT_HELPER_PREFIX) { $prefix = @($env:WAYPOINT_HELPER_PREFIX) }
+    return @{ Exe=$env:WAYPOINT_HELPER; Prefix=$prefix }
+}
+function Quote-NativeArg([string]$arg) {
+    if ($arg.Length -eq 0) { return '""' }
+    if ($arg -notmatch '[\s"]') { return $arg }
+    $escaped = [regex]::Replace($arg, '(\\*)"', '$1$1\"')
+    $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
+    return '"' + $escaped + '"'
+}
+# Starts the native helper with redirected pipes so a WinExe (Waypoint.exe) always blocks until exit and returns stdout/exit code.
+function Invoke-WaypointHelper($helper, [string[]]$helperArgs, [string]$stdinText = $null) {
+    $allArgs = @($helper.Prefix) + @('--waypoint-helper') + @($helperArgs)
+    $psi = [Diagnostics.ProcessStartInfo]::new($helper.Exe)
+    $psi.WorkingDirectory = $script:root
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.RedirectStandardInput = ($null -ne $stdinText)
+    if ($psi.PSObject.Properties['ArgumentList']) {
+        foreach ($a in $allArgs) { $psi.ArgumentList.Add($a) }
+    } else {
+        $psi.Arguments = (@($allArgs | ForEach-Object { Quote-NativeArg $_ }) -join ' ')
+    }
+    $p = [Diagnostics.Process]::Start($psi)
+    try {
+        $outTask = $p.StandardOutput.ReadToEndAsync()
+        $errTask = $p.StandardError.ReadToEndAsync()
+        if ($null -ne $stdinText) {
+            $writer = [IO.StreamWriter]::new($p.StandardInput.BaseStream, [Text.UTF8Encoding]::new($false), 4096, $false)
+            $writer.WriteLine($stdinText)
+            $writer.Dispose()
+        }
+        $p.WaitForExit()
+        return @{ ExitCode=$p.ExitCode; Stdout=$outTask.Result; Stderr=$errTask.Result }
+    } finally { $p.Dispose() }
+}
+# Copies save files with the online backup (native .NET helper, else SaveBackup.py), all in one consistent read. $files: @{ Name; Path } each.
 function Copy-SaveFiles($files, [string]$destination) {
     $arguments = @()
     foreach ($file in @($files)) { Assert-Physical $file.Path; $arguments += @($file.Path, (Join-Path $destination $file.Name)) }
+    $helper = Get-WaypointHelper
+    if ($helper) {
+        $res = Invoke-WaypointHelper $helper (@('save-backup') + $arguments)
+        if ($res.Stdout) { Write-Host $res.Stdout.TrimEnd() }
+        if ($res.Stderr) { Write-Host $res.Stderr.TrimEnd() }
+        return $res.ExitCode -eq 0
+    }
     & (Get-Python) (Join-Path $PSScriptRoot 'SaveBackup.py') @arguments | Out-Host
     return $LASTEXITCODE -eq 0
 }
@@ -565,9 +615,14 @@ function Get-Python {
     if (Test-Path -LiteralPath $venv) { return $venv }
     $bundled = At 'Tools/python/python.exe'
     if ($script:isRelease -and (Test-Path -LiteralPath $bundled)) { return $bundled }
-    $command = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    Require ([bool]$command) 'Python is required to make a consistent save backup. Install Python or disable automatic backups explicitly.'
-    return $command.Source
+    # Skip Microsoft Store's WindowsApps python.exe stub by verifying the executable actually runs Python 3.9+.
+    foreach ($command in @(Get-Command python.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
+        try {
+            & $command.Source -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { return $command.Source }
+        } catch {}
+    }
+    throw 'Python is required to make a consistent save backup. Install Python or disable automatic backups explicitly.'
 }
 function Backup-Saves($snapshot) {
     # Bringing another LocalExile's saves in replaces every character here, so it is backed up whatever the preference.
@@ -737,10 +792,16 @@ function Move-PreviousSaves {
 }
 # Empty save databases where a fresh start leaves them: LocalExile's servers create their tables at the next start.
 function New-EmptySaves {
+    $helper = Get-WaypointHelper
     foreach ($path in @($script:savePath, $script:authPath) | Where-Object { $_ }) {
         New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
-        & (Get-Python) -c 'import sqlite3,sys; sqlite3.connect(sys.argv[1]).close()' $path
-        Require ($LASTEXITCODE -eq 0) 'Could not create the fresh save database. Previous saves remain in the recovery folder shown above.'
+        if ($helper) {
+            $res = Invoke-WaypointHelper $helper @('empty-db', $path)
+            Require ($res.ExitCode -eq 0) 'Could not create the fresh save database. Previous saves remain in the recovery folder shown above.'
+        } else {
+            & (Get-Python) -c 'import sqlite3,sys; sqlite3.connect(sys.argv[1]).close()' $path
+            Require ($LASTEXITCODE -eq 0) 'Could not create the fresh save database. Previous saves remain in the recovery folder shown above.'
+        }
     }
 }
 function Reload-GameData($snapshot) {

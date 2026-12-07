@@ -72,8 +72,10 @@ unrecognized tables/triggers/views or pending legacy imports remain read-only fo
 unreadable; **Create account** (which runs LocalExile's own account service or `LocalExile.exe`) stays available as long
 as the `auth.db` account schema is valid and no legacy account import is pending. This conservative
 contract can disable direct edits after an upstream/mod schema change until support is reviewed. Waypoint never initializes
-or migrates a database directly. Python with SQLite 3.37+ is required. Querying occurs on entry/reload or context
-change, not on every runtime-status poll. Limits are 2,000 accounts, 48,000 characters and 16 MiB per record.
+or migrates a database directly. Account browsing, offline edits and save backups run natively through Waypoint's bundled
+.NET SQLite helper (`AccountStore` / `SqliteSaveBackup`, no Python installation required); standalone adapter runs fall back to
+Python with SQLite 3.37+. Querying occurs on entry/reload or context change, not on every runtime-status poll. Limits are
+2,000 accounts, 48,000 characters and 16 MiB per record.
 
 See [runtime contract](runtime-contract.md) for process gates, stdin transport and database binding, and
 [UI review and validation](ui-review/accounts.md) for the checks performed and their limits.
