@@ -78,7 +78,7 @@ RELATIONAL_KNOWN_MAIN = (
     | set(RELATIONAL_ACCOUNT_LEAGUE_TABLES)
     | {"account_characters_json", "account_friends", "characters", "deleted_characters", "stashes", "stash_tabs", "meta", "updates"}
 )
-ACCOUNT_FIELDS = {"Id", "Name", "PasswordHash", "PasswordSalt", "CreatedUtc", "ClientDigestHash"}
+ACCOUNT_FIELDS = {"Id", "Name", "PasswordHash", "PasswordSalt", "CreatedUtc", "ClientDigestHash", "ScionUnlocked"}
 CHARACTER_FIELDS = {"Id", "AccountId", "Name", "Class", "Level", "League", "AreaId", "CreatedUtc",
                     "LastPlayedUtc", "LastTown", "Portrait", "HardcoreDeath", "PortraitFrame"}
 CLASSES = ("Scion", "Marauder", "Ranger", "Witch", "Duelist", "Templar", "Shadow")
@@ -558,7 +558,15 @@ def credentials(password):
 
 
 def check_credentials_contract(root):
-    path = physical(Path(root) / "src" / "GameServer.Core" / "Accounts" / "AccountService.cs")
+    root_path = Path(root)
+    is_release = (
+        ((root_path / "LocalExile.exe").is_file() or (root_path / "LocalExile").is_file())
+        and (root_path / "release.json").is_file()
+        and not (root_path / "GameServer.slnx").is_file()
+    )
+    if is_release:
+        return
+    path = physical(root_path / "src" / "GameServer.Core" / "Accounts" / "AccountService.cs")
     require(path.is_file() and path.stat().st_size < 128 * 1024, "Cannot verify this checkout's password format.")
     text = path.read_text(encoding="utf-8-sig")
     require(re.search(r"Pbkdf2\(pw,\s*Convert.FromBase64String\(salt\),\s*50_000,\s*HashAlgorithmName.SHA256,\s*32\)", text)

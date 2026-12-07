@@ -19,9 +19,17 @@ function Invoke-AccountData($request) {
     $databases = @(Get-AccountDatabases)
     foreach ($database in $databases) { Assert-Physical $database }
     $arguments = @($databases[0], $script:root) + @($databases | Select-Object -Skip 1)
+    $helper = if (Get-Command Get-WaypointHelper -ErrorAction SilentlyContinue) { Get-WaypointHelper } else { $null }
+    $OutputEncoding = [Text.UTF8Encoding]::new($false)
+    if ($helper) {
+        # The process pipe carries the request; credentials are never arguments or temporary files.
+        $res = Invoke-WaypointHelper $helper (@('account-data') + $arguments) ($request | ConvertTo-Json -Depth 6 -Compress)
+        try { $reply = $res.Stdout | ConvertFrom-Json } catch { throw 'The account-data helper did not return a valid result. No account result can be confirmed.' }
+        Require ($res.ExitCode -eq 0 -and $reply.Ok) $(if ($reply.Message) { [string]$reply.Message } else { 'Account data could not be read or changed.' })
+        return $reply.Catalog
+    }
     $python = Get-Python
     $oldEncoding = $env:PYTHONIOENCODING
-    $OutputEncoding = [Text.UTF8Encoding]::new($false)
     try {
         $env:PYTHONIOENCODING = 'utf-8'
         # The process pipe carries the request; credentials are never arguments or temporary files.

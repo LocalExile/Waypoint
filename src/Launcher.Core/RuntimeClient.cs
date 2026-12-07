@@ -12,6 +12,31 @@ public sealed class RuntimeClient
     readonly string bridge;
     public RuntimeClient(string? bridgePath = null) => bridge = bridgePath ?? Path.Combine(AppContext.BaseDirectory, "RuntimeBridge.ps1");
 
+    /// <summary>Executable (and optional first argument, e.g. an entry DLL under <c>dotnet</c>) that handles
+    /// <see cref="SqliteHelperCli.Flag"/> so the adapter performs SQLite backups and account operations natively
+    /// in .NET without requiring Python.</summary>
+    public static string? HelperExecutable { get; private set; }
+    public static string? HelperPrefix { get; private set; }
+
+    public static void RegisterCurrentProcessHelper()
+    {
+        string? processPath = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(processPath) || !File.Exists(processPath)) return;
+        string fileName = Path.GetFileNameWithoutExtension(processPath);
+        if (fileName.Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            string? entry = System.Reflection.Assembly.GetEntryAssembly()?.Location;
+            if (string.IsNullOrEmpty(entry) || !File.Exists(entry)) return;
+            HelperExecutable = processPath;
+            HelperPrefix = entry;
+        }
+        else
+        {
+            HelperExecutable = processPath;
+            HelperPrefix = null;
+        }
+    }
+
     public async Task<BridgeResult> RunAsync(LauncherSettings settings, string action, string service = "All",
         Action<string>? log = null, CancellationToken cancellation = default,
         Action<OperationProgress>? progress = null, AccountRequest? account = null,
@@ -81,6 +106,17 @@ public sealed class RuntimeClient
         // The adapter keeps its files where Waypoint does.
         start.Environment["WAYPOINT_DATA"] = SettingsStore.DataDirectory;
         start.Environment["WAYPOINT_BACKUPS"] = SettingsStore.BackupsDirectory;
+        if (!string.IsNullOrEmpty(HelperExecutable))
+        {
+            start.Environment["WAYPOINT_HELPER"] = HelperExecutable;
+            if (!string.IsNullOrEmpty(HelperPrefix)) start.Environment["WAYPOINT_HELPER_PREFIX"] = HelperPrefix;
+            else start.Environment.Remove("WAYPOINT_HELPER_PREFIX");
+        }
+        else
+        {
+            start.Environment.Remove("WAYPOINT_HELPER");
+            start.Environment.Remove("WAYPOINT_HELPER_PREFIX");
+        }
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         start.Environment["GCM_INTERACTIVE"] = "never";
         if (action is not ("Inspect" or "QueryAccounts")) log?.Invoke(action == "ManageAccount"

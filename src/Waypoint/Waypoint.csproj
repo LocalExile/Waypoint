@@ -12,6 +12,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Waypoint</AssemblyName>
     <RootNamespace>Waypoint</RootNamespace>
+    <StartupObject>Waypoint.Program</StartupObject>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>

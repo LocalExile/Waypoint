@@ -49,7 +49,8 @@ verifiers. A snapshot's `AccountWriteBlockedReason` explains runtime blockers, i
 the selected profile's resolved database before backup or mutation; desktop registration requests carry the same
 binding. A profile/location change while a dialog is open requires another review. It shares the global runtime writer mutex,
 requires stopped/known runtime inventory, makes the configured automatic save backup and checks inventory again.
-`AccountBridge.ps1` invokes `AccountData.py` through a UTF-8 stdin pipe, without transcribing passwords. The helper
+`AccountBridge.ps1` invokes Waypoint's native .NET SQLite helper (`--waypoint-helper account-data`, `AccountStore.cs`, with
+`AccountData.py` fallback when the adapter runs standalone) through a UTF-8 stdin pipe, without transcribing passwords. The helper
 checks known tables/fields/import state across legacy single-file `saves.db`, split JSON `characters.db` + `auth.db`,
 and relational `characters.db` + `auth.db` (a split layout opens characters.db with auth.db attached as `auth`, as the
 servers do, and knows both files' tables, `updates`, `village_*` Kingsmarch tables and safe single-FK child tables of
@@ -67,7 +68,8 @@ Every account mutation is offline, including create, rename and password changes
 watchers between restarts, other installations, a game client, account-service executables and port 7000 can block it.
 No forced shutdown is added. SQLite locks/transactions and revision checks cover competing data writers; manual runtime
 starts outside Waypoint must wait until an offline edit finishes. Browsing remains available while services run.
-Account reads/writes require Python's SQLite 3.37+ support. Tests use disposable data, including an upstream Storage/Core
+Account reads/writes and online save backups run natively through Waypoint's bundled `Microsoft.Data.Sqlite` helper (`--waypoint-helper`),
+with Python SQLite 3.37+ fallback for standalone adapter invocations. Tests use disposable data, including an upstream Storage/Core
 harness. No real player account or save is used for mutation validation.
 
 The launcher owns its settings and UI. LocalExile owns preparation, extraction, build semantics, client launch,

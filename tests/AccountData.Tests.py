@@ -376,7 +376,7 @@ class RelationalLayoutTests(unittest.TestCase):
         with connect(self.auth) as db:
             db.executescript(AUTH_SCHEMA)
             for identity, name in ((self.account, "Alpha"), (self.other, "Beta")):
-                record = {"Id": identity, "Name": name, "PasswordHash": "private-verifier", "PasswordSalt": "private-salt", "CreatedUtc": "2026-01-01T00:00:00Z"}
+                record = {"Id": identity, "Name": name, "PasswordHash": "private-verifier", "PasswordSalt": "private-salt", "CreatedUtc": "2026-01-01T00:00:00Z", "ScionUnlocked": False}
                 db.execute("INSERT INTO accounts VALUES(?,?,?)", (identity, name, json.dumps(record)))
         with connect(self.characters) as db:
             db.executescript(RELATIONAL_CHARACTERS_SCHEMA +
@@ -645,6 +645,17 @@ class RelationalLayoutTests(unittest.TestCase):
                 name = bad_ddl.split()[2].split("(")[0]
                 with connect(self.characters) as db:
                     db.execute('DROP TABLE "' + name + '"')
+
+    def test_release_install_allows_password_change_without_source_file(self):
+        (self.root / "src/GameServer.Core/Accounts/AccountService.cs").unlink()
+        (self.root / "LocalExile.exe").write_text("", encoding="utf-8")
+        (self.root / "release.json").write_text('{"version":"0.7.3-beta"}', encoding="utf-8")
+        alpha = next(a for a in self.run_request({"Action": "List"})["Accounts"] if a["Id"] == self.account)
+        self.run_request({"Action": "Password", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Password": "release-password"})
+        with connect(self.auth) as db:
+            account = json.loads(db.execute("SELECT account FROM accounts WHERE id=?", (self.account,)).fetchone()[0])
+        self.assertIn("ClientDigestHash", account)
+        self.assertFalse(account["ScionUnlocked"])
 
 
 if __name__ == "__main__":
