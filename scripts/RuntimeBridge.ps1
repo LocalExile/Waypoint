@@ -184,7 +184,15 @@ function Get-Inventory {
     foreach ($p in $script:processes) { $script:byId[[int]$p.ProcessId] = $p }
     $script:listeners = @(Get-NetTCPConnection -State Listen)
 }
+# Waypoint's short-lived read-only Gateway listing runs (commands, values <kind>, crafter, labyrinth [date]) are never
+# a running server: neither on a source checkout (dotnet ... GameServer.Gateway.dll commands) nor on a release
+# (app\GameServer.Gateway.exe commands, or app/GameServer.Gateway commands on Linux).
+function Test-GatewayToolMode($process) {
+    if (-not $process -or -not $process.CommandLine) { return $false }
+    return $process.CommandLine -imatch 'GameServer\.Gateway(?:\.(?:dll|exe))?["'']?\s+(commands|values|crafter|labyrinth)(?:\s|$)'
+}
 function Owned-Server($process, [string]$name) {
+    if ($name -eq 'Gateway' -and (Test-GatewayToolMode $process)) { return $false }
     # A release runs each server's own executable from app\, under LocalExile.exe.
     if ($script:isRelease) { return $process -and (Same-Path $process.ExecutablePath (At "app\GameServer.$name.exe")) }
     if (-not $process -or $process.Name -ine 'dotnet.exe') { return $false }
@@ -235,6 +243,7 @@ function Owned-WatchedGateway($process, $watcher) {
 }
 # A LocalExile server or watcher, of this checkout or any other: what live.ps1 stops by name.
 function Test-ServerProcess($process) {
+    if (Test-GatewayToolMode $process) { return $false }
     if ($process.Name -notin @('dotnet.exe','cmd.exe','GameServer.Gateway.exe','GameServer.Auth.exe','GameServer.Patch.exe')) { return $false }
     return $process.CommandLine -match 'GameServer\.(Gateway|Auth|Patch)(\.dll|\.exe|[\\\s"]|$)' -and $process.CommandLine -notmatch '\s(build|test)\s|GameServer\.(Gateway|Auth|Patch)\.Tests'
 }

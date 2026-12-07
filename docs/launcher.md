@@ -147,7 +147,7 @@ since nothing is force-stopped for an update, and after a confirmation:
    failed copy means no update. The first start of a version with the split moves an old `saves.db` over by itself;
 2. downloads the zip into `.waypoint-update\` and checks it against the release's `.sha256`;
 3. refuses a zip with a path outside its `LocalExile/` folder, or one naming `Client\` or `data\` (other than `data\schema\`);
-4. extracts it into staging, then moves the files into place, the launcher and `release.json` last, so a cut-short update still
+4. extracts it into staging, creates any safe empty directories from the zip (such as `Mods\Binaries\`), then moves the files into place, the launcher and `release.json` last, so a cut-short update still
    reads as the old version and is offered again.
 
 As with the release's own instructions, the new zip goes over the old one: a file a newer release dropped stays, and there is no

@@ -6,9 +6,11 @@ function Assert-AccountsStopped($snapshot) {
     Require (-not @($snapshot.Services | Where-Object { $_.ProcessId -or $_.WatchProcessId }).Count) 'Close the game and stop LocalExile services before changing player accounts.'
     Require (-not @($script:listeners | Where-Object LocalPort -eq 7000).Count) 'Stop the local account service before changing player accounts.'
     $writers = @($script:processes | Where-Object {
-        $_.Name -match '^GameServer\.(Gateway|Auth|Host)(\.exe)?$' -or
-        $_.CommandLine -match '(?i)GameServer\.(Gateway|Auth|Host)\.(dll|csproj)(?:["\s]|$)' -or
-        ($_.CommandLine -match '(?i)dotnet.+watch' -and $_.CommandLine -match '(?i)GameServer\.(Gateway|Auth|Host)(?:["\s/\\]|$)')
+        (-not (Test-GatewayToolMode $_)) -and (
+            $_.Name -match '^GameServer\.(Gateway|Auth|Host)(\.exe)?$' -or
+            $_.CommandLine -match '(?i)GameServer\.(Gateway|Auth|Host)\.(dll|csproj)(?:["\s]|$)' -or
+            ($_.CommandLine -match '(?i)dotnet.+watch' -and $_.CommandLine -match '(?i)GameServer\.(Gateway|Auth|Host)(?:["\s/\\]|$)')
+        )
     })
     Require (-not $writers.Count) 'Account changes are read-only while any LocalExile login, Gateway or account-service process is running. Stop those services and close the game, then refresh. Nothing was changed.'
 }

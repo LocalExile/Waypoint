@@ -107,7 +107,8 @@ partial class ModsTab : UserControl
             notice = L.Text("Could not inspect mods: ") + ex.Message;
         }
         if (state is not null && supported && !state.ModEnvironment!.Enabled) notice = L.Text("Mods off in launch profile (Game_MODS=0)");
-        notice = string.Join("\n", new[] { ModsText.MayNotLoadNotice(), notice, ModsText.NativeModsNotice(_entries, _browser.NativeModsEnabled, _browser.NativeModsWarning), ModsText.ChoicesNotice(state), _browser.RestartNotice(state) }.Where(s => s.Length > 0));
+        string conflicts = state is { EditConflicts.Length: > 0 } ? string.Join("\n", state.EditConflicts) : "";
+        notice = string.Join("\n", new[] { ModsText.MayNotLoadNotice(), notice, conflicts, ModsText.NativeModsNotice(_entries, _browser.NativeModsEnabled, _browser.NativeModsWarning), ModsText.ChoicesNotice(state), _browser.RestartNotice(state) }.Where(s => s.Length > 0));
         if (Repo.LegacyReleaseMods) notice = L.Text("This release does not declare compatibility with downloadable mods. Use a current source checkout to install or update mods.");
         Notice.Text = notice;
         Notice.IsVisible = notice.Length > 0;
@@ -115,11 +116,14 @@ partial class ModsTab : UserControl
         int updates = _entries.Count(e => _offers.GetValueOrDefault(e.Id)?.Offer == ModOffer.Update);
         UpdateCount.Text = updates.ToString();
         UpdateCountBadge.IsVisible = updates > 0;
-        UpdateAllButton.IsEnabled = CanUse && updates > 0;
-        InstallFolderItem.IsEnabled = CanUse;
-        BuildAllItem.IsEnabled = CanUse && _entries.Any(e => e.Project.Length > 0);
+        bool canUse = CanUse;
+        string? blocked = UnavailableReason();
+        UpdateAllButton.IsEnabled = canUse && updates > 0;
+        ToolTip.SetTip(UpdateAllButton, canUse ? null : blocked);
+        InstallFolderItem.IsEnabled = canUse;
+        BuildAllItem.IsEnabled = canUse && _entries.Any(e => e.Project.Length > 0);
         var gateway = state?.Services.FirstOrDefault(s => s.Name == "Gateway");
-        CheckModsItem.IsEnabled = CanUse && gateway?.Status == "Ready" && state!.GameRunning;
+        CheckModsItem.IsEnabled = canUse && gateway?.Status == "Ready" && state!.GameRunning;
         OpenModsButton.IsEnabled = supported && Directory.Exists(state!.ModEnvironment!.Folder) && ModCatalog.Physical(state.ModEnvironment.Folder);
         AutoBackupItem.IsChecked = _shared.Settings.AutomaticBackups;
         Filter();
@@ -129,6 +133,15 @@ partial class ModsTab : UserControl
 
     /// <summary>Whether a mod operation can start: a checkout with a mod host, nothing else running, no conflicts.</summary>
     bool CanUse => State is { ModEnvironment.Supported: true, EditConflicts.Length: 0 } && !_busy && !Repo.LegacyReleaseMods;
+
+    /// <summary>Why mod changes are currently disabled, or null when <see cref="CanUse"/> is true.</summary>
+    string? UnavailableReason() => Repo.LegacyReleaseMods
+        ? L.Text("This release does not declare compatibility with downloadable mods. Use a current source checkout to install or update mods.")
+        : _busy ? L.Text("A workspace operation is in progress.")
+        : State is null ? L.Text("Choose and check a workspace to see its mods.")
+        : State.ModEnvironment is not { Supported: true } ? L.Text("This revision does not have a supported mod host.")
+        : State.EditConflicts.Length > 0 ? string.Join("\n", State.EditConflicts)
+        : null;
 
     void Filter()
     {
@@ -359,12 +372,12 @@ partial class ModsTab : UserControl
     /// official one). Its row shows the download and install; others can start meanwhile.</summary>
     async Task InstallItemAsync(BrowseItem item)
     {
-        if (State?.ModEnvironment is not { Supported: true })
+        if (_browser.Job(item.Listing.Id) is not null) return;
+        if (!CanUse)
         {
-            Dialog.Tell(Owner, DialogKind.Info, item.Title, L.Text("This revision does not have a supported mod host."));
+            Dialog.Tell(Owner, DialogKind.Info, item.Title, UnavailableReason() ?? L.Text("A workspace operation is in progress."));
             return;
         }
-        if (!CanUse || _browser.Job(item.Listing.Id) is not null) return;
         if (item.NeedsBuild)
         {
             if (ModBrowser.CannotInstallSource() is { } reason) { Dialog.Tell(Owner, DialogKind.Warning, item.Title, reason); return; }
@@ -541,7 +554,7 @@ partial class ModsTab : UserControl
         ShowHeadings();
         BrowseList.ItemsSource = shown;
         BrowseCount.Text = _browser.View(source) is null ? "" : L.Text("{0} mods", _items.Count);
-        string? problem = ModsText.BrowseProblem(_browser, source);
+        string? problem = ModsText.BrowseProblem(_browser, source) ?? UnavailableReason();
         BrowseStatus.Text = problem ?? "";
         BrowseStatus.IsVisible = problem is not null;
         BrowseEmpty.IsVisible = shown.Count == 0;
@@ -671,6 +684,7 @@ partial class ModsTab : UserControl
 
         ShowPageJob(_browser.Job(item?.Listing.Id ?? entry!.Id));
         PageAction.IsEnabled = item?.CanAct == true && _pageJob is null && CanUse;
+        ToolTip.SetTip(PageAction, PageAction.IsEnabled ? null : UnavailableReason());
         var history = item is null ? [] : _browser.View(item.Source)?.History.GetValueOrDefault(item.Listing.Id) ?? [];
         VersionList.ItemsSource = history.Select(r => new VersionRow(item!, r)).ToList();
         ModVersionsPage.IsVisible = history.Count > 0;

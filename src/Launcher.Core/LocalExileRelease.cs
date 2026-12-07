@@ -170,24 +170,32 @@ public static class LocalExileReleases
     /// <summary>Where each of a zip's files goes in the install, in the order to put them there: the launcher and then
     /// release.json last, so a cut-short update still reads as the old version and is offered again. Throws, before anything
     /// is written, for a zip that is not a release's or that would touch what is the player's.</summary>
-    public static IReadOnlyList<(ZipArchiveEntry Entry, string Relative)> Plan(ZipArchive zip)
+    public static IReadOnlyList<(ZipArchiveEntry Entry, string Relative)> Plan(ZipArchive zip) =>
+        PlanEntries(zip).Files;
+
+    static (List<(ZipArchiveEntry Entry, string Relative)> Files, List<string> Directories) PlanEntries(ZipArchive zip)
     {
         var files = new List<(ZipArchiveEntry, string)>();
+        var directories = new List<string>();
         foreach (var entry in zip.Entries)
         {
             string name = entry.FullName.Replace('\\', '/');
-            if (name.EndsWith('/')) continue;
+            bool isDirectory = name.EndsWith('/');
+            string trimmed = isDirectory ? name.TrimEnd('/') : name;
+            if (trimmed.Equals(ZipRoot.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)) continue;
             if (!name.StartsWith(ZipRoot, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(L.Text("{0} is not inside the release's LocalExile folder; nothing was changed", name));
-            string relative = name[ZipRoot.Length..];
+            string relative = trimmed[ZipRoot.Length..];
             string[] parts = relative.Split('/');
             if (parts.Any(p => p is "" or "." or "..") || relative.Contains(':')) throw new InvalidDataException(L.Text("the release holds an unsafe path, {0}; nothing was changed", name));
+            if (isDirectory && parts.Length == 1 && parts[0].Equals("data", StringComparison.OrdinalIgnoreCase)) continue;
             bool playerData = parts[0].Equals("Client", StringComparison.OrdinalIgnoreCase)
-                || parts[0].Equals("data", StringComparison.OrdinalIgnoreCase) && !(parts.Length > 2 && parts[1].Equals("schema", StringComparison.OrdinalIgnoreCase));
+                || parts[0].Equals("data", StringComparison.OrdinalIgnoreCase) && !(parts.Length > (isDirectory ? 1 : 2) && parts[1].Equals("schema", StringComparison.OrdinalIgnoreCase));
             if (playerData) throw new InvalidDataException(L.Text("the release would overwrite {0}, which holds your own data; nothing was changed", name));
-            files.Add((entry, Path.Combine(parts)));
+            if (isDirectory) directories.Add(Path.Combine(parts));
+            else files.Add((entry, Path.Combine(parts)));
         }
         if (!files.Any(f => f.Item2 == Launcher) || !files.Any(f => f.Item2 == ManifestName)) throw new InvalidDataException(L.Text("the release has no {0} or {1}; nothing was changed", ExeName, ManifestName));
-        return files.OrderBy(f => f.Item2 == ManifestName ? 2 : f.Item2 == Launcher ? 1 : 0).ToList();
+        return (files.OrderBy(f => f.Item2 == ManifestName ? 2 : f.Item2 == Launcher ? 1 : 0).ToList(), directories);
     }
 
     /// <summary>Extracts a checked zip into a staging folder, then moves its files into place. A stop or a bad zip during the
@@ -199,7 +207,7 @@ public static class LocalExileReleases
         await Task.Run(() =>
         {
             using var zip = ZipFile.OpenRead(zipPath);
-            var plan = Plan(zip);
+            var (plan, directories) = PlanEntries(zip);
             long total = plan.Sum(f => f.Entry.Length), done = 0;
             foreach (var (entry, relative) in plan)
             {
@@ -210,6 +218,8 @@ public static class LocalExileReleases
                 done += entry.Length;
                 progress?.Invoke(done, total);
             }
+            foreach (string relative in directories)
+                Directory.CreateDirectory(Path.Combine(folder, relative));
             foreach (var (_, relative) in plan)
             {
                 string target = Path.Combine(folder, relative);
