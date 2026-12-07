@@ -71,6 +71,7 @@ function Get-NetTCPConnection {
 # live.ps1 starts a server on Linux with its dll's absolute path, and no cmd wrapper: the path says whose it is. A release's
 # servers are native programs in app/.
 function Owned-Server($process, [string]$name) {
+    if ($name -eq 'Gateway' -and (Test-GatewayToolMode $process)) { return $false }
     if ($script:isRelease) { return $process -and (Same-Path $process.ExecutablePath (At "app/GameServer.$name")) }
     if (-not $process -or $process.Name -ine 'dotnet.exe') { return $false }
     $arguments = @(-split "$($process.CommandLine)")

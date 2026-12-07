@@ -86,7 +86,7 @@
                             </MenuFlyout></Button.Flyout>
                         </Button>
                     </StackPanel>
-                    <Button x:Name="UpdateAllButton" Classes="update" HorizontalAlignment="Left" Margin="0" Click="UpdateAll">
+                    <Button x:Name="UpdateAllButton" Classes="update" HorizontalAlignment="Left" Margin="0" Click="UpdateAll" ToolTip.ShowOnDisabled="True">
                         <StackPanel Orientation="Horizontal"><icons:MaterialIcon Kind="Update" Width="16" Height="16" Margin="0,0,6,0" /><TextBlock Text="{l:Loc 'Update all'}" />
                             <Border x:Name="UpdateCountBadge" Margin="7,0,0,0"><TextBlock x:Name="UpdateCount" FontSize="12" /></Border>
                         </StackPanel>
@@ -185,7 +185,7 @@
                                 <WrapPanel Margin="0,12,0,0">
                                     <CheckBox x:Name="PageEnabled" Content="{l:Loc 'Enabled for this checkout'}" VerticalAlignment="Center" Margin="0,0,14,0" Click="TogglePage" />
                                     <TextBlock x:Name="PagePackageStatus" Classes="note" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                    <Button x:Name="PageAction" Classes="accent" MinWidth="100" Margin="0,0,8,0" Click="PageActionClicked" />
+                                    <Button x:Name="PageAction" Classes="accent" MinWidth="100" Margin="0,0,8,0" Click="PageActionClicked" ToolTip.ShowOnDisabled="True" />
                                     <Button x:Name="PageMenuButton" Classes="icon" Click="OpenPageMenu" ToolTip.Tip="{l:Loc 'More'}" AutomationProperties.Name="{l:Loc 'More mod actions'}"><icons:MaterialIcon Kind="DotsVertical" Width="18" Height="18" /></Button>
                                 </WrapPanel>
                                 <TextBlock x:Name="PageStats" Classes="note" FontSize="11" TextWrapping="Wrap" Margin="0,12,0,8" />

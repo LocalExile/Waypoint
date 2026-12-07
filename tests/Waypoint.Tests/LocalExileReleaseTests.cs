@@ -125,6 +125,57 @@ public class LocalExileReleaseTests
     }
 
     [Fact]
+    public async Task Extraction_creates_empty_release_directories_such_as_Mods_Binaries()
+    {
+        string folder = TempFolder(), install = Path.Combine(folder, "install");
+        try
+        {
+            Directory.CreateDirectory(install);
+            string zipPath = Path.Combine(folder, "with-dirs.zip");
+            using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                zip.CreateEntry("LocalExile/");
+                zip.CreateEntry("LocalExile/Mods/");
+                zip.CreateEntry("LocalExile/Mods/Binaries/");
+                zip.CreateEntry("LocalExile/data/");
+                zip.CreateEntry("LocalExile/data/schema/");
+                using (var w = new StreamWriter(zip.CreateEntry("LocalExile/data/schema/schema.json").Open(), Encoding.UTF8)) w.Write("{}");
+                using (var w = new StreamWriter(zip.CreateEntry(Exe).Open(), Encoding.UTF8)) w.Write("exe");
+                using (var w = new StreamWriter(zip.CreateEntry(Manifest).Open(), Encoding.UTF8)) w.Write("""{"version":"0.7.2-beta"}""");
+            }
+
+            await LocalExileReleases.ExtractAsync(zipPath, install, null, CancellationToken.None);
+
+            Assert.True(Directory.Exists(Path.Combine(install, "Mods", "Binaries")));
+            Assert.True(File.Exists(Path.Combine(install, "data", "schema", "schema.json")));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("LocalExile/Client/")]
+    [InlineData("LocalExile/data/saves/")]
+    public async Task Extraction_refuses_empty_player_data_directories(string badDir)
+    {
+        string folder = TempFolder(), install = Path.Combine(folder, "install");
+        try
+        {
+            Directory.CreateDirectory(install);
+            string zipPath = Path.Combine(folder, "bad-dir.zip");
+            using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                zip.CreateEntry(badDir);
+                using (var w = new StreamWriter(zip.CreateEntry(Exe).Open(), Encoding.UTF8)) w.Write("exe");
+                using (var w = new StreamWriter(zip.CreateEntry(Manifest).Open(), Encoding.UTF8)) w.Write("""{"version":"0.7.2-beta"}""");
+            }
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => LocalExileReleases.ExtractAsync(zipPath, install, null, CancellationToken.None));
+            Assert.False(File.Exists(Path.Combine(install, "LocalExile.exe")));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
     public void Release_json_goes_in_last_so_a_cut_short_update_is_offered_again()
     {
         string folder = TempFolder();

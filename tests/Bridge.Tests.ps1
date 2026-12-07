@@ -88,6 +88,28 @@ Check (-not (Get-PortConflict 12995 'Patch' 29306).OtherProgram) 'a release''s s
 $unknown = Get-PortConflict 8080 'Patch' 29399
 Check ($unknown.Message -eq 'Port 8080 is used by another program (PID 29399). Patch needs this port.' -and -not $unknown.OtherProgram) 'a holder Waypoint cannot name blocks everything'
 
+# Gateway's short-lived read-only tool modes (commands, values, crafter, labyrinth) are never a running server conflict.
+foreach ($toolProc in @(
+    [pscustomobject]@{ ProcessId=30001; Name='dotnet.exe'; CommandLine='dotnet src\GameServer.Gateway\bin\Debug\net10.0\GameServer.Gateway.dll commands' },
+    [pscustomobject]@{ ProcessId=30002; Name='dotnet.exe'; CommandLine='dotnet "C:\Checkout with spaces\LocalExile\src\GameServer.Gateway\bin\Release\net10.0\GameServer.Gateway.dll" values item' },
+    [pscustomobject]@{ ProcessId=30003; Name='dotnet.exe'; CommandLine='dotnet src\GameServer.Gateway\bin\Debug\net10.0\GameServer.Gateway.dll crafter' },
+    [pscustomobject]@{ ProcessId=30004; Name='dotnet.exe'; CommandLine='dotnet src\GameServer.Gateway\bin\Debug\net10.0\GameServer.Gateway.dll labyrinth 2026-12-07' },
+    [pscustomobject]@{ ProcessId=30005; Name='GameServer.Gateway.exe'; ExecutablePath=(At 'app\GameServer.Gateway.exe'); CommandLine='"C:\Release\app\GameServer.Gateway.exe" commands' }
+)) {
+    Check (Test-GatewayToolMode $toolProc) "Gateway tool mode recognized: $($toolProc.CommandLine)"
+    Check (-not (Test-ServerProcess $toolProc)) "Gateway tool mode is never a server conflict: $($toolProc.CommandLine)"
+}
+$realGateway = [pscustomobject]@{ ProcessId=30010; Name='dotnet.exe'; CommandLine='dotnet C:\Other\src\GameServer.Gateway\bin\Debug\net10.0\GameServer.Gateway.dll' }
+Check (-not (Test-GatewayToolMode $realGateway) -and (Test-ServerProcess $realGateway)) 'a real Gateway server is still recognized as a server process'
+$prevRelease = $script:isRelease
+try {
+    $script:isRelease = $true
+    $relTool = [pscustomobject]@{ ProcessId=30011; Name='GameServer.Gateway.exe'; ExecutablePath=(At 'app\GameServer.Gateway.exe'); CommandLine='"C:\Release\app\GameServer.Gateway.exe" commands' }
+    $relServer = [pscustomobject]@{ ProcessId=30012; Name='GameServer.Gateway.exe'; ExecutablePath=(At 'app\GameServer.Gateway.exe'); CommandLine='"C:\Release\app\GameServer.Gateway.exe"' }
+    Check (-not (Owned-Server $relTool 'Gateway')) 'a release Gateway tool-mode run is not treated as a running server'
+    Check (Owned-Server $relServer 'Gateway') 'a real release Gateway server is still owned'
+} finally { $script:isRelease = $prevRelease }
+
 # A Client folder that is a link. Test-Sdk stands in for dotnet: nothing here may reach a build.
 $linkFixture = Join-Path ([IO.Path]::GetTempPath()) ('Launcher-client-link-' + [guid]::NewGuid().ToString('N'))
 $sharedClient = Join-Path $linkFixture 'shared'

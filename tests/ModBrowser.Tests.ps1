@@ -119,6 +119,15 @@ try {
             [IO.File]::WriteAllText((At 'release.json'), '{ "version": "' + $case[0] + '" }')
             Check ((Test-LegacyReleaseMods) -eq $case[1]) "release $($case[0]) legacy mods: $($case[1])"
         }
+        # Fresh modern release installs (before the first server start creates Mods/Binaries) still support mod installs.
+        Remove-Item -LiteralPath (At 'Mods/Binaries') -Recurse -Force -ErrorAction SilentlyContinue
+        [IO.File]::WriteAllText((At 'release.json'), '{ "version": "0.7.2-beta" }')
+        Check ((Get-ModEnvironment @()).Supported) 'a modern release supports mods even before Mods/Binaries exists'
+        Operation 'InstallMod' 'freshmod' (Stage 'freshmod' '1') 'Binaries'
+        Check (Test-Path -LiteralPath (At 'Mods/Binaries/freshmod/freshmod.dll')) 'installing a mod on a fresh release creates Mods/Binaries'
+        Remove-Item -LiteralPath (At 'Mods/Binaries') -Recurse -Force -ErrorAction SilentlyContinue
+        [IO.File]::WriteAllText((At 'release.json'), '{ "version": "0.1.0-beta" }')
+        Check (-not (Get-ModEnvironment @()).Supported) 'a legacy release without Mods/Binaries does not report mod support'
     } finally { $script:isRelease = $false; Remove-Item -LiteralPath (At 'release.json') -ErrorAction SilentlyContinue }
     Write-Host "$script:passed mod browser checks passed."
 } finally {
