@@ -192,6 +192,26 @@ public sealed class PobImportTests : IDisposable
         Assert.Null(reason);
     }
 
+    [Fact]
+    public void ToolsAvailability_ReevaluatesAfterClientDbIsCreated()
+    {
+        string repo = Path.Combine(_tempRoot, "tools-refresh-repo");
+        string dataDir = Path.Combine(repo, "data");
+        Directory.CreateDirectory(dataDir);
+
+        var before = Launcher.Core.ToolsAvailability.Evaluate(repo, isInstall: true);
+        Assert.False(before.MapReady);
+        Assert.False(before.PobReady);
+        Assert.Contains("client.db", before.PobMissingReason ?? "", StringComparison.OrdinalIgnoreCase);
+
+        BuildSyntheticClientDb(Path.Combine(dataDir, "client.db"));
+
+        var after = Launcher.Core.ToolsAvailability.Evaluate(repo, isInstall: true);
+        Assert.False(after.MapReady);
+        Assert.True(after.PobReady, after.PobMissingReason);
+        Assert.Null(after.PobMissingReason);
+    }
+
     // -----------------------------------------------------------------------
     // 4. All 3.29 & PR #114 item/skill/cluster mechanics (synthetic DB)
     // -----------------------------------------------------------------------

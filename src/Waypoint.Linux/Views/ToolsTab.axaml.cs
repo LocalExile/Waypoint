@@ -35,6 +35,7 @@ partial class ToolsTab : UserControl
         LogsButton.Content = L.Text("Open logs");
         LogsTitle.Text = L.Text("Logs");
         LogsText.Text = L.Text("What Waypoint, the servers and the game wrote down: where to look when something went wrong.");
+        if (_availability is { } current) ApplyAvailability(current);
     }
 
     Shared _shared = null!;
@@ -42,15 +43,69 @@ partial class ToolsTab : UserControl
     PobImportWindow? _pobImporter;
 
     MapViewerWindow? _mapViewer;
+    ToolsAvailability? _availability;
+    int _refreshVersion;
+    int _dataServerMask;
 
     public void Attach(Shared shared)
     {
         _shared = shared;
-        MapButton.IsEnabled = !Repo.IsInstall && MapViewerHelper.IsAvailable(Environment.CurrentDirectory);
-        ToolTip.SetTip(MapButton, MapButton.IsEnabled ? null : L.Text("The map viewer needs a source checkout with the terrain generator and extracted game data."));
-        bool pobReady = Waypoint.Pob.PobBuildImporter.IsDataAvailable(Environment.CurrentDirectory, out string? pobMissing);
-        PobButton.IsEnabled = pobReady;
-        ToolTip.SetTip(PobButton, pobReady ? null : (pobMissing ?? L.Text("Start LocalExile once to extract client.db before importing Path of Building builds.")));
+        MapButton.IsEnabled = false;
+        PobButton.IsEnabled = false;
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && IsVisible) RefreshAvailability();
+        };
+        shared.Workspace.Changed += () => Dispatcher.UIThread.Post(RefreshAvailability);
+        shared.LiveRunning += _ => Dispatcher.UIThread.Post(RefreshAvailability);
+        shared.Monitor.Sampled += samples =>
+        {
+            // Gateway and Auth build/update data/client.db before listening; re-check once their listening state changes.
+            int mask = DataServerMask(samples);
+            if (Interlocked.Exchange(ref _dataServerMask, mask) != mask)
+                Dispatcher.UIThread.Post(RefreshAvailability);
+        };
+        RefreshAvailability();
+    }
+
+    static int DataServerMask(IReadOnlyList<ServiceSample> samples)
+    {
+        int mask = 0;
+        for (int i = 0; i < samples.Count; i++)
+        {
+            var sample = samples[i];
+            if (!sample.Running || !sample.Listening) continue;
+            if (sample.Service == Service.Gateway) mask |= 1;
+            else if (sample.Service == Service.Auth) mask |= 2;
+        }
+        return mask;
+    }
+
+    /// <summary>Re-checks map viewer and PoB importer game-data availability off the UI thread.</summary>
+    public void RefreshAvailability()
+    {
+        int version = Interlocked.Increment(ref _refreshVersion);
+        string root = Environment.CurrentDirectory;
+        bool isInstall = Repo.IsInstall;
+        _ = Task.Run(() => ToolsAvailability.Evaluate(root, isInstall)).ContinueWith(t =>
+        {
+            if (t.IsFaulted || Volatile.Read(ref _refreshVersion) != version) return;
+            var state = t.Result;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (Volatile.Read(ref _refreshVersion) != version) return;
+                ApplyAvailability(state);
+            });
+        }, TaskScheduler.Default);
+    }
+
+    void ApplyAvailability(ToolsAvailability state)
+    {
+        _availability = state;
+        MapButton.IsEnabled = state.MapReady;
+        ToolTip.SetTip(MapButton, state.MapReady ? null : L.Text("The map viewer needs a source checkout with the terrain generator and extracted game data."));
+        PobButton.IsEnabled = state.PobReady;
+        ToolTip.SetTip(PobButton, state.PobReady ? null : (state.PobMissingReason ?? L.Text("Start LocalExile once to extract client.db before importing Path of Building builds.")));
     }
 
     void OpenMapViewer(object? sender, RoutedEventArgs e)

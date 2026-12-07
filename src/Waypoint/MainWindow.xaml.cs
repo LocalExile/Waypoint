@@ -176,6 +176,7 @@ public partial class MainWindow : Window
             ExileUpdateBar.Visibility = Visibility.Collapsed;
             // The release in this folder is another version now.
             Folders.ShowCurrent();
+            ToolsView.RefreshAvailability();
         };
         InstallView.DetailsRequested += () => ShowSection(LogsView);
         ReleasesView.CheckRequested += () => _ = CheckForUpdates(manual: true);
@@ -235,6 +236,7 @@ public partial class MainWindow : Window
             InstallView.InstallChanged();
             // The guide may have brought another game client: the sidebar's box says which.
             Folders.ShowCurrent();
+            ToolsView.RefreshAvailability();
         };
         SettingsView.CheckUpdatesRequested += () => _ = CheckForUpdates(manual: true);
         SettingsView.DeveloperModeChanged += ShowMode;
@@ -318,6 +320,7 @@ public partial class MainWindow : Window
         Folders.ShowCurrent();
         _ = Control.RefreshSetup();
         _ = _shared.Workspace.RefreshAsync();
+        ToolsView.RefreshAvailability();
     }
 
     void SectionChanged(object sender, SelectionChangedEventArgs e)

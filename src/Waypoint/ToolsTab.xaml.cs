@@ -13,6 +13,9 @@ public partial class ToolsTab : UserControl
     MapViewerWindow? _mapViewer;
     LabLayoutWindow? _labLayout;
     LootFilterWindow? _lootFilter;
+    ToolsAvailability? _availability;
+    int _refreshVersion;
+    int _dataServerMask;
 
     /// <summary>Simple mode's way to the Console and Logs sections, which its list leaves out.</summary>
     internal event Action? ConsoleRequested, LogsRequested;
@@ -22,15 +25,70 @@ public partial class ToolsTab : UserControl
     internal void Attach(Shared shared)
     {
         _shared = shared;
-        MapButton.IsEnabled = !Repo.IsInstall && MapViewerHelper.IsAvailable(Environment.CurrentDirectory);
-        MapButton.ToolTip = MapButton.IsEnabled ? null : L.Text("The map viewer needs a source checkout with the terrain generator and extracted game data.");
         ToolTipService.SetShowOnDisabled(MapButton, true);
-        bool pobReady = Waypoint.Pob.PobBuildImporter.IsDataAvailable(Environment.CurrentDirectory, out string? pobMissing);
-        PobButton.IsEnabled = pobReady;
-        PobButton.ToolTip = pobReady ? null : (pobMissing ?? L.Text("Start LocalExile once to extract client.db before importing Path of Building builds."));
         ToolTipService.SetShowOnDisabled(PobButton, true);
+        MapButton.IsEnabled = false;
+        PobButton.IsEnabled = false;
+        IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is true) RefreshAvailability();
+        };
+        shared.Workspace.Changed += () => Dispatcher.BeginInvoke(RefreshAvailability);
+        shared.LiveRunning += _ => Dispatcher.BeginInvoke(RefreshAvailability);
+        shared.Monitor.Sampled += samples =>
+        {
+            // Gateway and Auth build/update data/client.db before listening; re-check once their listening state changes.
+            int mask = DataServerMask(samples);
+            if (Interlocked.Exchange(ref _dataServerMask, mask) != mask)
+                Dispatcher.BeginInvoke(RefreshAvailability);
+        };
+        L.Current.PropertyChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            if (_availability is { } current) ApplyAvailability(current);
+        });
+        RefreshAvailability();
         // The crafter is offered on a release too: its window reads the Gateway's assembly before asking it for the
         // `crafter` mode (CrafterCatalog.HasCrafter), and gives items through the Waypoint Tools mod there.
+    }
+
+    static int DataServerMask(IReadOnlyList<ServiceSample> samples)
+    {
+        int mask = 0;
+        for (int i = 0; i < samples.Count; i++)
+        {
+            var sample = samples[i];
+            if (!sample.Running || !sample.Listening) continue;
+            if (sample.Service == Service.Gateway) mask |= 1;
+            else if (sample.Service == Service.Auth) mask |= 2;
+        }
+        return mask;
+    }
+
+    /// <summary>Re-checks map viewer and PoB importer game-data availability off the UI thread.</summary>
+    internal void RefreshAvailability()
+    {
+        int version = Interlocked.Increment(ref _refreshVersion);
+        string root = Environment.CurrentDirectory;
+        bool isInstall = Repo.IsInstall;
+        _ = Task.Run(() => ToolsAvailability.Evaluate(root, isInstall)).ContinueWith(t =>
+        {
+            if (t.IsFaulted || Volatile.Read(ref _refreshVersion) != version) return;
+            var state = t.Result;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (Volatile.Read(ref _refreshVersion) != version) return;
+                ApplyAvailability(state);
+            });
+        }, TaskScheduler.Default);
+    }
+
+    void ApplyAvailability(ToolsAvailability state)
+    {
+        _availability = state;
+        MapButton.IsEnabled = state.MapReady;
+        MapButton.ToolTip = state.MapReady ? null : L.Text("The map viewer needs a source checkout with the terrain generator and extracted game data.");
+        PobButton.IsEnabled = state.PobReady;
+        PobButton.ToolTip = state.PobReady ? null : (state.PobMissingReason ?? L.Text("Start LocalExile once to extract client.db before importing Path of Building builds."));
     }
 
     /// <summary>The two cards that lead to Console and Logs, for the mode whose list has neither.</summary>

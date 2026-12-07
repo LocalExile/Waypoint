@@ -150,7 +150,7 @@ public partial class MainWindow : Window
         PlayView.DetailsRequested += () => ShowSection(LogsView);
         InstallView.DetailsRequested += () => ShowSection(LogsView);
         // The release in this folder is another version now.
-        InstallView.Updated += Folders.ShowCurrent;
+        InstallView.Updated += () => { Folders.ShowCurrent(); ToolsView.RefreshAvailability(); };
         ReleasesView.ChangeFolderRequested += Setup.ChangeFolder;
         Control.ChangeFolderRequested += Setup.ChangeFolder;
         Folders.NewCopyRequested += Setup.SetUpNewCopy;
@@ -184,7 +184,7 @@ public partial class MainWindow : Window
         Control.ShowSetupRequested += () => { if (Repo.IsInstall) Setup.OpenSetupGuide(); else ShowSection(Setup); };
         Mods.ShowGatewayLog += () => { LogsView.Show("Gateway"); ShowSection(LogsView); };
         Setup.CreateAccountRequested += CreateFirstAccount;
-        Setup.SetupFinished += () => { _ = Control.RefreshSetup(); InstallView.InstallChanged(); };
+        Setup.SetupFinished += () => { _ = Control.RefreshSetup(); InstallView.InstallChanged(); ToolsView.RefreshAvailability(); };
         ShowMode();
         Opened += (_, _) =>
         {
@@ -292,6 +292,7 @@ public partial class MainWindow : Window
         Folders.ShowCurrent();
         _ = Control.RefreshSetup();
         _ = _shared.Workspace.RefreshAsync();
+        ToolsView.RefreshAvailability();
     }
 
     void SectionChanged(object? sender, SelectionChangedEventArgs e)
