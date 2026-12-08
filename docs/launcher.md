@@ -1607,6 +1607,12 @@ moved to the `gm-commands` mod in v0.4.0-beta, so the `commands` list no longer 
 checkout needs updating and building; nothing starts. A release has the hook from v0.2.2-beta; its modifier wording comes
 from `client.db` from v0.4.0-beta.
 
+### Tools: the Path of Building importer
+
+The offline build importer recovers the original affix rolls on Heist jewellery whose base increases explicit, prefix,
+or suffix modifier magnitudes. It keeps the base modifier and catalyst quality in the imported item so LocalExile applies
+their effects when displaying the item. Catalyst quality contributes only to modifiers it affects.
+
 ### Tools: the lab layout
 
 **Open lab layout** opens a window of its own (one at a time) with the day's Labyrinth as a map, as poelab.com draws it,

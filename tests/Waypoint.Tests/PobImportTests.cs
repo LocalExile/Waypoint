@@ -348,6 +348,96 @@ public sealed class PobImportTests : IDisposable
         Assert.NotEmpty(strictPreview.Errors);
     }
 
+    [Theory]
+    [InlineData("Explicit", 100, false, 100, 50)]
+    [InlineData("Explicit", 100, false, 101, 50)]
+    [InlineData("Explicit", 100, true, 110, 50)]
+    [InlineData("Prefix", 25, true, 72, 25)]
+    [InlineData("Suffix", 50, true, 60, 37)]
+    public void Preview_HeistJewelleryRestoresNativeRolls(string category, int magnitude, bool catalyst,
+        int displayedLife, int displayedResistance)
+    {
+        string repo = CreateSyntheticRepo();
+        using (var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(repo, "data", "client.db"),
+            Pooling = false,
+        }.ToString()))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO Stats VALUES (7, $stat, 1, 0), (8, 'local_heist_implicit_locked', 1, 0),
+                    (9, 'local_display_grants_skill_lunaris_aspect_level', 1, 0);
+                INSERT INTO Mods VALUES
+                    (8, 'HeistRingImplicit', 109, '', 1, 3, 1, 7, $magnitude, $magnitude, 8, 1, 1, NULL, 0, 0, NULL, 0, 0, '[]', '[]', '[]', '[]', '[]', 0, 0, NULL, '', '[]', 1, '[]', '[]'),
+                    (9, 'IncreasedLifeRing2', 110, 'Robust', 1, 1, 1, 0, 71, 125, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[3]', '[1000]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[5]', '[]'),
+                    (10, 'CraftedFireResRing', 111, '', 9, 2, 1, 1, 20, 30, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[3]', '[1000]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                    (11, 'NaturalFireResRing', 112, 'Flame', 1, 2, 1, 1, 20, 55, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[3]', '[1000]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                    (12, 'GrantsLunarisAspectCrafted', 113, '', 42, 2, 1, 9, 20, 20, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[]', '[]', '[]', '[]', 0, 0, NULL, '', '[0]', 0, '[]', '[]');
+                UPDATE BaseItemTypes SET Name = 'Heist Ring', Implicit_ModsKeys = '[8]' WHERE _row = 3;
+                INSERT INTO stat_descriptions VALUES
+                    (6, 'description' || char(10) || ' 1 ' || $stat || char(10) || ' 1' || char(10) || '  # "{0}% increased ' || $category || ' Modifier magnitudes"'),
+                    (7, 'description' || char(10) || ' 1 local_heist_implicit_locked' || char(10) || ' 1' || char(10) || '  # "Implicit Modifiers Cannot Be Changed"'),
+                    (8, 'description' || char(10) || ' 1 local_display_grants_skill_lunaris_aspect_level' || char(10) || ' 1' || char(10) || '  # "Grants Level {0} Aspect of Lunaris Skill"');
+                """;
+            string effect = category == "Explicit" ? "explicit" : category.ToLowerInvariant();
+            cmd.Parameters.AddWithValue("$stat", $"local_{effect}_mod_effect_+%");
+            cmd.Parameters.AddWithValue("$category", category);
+            cmd.Parameters.AddWithValue("$magnitude", magnitude);
+            cmd.ExecuteNonQuery();
+        }
+
+        string catalystLines = catalyst ? "Catalyst: Life\nCatalystQuality: 20" : "";
+        string xml = $$"""
+            <PathOfBuilding>
+              <Build className="Witch" ascendClassName="None" level="90" />
+              <Tree activeSpec="1">
+                <Spec treeVersion="3_29" classId="3" ascendClassId="0" nodes="100,101" />
+              </Tree>
+              <Items activeItemSet="1">
+                <Item id="1">
+            Rarity: RARE
+            Catalysed Band
+            Heist Ring
+            Item Level: 86
+            {{catalystLines}}
+            Implicits: 2
+            Implicit Modifiers Cannot Be Changed
+            {{magnitude}}% increased {{category}} Modifier magnitudes
+            {fractured}+{{displayedLife}} to maximum Life
+            {crafted}+{{displayedResistance}}% to Fire Resistance
+            Grants Level 20 Aspect of Lunaris Skill
+            Fractured Item
+                </Item>
+                <ItemSet id="1">
+                  <Slot name="Ring 1" itemId="1" />
+                </ItemSet>
+              </Items>
+              <Skills activeSkillSet="1"><SkillSet id="1" /></Skills>
+            </PathOfBuilding>
+            """;
+
+        var preview = PobBuildImporter.Preview(xml, repo, strict: true);
+        Assert.True(preview.Success, string.Join("; ", preview.Errors.Concat(preview.Warnings)));
+        var ring = Assert.Single(preview.PreparedBuild!.Inventories[6]).Item;
+        Assert.Equal((byte)1, ring.Fractured);
+        Assert.Equal((byte)(catalyst ? 20 : 0), ring.Quality);
+        Assert.Equal(catalyst ? (byte?)0 : null, ring.AlternateQualityType);
+        var mods = ring.Mods!;
+        Assert.Equal(4, mods.Count);
+        Assert.Equal(("IncreasedLifeRing1", 50), (mods[0].Id, mods[0].Values[0]));
+        var implicitMod = Assert.Single(mods, m => m.Section == PobModSection.Implicit);
+        Assert.Equal("HeistRingImplicit", implicitMod.Id);
+        Assert.Equal(new[] { magnitude, 1 }, implicitMod.Values);
+        Assert.Contains(mods, m => m.Id == "CraftedFireResRing" && m.Values[0] == 25);
+        Assert.Contains(mods, m => m.Id == "GrantsLunarisAspectCrafted" && m.Values[0] == 20);
+        if (displayedLife == 101)
+            Assert.Contains(preview.Warnings, w => w.Contains("Heist Ring: no native roll of IncreasedLifeRing1 displays exactly as 101", StringComparison.Ordinal));
+        else
+            Assert.DoesNotContain(preview.Warnings, w => w.Contains("Heist Ring:", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Preview_LegacyCatalogEntriesFallback_DisambiguatesUnique()
     {

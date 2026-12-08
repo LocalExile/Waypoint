@@ -356,7 +356,7 @@ internal static class IndexedMods
 
 internal sealed class ModText
 {
-    internal sealed record Line(PobModSection Section, string Text, int? Eldritch = null, bool Vestigial = false);
+    internal sealed record Line(PobModSection Section, string Text, int? Eldritch = null, bool Vestigial = false, bool Crafted = false);
     internal sealed record Found(ItemMod Mod, IReadOnlyList<int> Lines, bool OutsideRoll);
 
     sealed record Entry(NativeModText.Pattern Pattern)
@@ -413,7 +413,8 @@ internal sealed class ModText
 
     static IEnumerable<double> Values(string line) => Number.Matches(Canonical(line)).Select(m => Parse(m.Value));
 
-    public IReadOnlyList<Found> Resolve(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
+    public IReadOnlyList<Found> Resolve(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods,
+        Func<ItemMod, ModCatalog.Mod, (bool Outside, double Distance)>? scoreExplicit = null)
     {
         var classLines = new List<Line>();
         var classSources = new List<int>();
@@ -453,12 +454,13 @@ internal sealed class ModText
 
         var (expanded, socketSources) = IndexedMods.ExpandSockets(classLines, _entries);
         int[] source = [.. socketSources.Select(i => classSources[i])];
-        return ResolveCore(expanded, type, item, mods)
+        return ResolveCore(expanded, type, item, mods, scoreExplicit)
             .Select(f => f with { Lines = f.Lines.Select(i => source[i]).Distinct().ToArray() })
             .ToArray();
     }
 
-    IReadOnlyList<Found> ResolveCore(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
+    IReadOnlyList<Found> ResolveCore(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods,
+        Func<ItemMod, ModCatalog.Mod, (bool Outside, double Distance)>? scoreExplicit)
     {
         var candidates = new List<Candidate>();
         var seen = new HashSet<(Entry, PobModSection)>();
@@ -469,7 +471,7 @@ internal sealed class ModText
                 if (seen.Add((entry, line.Section)) && mods.ById(entry.Id) is { } mod)
                 {
                     var excluded = new HashSet<int>();
-                    while (Match(entry, mod, line.Section, lines, excluded) is { } candidate)
+                    while (Match(entry, mod, line.Section, lines, excluded, scoreExplicit) is { } candidate)
                     {
                         if (TagsAgree(candidate, lines)) candidates.Add(candidate);
                         excluded.UnionWith(candidate.Lines);
@@ -482,7 +484,9 @@ internal sealed class ModText
         var used = result.SelectMany(f => f.Lines).ToHashSet();
 
         foreach (var candidate in candidates
-            .OrderByDescending(c => DomainFit(c.Mod, type) > 0 ? c.Lines.Length : 0)
+            .OrderByDescending(c => scoreExplicit is not null && c.Section == PobModSection.Explicit
+                && lines[c.Lines[0]].Crafted == (c.Mod.Domain == 9))
+            .ThenByDescending(c => DomainFit(c.Mod, type) > 0 ? c.Lines.Length : 0)
             .ThenByDescending(c => DomainFit(c.Mod, type))
             .ThenByDescending(c => c.Lines.Length)
             .ThenByDescending(c => LocalFit(c.Mod, type))
@@ -500,7 +504,7 @@ internal sealed class ModText
             if (candidate.Lines.Any(used.Contains))
             {
                 if (candidate.Mod.Domain != 42
-                    || Match(candidate.Entry, candidate.Mod, candidate.Section, lines, used) is not { } retry
+                    || Match(candidate.Entry, candidate.Mod, candidate.Section, lines, used, scoreExplicit) is not { } retry
                     || !TagsAgree(retry, lines))
                     continue;
                 available = retry;
@@ -547,14 +551,18 @@ internal sealed class ModText
         : type.Implicits?.Contains(candidate.Mod) == true ? 2
         : item.Corrupted && candidate.Mod.GenerationType == 5 ? 1 : 0;
 
-    static Candidate? Match(Entry entry, ModCatalog.Mod mod, PobModSection section, IReadOnlyList<Line> lines, IReadOnlySet<int> excluded)
+    static Candidate? Match(Entry entry, ModCatalog.Mod mod, PobModSection section, IReadOnlyList<Line> lines, IReadOnlySet<int> excluded,
+        Func<ItemMod, ModCatalog.Mod, (bool Outside, double Distance)>? scoreExplicit)
     {
         var chosen = new List<int>();
         foreach (string text in entry.Lines)
         {
             string wording = Wording(text);
             int index = Enumerable.Range(0, lines.Count)
-                .FirstOrDefault(i => !chosen.Contains(i) && !excluded.Contains(i) && lines[i].Section == section && Wording(lines[i].Text) == wording, -1);
+                .FirstOrDefault(i => !chosen.Contains(i) && !excluded.Contains(i)
+                    && lines[i].Section == section && Wording(lines[i].Text) == wording
+                    && (scoreExplicit is null || section != PobModSection.Explicit || chosen.Count == 0
+                        || lines[i].Crafted == lines[chosen[0]].Crafted), -1);
             if (index < 0) return null;
             if (text == "-1 to maximum Sockets" && lines[index].Text != text) return null;
             chosen.Add(index);
@@ -572,15 +580,12 @@ internal sealed class ModText
             offset += count;
         }
 
-        return entry.Pattern.Values(numbers) is { } values
-            ? new Candidate(
-                entry,
-                mod,
-                section,
-                [.. chosen],
-                values,
+        if (entry.Pattern.Values(numbers) is not { } values) return null;
+        var (outside, distance) = section == PobModSection.Explicit && scoreExplicit is not null
+            ? scoreExplicit(new ItemMod(section, mod.Hash, values), mod)
+            : (
                 Enumerable.Range(0, tokens.Length).Any(i => !tokens[i].Holds(numbers[i])),
-                Enumerable.Range(0, tokens.Length).Sum(i => tokens[i].Distance(numbers[i])))
-            : null;
+                Enumerable.Range(0, tokens.Length).Sum(i => tokens[i].Distance(numbers[i])));
+        return new Candidate(entry, mod, section, [.. chosen], values, outside, distance);
     }
 }
