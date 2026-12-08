@@ -1521,6 +1521,12 @@ Advanced mode), the **Diagnostic report** button on an operation's failure dialo
   which the launcher skips. The Gateway that is asked loads the mods as well, so the commands of the mods that are
   turned on are in the list.
 
+### Tools: the Path of Building importer
+
+The importer accepts a Path of Building share code or XML and previews it before saving the character.
+For rare Cluster Jewels exported by poe.ninja, it reads the small-passive theme from the item's enchantment text
+when the export omits the theme ID, and writes a single modifier for the passive count and theme.
+
 ### Tools: the item crafter
 
 The interface follows the selected language. Simplified Chinese includes built-in translations for item classes, selected

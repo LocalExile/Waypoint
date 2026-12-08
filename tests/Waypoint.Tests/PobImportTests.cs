@@ -400,6 +400,81 @@ public sealed class PobImportTests : IDisposable
         Assert.Equal(12, PobBuildImporter.DecodeClusterNodeId(mastery).Index);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("Cluster Jewel Skill: affliction_chaos_damage")]
+    public void Preview_ClusterImportPreservesCountAndTheme(string themeMetadata)
+    {
+        string repo = CreateSyntheticRepo();
+        using (var db = new SqliteConnection($"Data Source={Path.Combine(repo, "data", "client.db")};Pooling=False"))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO ItemClasses VALUES (5, 'Jewel', 0);
+                INSERT INTO BaseItemTypes VALUES
+                    (6, 'Metadata/Items/Jewels/JewelPassiveTreeExpansionLarge', 'Large Cluster Jewel', 8001,
+                     1, 1, 0, 5, 0, 1, '[]', '[]', 21);
+                INSERT INTO item_types VALUES
+                    (6, 'Metadata/Items/Jewels/JewelPassiveTreeExpansionLarge', '["Base","Mods"]', 2, '[]');
+                INSERT INTO Stats VALUES
+                    (7, 'local_jewel_expansion_passive_node_count', 1, 0),
+                    (8, 'chaos_damage_+%', 0, 1);
+                INSERT INTO Mods (_row, Id, HASH16, Name, Domain, GenerationType, Level,
+                                  StatsKey1, Stat1Min, Stat1Max, SpawnWeight_TagsKeys, SpawnWeight_Values)
+                VALUES (8, 'JewelExpansionPassiveNodesUnique__1', 109, '', 21, 10, 1,
+                        7, 8, 12, '[0]', '[1000]');
+                INSERT INTO PassiveSkills VALUES
+                    (4, 'large_socket', 'Large Socket', 103, '[]', 0, 0, NULL, 0, '[]', NULL, 0, 0, 0, 0, 0, 1, 0, NULL),
+                    (5, 'affliction_other', 'Other Damage', 0, '[3]', 10, 0, NULL, 0, '[]', NULL, 0, 0, 1, 0, 0, 0, 0, NULL),
+                    (6, 'affliction_chaos_damage', 'Chaos Damage', 0, '[8]', 12, 0, NULL, 0, '[]', NULL, 0, 0, 1, 0, 0, 0, 0, NULL);
+                INSERT INTO PassiveJewelSlots VALUES (0, 4, 2, 0, '[0,0,0]', NULL, 0);
+                INSERT INTO PassiveTreeExpansionJewels VALUES (0, 2, '[4,8]', 12);
+                ALTER TABLE PassiveTreeExpansionSkills ADD COLUMN PassiveTreeExpansionJewelSizesKey INTEGER;
+                INSERT INTO PassiveTreeExpansionSkills VALUES (0, 5, 2), (1, 6, 2);
+                INSERT INTO stat_descriptions VALUES
+                    (6, 'description' || char(10) || '1 local_jewel_expansion_passive_node_count' || char(10)
+                        || '1' || char(10) || '# "Adds {0} Passive Skills"'),
+                    (7, 'description' || char(10) || '1 chaos_damage_+%' || char(10)
+                        || '1' || char(10) || '# "{0}% increased Chaos Damage"');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        string xml = $$"""
+            <PathOfBuilding>
+              <Build className="Witch" level="90" />
+              <Tree activeSpec="1">
+                <Spec treeVersion="3_29" classId="3" ascendClassId="0" nodes="103,65568">
+                  <Sockets><Socket nodeId="103" itemId="1" /></Sockets>
+                </Spec>
+              </Tree>
+              <Items activeItemSet="1">
+                <Item id="1">
+            Rarity: RARE
+            Dread Shell
+            Large Cluster Jewel
+            Item Level: 84
+            {{themeMetadata}}
+            Implicits: 0
+            {crafted}Adds 8 Passive Skills
+            {crafted}Added Small Passive Skills grant: 12% increased Chaos Damage
+                </Item>
+                <ItemSet id="1" />
+              </Items>
+            </PathOfBuilding>
+            """;
+
+        var preview = PobBuildImporter.Preview(EncodePobCode(xml), repo);
+        Assert.True(preview.Success, string.Join("; ", preview.Errors));
+        var prepared = Assert.IsType<PobPreparedBuild>(preview.PreparedBuild);
+        var jewel = Assert.Single(prepared.Inventories[23]).Item;
+        var enchant = Assert.Single(jewel.Mods!);
+        Assert.Equal("JewelExpansionPassiveNodes", enchant.Id);
+        Assert.Equal(new[] { 2, 8 }, enchant.Values);
+        Assert.Equal(new ushort[] { 0 }, prepared.ClusterPassives);
+    }
+
     // -----------------------------------------------------------------------
     // 5. Relational SQLite Save Applier round-trip + preservation + backup
     // -----------------------------------------------------------------------

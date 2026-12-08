@@ -54,7 +54,7 @@ internal static class NativeModText
     sealed record Fragment(string Text, Binding[] Bindings);
     sealed record State(int[] Low, int[] High, HashSet<string> Done, List<Fragment> Fragments, List<Condition> Conditions);
 
-    public static IReadOnlyList<Pattern> Build(PobDataContext ctx)
+    public static IReadOnlyList<Pattern> Build(PobDataContext ctx, IEnumerable<ModCatalog.Mod>? mods = null)
     {
         var descriptions = StatDescriptions.Load(ctx);
         if (descriptions.All.Count == 0)
@@ -64,7 +64,7 @@ internal static class NativeModText
             .ToLookup(p => p.Stat, p => p.Description);
         var result = new List<Pattern>();
 
-        foreach (var mod in ctx.Mods.All)
+        foreach (var mod in mods ?? ctx.Mods.All)
         {
             var positions = mod.Stats.Select((s, i) => (Id: s.Name, i))
                 .GroupBy(x => x.Id)
