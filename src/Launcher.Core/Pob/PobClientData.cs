@@ -466,6 +466,7 @@ internal sealed class PobDataContext
     public JewelCells JewelCells => Shared("jewel-cells", static ctx => JewelCells.Load(ctx));
     public Dictionary<int, ClusterTemplates.Template> ClusterTemplatesMap =>
         Shared("cluster-templates", static ctx => ClusterTemplates.Load(ctx));
+    public ModText ReflectedModText => Shared("reflected-mod-text", static ctx => new ModText(NativeModText.Build(ctx, reflected: true), ctx));
     public ModText ModText => Shared("mod-text", static ctx => new ModText(NativeModText.Build(ctx), ctx));
     public UniqueCatalog Uniques => Shared("unique-catalog", static ctx => UniqueCatalog.Load(ctx));
 }

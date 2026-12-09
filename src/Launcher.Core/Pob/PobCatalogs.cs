@@ -25,6 +25,14 @@ internal sealed class ModCatalog
         public IReadOnlyList<int> Families { get; init; } = [];
         public IReadOnlyList<(string Tag, int Weight)> SpawnWeights { get; init; } = [];
         public IReadOnlyList<(string Tag, int Weight)> GenerationWeights { get; init; } = [];
+        public IReadOnlyList<int> CraftingClasses { get; init; } = [];
+        public bool FitsCraft(int itemClass) => Domain == 9 && (CraftingClasses.Count == 0 || CraftingClasses.Contains(itemClass));
+        public bool IsMutation => Id.StartsWith("Mutated", StringComparison.Ordinal);
+
+        public bool BelongsToMutation(string? prefix) => prefix is not null && Id.StartsWith(prefix, StringComparison.Ordinal)
+            && Id.Length > prefix.Length && !char.IsDigit(Id[prefix.Length]);
+
+        public PobItemInfluence Influence { get; init; }
         public bool EssenceOnly { get; init; }
         public string ModType { get; init; } = "";
         public IReadOnlySet<string> Tags { get; init; } = new HashSet<string>();
@@ -151,7 +159,10 @@ internal sealed class ModCatalog
                 r.Int("Level"),
                 modStats)
             {
+                Influence = r.IntOrNull("InfluenceTypes") is int influence and >= 0 and < 6
+                    ? (PobItemInfluence)(1 << influence) : PobItemInfluence.None,
                 Families = r.Ints("Families"),
+                CraftingClasses = r.Has("CraftingItemClassRestrictions") ? r.Ints("CraftingItemClassRestrictions") : [],
                 SpawnWeights = Weights(r, "SpawnWeight_TagsKeys", "SpawnWeight_Values"),
                 GenerationWeights = Weights(r, "GenerationWeight_TagsKeys", "GenerationWeight_Values"),
                 EssenceOnly = r.BoolOrFalse("IsEssenceOnlyModifier"),
@@ -732,6 +743,8 @@ internal static class ItemDefences
 
 internal sealed class UniqueCatalog
 {
+    public sealed record RadiusDefinition(string Conversion, int Radius, HashSet<string> Variants, bool KeepsConversion);
+
     public sealed record UniqueDefinition(
         string Name,
         string BaseTypeId,
@@ -739,35 +752,66 @@ internal sealed class UniqueCatalog
         byte ItemLevel = 86,
         bool Corrupted = false,
         bool OwnImplicits = false,
-        string[]? Implicits = null);
+        string[]? Implicits = null,
+        bool Mirrored = false, RadiusDefinition? Jewel = null);
 
     readonly Dictionary<string, HashSet<string>> _basesByName;
     readonly Dictionary<(string Name, string BaseTypeId), UniqueDefinition> _byKey;
+    readonly Dictionary<(string Name, string BaseName), RadiusDefinition> _jewels;
 
     UniqueCatalog(
         Dictionary<string, HashSet<string>> basesByName,
-        Dictionary<(string Name, string BaseTypeId), UniqueDefinition> byKey)
+        Dictionary<(string Name, string BaseTypeId), UniqueDefinition> byKey,
+        Dictionary<(string Name, string BaseName), RadiusDefinition> jewels)
     {
         _basesByName = basesByName;
         _byKey = byKey;
+        _jewels = jewels;
     }
 
     public static UniqueCatalog Load(PobDataContext ctx)
     {
         var basesByName = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var byKey = new Dictionary<(string, string), UniqueDefinition>();
+        var jewels = new Dictionary<(string Name, string BaseName), RadiusDefinition>();
 
         if (!File.Exists(ctx.WorldDbPath))
-            return new UniqueCatalog(basesByName, byKey);
+            return new UniqueCatalog(basesByName, byKey, jewels);
 
         try
         {
             using var db = PobDataContext.OpenReadOnly(ctx.WorldDbPath);
             using var check = db.CreateCommand();
-            check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('unique_items', 'catalog_entries')";
+            check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('unique_items', 'catalog_entries', 'radius_jewels', 'radius_jewel_variants')";
             var tables = new HashSet<string>(StringComparer.Ordinal);
             using (var r = check.ExecuteReader())
                 while (r.Read()) tables.Add(r.GetString(0));
+
+            if (tables.Contains("radius_jewels") && tables.Contains("radius_jewel_variants"))
+            {
+                try
+                {
+                    using var cmd = db.CreateCommand();
+                    cmd.CommandText = """
+                        SELECT j.name, j.conversion_mod, j.radius, j.variant_keeps_conversion_mod, v.mod_id, j.base
+                        FROM radius_jewels j LEFT JOIN radius_jewel_variants v USING (kind, name, base)
+                        WHERE j.enabled = 1 AND j.conversion_mod IS NOT NULL
+                        """;
+                    using var rows = cmd.ExecuteReader();
+                    while (rows.Read())
+                    {
+                        var key = (rows.GetString(0), rows.GetString(5));
+                        if (!jewels.TryGetValue(key, out var jewel))
+                            jewels[key] = jewel = new(rows.GetString(1), rows.GetInt32(2), [], rows.GetBoolean(3));
+                        if (!rows.IsDBNull(4)) jewel.Variants.Add(rows.GetString(4));
+                    }
+                }
+                catch (SqliteException)
+                {
+                    // Older extracts may have only part of the radius catalogue.
+                    jewels.Clear();
+                }
+            }
 
             if (tables.Contains("unique_items"))
             {
@@ -789,7 +833,10 @@ internal sealed class UniqueCatalog
                 }
 
                 using var uCmd = db.CreateCommand();
-                uCmd.CommandText = "SELECT name, base_type, item_level, corrupted, own_implicits FROM unique_items WHERE enabled = 1";
+                using var columns = db.CreateCommand();
+                columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('unique_items') WHERE name='mirrored'";
+                string mirroredColumn = Convert.ToInt64(columns.ExecuteScalar()) > 0 ? "mirrored" : "0";
+                uCmd.CommandText = $"SELECT name, base_type, item_level, corrupted, own_implicits, {mirroredColumn} FROM unique_items WHERE enabled = 1";
                 using var ur = uCmd.ExecuteReader();
                 while (ur.Read())
                 {
@@ -811,7 +858,8 @@ internal sealed class UniqueCatalog
                         ilvl,
                         corrupted,
                         ownImplicits,
-                        ownImplicits ? (implicitMods.TryGetValue(key, out var imp) ? [.. imp] : []) : null);
+                        ownImplicits ? (implicitMods.TryGetValue(key, out var imp) ? [.. imp] : []) : null,
+                        ur.GetInt64(5) != 0);
                 }
             }
             else if (tables.Contains("catalog_entries"))
@@ -841,7 +889,8 @@ internal sealed class UniqueCatalog
                     if (!basesByName.TryGetValue(name, out var set))
                         basesByName[name] = set = new HashSet<string>(StringComparer.Ordinal);
                     set.Add(baseType);
-                    byKey[(name, baseType)] = new UniqueDefinition(name, baseType, mods, ilvl, corrupted, ownImplicits, implicits);
+                    byKey[(name, baseType)] = new UniqueDefinition(name, baseType, mods, ilvl, corrupted, ownImplicits, implicits,
+                        root.TryGetProperty("Mirrored", out var mirrored) && mirrored.ValueKind == JsonValueKind.True);
                 }
             }
         }
@@ -850,7 +899,7 @@ internal sealed class UniqueCatalog
             // Older or minimal test world.db without unique tables: fall back cleanly to text-parsed mods.
         }
 
-        return new UniqueCatalog(basesByName, byKey);
+        return new UniqueCatalog(basesByName, byKey, jewels);
     }
 
     static readonly HashSet<string> EmptySet = new(StringComparer.Ordinal);
@@ -868,45 +917,45 @@ internal sealed class UniqueCatalog
         if (item.Rarity != PobItemRarity.Unique || item.FracturedCount > 0) return null;
         const string foulborn = "Foulborn ";
         string normalized = title.StartsWith(foulborn, StringComparison.Ordinal) ? title[foulborn.Length..] : title;
-        return _byKey.GetValueOrDefault((title, type.Id)) ?? _byKey.GetValueOrDefault((normalized, type.Id));
+        var definition = _byKey.GetValueOrDefault((title, type.Id)) ?? _byKey.GetValueOrDefault((normalized, type.Id));
+        return definition is not null && _jewels.TryGetValue((definition.Name, type.Name), out var jewel)
+            ? definition with { Jewel = jewel } : definition;
     }
 
     public static NativeItem Completed(NativeItem item, ItemCatalog.BaseType type, UniqueDefinition unique, ModCatalog mods)
     {
-        HashSet<string> Stats(ModCatalog.Mod mod) => [.. mod.Stats.Select(s => s.Name)];
         var parsed = item.Mods.ToList();
+        bool Has(string id) => parsed.Any(m => m.Section == PobModSection.Explicit && mods.ByHash(m.Hash)?.Id == id);
+        var jewel = unique.Jewel;
+        bool variant = jewel?.Variants.Any(Has) == true;
+        bool hasConversion = jewel is not null && (Has(jewel.Conversion) || variant);
 
-        ItemMod Resolve(ModCatalog.Mod mod, PobModSection section)
+        // Text resolution already identified the exported roll and section. A standard
+        // unique definition can describe a different corruption, mutation or jewel variant.
+        foreach (string id in unique.Mods)
         {
-            var match = parsed.FirstOrDefault(m => mods.ByHash(m.Hash) is { } native && Stats(native).SetEquals(Stats(mod)));
-            if (match is null)
-            {
-                if (mod.Stats.Any(s => s.Min != s.Max))
-                    throw new ArgumentException($"{type.Name}: the export omits the original roll of '{mod.Id}'.");
-                return new ItemMod(section, mod.Hash, [.. mod.Stats.Select(s => s.Max)]);
-            }
-            parsed.Remove(match);
-            var values = mods.ByHash(match.Hash)!.Stats
-                .Select((s, i) => (Id: s.Name, Value: match.Values[i]))
-                .GroupBy(x => x.Id, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
-            return new ItemMod(section, mod.Hash, [.. mod.Stats.Select(s => values[s.Name])]);
+            if (Has(id) || item.Foulborn) continue;
+            var mod = mods.ById(id) ?? throw new ArgumentException($"Native unique modifier '{id}' is unavailable.");
+            if (parsed.Any(m => m.Hash == mod.Hash && m.Section == PobModSection.Hidden)) continue;
+            if (jewel is not null && hasConversion && (mod.Stats.Any(s => s.Name == "local_jewel_effect_base_radius")
+                || variant && !jewel.KeepsConversion && id == jewel.Conversion)) continue;
+            if (mod.Stats.Any(s => s.Min != s.Max))
+                throw new ArgumentException($"{type.Name}: the export omits the original roll of '{mod.Id}'.");
+            parsed.Add(new ItemMod(PobModSection.Explicit, mod.Hash, [.. mod.Stats.Select(s => s.Max)]));
         }
 
-        var implicitSource = unique.OwnImplicits
-            ? (unique.Implicits ?? []).Select(id => mods.ById(id) ?? throw new ArgumentException($"Native unique implicit '{id}' is unavailable.")).ToArray()
-            : (type.Implicits ?? []).ToArray();
-
-        var implicits = implicitSource.Select(m => Resolve(m, PobModSection.Implicit)).ToList();
-        var explicits = unique.Mods
-            .Select(id => mods.ById(id) ?? throw new ArgumentException($"Native unique modifier '{id}' is unavailable."))
-            .Select(m => Resolve(m, PobModSection.Explicit))
-            .ToList();
+        if (jewel is { Radius: > 0 } && hasConversion && (item.JewelRadius ?? jewel.Radius) == jewel.Radius
+            && !parsed.Any(m => mods.ByHash(m.Hash)?.Stats.Any(s => s.Name is
+                "local_jewel_effect_base_radius" or "local_jewel_variable_ring_radius_value") == true)
+            && mods.ById("JewelEffectBaseRadiusUnique__1") is { Stats.Count: 1 } radiusMod
+            && radiusMod.Stats[0] is { Name: "local_jewel_effect_base_radius" } stat
+            && stat.Min == jewel.Radius && stat.Max == jewel.Radius)
+            parsed.Add(new ItemMod(PobModSection.Explicit, radiusMod.Hash, [jewel.Radius]));
 
         int? requiredLevel = item.RequiredLevel;
         var completed = item with
         {
-            Mods = [.. implicits, .. explicits, .. parsed],
+            Mods = parsed,
             Corrupted = item.Corrupted || unique.Corrupted,
             ItemLevel = item.ItemLevel > 1 ? item.ItemLevel : unique.ItemLevel,
         };
@@ -927,7 +976,7 @@ internal sealed class UniqueCatalog
 internal static class NativeNames
 {
     sealed record Word(int Index, string Text, string Alternate, uint Hash, int List);
-    sealed record Data(Word[] Prefixes, Dictionary<string, Word> Suffixes, Dictionary<string, Word[]> Uniques, Dictionary<int, ushort> Visuals);
+    sealed record Data(Word[] Prefixes, Dictionary<string, Word> Suffixes, Dictionary<string, Word[]> Uniques, Dictionary<int, (ushort Hash, string? Id)> Visuals);
 
     static string Plain(string text) => string.Concat(text.Select(c =>
         "àáâãäåèéêëìíîïòóôõöùúûüñçýÀÁÂÃÄÅÈÉÊËÌÍÎÏÒÓÔÕÖÙÚÛÜÑÇÝ".IndexOf(c) is int i and >= 0
@@ -947,7 +996,7 @@ internal static class NativeNames
             names[i] = new Word(i, r.Text("Text") ?? "", hasText2 ? r.Text("Text2") ?? "" : "", r.UInt("HASH32"), r.Int("Wordlist"));
         }
 
-        var art = new Dictionary<int, ushort>();
+        var art = new Dictionary<int, (ushort Hash, string? Id)>();
         bool hasAltArt = uniques.HasColumn("IsAlternateArt");
         foreach (var row in uniques)
         {
@@ -955,7 +1004,7 @@ internal static class NativeNames
             int wordsKey = row.IntOrNull("WordsKey") ?? -1;
             int visKey = row.IntOrNull("ItemVisualIdentityKey") ?? -1;
             if (wordsKey >= 0 && visKey >= 0 && visKey < visuals.Count)
-                art.TryAdd(wordsKey, (ushort)visuals[visKey].Int("HASH16"));
+                art.TryAdd(wordsKey, ((ushort)visuals[visKey].Int("HASH16"), visuals[visKey].TextOrNull("Id")));
         }
 
         var byName = names.Where(w => w.List == 6)
@@ -981,9 +1030,9 @@ internal static class NativeNames
                 .OrderByDescending(w => w.Text == title)
                 .FirstOrDefault()
                 ?? throw new PobUnsupportedException($"unique name '{title}' cannot be identified in this client");
-            if (!data.Visuals.TryGetValue(name.Index, out ushort art))
+            if (!data.Visuals.TryGetValue(name.Index, out var art))
                 throw new PobUnsupportedException($"unique artwork for '{title}' is unavailable");
-            return item with { NameWords = [name.Hash], VisualIdentity = art };
+            return item with { NameWords = [name.Hash], VisualIdentity = art.Hash, MutationPrefix = art.Id is null ? null : "Mutated" + art.Id };
         }
         foreach (var prefix in data.Prefixes.Where(w => title.StartsWith(w.Text, StringComparison.Ordinal)))
             if (data.Suffixes.TryGetValue(title[prefix.Text.Length..], out var suffix))

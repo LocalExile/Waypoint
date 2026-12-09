@@ -54,7 +54,7 @@ internal static class NativeModText
     sealed record Fragment(string Text, Binding[] Bindings);
     sealed record State(int[] Low, int[] High, HashSet<string> Done, List<Fragment> Fragments, List<Condition> Conditions);
 
-    public static IReadOnlyList<Pattern> Build(PobDataContext ctx)
+    public static IReadOnlyList<Pattern> Build(PobDataContext ctx, bool reflected = false)
     {
         var descriptions = StatDescriptions.Load(ctx);
         if (descriptions.All.Count == 0)
@@ -69,14 +69,31 @@ internal static class NativeModText
             var positions = mod.Stats.Select((s, i) => (Id: s.Name, i))
                 .GroupBy(x => x.Id)
                 .ToDictionary(g => g.Key, g => g.Last().i);
+            // Reflection can reverse a scalable affix. Include both wording variants from
+            // the stat description, while keeping fixed flags and hidden stats intact.
+            bool Reversible(ModCatalog.ModStat stat) => stat.Scalable && (stat.Min != stat.Max ||
+                byStat[stat.Name].Any(d => d.Stats.Count == 1 && d.Variants.Any(v => Placeholder.IsMatch(v.Text))));
             var states = new List<State>
             {
                 new(mod.Stats.Select(s => Math.Min(s.Min, s.Max)).ToArray(),
                     mod.Stats.Select(s => Math.Max(s.Min, s.Max)).ToArray(), [], [], []),
             };
+            if (reflected && mod.GenerationType is 1 or 2 && mod.Domain is 1 or 9 or 28 && mod.Stats.Any(Reversible))
+                states.Add(new(mod.Stats.Select(s => Reversible(s) ? -int.MaxValue : Math.Min(s.Min, s.Max)).ToArray(),
+                    mod.Stats.Select(s => Reversible(s) ? int.MaxValue : Math.Max(s.Min, s.Max)).ToArray(), [], [], []));
 
+            string? presence = null;
             foreach (var stat in mod.Stats)
             {
+                // The client wraps the displayed stat with a condition from ClientStrings.
+                // Its second, local stat is a fixed flag and has no stat description of its own.
+                if (mod.GenerationType is 28 or 29 && stat.Min == 1 && stat.Max == 1 && stat.Name is
+                    "local_influence_mod_requires_unique_monster_presence" or "local_influence_mod_requires_celestial_boss_presence")
+                {
+                    presence = stat.Name == "local_influence_mod_requires_unique_monster_presence"
+                        ? "While a Unique Enemy is in your Presence, " : "While a Pinnacle Atlas Boss is in your Presence, ";
+                    continue;
+                }
                 var next = new List<State>();
                 foreach (var state in states)
                 {
@@ -130,7 +147,7 @@ internal static class NativeModText
                     continue;
                 result.Add(new Pattern(
                     mod.Id,
-                    state.Fragments.SelectMany(f => f.Text.Replace("\\n", "\n").Split('\n')).ToArray(),
+                    state.Fragments.SelectMany(f => ((presence ?? "") + f.Text).Replace("\\n", "\n").Split('\n')).ToArray(),
                     state.Low,
                     bindings,
                     state.Conditions.ToArray()));
@@ -356,7 +373,8 @@ internal static class IndexedMods
 
 internal sealed class ModText
 {
-    internal sealed record Line(PobModSection Section, string Text, int? Eldritch = null, bool Vestigial = false);
+    internal sealed record Line(PobModSection Section, string Text, int? Eldritch = null, bool Vestigial = false,
+        bool Crafted = false, bool Fractured = false, bool Mutated = false, string? Group = null);
     internal sealed record Found(ItemMod Mod, IReadOnlyList<int> Lines, bool OutsideRoll);
 
     sealed record Entry(NativeModText.Pattern Pattern)
@@ -367,7 +385,6 @@ internal sealed class ModText
 
     sealed record Token(double Low, double High)
     {
-        public bool Holds(double value) => value >= Math.Min(Low, High) - 1e-6 && value <= Math.Max(Low, High) + 1e-6;
         public double Distance(double value) => Math.Max(0, Math.Max(Math.Min(Low, High) - value, value - Math.Max(Low, High)));
     }
 
@@ -413,7 +430,8 @@ internal sealed class ModText
 
     static IEnumerable<double> Values(string line) => Number.Matches(Canonical(line)).Select(m => Parse(m.Value));
 
-    public IReadOnlyList<Found> Resolve(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
+    public IReadOnlyList<Found> Resolve(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods,
+        UniqueCatalog.UniqueDefinition? unique = null)
     {
         var classLines = new List<Line>();
         var classSources = new List<int>();
@@ -451,46 +469,79 @@ internal sealed class ModText
             classSources.Add(header);
         }
 
+        // PoB tags only the first physical line of a wrapped vestigial modifier.
+        // Carry the tag across the exact continuation in the native description.
+        for (int i = 0; i < classLines.Count; i++)
+        {
+            var first = classLines[i];
+            if (!first.Vestigial) continue;
+            foreach (var entry in _byWording.Value[Wording(first.Text)].Where(e => e.Lines.Length > 1
+                && mods.ById(e.Id)?.Vestigial == true && i + e.Lines.Length <= classLines.Count))
+            {
+                if (!entry.Lines.Select((part, n) => Wording(part) == Wording(classLines[i + n].Text)
+                    && (classLines[i + n] with { Text = "", Vestigial = true }) == (first with { Text = "" })).All(v => v))
+                    continue;
+                for (int n = 1; n < entry.Lines.Length; n++)
+                    classLines[i + n] = classLines[i + n] with { Vestigial = true };
+                break;
+            }
+        }
+
         var (expanded, socketSources) = IndexedMods.ExpandSockets(classLines, _entries);
         int[] source = [.. socketSources.Select(i => classSources[i])];
-        return ResolveCore(expanded, type, item, mods)
+        return ResolveCore(expanded, type, item, mods, unique)
             .Select(f => f with { Lines = f.Lines.Select(i => source[i]).Distinct().ToArray() })
             .ToArray();
     }
 
-    IReadOnlyList<Found> ResolveCore(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
+    IReadOnlyList<Found> ResolveCore(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods, UniqueCatalog.UniqueDefinition? unique)
     {
         var candidates = new List<Candidate>();
-        var seen = new HashSet<(Entry, PobModSection)>();
-        foreach (var line in lines)
+        // Two similarly worded lines can belong to a craft and a natural affix, or
+        // to different modGroup records. Never use one to complete the other.
+        foreach (var group in Enumerable.Range(0, lines.Count).GroupBy(i => lines[i] with { Text = "" }))
         {
-            foreach (var entry in _byWording.Value[Wording(line.Text)])
+            var source = group.Key;
+            var indices = group.ToArray();
+            var entries = indices.SelectMany(i => _byWording.Value[Wording(lines[i].Text)]).Distinct();
+            foreach (var entry in entries)
             {
-                if (seen.Add((entry, line.Section)) && mods.ById(entry.Id) is { } mod)
+                if (mods.ById(entry.Id) is not { } mod || !Accepts(source, mod, type, item, mods)) continue;
+                var excluded = new HashSet<int>();
+                while (Match(entry, mod, source.Section, lines, indices, excluded) is { } candidate)
                 {
-                    var excluded = new HashSet<int>();
-                    while (Match(entry, mod, line.Section, lines, excluded) is { } candidate)
-                    {
-                        if (TagsAgree(candidate, lines)) candidates.Add(candidate);
-                        excluded.UnionWith(candidate.Lines);
-                    }
+                    candidates.Add(candidate);
+                    excluded.UnionWith(candidate.Lines);
                 }
             }
         }
 
+        // A few native mutation IDs do not share the item's artwork prefix.
+        // An explicitly tagged export can still identify one by unique wording.
+        if (item.TaggedMutations)
+        {
+            var possible = candidates.Where(c => lines[c.Lines[0]].Mutated)
+                .SelectMany(c => c.Lines.Select(i => (Line: i, c.Mod.Id)))
+                .ToLookup(x => x.Line, x => x.Id);
+            candidates.RemoveAll(c => lines[c.Lines[0]].Mutated && !c.Mod.BelongsToMutation(item.MutationPrefix)
+                && lines[c.Lines[0]].Group != c.Mod.Id
+                && c.Lines.Any(i => possible[i].Distinct().Skip(1).Any()));
+        }
+
         var result = type.Name == "Great Crown" ? IndexedMods.Resolve(lines, item, mods, _ctx).ToList() : new List<Found>();
         var used = result.SelectMany(f => f.Lines).ToHashSet();
+        var eldritchOrigins = new HashSet<int>();
 
         foreach (var candidate in candidates
-            .OrderByDescending(c => DomainFit(c.Mod, type) > 0 ? c.Lines.Length : 0)
+            .OrderByDescending(c => OriginFit(lines[c.Lines[0]], c.Mod, type, item, unique))
+            .ThenByDescending(c => SectionFits(c.Mod, c.Section, item))
+            .ThenByDescending(c => DomainFit(c.Mod, type) > 0 ? c.Lines.Length : 0)
             .ThenByDescending(c => DomainFit(c.Mod, type))
             .ThenByDescending(c => c.Lines.Length)
             .ThenByDescending(c => LocalFit(c.Mod, type))
-            .ThenByDescending(c => SectionFits(c.Mod, c.Section, item))
-            .ThenByDescending(c => ImplicitFit(c, type, item))
             .ThenBy(c => c.Outside)
-            .ThenByDescending(c => c.Lines.Length)
             .ThenBy(c => c.Distance)
+            .ThenByDescending(c => c.Mod.FitsCraft(type.ClassRow) && c.Mod.CraftingClasses.Contains(type.ClassRow))
             .ThenBy(c => c.Mod.Stats.Sum(s => (long)Math.Abs(s.Max - s.Min)))
             .ThenByDescending(c => c.Mod.WeightFor(type.Tags) > 0)
             .ThenByDescending(c => c.Mod.Level)
@@ -499,12 +550,14 @@ internal sealed class ModText
             var available = candidate;
             if (candidate.Lines.Any(used.Contains))
             {
+                var source = lines[candidate.Lines[0]] with { Text = "" };
                 if (candidate.Mod.Domain != 42
-                    || Match(candidate.Entry, candidate.Mod, candidate.Section, lines, used) is not { } retry
-                    || !TagsAgree(retry, lines))
+                    || Match(candidate.Entry, candidate.Mod, candidate.Section, lines,
+                        Enumerable.Range(0, lines.Count).Where(i => (lines[i] with { Text = "" }) == source), used) is not { } retry)
                     continue;
                 available = retry;
             }
+            if (available.Mod.GenerationType is 28 or 29 && !eldritchOrigins.Add(available.Mod.GenerationType)) continue;
             used.UnionWith(available.Lines);
             result.Add(new Found(new ItemMod(available.Section, available.Mod.Hash, available.Values), available.Lines, available.Outside));
         }
@@ -533,28 +586,61 @@ internal sealed class ModText
         _ => true,
     };
 
-    static bool TagsAgree(Candidate candidate, IReadOnlyList<Line> lines)
+    internal static bool Accepts(Line line, ModCatalog.Mod mod, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
     {
-        var tags = candidate.Lines.Select(i => (lines[i].Eldritch, lines[i].Vestigial)).Distinct().ToArray();
-        if (tags.Length != 1) return false;
-        var (eldritch, vestigial) = tags[0];
-        return eldritch == (candidate.Mod.GenerationType is 28 or 29 ? (int?)candidate.Mod.GenerationType : null)
-            && vestigial == candidate.Mod.Vestigial;
+        if (line.Group is { } group && mods.ById(group) is { } named && named.Id != mod.Id) return false;
+        if (line.Section == PobModSection.Explicit && mod.GenerationType is 1 or 2
+            && mod.Influence != PobItemInfluence.None && !item.Influences.HasFlag(mod.Influence)
+            && line.Group != mod.Id) return false;
+        if (line.Vestigial != mod.Vestigial) return false;
+        if (line.Eldritch is int generation && mod.GenerationType != generation) return false;
+        if (mod.GenerationType is 28 or 29)
+            return line.Section == PobModSection.Implicit && (line.Eldritch == mod.GenerationType
+                || (mod.GenerationType == 28 ? item.Exarch : item.Eater));
+        if (item.Rarity == PobItemRarity.Unique && (line.Mutated || mod.IsMutation))
+            return line.Section == PobModSection.Explicit && item.Foulborn && mod.IsMutation
+                && (line.Mutated || !item.TaggedMutations)
+                && (line.Mutated || mod.BelongsToMutation(item.MutationPrefix));
+        if (line.Section == PobModSection.Explicit && (line.Crafted || mod.Domain == 9))
+            return line.Crafted && mod.FitsCraft(type.ClassRow);
+        if (line.Section == PobModSection.Implicit && mod.GenerationType is 1 or 2) return false;
+        if (line.Section == PobModSection.Explicit && mod.GenerationType == 5) return false;
+        return true;
     }
 
-    static int ImplicitFit(Candidate candidate, ItemCatalog.BaseType type, NativeItem item) =>
-        candidate.Section != PobModSection.Implicit ? 0
-        : type.Implicits?.Contains(candidate.Mod) == true ? 2
-        : item.Corrupted && candidate.Mod.GenerationType == 5 ? 1 : 0;
+    internal static int OriginFit(Line line, ModCatalog.Mod mod, ItemCatalog.BaseType type, NativeItem item, UniqueCatalog.UniqueDefinition? unique)
+    {
+        if (line.Section == PobModSection.Implicit)
+        {
+            if (mod.GenerationType is 28 or 29) return mod.WeightFor(type.Tags) > 0 ? 6 : 5;
+            if (unique?.Implicits?.Contains(mod.Id) == true || type.Implicits?.Contains(mod) == true) return 4;
+            if (item.Corrupted && mod.GenerationType == 5) return mod.WeightFor(type.Tags) > 0 ? 4 : 3;
+        }
+        if (line.Section == PobModSection.Explicit && item.Rarity != PobItemRarity.Unique
+            && mod.Domain == type.ModDomain && mod.GenerationType is 1 or 2 && mod.WeightFor(type.Tags) > 0
+            && (item.ItemLevel == 1 || mod.Level <= item.ItemLevel)) return 1;
+        if (line.Section == PobModSection.Explicit && item.Rarity == PobItemRarity.Unique)
+        {
+            if (item.JewelRadius is int radius && mod.Stats.Any(s => s.Name == "local_jewel_effect_base_radius"))
+                return mod.Stats.Any(s => s.Name == "local_jewel_effect_base_radius" && s.Min == radius && s.Max == radius) ? 7 : -1;
+            if (mod.BelongsToMutation(item.MutationPrefix) && item.Foulborn) return 6;
+            if (unique?.Jewel is { } jewel && (jewel.Conversion == mod.Id || jewel.Variants.Contains(mod.Id))) return 5;
+            if (unique?.Mods.Contains(mod.Id) == true) return 5;
+            if (mod.GenerationType == 3) return 1;
+        }
+        return 0;
+    }
 
-    static Candidate? Match(Entry entry, ModCatalog.Mod mod, PobModSection section, IReadOnlyList<Line> lines, IReadOnlySet<int> excluded)
+    static Candidate? Match(Entry entry, ModCatalog.Mod mod, PobModSection section, IReadOnlyList<Line> lines, IEnumerable<int> indices, IReadOnlySet<int> excluded)
     {
         var chosen = new List<int>();
         foreach (string text in entry.Lines)
         {
             string wording = Wording(text);
-            int index = Enumerable.Range(0, lines.Count)
-                .FirstOrDefault(i => !chosen.Contains(i) && !excluded.Contains(i) && lines[i].Section == section && Wording(lines[i].Text) == wording, -1);
+            var ranges = Tokens(text).ToArray();
+            int index = indices.Where(i => !chosen.Contains(i) && !excluded.Contains(i) && Wording(lines[i].Text) == wording)
+                .OrderBy(i => ranges.Zip(Values(lines[i].Text), (r, v) => r.Distance(v)).Sum())
+                .FirstOrDefault(-1);
             if (index < 0) return null;
             if (text == "-1 to maximum Sockets" && lines[index].Text != text) return null;
             chosen.Add(index);
@@ -579,8 +665,8 @@ internal sealed class ModText
                 section,
                 [.. chosen],
                 values,
-                Enumerable.Range(0, tokens.Length).Any(i => !tokens[i].Holds(numbers[i])),
-                Enumerable.Range(0, tokens.Length).Sum(i => tokens[i].Distance(numbers[i])))
+                mod.Stats.Where((s, i) => values[i] < Math.Min(s.Min, s.Max) || values[i] > Math.Max(s.Min, s.Max)).Any(),
+                mod.Stats.Select((s, i) => new Token(s.Min, s.Max).Distance(values[i])).Sum())
             : null;
     }
 }

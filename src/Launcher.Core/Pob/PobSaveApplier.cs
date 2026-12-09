@@ -773,7 +773,7 @@ public static class PobSaveApplier
             ("intangibility", (long)item.Intangibility),
             ("required_level", item.RequiredLevel is int rl ? (long)rl : DBNull.Value),
             ("relic_style", item.RelicStyle is byte rs ? (long)rs : DBNull.Value),
-            ("foulborn", 0L),
+            ("foulborn", item.Foulborn ? 1L : 0L),
             ("mercenary_locked", 0L),
         };
 

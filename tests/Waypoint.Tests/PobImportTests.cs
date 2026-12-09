@@ -348,6 +348,370 @@ public sealed class PobImportTests : IDisposable
         Assert.NotEmpty(strictPreview.Errors);
     }
 
+    static void AddImportData(string repo, string database, string sql)
+    {
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(repo, "data", database), Pooling = false,
+        }.ToString());
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.ExecuteNonQuery();
+    }
+
+    static PobSavedItem PreviewItem(string repo, string item, string slot, byte inventory)
+    {
+        string xml = $"""
+            <PathOfBuilding>
+              <Build className="Witch" level="80" />
+              <Tree activeSpec="1"><Spec treeVersion="3_29" classId="3" ascendClassId="0" nodes="100,101" /></Tree>
+              <Items activeItemSet="1"><Item id="1">{item}</Item>
+                <ItemSet id="1"><Slot name="{slot}" itemId="1" /></ItemSet>
+              </Items>
+            </PathOfBuilding>
+            """;
+        var preview = PobBuildImporter.Preview(xml, repo);
+        Assert.True(preview.Success, string.Join("\n", preview.Errors));
+        Assert.True(preview.PreparedBuild!.Inventories.ContainsKey(inventory), string.Join("\n", preview.Warnings));
+        return Assert.Single(preview.PreparedBuild.Inventories[inventory]).Item;
+    }
+
+    [Fact]
+    public void Preview_PreservesBenchHybridAndHeaderOnlyEldritchImplicits()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            ALTER TABLE Mods ADD COLUMN CraftingItemClassRestrictions JSON;
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max, CraftingItemClassRestrictions)
+            VALUES (8,'BenchLifeAndSpellDamage',109,9,1,1,0,10,20,3,15,25,'[0]'),
+                   (9,'WrongClassCraft',110,9,1,1,0,15,15,3,20,20,'[1]');
+            """);
+        var body = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Vaal Regalia
+            Item Level: 86
+            Searing Exarch Item
+            Eater of Worlds Item
+            Implicits: 2
+            +15 to maximum Life
+            +12% to Fire Resistance
+            +55 to maximum Life
+            {crafted}+15 to maximum Life
+            {crafted}20% increased Spell Damage
+            """, "Body Armour", 1);
+
+        var mods = body.Mods!;
+        Assert.Equal(4, mods.Count);
+        Assert.Contains(mods, m => m.Section == PobModSection.Implicit && m.Id == "EldritchExarchLife1");
+        Assert.Contains(mods, m => m.Section == PobModSection.Implicit && m.Id == "EldritchEaterFireRes1");
+        Assert.Contains(mods, m => m.Section == PobModSection.Explicit && m.Id == "BenchLifeAndSpellDamage"
+            && m.Values.SequenceEqual(new[] { 15, 20 }));
+        Assert.Contains(mods, m => m.Id == "IncreasedLifeRing1" && m.Values[0] == 55);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Preview_PreservesCorruptionUniqueMutationAndMultipleAnoints(bool foulborn)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            UPDATE BaseItemTypes SET Implicit_ModsKeys='[14]' WHERE _row=2;
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max)
+            VALUES (8,'CorruptCold',109,1,5,1,2,2,2),
+                   (9,'NativeCold',110,1,3,1,2,5,5),
+                   (10,'MutatedGreatwolfArtCold',111,1,3,1,2,7,7),
+                   (11,'MutatedOtherArtCold',112,1,3,1,2,7,7),
+                   (12,'GrantedPassive',113,1,10,1,0,0,65535),
+                   (13,'GrantedPassive2',114,1,10,1,0,0,65535),
+                   (14,'BaseFire',115,1,3,1,1,10,10);
+            UPDATE PassiveSkills SET IsNotable=1 WHERE _row=2;
+            """);
+        AddImportData(repo, "world.db", """
+            ALTER TABLE unique_items ADD COLUMN mirrored INTEGER DEFAULT 1;
+            UPDATE unique_item_mods SET mod='NativeCold';
+            """);
+        string title = foulborn ? "Foulborn Eyes of the Greatwolf" : "Eyes of the Greatwolf";
+        string explicitLine = foulborn ? "{mutated}{modGroup:MutatedGreatwolfArtCold}+7% to Cold Resistance" : "+5% to Cold Resistance";
+        var amulet = PreviewItem(repo, $$"""
+            Rarity: UNIQUE
+            {{title}}
+            Greatwolf Talisman
+            Item Level: 86
+            Implicits: 1
+            +2% to Cold Resistance
+            {enchant}Allocates Spell Node
+            {disabled}{enchant}Allocates Spell Node
+            {enchant}Allocates Life Mastery
+            {{explicitLine}}
+            Corrupted
+            """, "Amulet", 5);
+
+        var mods = amulet.Mods!;
+        Assert.True(amulet.Mirrored);
+        Assert.Equal(foulborn, amulet.Foulborn);
+        Assert.Equal(4, mods.Count);
+        Assert.Contains(mods, m => m.Section == PobModSection.Implicit && m.Id == "CorruptCold" && m.Values[0] == 2);
+        Assert.Contains(mods, m => m.Id == (foulborn ? "MutatedGreatwolfArtCold" : "NativeCold") && m.Values[0] == (foulborn ? 7 : 5));
+        Assert.Contains(mods, m => m.Section == PobModSection.Enchant && m.Id == "GrantedPassive" && m.Values[0] == 101);
+        Assert.Contains(mods, m => m.Section == PobModSection.Enchant && m.Id == "GrantedPassive2" && m.Values[0] == 102);
+    }
+
+    [Fact]
+    public void Preview_MirroredRingPreservesNegativeLifeRoll()
+    {
+        string repo = CreateSyntheticRepo();
+        var ring = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 86
+            Implicits: 0
+            -120 to maximum Life
+            Mirrored
+            """, "Ring 1", 6);
+        Assert.True(ring.Mirrored);
+        Assert.Contains(ring.Mods!, m => m.Id == "IncreasedLifeRing1" && m.Values[0] == -120);
+    }
+
+    [Fact]
+    public void Preview_KeepsNativeUniqueModifiersSeparateWhenAHybridMatchesBothLines()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max) VALUES
+                (8,'UniqueLife',109,1,3,1,0,4,6,NULL,0,0),
+                (9,'UniqueSpellDamage',110,1,3,1,3,4,6,NULL,0,0),
+                (10,'HybridLifeAndSpellDamage',111,1,1,1,0,5,5,3,6,6);
+            """);
+        AddImportData(repo, "world.db", """
+            UPDATE unique_item_mods SET mod='UniqueLife';
+            INSERT INTO unique_item_mods SELECT name,base_type,0,1,'UniqueSpellDamage' FROM unique_items;
+            """);
+        var item = PreviewItem(repo, """
+            Rarity: UNIQUE
+            Eyes of the Greatwolf
+            Greatwolf Talisman
+            Implicits: 0
+            +5 to maximum Life
+            6% increased Spell Damage
+            """, "Amulet", 5);
+
+        var mods = item.Mods!;
+        Assert.Equal(2, mods.Count);
+        Assert.Contains(mods, m => m.Id == "UniqueLife" && m.Values[0] == 5);
+        Assert.Contains(mods, m => m.Id == "UniqueSpellDamage" && m.Values[0] == 6);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Preview_PreservesRadiusAndExportedConversion(bool embeddedRadius)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            CREATE TABLE PassiveJewelRadii (_row INTEGER PRIMARY KEY, ID TEXT, Radius INTEGER);
+            INSERT INTO PassiveJewelRadii VALUES (0,'Large',1500);
+            INSERT INTO Stats VALUES (7,'local_jewel_effect_base_radius',1,0);
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max)
+            VALUES (8,'SmallConversion',109,1,3,1,3,12,12,7,800,800),
+                   (9,'LargeConversion',110,1,3,1,3,12,12,7,1500,1500),
+                   (10,'JewelEffectBaseRadiusUnique__1',111,1,3,1,7,1500,1500,NULL,0,0),
+                   (11,'LifeVariant',112,1,3,1,0,6,6,NULL,0,0),
+                   (12,'ColdVariant',113,1,3,1,2,6,6,NULL,0,0);
+            """);
+        AddImportData(repo, "world.db", """
+            CREATE TABLE radius_jewels(kind TEXT,name TEXT,base TEXT,conversion_mod TEXT,radius INTEGER,
+                variant_keeps_conversion_mod INTEGER,enabled INTEGER);
+            CREATE TABLE radius_jewel_variants(kind TEXT,name TEXT,base TEXT,mod_id TEXT);
+            """ + (embeddedRadius ? """
+            UPDATE unique_item_mods SET mod='SmallConversion';
+            INSERT INTO radius_jewels VALUES('radius','Eyes of the Greatwolf','Greatwolf Talisman','LargeConversion',0,0,1);
+            """ : """
+            UPDATE unique_item_mods SET mod='LifeVariant';
+            INSERT INTO radius_jewels VALUES('radius','Eyes of the Greatwolf','Greatwolf Talisman','LifeVariant',1500,0,1);
+            INSERT INTO radius_jewel_variants VALUES('radius','Eyes of the Greatwolf','Greatwolf Talisman','ColdVariant');
+            """));
+        string effect = embeddedRadius ? "12% increased Spell Damage" : "+6% to Cold Resistance";
+        var item = PreviewItem(repo, $"""
+            Rarity: UNIQUE
+            Eyes of the Greatwolf
+            Greatwolf Talisman
+            Radius: Large
+            Implicits: 0
+            {effect}
+            """, "Amulet", 5);
+
+        var mods = item.Mods!;
+        if (embeddedRadius)
+        {
+            var conversion = Assert.Single(mods);
+            Assert.Equal("LargeConversion", conversion.Id);
+            Assert.Equal(new[] { 12, 1500 }, conversion.Values.ToArray());
+        }
+        else
+        {
+            Assert.Equal(2, mods.Count);
+            Assert.Contains(mods, m => m.Id == "ColdVariant" && m.Values[0] == 6);
+            Assert.Contains(mods, m => m.Id == "JewelEffectBaseRadiusUnique__1" && m.Values[0] == 1500);
+        }
+    }
+
+    [Theory]
+    [InlineData("272% increased Physical Damage", true)]
+    [InlineData("83% increased Physical Damage", false)]
+    public void Preview_ReconstructsWeaponPrefixesOnlyWhenOneHybridCannotDisplayTheRoll(string damage, bool split)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO ItemClasses VALUES (5,'Staff',0);
+            INSERT INTO Tags VALUES (7,'weapon'),(8,'physical');
+            INSERT INTO BaseItemTypes VALUES
+                (6,'Metadata/Items/Weapons/TestStaff','Ezomyte Staff',8001,2,4,0,5,0,1,'[]','[7]',1);
+            INSERT INTO item_types VALUES
+                (6,'Metadata/Items/Weapons/TestStaff','["Base","Mods","Weapon"]',3,'["weapon"]');
+            INSERT INTO Stats VALUES (7,'local_physical_damage_+%',1,1),(8,'local_accuracy_rating',1,1),
+                (9,'heist_enchantment_physical_mod_effect_+%',1,0);
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max, Families, SpawnWeight_TagsKeys, SpawnWeight_Values, TagsKeys)
+            VALUES (8,'HybridPhysAccuracy',109,1,1,83,7,75,79,8,175,200,'[1]','[7]','[25]','[8]'),
+                   (9,'SoloPhys',110,1,1,83,7,170,179,NULL,0,0,'[2]','[7]','[25]','[8]'),
+                   (10,'PhysicalMagnitude',111,1,10,1,9,8,8,NULL,0,0,'[]','[]','[]','[]');
+            INSERT INTO stat_descriptions VALUES
+                (6,'description' || char(10) || '1 local_physical_damage_+%' || char(10) || '1' || char(10) || '# "{0}% increased Physical Damage"'),
+                (7,'description' || char(10) || '1 local_accuracy_rating' || char(10) || '1' || char(10) || '# "{0:+d} to Accuracy Rating"'),
+                (8,'description' || char(10) || '1 heist_enchantment_physical_mod_effect_+%' || char(10) || '1' || char(10) || '# "{0}% increased Explicit Physical Modifier magnitudes"');
+            """);
+        var staff = PreviewItem(repo, $$"""
+            Rarity: RARE
+            Dread Shell
+            Ezomyte Staff
+            Item Level: 85
+            Implicits: 1
+            {crafted}8% increased Explicit Physical Modifier magnitudes
+            {{damage}}
+            +200 to Accuracy Rating
+            """, "Weapon 1", 2);
+
+        var prefixes = staff.Mods!.Where(m => m.Section == PobModSection.Explicit).ToArray();
+        Assert.Equal(split ? 2 : 1, prefixes.Length);
+        var hybrid = Assert.Single(prefixes, m => m.Id == "HybridPhysAccuracy");
+        Assert.InRange(hybrid.Values[0], 75, 79);
+        Assert.Equal(200, hybrid.Values[1] * 108 / 100);
+        Assert.Equal(split ? 272 : 83, prefixes.Sum(m => m.Values[0] * 108 / 100));
+    }
+
+    [Theory]
+    [InlineData(91, true)]
+    [InlineData(23, false)]
+    [InlineData(101, false)]
+    public void Preview_SplitsOverlappingRingAffixesOnlyForAnExactLegalSum(int life, bool split)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Stats VALUES (7,'mana_regeneration_rate_+%',0,1);
+            INSERT INTO Mods (_row,Id,HASH16,Domain,GenerationType,Level,StatsKey1,Stat1Min,Stat1Max,
+                StatsKey2,Stat2Min,Stat2Max,Families,SpawnWeight_TagsKeys,SpawnWeight_Values)
+                VALUES (8,'ManaRegenAndLife',109,1,2,1,7,10,20,0,20,25,'[8]','[3]','[100]');
+            INSERT INTO stat_descriptions VALUES (6,'description' || char(10) || '1 mana_regeneration_rate_+%' ||
+                char(10) || '1' || char(10) || '# "{0}% increased Mana Regeneration Rate"');
+            """);
+        var ring = PreviewItem(repo, $"""
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 80
+            Implicits: 0
+            +{life} to maximum Life
+            15% increased Mana Regeneration Rate
+            """, "Ring 1", 6);
+        var mods = ring.Mods!;
+        var hybrid = Assert.Single(mods, m => m.Id == "ManaRegenAndLife");
+        Assert.Equal(15, hybrid.Values[0]);
+        Assert.Equal(split ? 2 : 1, mods.Count);
+        if (split)
+        {
+            var solo = Assert.Single(mods, m => m.Id == "IncreasedLifeRing1");
+            Assert.InRange(solo.Values[0], 40, 70);
+            Assert.InRange(hybrid.Values[1], 20, 25);
+            Assert.Equal(life, solo.Values[0] + hybrid.Values[1]);
+        }
+        else Assert.Equal(life, hybrid.Values[1]);
+    }
+
+    [Fact]
+    public void Preview_PreservesWrappedVestigialAndConditionalEldritchImplicits()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Stats VALUES (7,'shocked_enemies_explode_for_%_life_as_lightning_damage',0,1),
+                (8,'attack_speed_+%',0,1),(9,'local_influence_mod_requires_unique_monster_presence',1,1);
+            INSERT INTO Mods (_row,Id,HASH16,Domain,GenerationType,Level,StatsKey1,Stat1Min,Stat1Max,
+                StatsKey2,Stat2Min,Stat2Max,SpawnWeight_TagsKeys,SpawnWeight_Values) VALUES
+                (8,'DivergentShockedEnemiesExplode',109,1,3,1,7,3,3,NULL,0,0,'[]','[]'),
+                (9,'ExarchAttackSpeedUniquePresence',110,1,28,1,8,15,15,9,1,1,'[2]','[100]'),
+                (10,'NaturalAttackSpeed',111,1,2,1,8,10,20,NULL,0,0,'[2]','[100]');
+            INSERT INTO stat_descriptions VALUES
+                (6,'description' || char(10) || '1 shocked_enemies_explode_for_%_life_as_lightning_damage' ||
+                    char(10) || '1' || char(10) || '# "Shocked Enemies you Kill Explode, dealing {0}% of\ntheir Life as Lightning Damage which cannot Shock"'),
+                (7,'description' || char(10) || '1 attack_speed_+%' || char(10) || '1' || char(10) || '# "{0}% increased Attack Speed"');
+            """);
+        var body = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Vaal Regalia
+            Item Level: 86
+            Searing Exarch Item
+            Eater of Worlds Item
+            Implicits: 4
+            {vestigial}Shocked Enemies you Kill Explode, dealing 3% of
+            their Life as Lightning Damage which cannot Shock
+            +12% to Fire Resistance
+            While a Unique Enemy is in your Presence, 15% increased Attack Speed
+            18% increased Attack Speed
+            """, "Body Armour", 1);
+        var mods = body.Mods!;
+        Assert.Contains(mods, m => m.Id == "DivergentShockedEnemiesExplode" && m.Section == PobModSection.Implicit && m.Values[0] == 3);
+        Assert.Contains(mods, m => m.Id == "ExarchAttackSpeedUniquePresence" && m.Section == PobModSection.Implicit
+            && m.Values.SequenceEqual(new[] { 15, 1 }));
+        Assert.Contains(mods, m => m.Id == "EldritchEaterFireRes1" && m.Section == PobModSection.Implicit);
+        Assert.Contains(mods, m => m.Id == "NaturalAttackSpeed" && m.Section == PobModSection.Explicit && m.Values[0] == 18);
+    }
+
+    [Theory]
+    [InlineData("Elder", "OfTheElder")]
+    [InlineData("Hunter", "OfTheHunt")]
+    public void Preview_PicksInfluencedAffixForExportedInfluence(string influence, string expected)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            ALTER TABLE Mods ADD COLUMN InfluenceTypes INTEGER;
+            CREATE TABLE InfluenceTags (_row INTEGER PRIMARY KEY, ItemClass INTEGER, Influence INTEGER, Tag INTEGER);
+            INSERT INTO InfluenceTags VALUES (0,2,1,7),(1,2,4,8);
+            INSERT INTO Tags VALUES (7,'ring_elder'),(8,'ring_basilisk');
+            INSERT INTO Mods (_row,Id,HASH16,Domain,GenerationType,Level,StatsKey1,Stat1Min,Stat1Max,
+                InfluenceTypes,SpawnWeight_TagsKeys,SpawnWeight_Values) VALUES
+                (8,'OfTheElder',109,1,2,1,0,40,70,1,'[7]','[100]'),
+                (9,'OfTheHunt',110,1,2,1,0,40,70,4,'[8]','[100]');
+            UPDATE Mods SET SpawnWeight_Values='[0,0]' WHERE Id='IncreasedLifeRing1';
+            """);
+        var ring = PreviewItem(repo, $"""
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 85
+            {influence} Item
+            Implicits: 0
+            +55 to maximum Life
+            """, "Ring 1", 6);
+        Assert.Equal(expected, Assert.Single(ring.Mods!).Id);
+    }
+
     [Fact]
     public void Preview_LegacyCatalogEntriesFallback_DisambiguatesUnique()
     {

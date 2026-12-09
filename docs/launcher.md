@@ -1521,6 +1521,15 @@ Advanced mode), the **Diagnostic report** button on an operation's failure dialo
   which the launcher skips. The Gateway that is asked loads the mods as well, so the commands of the mods that are
   turned on are in the list.
 
+### Path of Building item imports
+
+The build preview uses each exported modifier's section, crafting tags, and the local game's unique-item catalogue to
+choose its native modifier. It reads Eldritch influence headers, Foulborn replacements, anointed passives, and jewel
+radii. For mirrored rare jewellery it can retain signed rolls outside the ordinary affix range. For rare items, the importer also checks the base, item level and influence when resolving affixes with the same wording.
+When two compatible natural affixes share a stat and one affix cannot explain the total, the preview reports the pair
+it reconstructed. Both rolls must reproduce the exported totals after magnitude scaling. Several distributions can give
+the same total.
+
 ### Tools: the item crafter
 
 The interface follows the selected language. Simplified Chinese includes built-in translations for item classes, selected
