@@ -382,8 +382,6 @@ internal static class PobItemBuilder
                 }
             }
 
-            if (bases.Length > 1 && !bases.Any(b => b.Tags.Contains(LegacyBaseTag)))
-                throw new ArgumentException($"the native base '{baseName}' is ambiguous");
         }
 
         if (bases.Length == 1 && bases[0].Components.Contains("Transformed"))
@@ -637,6 +635,9 @@ internal static class PobItemBuilder
                 throw new ArgumentException($"{mod.Id} is not an item modifier for {type.Name}");
 
 
+        // PoB writes no "Catalyst:" line for a catalyst it cannot name. The rolls tell which one it is (below).
+        int? unnamedCatalystQuality = catalyst is null ? catalystQuality : null;
+        if (unnamedCatalystQuality is not null) catalystQuality = null;
         if (catalyst is not null || catalystQuality is not null)
         {
             var catalysts = ctx.Shared("catalyst-quality-types", static c =>
@@ -693,6 +694,8 @@ internal static class PobItemBuilder
             }
 
             var line = rawMod with { Text = RollText(rawMod.Text, roll) };
+            // Path of Building words the anointable flag of some uniques its own way.
+            if (line.Text == "This item can be anointed by Cassia") line = line with { Text = "Can be Anointed" };
             if (line.Derived && directMods.Count > 0) continue;
             if (line.Section == PobModSection.Enchant && line.Text.StartsWith("Allocates ", StringComparison.Ordinal))
             {
@@ -724,6 +727,18 @@ internal static class PobItemBuilder
                 [.. directMods.Select(d => (d.Mod, d.Fractured))], catalog.Mods, unique));
         }
 
+        // The Hungry Loop shows each consumed support only as its support line; the client's modifier for it also has
+        // a "Has Consumed 1 Gem" line, so it never matches as worded. Its values are fixed.
+        if (unique is not null && unique.Mods.Contains("ConsumesSupportGemsUnique"))
+            foreach (var line in active.ToArray())
+                if (line.Section == PobModSection.Explicit && ctx.ModText.IdsWithLine(line.Text)
+                        .Where(id => id.StartsWith("HungryLoopSupportedBy", StringComparison.Ordinal))
+                        .Select(catalog.Mods.ById).OfType<ModCatalog.Mod>().ToArray() is [var consumed])
+                {
+                    mods.Add((new ItemMod(PobModSection.Explicit, consumed.Hash, [.. consumed.Stats.Select(s => s.Min)]), false));
+                    active.Remove(line);
+                }
+
         if (item.Influences != PobItemInfluence.None && ctx.HasTable("InfluenceTags"))
         {
             var influenceTags = ctx.Shared("item-influence-tags", static c =>
@@ -743,6 +758,18 @@ internal static class PobItemBuilder
         var modText = reflected ? ctx.ReflectedModText : ctx.ModText;
         IReadOnlyList<ModText.Found> found = texts.Length == 0 ? [] : modText.Resolve(texts, type, item, catalog.Mods, unique,
             baseMagnitudes != default || catalystDisplay is not null ? ScoreNativeRoll : null);
+        // An unnamed catalyst is told by the matched rolls; then match again on native rolls.
+        if (unnamedCatalystQuality is int unnamedQuality && found.Count > 0)
+        {
+            var inferred = WithInferredCatalyst(item with { Mods = [.. mods.Select(m => m.Mod), .. found.Select(f => f.Mod)] },
+                unnamedQuality, type, catalog, ctx, baseMagnitudes, directMods.Select(d => d.Mod), warnings);
+            if (inferred.AlternateQualityType is not null)
+            {
+                item = item with { Quality = inferred.Quality, AlternateQualityType = inferred.AlternateQualityType };
+                catalystDisplay = HeistModifierMagnitudes.For(item, catalog.Mods, ctx);
+                found = modText.Resolve(texts, type, item, catalog.Mods, unique, ScoreNativeRoll);
+            }
+        }
         // A Heist or talisman enchantment that scales modifier magnitudes is only known once the lines are matched.
         // Match again on native rolls, or a scaled roll can pick a tier that never had that value.
         if (catalystDisplay is null && found.Count > 0
@@ -781,8 +808,11 @@ internal static class PobItemBuilder
         // PR #114: invert catalyst quality and Heist/talisman enchantment/implicit magnitude scaling.
         var nativeRolls = new Dictionary<ItemMod, ItemMod>(ReferenceEqualityComparer.Instance);
         var shown = HeistModifierMagnitudes.For(item, catalog.Mods, ctx);
+        // Pairs are reconstructed in display units, so a Heist base's own magnitude is part of the display.
+        ItemModStats.ModifierValueRule? splitDisplay = baseMagnitudes == default ? shown
+            : (m, row, i, _) => DisplayValue(m, row, i, shown, baseMagnitudes.For(PobModSection.Explicit, row));
         var reconstructed = new HashSet<ItemMod>(ReferenceEqualityComparer.Instance);
-        if (item.Rarity == PobItemRarity.Rare && !reflected && directMods.Count == 0 && baseMagnitudes == default)
+        if (item.Rarity == PobItemRarity.Rare && !reflected && directMods.Count == 0)
         {
             var natural = found.Where(f => f.Mod.Section == PobModSection.Explicit && f.Lines.All(i =>
                 !active[i].Crafted && !active[i].Fractured && active[i].Group is null)
@@ -796,7 +826,7 @@ internal static class PobItemBuilder
                     && item.Mods.Any(current => ReferenceEquals(current, m))).Cast<ItemMod?>().Prepend(null);
                 foreach (var other in companions)
                 {
-                    if (SplitAffixes(item, type, catalog.Mods, match.Mod, other, shown) is not { } pair) continue;
+                    if (SplitAffixes(item, type, catalog.Mods, match.Mod, other, splitDisplay) is not { } pair) continue;
                     item = item with { Mods = [.. item.Mods.Where(m => !ReferenceEquals(m, other)).SelectMany(m =>
                         ReferenceEquals(m, match.Mod) ? new[] { pair.First, pair.Second } : [m])] };
                     reconstructed.Add(pair.First);
@@ -837,6 +867,8 @@ internal static class PobItemBuilder
         {
             if (catalog.Mods.ByHash(mod.Hash) is { } row
                 && !(reflected && mod.Section == PobModSection.Explicit && row.GenerationType is 1 or 2 && row.Domain is 1 or 9 or 28)
+                // A cluster jewel's passive count is rewritten from its enchantment afterwards (FixClusterEnchant).
+                && !row.Stats.Any(s => s.Name == "local_jewel_expansion_passive_node_count")
                 && nativeRolls.GetValueOrDefault(mod, mod).Values
                 .Where((v, i) => i < row.Stats.Count && (v < Math.Min(row.Stats[i].Min, row.Stats[i].Max) || v > Math.Max(row.Stats[i].Min, row.Stats[i].Max))).Any())
                 warnings.Add($"{type.Name}: kept a value beyond the native roll of '{text}'.");
@@ -1127,6 +1159,43 @@ internal static class PobItemBuilder
         return mod with { Values = values };
     }
 
+    /// <summary>Picks the catalyst whose quality brings the most explicit rolls back into their ranges, for an export
+    /// that gives the quality but not the catalyst. Without one that helps, the item keeps no catalyst quality.</summary>
+    static NativeItem WithInferredCatalyst(NativeItem item, int quality, ItemCatalog.BaseType type, ItemCatalog catalog,
+        PobDataContext ctx, ExplicitMagnitudes baseMagnitudes, IEnumerable<ItemMod> direct, List<string> warnings)
+    {
+        var exact = new HashSet<ItemMod>(direct, ReferenceEqualityComparer.Instance);
+        int Fitting(NativeItem candidate)
+        {
+            var display = HeistModifierMagnitudes.For(candidate, catalog.Mods, ctx);
+            int fitting = 0;
+            foreach (var mod in candidate.Mods)
+            {
+                if (mod.Section != PobModSection.Explicit || exact.Contains(mod) || catalog.Mods.ByHash(mod.Hash) is not { } row) continue;
+                var native = NativeRoll(mod, row, display, baseMagnitudes.For(mod.Section, row), type.Name, warnings: null);
+                if (native.Values.Select((v, i) => i >= row.Stats.Count
+                        || v >= Math.Min(row.Stats[i].Min, row.Stats[i].Max) && v <= Math.Max(row.Stats[i].Min, row.Stats[i].Max)).All(ok => ok))
+                    fitting++;
+            }
+            return fitting;
+        }
+
+        var types = ctx.TableOrEmpty("AlternateQualityTypes");
+        int baseline = Fitting(item);
+        var best = Enumerable.Range(0, types.Count).Where(i => types[i].BoolOrFalse("IsCatalyst") && i <= byte.MaxValue)
+            .Select(i => item with { Quality = checked((byte)quality), AlternateQualityType = (byte)i })
+            .Select(candidate => (Item: candidate, Fitting: Fitting(candidate)))
+            .OrderByDescending(c => c.Fitting).ThenBy(c => c.Item.AlternateQualityType).FirstOrDefault();
+        if (best.Item is not null && best.Fitting > baseline)
+        {
+            warnings.Add($"{type.Name}: the export names no catalyst for its {quality}% catalyst quality; " +
+                $"the rolls fit {types[best.Item.AlternateQualityType!.Value].TextOrNull("Description") ?? "one"}, which was used.");
+            return best.Item;
+        }
+        warnings.Add($"{type.Name}: the export names no catalyst for its {quality}% catalyst quality; imported without it.");
+        return item;
+    }
+
     static ItemCatalog.BaseType ResolveLegacyBase(ItemCatalog.BaseType[] bases, ParsedMod[] mods,
         ParsedPobItem definition, NativeItem item, PobDataContext ctx, string? title, List<string> warnings)
     {
@@ -1141,12 +1210,25 @@ internal static class PobItemBuilder
             ? new HashSet<string>()
             : ctx.ModText.MatchingBaseImplicits(lines, baseModIds, ctx.Mods);
         var matchingBases = bases.Where(b => b.Implicits?.Any(m => matches.Contains(m.Id)) == true).ToArray();
+        // Catalyst quality or a Heist base can push the shown implicit past its roll range: tell the bases apart by
+        // wording alone when the ranges fit none.
+        if (matchingBases.Length == 0 && lines.Length > 0 && baseModIds.Count > 0)
+        {
+            var worded = ctx.ModText.MatchingBaseImplicits(lines, baseModIds, ctx.Mods, ignoreRange: true);
+            matchingBases = bases.Where(b => b.Implicits?.Any(m => worded.Contains(m.Id)) == true).ToArray();
+        }
         if (matchingBases.Length == 1) return matchingBases[0];
 
         string name = title is null ? bases[0].Name : $"{title} ({bases[0].Name})";
-        if (matchingBases.Length == 0 && bases.Where(b => !b.Tags.Contains(LegacyBaseTag)).ToArray() is [var current])
+        // Bases of one name that differ by implicit (Two-Stone Ring) are told apart above. When the implicit cannot
+        // tell them apart (a legacy and a current base with the same implicit, or a replaced implicit), the one
+        // current base is the item's.
+        var candidates = matchingBases.Length > 0 ? matchingBases : bases;
+        if (candidates.Where(b => !b.Tags.Contains(LegacyBaseTag)).ToArray() is [var current])
         {
-            warnings.Add($"{name}: no original implicit identifies the base. Selected the current base ({current.Id}).");
+            warnings.Add(matchingBases.Length == 0
+                ? $"{name}: no original implicit identifies the base. Selected the current base ({current.Id})."
+                : $"{name}: the implicit fits several bases. Selected the current base ({current.Id}).");
             return current;
         }
         throw new PobUnsupportedException($"{name}: the native base is ambiguous ({string.Join(", ", bases.Select(b => b.Id))})");

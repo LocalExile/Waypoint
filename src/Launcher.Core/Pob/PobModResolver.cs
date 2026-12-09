@@ -73,6 +73,13 @@ internal static class NativeModText
             // the stat description, while keeping fixed flags and hidden stats intact.
             bool Reversible(ModCatalog.ModStat stat) => stat.Scalable && (stat.Min != stat.Max ||
                 byStat[stat.Name].Any(d => d.Stats.Count == 1 && d.Variants.Any(v => Placeholder.IsMatch(v.Text))));
+            // A modifier with a "local_display_" stat shows that line on the item; its other stats (the aura or buff
+            // it grants, a consumed-gem count) can have lines of their own that the item does not show. Word it both
+            // ways.
+            bool Display(ModCatalog.ModStat s) => s.Name.StartsWith("local_display_", StringComparison.Ordinal);
+            bool[] passes = mod.Stats.Any(Display) && mod.Stats.Any(s => !Display(s) && s.Min == s.Max) ? [false, true] : [false];
+            foreach (bool displayOnly in passes)
+            {
             var states = new List<State>
             {
                 new(mod.Stats.Select(s => Math.Min(s.Min, s.Max)).ToArray(),
@@ -85,6 +92,11 @@ internal static class NativeModText
             string? presence = null;
             foreach (var stat in mod.Stats)
             {
+                if (displayOnly && !Display(stat) && stat.Min == stat.Max)
+                {
+                    states = [.. states.Select(s => s with { Done = new HashSet<string>(s.Done) { stat.Name } })];
+                    continue;
+                }
                 // The client wraps the displayed stat with a condition from ClientStrings.
                 // Its second, local stat is a fixed flag and has no stat description of its own.
                 if (mod.GenerationType is 28 or 29 && stat.Min == 1 && stat.Max == 1 && stat.Name is
@@ -101,6 +113,13 @@ internal static class NativeModText
                     int at = positions[stat.Name];
                     if (stat.Name is "local_jewel_effect_base_radius" or "dummy_stat_display_nothing" or "number_of_stackable_unique_jewels"
                         && state.Low[at] == state.High[at])
+                    {
+                        next.Add(state with { Done = new HashSet<string>(state.Done) { stat.Name } });
+                        continue;
+                    }
+                    // A stat fixed at zero is not on the item, so its own line never shows ("+0 to Level of all Raise
+                    // Zombie Gems" beside an elevated "+2 to Level of all Raise Spectre Gems").
+                    if (state.Low[at] == 0 && state.High[at] == 0 && byStat[stat.Name].All(d => d.Stats.Count == 1))
                     {
                         next.Add(state with { Done = new HashSet<string>(state.Done) { stat.Name } });
                         continue;
@@ -152,6 +171,7 @@ internal static class NativeModText
                     bindings,
                     state.Conditions.ToArray()));
             }
+            }
         }
         return result;
     }
@@ -168,11 +188,21 @@ internal static class NativeModText
             double? factor = name switch
             {
                 "negate" => -1,
-                "divide_by_one_hundred" or "divide_by_one_hundred_2dp_if_required" => .01,
+                "divide_by_one_hundred" or "divide_by_one_hundred_2dp_if_required" or "divide_by_one_hundred_2dp" => .01,
+                "divide_by_one_hundred_and_negate" => -.01,
+                "negate_and_double" => -2,
                 "per_minute_to_per_second" or "per_minute_to_per_second_2dp" or "per_minute_to_per_second_0dp"
                     or "per_minute_to_per_second_1dp" or "per_minute_to_per_second_2dp_if_required" => 1d / 60,
-                "milliseconds_to_seconds" or "milliseconds_to_seconds_2dp" or "milliseconds_to_seconds_2dp_if_required" => .001,
-                "divide_by_ten" or "divide_by_ten_0dp" or "deciseconds_to_seconds" or "locations_to_metres" => .1,
+                "milliseconds_to_seconds" or "milliseconds_to_seconds_2dp" or "milliseconds_to_seconds_2dp_if_required"
+                    or "milliseconds_to_seconds_0dp" or "milliseconds_to_seconds_1dp" => .001,
+                "divide_by_ten" or "divide_by_ten_0dp" or "divide_by_ten_1dp" or "divide_by_ten_1dp_if_required"
+                    or "deciseconds_to_seconds" or "locations_to_metres" or "divide_by_twenty_then_double_0dp" => .1,
+                "divide_by_three" => 1d / 3,
+                "divide_by_four" => .25,
+                "divide_by_twelve" => 1d / 12,
+                "divide_by_fifteen_0dp" => 1d / 15,
+                "divide_by_twenty" => .05,
+                "times_one_point_five" => 1.5,
                 "divide_by_two_0dp" => .5,
                 "divide_by_five" => .2,
                 "divide_by_one_thousand" => .001,
@@ -496,7 +526,11 @@ internal sealed class ModText
             .ToArray();
     }
 
-    public HashSet<string> MatchingBaseImplicits(IReadOnlyList<Line> lines, IReadOnlySet<string> baseModIds, ModCatalog mods)
+    /// <summary>The modifiers whose description has a line worded like <paramref name="text"/>.</summary>
+    public IEnumerable<string> IdsWithLine(string text) => _byWording.Value[Wording(text)].Select(e => e.Id).Distinct();
+
+    public HashSet<string> MatchingBaseImplicits(IReadOnlyList<Line> lines, IReadOnlySet<string> baseModIds, ModCatalog mods,
+        bool ignoreRange = false)
     {
         var found = new HashSet<string>(StringComparer.Ordinal);
         foreach (var group in Enumerable.Range(0, lines.Count).GroupBy(i => lines[i] with { Text = "" }))
@@ -504,7 +538,8 @@ internal sealed class ModText
             var indices = group.ToArray();
             foreach (var entry in indices.SelectMany(i => _byWording.Value[Wording(lines[i].Text)]).Distinct())
                 if (baseModIds.Contains(entry.Id) && mods.ById(entry.Id) is { } mod
-                    && Match(entry, mod, group.Key.Section, lines, indices, new HashSet<int>(), null) is { Outside: false })
+                    && Match(entry, mod, group.Key.Section, lines, indices, new HashSet<int>(), null) is { } matched
+                    && (ignoreRange || !matched.Outside))
                     found.Add(entry.Id);
         }
         return found;
@@ -559,7 +594,8 @@ internal sealed class ModText
             .ThenByDescending(c => LocalFit(c.Mod, type))
             .ThenBy(c => c.Outside)
             .ThenBy(c => c.Distance)
-            .ThenBy(c => c.Mod.EssenceOnly)
+            // An affix that rolls on the base first, then an essence tier the Essences table names, then a special one.
+            .ThenBy(c => c.Section != PobModSection.Explicit || c.Mod.FitsAffixTags(type.Tags) ? 0 : c.Mod.EssenceOnly ? 1 : SpecialAffix(c.Mod) ? 2 : 0)
             .ThenBy(c => c.Mod.ElevatedInfluenceTags is not null)
             .ThenByDescending(c => c.Mod.FitsCraft(type.ClassRow) && c.Mod.CraftingClasses.Contains(type.ClassRow))
             .ThenBy(c => c.Mod.Stats.Sum(s => (long)Math.Abs(s.Max - s.Min)))
@@ -608,8 +644,10 @@ internal sealed class ModText
 
     internal static bool Accepts(Line line, ModCatalog.Mod mod, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
     {
-        // Jewel (10) and abyss jewel (13) modifiers, and talisman enchantments, never appear on other bases.
-        if (mod.Domain is 10 or 13 && mod.Domain != type.ModDomain) return false;
+        // Jewel (10) and abyss jewel (13) modifiers never appear on equipment (cluster jewels are jewels and take them),
+        // and talisman enchantments only on talismans.
+        if (mod.Domain == 10 && mod.Domain != type.ModDomain && type.Class != "Jewel") return false;
+        if (mod.Domain == 13 && mod.Domain != type.ModDomain && type.Class != "AbyssJewel") return false;
         if (mod.Id.StartsWith("TalismanEnchant", StringComparison.Ordinal) && !type.Tags.Contains("talisman")
             && !type.Name.EndsWith(" Talisman", StringComparison.Ordinal)) return false;
         // Unique-only modifiers are never explicit affixes of a normal, magic or rare item.
@@ -668,6 +706,11 @@ internal sealed class ModText
         return byClass.TryGetValue(key, out var found) ? found : new HashSet<int>();
     }
 
+    // An affix that never rolls (no spawn weight anywhere, not an influence or essence tier), such as the "Enhanced"
+    // ailment hybrids, only comes from a special craft. It counts as natural only when its roll fits (see the caller).
+    static bool SpecialAffix(ModCatalog.Mod mod) => !mod.EssenceOnly && mod.ElevatedInfluenceTags is null
+        && mod.Influence == PobItemInfluence.None && mod.SpawnWeights.All(w => w.Weight <= 0);
+
     internal static int OriginFit(Line line, ModCatalog.Mod mod, ItemCatalog.BaseType type, NativeItem item, UniqueCatalog.UniqueDefinition? unique,
         IReadOnlySet<int>? essence = null)
     {
@@ -679,8 +722,8 @@ internal sealed class ModText
         }
         if (line.Section == PobModSection.Explicit && item.Rarity != PobItemRarity.Unique
             && (mod.Domain == type.ModDomain || mod.Domain == 28) && mod.GenerationType is 1 or 2
-            && (mod.FitsAffixTags(type.Tags) || mod.EssenceOnly && essence?.Contains(mod.Row) == true)
-            && (item.ItemLevel == 1 || mod.Level <= item.ItemLevel || mod.ElevatedInfluenceTags is not null)) return 1;
+            && (mod.FitsAffixTags(type.Tags) || essence is not null && (mod.EssenceOnly ? essence.Contains(mod.Row) : SpecialAffix(mod)))
+            && (item.ItemLevel == 1 || mod.Level <= item.ItemLevel || mod.ElevatedInfluenceTags is not null || SpecialAffix(mod))) return 1;
         if (line.Section == PobModSection.Explicit && item.Rarity == PobItemRarity.Unique)
         {
             if (item.JewelRadius is int radius && mod.Stats.Any(s => s.Name == "local_jewel_effect_base_radius"))
