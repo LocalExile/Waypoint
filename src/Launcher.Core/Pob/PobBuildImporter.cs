@@ -344,8 +344,8 @@ public static class PobBuildImporter
                     };
                 }
 
-                if (size is not null && item.Rarity != PobItemRarity.Unique && Regex.IsMatch(definition.Text, @"Adds \d+ Passive Skills"))
-                    saved = FixClusterEnchant(saved, definition.Text, ctx, warnings);
+                if (size is int clusterSize && item.Rarity != PobItemRarity.Unique && Regex.IsMatch(definition.Text, @"Adds \d+ Passive Skills"))
+                    saved = FixClusterEnchant(saved, definition.Text, clusterSize, ctx, warnings);
 
                 jewels.Add((cell, saved, size, definition.Text, displayName, item.Rarity, item.Corrupted, item.Synthesised, item.Vestigial, own));
                 itemSummaries.Add(new PobItemSummary(
@@ -689,7 +689,7 @@ public static class PobBuildImporter
         return string.Join('\n', output);
     }
 
-    static PobSavedItem FixClusterEnchant(PobSavedItem item, string text, PobDataContext ctx, List<string> warnings)
+    static PobSavedItem FixClusterEnchant(PobSavedItem item, string text, int size, PobDataContext ctx, List<string> warnings)
     {
         string title = UniqueCatalog.Title(text);
         string? skill = Regex.Match(text, @"^Cluster Jewel Skill:\s*(\S+)", RegexOptions.Multiline) is { Success: true } s
@@ -720,15 +720,61 @@ public static class PobBuildImporter
 
         if (theme < 0)
         {
+            var wording = Regex.Matches(text, @"Added Small Passive Skills grant:[ \t]*([^\r\n]+)")
+                .Select(m => m.Groups[1].Value.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (wording.Count > 0 && ctx.HasTable("PassiveTreeExpansionSkills"))
+            {
+                var matchingThemes = ctx.Shared("cluster-theme-wording", ClusterThemeWording)
+                    .Where(t => t.Size == size && wording.SetEquals(t.Lines))
+                    .Select(t => t.Index).Distinct().Take(2).ToArray();
+                if (matchingThemes.Length == 1) theme = matchingThemes[0];
+            }
+        }
+
+        if (theme < 0)
+        {
             warnings.Add($"Cluster jewel '{title}': theme '{skill ?? "unknown"}' was not found.");
             theme = 0;
         }
         if (count <= 0)
             warnings.Add($"Cluster jewel '{title}': passive node count was not found.");
 
-        var mods = (item.Mods ?? []).Where(m => m.Id != "JewelExpansionPassiveNodes").ToList();
+        // The text parser can resolve the count line to a different mod with the same count stat.
+        var mods = (item.Mods ?? []).Where(m => m.Id != "JewelExpansionPassiveNodes"
+            && ctx.Mods.ById(m.Id)?.Stats.Any(s => s.Name == "local_jewel_expansion_passive_node_count") != true).ToList();
         mods.Insert(0, new PobSavedMod("JewelExpansionPassiveNodes", PobModSection.Enchant, [theme + 1, count]));
         return item with { Mods = mods };
+    }
+
+    static (int Index, int Size, string[] Lines)[] ClusterThemeWording(PobDataContext ctx)
+    {
+        var passives = ctx.Table("PassiveSkills");
+        var stats = ctx.Table("Stats");
+        var themes = ctx.Table("PassiveTreeExpansionSkills");
+        var modifiers = new List<ModCatalog.Mod>();
+        foreach (var theme in themes)
+        {
+            if (theme.IntOrNull("PassiveSkillsKey") is not int key || (uint)key >= (uint)passives.Count) continue;
+            var passive = passives[key];
+            var values = new List<ModCatalog.ModStat>();
+            var statKeys = passive.Ints("Stats");
+            for (int i = 0; i < statKeys.Length; i++)
+            {
+                if ((uint)statKeys[i] >= (uint)stats.Count || stats[statKeys[i]].Text("Id") is not { } name) continue;
+                string column = $"Stat{i + 1}Value";
+                if (!passives.HasColumn(column) || passive.IntOrNull(column) is not int value) continue;
+                values.Add(new((uint)statKeys[i], name, value, value));
+            }
+            if (values.Count > 0)
+                modifiers.Add(new(theme.Index, theme.Index.ToString(CultureInfo.InvariantCulture), 0, "", 0, 0, 0, values));
+        }
+        return [.. NativeModText.Build(ctx, modifiers).Select(pattern =>
+        {
+            int index = int.Parse(pattern.Id, CultureInfo.InvariantCulture);
+            int size = themes.HasColumn("PassiveTreeExpansionJewelSizesKey")
+                ? themes[index].IntOrNull("PassiveTreeExpansionJewelSizesKey") ?? -1 : -1;
+            return (index, size, pattern.Lines);
+        })];
     }
 
     static PobSavedItem ApplyPassiveHashMods(PobSavedItem item, string text, PobDataContext ctx)

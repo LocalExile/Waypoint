@@ -1521,19 +1521,6 @@ Advanced mode), the **Diagnostic report** button on an operation's failure dialo
   which the launcher skips. The Gateway that is asked loads the mods as well, so the commands of the mods that are
   turned on are in the list.
 
-### Path of Building item imports
-
-The build preview uses each exported modifier's section, crafting tags, and the local game's unique-item catalogue to
-choose its native modifier. It reads Eldritch influence headers, Foulborn replacements, anointed passives, and jewel
-radii. For mirrored rare jewellery it can retain signed rolls outside the ordinary affix range. For rare items, the importer also checks the base, item level and influence when resolving affixes with the same wording.
-Elevated affixes are matched using the client's influence upgrade table and the item's class and influence. The extra
-stat on an elevated hybrid or a roll above the ordinary tier can identify the upgrade.
-For unscaled single-stat affixes, an exported roll can also identify a tier outside the base's normal spawn pool when
-it fits exactly one tier in the same family and cannot be explained by overlapping natural affixes.
-When two compatible natural affixes share a stat and one affix cannot explain the total, the preview reports the pair
-it reconstructed. Both rolls must reproduce the exported totals after magnitude scaling. Several distributions can give
-the same total.
-
 ### Tools: the item crafter
 
 The interface follows the selected language. Simplified Chinese includes built-in translations for item classes, selected
@@ -1619,6 +1606,38 @@ if it defines `ItemCrafter`, which came with the hook (`CrafterCatalog.HasCrafte
 moved to the `gm-commands` mod in v0.4.0-beta, so the `commands` list no longer tells. If not, the window says the
 checkout needs updating and building; nothing starts. A release has the hook from v0.2.2-beta; its modifier wording comes
 from `client.db` from v0.4.0-beta.
+
+### Tools: the Path of Building importer
+
+The importer accepts a Path of Building share code or XML and previews it before saving the character.
+For rare Cluster Jewels exported by poe.ninja, it reads the small-passive theme from the item's enchantment text
+when the export omits the theme ID, and writes a single modifier for the passive count and theme.
+
+The build preview uses each exported modifier's section, crafting tags, and the local game's unique-item catalogue to
+choose its native modifier. It reads Eldritch influence headers, Foulborn replacements, anointed passives, and jewel
+radii. For mirrored rare jewellery it can retain signed rolls outside the ordinary affix range. For rare items, the importer also checks the base, item level and influence when resolving affixes with the same wording.
+Elevated affixes are matched using the client's influence upgrade table and the item's class and influence. The extra
+stat on an elevated hybrid or a roll above the ordinary tier can identify the upgrade.
+For unscaled single-stat affixes, an exported roll can also identify a tier outside the base's normal spawn pool when
+it fits exactly one tier in the same family and cannot be explained by overlapping natural affixes.
+When two compatible natural affixes share a stat and one affix cannot explain the total, the preview reports the pair
+it reconstructed. Both rolls must reproduce the exported totals after magnitude scaling. Several distributions can give
+the same total.
+
+For tinctures with a shared name, the offline importer looks up the usable base in the client's Tinctures table.
+It preserves the flask slot and quality, and recovers native rolls for supported base modifiers and affixes using
+the item's quality and increased or reduced effect. When a modifier cannot be reconstructed, the preview identifies
+the tincture and the affected line. The default import skips that item and continues with the rest of the build.
+
+When a legacy item base shares a name with another base, the offline importer checks the exported original implicit
+modifiers and their roll ranges. If no original implicit matches and the catalogue has exactly one current base, the
+importer uses it, keeps the exported implicits it can import, and reports the choice in the preview. If several bases
+still match, or no unique current base can be chosen, the preview identifies the affected item and skips it.
+Strict mode treats the skipped item as an error and blocks the import.
+
+The offline build importer recovers the original affix rolls on Heist jewellery whose base increases explicit, prefix,
+or suffix modifier magnitudes. It keeps the base modifier and catalyst quality in the imported item so LocalExile applies
+their effects when displaying the item. Catalyst quality contributes only to modifiers it affects.
 
 ### Tools: the lab layout
 

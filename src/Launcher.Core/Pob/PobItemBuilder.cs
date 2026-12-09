@@ -29,6 +29,7 @@ internal static class PobItemBuilder
     sealed record StatValue(string Id, int Value);
 
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+    const string LegacyBaseTag = "trade_market_legacy_item";
     static readonly Regex Tags = new(@"\{([^}:]+)(?::([^}]+))?\}", RegexOptions.CultureInvariant);
     static readonly Regex Ranges = new(@"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)", RegexOptions.CultureInvariant);
 
@@ -349,6 +350,15 @@ internal static class PobItemBuilder
         if (bases.Length == 0)
             throw new PobUnsupportedException($"base '{baseName}' is unknown or unsupported in this client's data");
 
+        if (bases.Length > 1 && bases.All(b => b.Class == "Tincture"))
+        {
+            var usable = ctx.Shared("tincture-base-rows", static c => c.HasTable("Tinctures")
+                ? c.Table("Tinctures").Select(r => r.Int("BaseItem")).ToHashSet() : new HashSet<int>());
+            bases = bases.Where(b => usable.Contains(b.Row)).ToArray();
+            if (bases.Length != 1)
+                throw new PobUnsupportedException($"{baseName}: the tincture catalogue does not identify a single usable base");
+        }
+
         if (bases.Length > 1)
         {
             // PR #114: disambiguate shared base names (e.g. Greatwolf Talisman) via world.db unique_items.
@@ -372,31 +382,23 @@ internal static class PobItemBuilder
                 }
             }
 
-            if (bases.Length > 1)
+            if (bases.Length > 1 && !bases.Any(b => b.Tags.Contains(LegacyBaseTag)))
                 throw new ArgumentException($"the native base '{baseName}' is ambiguous");
         }
 
-        var type = bases[0];
-        if (type.Components.Contains("Transformed"))
+        if (bases.Length == 1 && bases[0].Components.Contains("Transformed"))
             throw new PobUnsupportedException("transformed Energy Blade weapons omit calculated damage in PoB text and cannot be reconstructed offline");
 
-        var item = ItemCatalog.Create(type, defenceBaseRoll: NativeItem.MaximumDefenceBaseRoll) with
+        var item = new NativeItem(0, [], 0)
         {
+            DefenceBaseRoll = NativeItem.MaximumDefenceBaseRoll,
             Rarity = rarity,
-            Mods = [],
             RelicStyle = relicItem ? (byte)0 : null,
         };
 
-        if (title is not null) item = NativeNames.WithName(item, title, ctx, warnings);
-        var unique = title is null ? null : ctx.Uniques.Definition(title, type, item);
-        item = item with
-        {
-            Foulborn = rarity == PobItemRarity.Unique && title!.StartsWith("Foulborn ", StringComparison.Ordinal),
-            Mirrored = unique?.Mirrored == true,
-        };
 
         var rawMods = new List<ParsedMod>();
-        var directMods = new List<(ItemMod Mod, bool Fractured)>();
+        var directMods = new List<(ItemMod Mod, bool Fractured, ModCatalog.Mod Source)>();
         int implicitLines = 0, selectedVariant = definition.Variant ?? 1;
         string? catalyst = null;
         int? catalystQuality = null;
@@ -453,7 +455,8 @@ internal static class PobItemBuilder
                     string.Equals(r.Text("ID"), label, StringComparison.OrdinalIgnoreCase))
                     .Select(r => (int?)r.Int("Radius")).FirstOrDefault();
                 if (radius.HasValue) item = item with { JewelRadius = radius };
-                else warnings.Add($"{type.Name}: unknown jewel radius '{value}'.");
+                else if (!label.Equals("Variable", StringComparison.OrdinalIgnoreCase))
+                    warnings.Add($"{baseName}: unknown jewel radius '{value}'.");
                 continue;
             }
             if (field == "Quality") { item = item with { Quality = (byte)Number(value.TrimEnd('%'), field, 0, 255) }; continue; }
@@ -483,13 +486,6 @@ internal static class PobItemBuilder
                     }
                     if (n > 0) links.Add((byte)n);
                 }
-                if (colours.Count > CurrencyEffects.SocketCapacity(item, type)
-                    && !(type.Class is "Quiver" or "Ring" or "Amulet" or "Belt" && type.Components.Contains("Sockets") && colours.Count <= 3))
-                {
-                    if (type.Class is "Quiver" or "Ring" or "Amulet" or "Belt")
-                        throw new PobUnsupportedException($"special sockets on {type.Name} are not supported");
-                    throw new ArgumentException($"{type.Name} cannot hold the exported {colours.Count} sockets");
-                }
                 item = item with { Sockets = [.. colours.Select(c => new ItemSocket(c))], Links = links };
                 continue;
             }
@@ -516,13 +512,12 @@ internal static class PobItemBuilder
                 var mod = catalog.Mods.ById(text) ?? throw new PobUnsupportedException($"modifier '{text}' is absent from this client");
                 if (mod.GenerationType != (field == "Prefix" ? 1 : 2))
                     throw new ArgumentException($"{text} is not a {field.ToLowerInvariant()}");
-                if (mod.Domain != type.ModDomain && mod.Domain != 9 && mod.Domain != 28)
-                    throw new ArgumentException($"{text} is not an item modifier for {type.Name}");
                 if (ranges.Length > 1 && ranges.Any(r => r != ranges[0]))
                     throw new ArgumentException($"{text} has independent rolls which cannot be mapped safely to native stat order");
                 double range = ranges.Length == 0 ? 0.5 : ranges[0];
                 directMods.Add((new ItemMod(PobModSection.Explicit, mod.Hash,
-                    [.. mod.Stats.Select(s => checked((int)Math.Floor(s.Min + (s.Max - (double)s.Min) * range + 0.5)))]), flags.Contains("fractured")));
+                    [.. mod.Stats.Select(s => checked((int)Math.Floor(s.Min + (s.Max - (double)s.Min) * range + 0.5)))]),
+                    flags.Contains("fractured"), mod));
                 continue;
             }
             if (field is "Unique ID" or "League" or "Crafted" or "Variant" or "Selected Variant" or "Source" or "Upgrade"
@@ -616,97 +611,31 @@ internal static class PobItemBuilder
         if (implicitLines > 0)
             throw new ArgumentException("the Implicits count exceeds the modifier lines");
 
-        // PR #114: Tinctures cannot be reconstructed from PoB text without double-scaling quality/effect.
-        if (type.Class == "Tincture" && rawMods.Any(m => m.Enabled))
-            throw new PobUnsupportedException($"{type.Name}: tincture modifiers are not supported from offline PoB text because client stat descriptions omit tincture stats and PoB pre-scales their values with quality and increased effect");
-
-        var mods = new List<(ItemMod Mod, bool Fractured)>(directMods);
-        var active = new List<ParsedMod>();
-        int anoints = 0;
-        var beyond = new List<(ItemMod Mod, string Text)>();
-        int modIndex = 0;
-
-        foreach (var rawMod in rawMods.OrderBy(m => m.Section switch
-            { PobModSection.Enchant => 0, PobModSection.Scourge => 1, PobModSection.Implicit => 2, _ => 3 }))
-        {
-            double roll = definition.ModRanges.GetValueOrDefault(++modIndex, rawMod.Range);
-            if (!rawMod.Enabled) continue;
-
-            if (type.Components.Contains("Flask") && type.Class is not ("LifeFlask" or "ManaFlask" or "HybridFlask")
-                && definition.ModRanges.Count > 0 && Ranges.IsMatch(rawMod.Text))
-            {
-                if (!rawMod.HasInlineRange)
-                {
-                    warnings.Add($"Skipped modifier on {type.Name}: legacy utility-flask roll needs an explicit range tag in its export.");
-                    continue;
-                }
-                roll = rawMod.Range;
-            }
-
-            var line = rawMod with
-            {
-                Text = Ranges.Replace(rawMod.Text, m => Math.Floor(
-                    double.Parse(m.Groups[1].Value, Invariant)
-                    + (double.Parse(m.Groups[2].Value, Invariant) - double.Parse(m.Groups[1].Value, Invariant)) * roll + 0.5)
-                    .ToString(Invariant)),
-            };
-            if (line.Derived && directMods.Count > 0) continue;
-            if (line.Section == PobModSection.Enchant && line.Text.StartsWith("Allocates ", StringComparison.Ordinal))
-            {
-                string passive = line.Text["Allocates ".Length..];
-                string id = anoints == 0 ? "GrantedPassive" : $"GrantedPassive{anoints + 1}";
-                if (PobBuildImporter.GraphIdByName(ctx, passive, ascendancy: false, notable: true) is int graphId
-                    && catalog.Mods.ById(id) is { } granted)
-                {
-                    mods.Add((new ItemMod(PobModSection.Enchant, granted.Hash, [graphId]), false));
-                    anoints++;
-                }
-                else warnings.Add($"{type.Name}: could not import anointment '{passive}'.");
-                continue;
-            }
-            active.Add(line);
-        }
-
-        if (item.Influences != PobItemInfluence.None && ctx.HasTable("InfluenceTags"))
-        {
-            var influenceTags = ctx.Shared("item-influence-tags", static c =>
-            {
-                var tags = c.Table("Tags");
-                return c.Table("InfluenceTags").Where(r => r.Int("Influence") is >= 0 and < 6)
-                    .ToLookup(r => r.Int("ItemClass"), r => (Flag: (PobItemInfluence)(1 << r.Int("Influence")),
-                        Tag: tags[r.Int("Tag")].Text("Id")!));
-            });
-            type = type with { Tags = type.Tags.Concat(influenceTags[type.ClassRow]
-                .Where(t => item.Influences.HasFlag(t.Flag)).Select(t => t.Tag)).ToHashSet(StringComparer.Ordinal) };
-        }
-
-        var texts = active.Select(l => new ModText.Line(l.Section, l.Text, l.Eldritch, l.Vestigial,
-            l.Crafted, l.Fractured, l.Mutated, l.Group)).ToArray();
-        bool reflected = item.Mirrored && rarity == PobItemRarity.Rare && type.Class is "Ring" or "Amulet";
-        IReadOnlyList<ModText.Found> found = texts.Length == 0 ? [] : (reflected ? ctx.ReflectedModText : ctx.ModText)
-            .Resolve(texts, type, item, catalog.Mods, unique);
-        var covered = found.SelectMany(f => f.Lines).ToHashSet();
-        foreach (var match in found)
-        {
-            mods.Add((match.Mod, active[match.Lines[0]].Fractured));
-            if (match.OutsideRoll)
-                beyond.Add((match.Mod, string.Join(", ", match.Lines.Select(i => texts[i].Text))));
-        }
-        for (int i = 0; i < active.Count; i++)
-        {
-            if (covered.Contains(i)) continue;
-            try { mods.Add((ResolveMod(active[i], type, item, catalog, texts[i], unique), active[i].Fractured)); }
-            catch (PobUnsupportedException e) { warnings.Add($"Skipped modifier on {type.Name}: {e.Message}."); }
-        }
-
-        if (!hasImplicitMarker && type.Implicits is { Count: > 0 })
-            throw new ArgumentException("the export omits its implicit modifier values; re-save the item in PoB");
-
+        var orderedMods = rawMods.OrderBy(m => m.Section switch
+            { PobModSection.Enchant => 0, PobModSection.Scourge => 1, PobModSection.Implicit => 2, _ => 3 }).ToArray();
+        var type = bases.Length == 1 ? bases[0] : ResolveLegacyBase(bases, orderedMods, definition, item, ctx, title, warnings);
+        item = item with { TypeHash = type.Hash, Components = type.Components, VisualIdentity = type.VisualIdentity, Charges = type.MaxCharges };
+        if (title is not null) item = NativeNames.WithName(item, title, ctx, warnings);
+        var unique = title is null ? null : ctx.Uniques.Definition(title, type, item);
         item = item with
         {
-            Mods = [.. mods.Where(m => m.Fractured).Concat(mods.Where(m => !m.Fractured)).Select(m => m.Mod)],
-            FracturedCount = checked((byte)mods.Count(m => m.Fractured && m.Mod.Section == PobModSection.Explicit)),
+            Foulborn = item.Foulborn || rarity == PobItemRarity.Unique && title!.StartsWith("Foulborn ", StringComparison.Ordinal),
+            Mirrored = item.Mirrored || unique?.Mirrored == true,
         };
+
+        if (bases.Length > 1 && type.Components.Contains("Transformed"))
+            throw new PobUnsupportedException("transformed Energy Blade weapons omit calculated damage in PoB text and cannot be reconstructed offline");
+        if (item.Sockets.Count > CurrencyEffects.SocketCapacity(item, type)
+            && !(type.Class is "Quiver" or "Ring" or "Amulet" or "Belt" && type.Components.Contains("Sockets") && item.Sockets.Count <= 3))
+        {
+            if (type.Class is "Quiver" or "Ring" or "Amulet" or "Belt")
+                throw new PobUnsupportedException($"special sockets on {type.Name} are not supported");
+            throw new ArgumentException($"{type.Name} cannot hold the exported {item.Sockets.Count} sockets");
+        }
+        foreach (var (_, _, mod) in directMods)
+            if (mod.Domain != type.ModDomain && mod.Domain is not (9 or 28))
+                throw new ArgumentException($"{mod.Id} is not an item modifier for {type.Name}");
+
 
         if (catalyst is not null || catalystQuality is not null)
         {
@@ -737,11 +666,115 @@ internal static class PobItemBuilder
             item = item with { Quality = checked((byte)catalystQuality.Value), AlternateQualityType = qualityType };
         }
 
+        var baseMagnitudes = type.Class is "Ring" or "Amulet"
+            ? ExplicitMagnitudes.FromBase(type) : default;
+        var catalystDisplay = baseMagnitudes != default ? HeistModifierMagnitudes.For(item, catalog.Mods, ctx) : null;
+        var mods = directMods.Select(m => (m.Mod, m.Fractured)).ToList();
+        var tinctureLines = new List<PobTinctures.Line>();
+        var active = new List<ParsedMod>();
+        int anoints = 0;
+        var beyond = new List<(ItemMod Mod, string Text)>();
+        int modIndex = 0;
+
+        foreach (var rawMod in orderedMods)
+        {
+            double roll = definition.ModRanges.GetValueOrDefault(++modIndex, rawMod.Range);
+            if (!rawMod.Enabled) continue;
+
+            if (type.Components.Contains("Flask") && type.Class is not ("LifeFlask" or "ManaFlask" or "HybridFlask")
+                && definition.ModRanges.Count > 0 && Ranges.IsMatch(rawMod.Text))
+            {
+                if (!rawMod.HasInlineRange)
+                {
+                    warnings.Add($"Skipped modifier on {type.Name}: legacy utility-flask roll needs an explicit range tag in its export.");
+                    continue;
+                }
+                roll = rawMod.Range;
+            }
+
+            var line = rawMod with { Text = RollText(rawMod.Text, roll) };
+            if (line.Derived && directMods.Count > 0) continue;
+            if (line.Section == PobModSection.Enchant && line.Text.StartsWith("Allocates ", StringComparison.Ordinal))
+            {
+                string passive = line.Text["Allocates ".Length..];
+                string id = anoints == 0 ? "GrantedPassive" : $"GrantedPassive{anoints + 1}";
+                if (PobBuildImporter.GraphIdByName(ctx, passive, ascendancy: false, notable: true) is int graphId
+                    && catalog.Mods.ById(id) is { } granted)
+                {
+                    mods.Add((new ItemMod(PobModSection.Enchant, granted.Hash, [graphId]), false));
+                    anoints++;
+                }
+                else warnings.Add($"{type.Name}: could not import anointment '{passive}'.");
+                continue;
+            }
+            if (type.Class == "Tincture")
+            {
+                tinctureLines.Add(new(line.Section, line.Text, line.Fractured, Ranges.Match(rawMod.Text)));
+                continue;
+            }
+            active.Add(line);
+        }
+
+        if (type.Class == "Tincture")
+        {
+            if (type.Implicits is { Count: > 0 } && (!hasImplicitMarker
+                || !item.Corrupted && !item.Synthesised && !tinctureLines.Any(l => l.Section == PobModSection.Implicit)))
+                throw new PobUnsupportedException($"{type.Name}: missing tincture implicit values");
+            mods.AddRange(PobTinctures.Resolve(type, item, title ?? baseName, tinctureLines,
+                [.. directMods.Select(d => (d.Mod, d.Fractured))], catalog.Mods, unique));
+        }
+
+        if (item.Influences != PobItemInfluence.None && ctx.HasTable("InfluenceTags"))
+        {
+            var influenceTags = ctx.Shared("item-influence-tags", static c =>
+            {
+                var tags = c.Table("Tags");
+                return c.Table("InfluenceTags").Where(r => r.Int("Influence") is >= 0 and < 6)
+                    .ToLookup(r => r.Int("ItemClass"), r => (Flag: (PobItemInfluence)(1 << r.Int("Influence")),
+                        Tag: tags[r.Int("Tag")].Text("Id")!));
+            });
+            type = type with { Tags = type.Tags.Concat(influenceTags[type.ClassRow]
+                .Where(t => item.Influences.HasFlag(t.Flag)).Select(t => t.Tag)).ToHashSet(StringComparer.Ordinal) };
+        }
+
+        var texts = active.Select(l => new ModText.Line(l.Section, l.Text, l.Eldritch, l.Vestigial,
+            l.Crafted, l.Fractured, l.Mutated, l.Group)).ToArray();
+        bool reflected = item.Mirrored && rarity == PobItemRarity.Rare && type.Class is "Ring" or "Amulet";
+        IReadOnlyList<ModText.Found> found = texts.Length == 0 ? [] : (reflected ? ctx.ReflectedModText : ctx.ModText)
+            .Resolve(texts, type, item, catalog.Mods, unique,
+                baseMagnitudes != default ? ScoreNativeRoll : null);
+        var covered = found.SelectMany(f => f.Lines).ToHashSet();
+        foreach (var match in found)
+        {
+            mods.Add((match.Mod, active[match.Lines[0]].Fractured));
+            if (match.OutsideRoll)
+                beyond.Add((match.Mod, string.Join(", ", match.Lines.Select(i => texts[i].Text))));
+        }
+        for (int i = 0; i < active.Count; i++)
+        {
+            if (covered.Contains(i)) continue;
+            try { mods.Add((ResolveMod(active[i], type, item, catalog, texts[i], unique), active[i].Fractured)); }
+            catch (PobUnsupportedException e) { warnings.Add($"Skipped modifier on {type.Name}: {e.Message}."); }
+        }
+
+        if (!hasImplicitMarker && type.Implicits is { Count: > 0 })
+            throw new ArgumentException("the export omits its implicit modifier values; re-save the item in PoB");
+
+        if (baseMagnitudes != default && type.Implicits is { } implicits)
+            foreach (var implicitMod in implicits.Where(ExplicitMagnitudes.IsFixedBaseModifier))
+                if (!mods.Any(m => m.Mod.Section == PobModSection.Implicit && m.Mod.Hash == implicitMod.Hash))
+                    mods.Add((new ItemMod(PobModSection.Implicit, implicitMod.Hash, [.. implicitMod.Stats.Select(s => s.Min)]), false));
+
+        item = item with
+        {
+            Mods = [.. mods.Where(m => m.Fractured).Concat(mods.Where(m => !m.Fractured)).Select(m => m.Mod)],
+            FracturedCount = checked((byte)mods.Count(m => m.Fractured && m.Mod.Section == PobModSection.Explicit)),
+        };
         // PR #114: invert catalyst quality and Heist/talisman enchantment/implicit magnitude scaling.
         var nativeRolls = new Dictionary<ItemMod, ItemMod>(ReferenceEqualityComparer.Instance);
         var shown = HeistModifierMagnitudes.For(item, catalog.Mods, ctx);
         var reconstructed = new HashSet<ItemMod>(ReferenceEqualityComparer.Instance);
-        if (item.Rarity == PobItemRarity.Rare && !reflected && directMods.Count == 0)
+        if (item.Rarity == PobItemRarity.Rare && !reflected && directMods.Count == 0 && baseMagnitudes == default)
         {
             var natural = found.Where(f => f.Mod.Section == PobModSection.Explicit && f.Lines.All(i =>
                 !active[i].Crafted && !active[i].Fractured && active[i].Group is null)
@@ -773,12 +806,12 @@ internal static class PobItemBuilder
                 }
             }
         }
-        if (!item.NativeMods && shown is not null)
+        if (!item.NativeMods && (shown is not null || baseMagnitudes != default))
         {
             var exact = new HashSet<ItemMod>(directMods.Select(d => d.Mod), ReferenceEqualityComparer.Instance);
             foreach (var mod in item.Mods)
                 if (!exact.Contains(mod) && !reconstructed.Contains(mod) && catalog.Mods.ByHash(mod.Hash) is { } row)
-                    nativeRolls[mod] = NativeRoll(mod, row, shown, type.Name, warnings);
+                    nativeRolls[mod] = NativeRoll(mod, row, shown, baseMagnitudes.For(mod.Section, row), type.Name, warnings);
             item = item with { Mods = [.. item.Mods.Select(m => nativeRolls.GetValueOrDefault(m, m))] };
         }
 
@@ -791,7 +824,7 @@ internal static class PobItemBuilder
                 warnings.Add($"{type.Name}: kept a value beyond the native roll of '{text}'.");
         }
 
-        if (!item.NativeMods && directMods.Count == 0 && item.Mods.Any(m => catalog.Mods.ByHash(m.Hash) is { } row
+        if (baseMagnitudes == default && !item.NativeMods && directMods.Count == 0 && item.Mods.Any(m => catalog.Mods.ByHash(m.Hash) is { } row
             && row.Stats.Select((s, i) => (Id: s.Name, Value: m.Values[i])).Any(s => s.Value != 0
                 && s.Id is "local_explicit_mod_effect_+%" or "local_prefix_mod_effect_+%" or "local_suffix_mod_effect_+%")))
             throw new PobUnsupportedException($"{type.Name}: the export shows already-scaled affixes; original rolls cannot be recovered safely from PoB text without applying modifier magnitudes twice");
@@ -837,6 +870,24 @@ internal static class PobItemBuilder
 
         string displayName = string.IsNullOrWhiteSpace(title) ? type.Name : title;
         return (type, item, displayName);
+
+        (bool Outside, double Distance) ScoreNativeRoll(ItemMod mod, ModCatalog.Mod row)
+        {
+            long effect = baseMagnitudes.For(mod.Section, row);
+            var native = NativeRoll(mod, row, catalystDisplay, effect, type.Name, warnings: null);
+            double distance = 0;
+            bool outside = false;
+            for (int i = 0; i < native.Values.Count && i < row.Stats.Count; i++)
+            {
+                int roll = native.Values[i];
+                var stat = row.Stats[i];
+                int low = Math.Min(stat.Min, stat.Max), high = Math.Max(stat.Min, stat.Max);
+                double outsideBy = Math.Max(0, Math.Max((double)low - roll, (double)roll - high));
+                outside |= outsideBy != 0;
+                distance += outsideBy + Math.Abs((long)(DisplayValue(native, row, i, catalystDisplay, effect) ?? roll) - mod.Values[i]);
+            }
+            return (outside, distance);
+        }
     }
 
     // PoB's character export sums identical stats across natural affixes. A companion
@@ -990,7 +1041,35 @@ internal static class PobItemBuilder
         }
     }
 
-    static ItemMod NativeRoll(ItemMod mod, ModCatalog.Mod row, ItemModStats.ModifierValueRule shown, string name, List<string> warnings)
+    readonly record struct ExplicitMagnitudes(long All, long Prefix, long Suffix)
+    {
+        const string ExplicitEffect = "local_explicit_mod_effect_+%";
+        const string PrefixEffect = "local_prefix_mod_effect_+%";
+        const string SuffixEffect = "local_suffix_mod_effect_+%";
+
+        public static bool IsFixedBaseModifier(ModCatalog.Mod mod) =>
+            mod.Stats.All(s => s.Min == s.Max)
+            && mod.Stats.Any(s => s.Name is ExplicitEffect or PrefixEffect or SuffixEffect);
+
+        public static ExplicitMagnitudes FromBase(ItemCatalog.BaseType type)
+        {
+            var stats = type.Implicits?.Where(IsFixedBaseModifier).SelectMany(mod => mod.Stats) ?? [];
+            long Sum(string name) => stats.Where(stat => stat.Name == name).Sum(stat => (long)stat.Min);
+            return new(Sum(ExplicitEffect), Sum(PrefixEffect), Sum(SuffixEffect));
+        }
+
+        public long For(PobModSection section, ModCatalog.Mod row) => section == PobModSection.Explicit
+            ? All + (row.GenerationType == 1 ? Prefix : row.GenerationType == 2 ? Suffix : 0) : 0;
+    }
+
+    static int? DisplayValue(ItemMod mod, ModCatalog.Mod row, int index, ItemModStats.ModifierValueRule? shown, long ordinaryEffect)
+        => shown?.Invoke(mod, row, index, ordinaryEffect)
+            ?? (ordinaryEffect != 0 && !row.Unscalable && row.GrantedEffects == 0 && row.Stats[index].Scalable
+                ? (int)Math.Clamp(decimal.Floor((decimal)mod.Values[index] * (100 + ordinaryEffect) / 100), int.MinValue, int.MaxValue)
+                : (int?)null);
+
+    static ItemMod NativeRoll(ItemMod mod, ModCatalog.Mod row, ItemModStats.ModifierValueRule? shown,
+        long ordinaryEffect, string name, List<string>? warnings)
     {
         var values = mod.Values.ToArray();
         for (int i = 0; i < values.Length && i < row.Stats.Count; i++)
@@ -1000,17 +1079,17 @@ internal static class PobItemBuilder
             {
                 var copy = values.ToArray();
                 copy[i] = roll;
-                return shown(mod with { Values = copy }, row, i, 0);
+                return DisplayValue(mod with { Values = copy }, row, i, shown, ordinaryEffect);
             }
             if (Shown(displayed) is null) continue;
             const int probe = 1_000_000;
             double factor = Shown(probe)!.Value / (double)probe;
-            double quotient = displayed / factor;
             if (Math.Abs(factor) < 1e-3)
             {
-                warnings.Add($"{name}: no native roll of {row.Id} displays as {displayed}; kept the exported value.");
+                warnings?.Add($"{name}: no native roll of {row.Id} displays as {displayed}; kept the exported value.");
                 continue;
             }
+            double quotient = displayed / factor;
             int width = (int)Math.Ceiling(1 / Math.Abs(factor)) + 2;
             int low = Math.Min(row.Stats[i].Min, row.Stats[i].Max);
             int high = Math.Max(row.Stats[i].Min, row.Stats[i].Max);
@@ -1021,11 +1100,41 @@ internal static class PobItemBuilder
                 .ThenBy(r => Math.Abs(r.Roll - quotient))
                 .First();
             if (best.Shown != displayed)
-                warnings.Add($"{name}: no native roll of {row.Id} displays exactly as {displayed}; stored {best.Roll} (displays as {best.Shown}).");
+                warnings?.Add($"{name}: no native roll of {row.Id} displays exactly as {displayed}; stored {best.Roll} (displays as {best.Shown}).");
             values[i] = best.Roll;
         }
         return mod with { Values = values };
     }
+
+    static ItemCatalog.BaseType ResolveLegacyBase(ItemCatalog.BaseType[] bases, ParsedMod[] mods,
+        ParsedPobItem definition, NativeItem item, PobDataContext ctx, string? title, List<string> warnings)
+    {
+        var baseModIds = bases.SelectMany(b => b.Implicits ?? []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        var lines = mods
+            .Select((mod, index) => (Mod: mod, Index: index + 1))
+            .Where(x => !item.Synthesised && x.Mod.Enabled && x.Mod.Section == PobModSection.Implicit)
+            .Select(x => new ModText.Line(x.Mod.Section,
+                RollText(x.Mod.Text, definition.ModRanges.GetValueOrDefault(x.Index, x.Mod.Range)), x.Mod.Eldritch, x.Mod.Vestigial))
+            .ToArray();
+        var matches = lines.Length == 0 || baseModIds.Count == 0
+            ? new HashSet<string>()
+            : ctx.ModText.MatchingBaseImplicits(lines, baseModIds, ctx.Mods);
+        var matchingBases = bases.Where(b => b.Implicits?.Any(m => matches.Contains(m.Id)) == true).ToArray();
+        if (matchingBases.Length == 1) return matchingBases[0];
+
+        string name = title is null ? bases[0].Name : $"{title} ({bases[0].Name})";
+        if (matchingBases.Length == 0 && bases.Where(b => !b.Tags.Contains(LegacyBaseTag)).ToArray() is [var current])
+        {
+            warnings.Add($"{name}: no original implicit identifies the base. Selected the current base ({current.Id}).");
+            return current;
+        }
+        throw new PobUnsupportedException($"{name}: the native base is ambiguous ({string.Join(", ", bases.Select(b => b.Id))})");
+    }
+
+    static string RollText(string text, double roll) => Ranges.Replace(text, m => Math.Floor(
+        double.Parse(m.Groups[1].Value, Invariant)
+        + (double.Parse(m.Groups[2].Value, Invariant) - double.Parse(m.Groups[1].Value, Invariant)) * roll + 0.5)
+        .ToString(Invariant));
 
     // PR #114: {crafted} inside Implicits: N is an enchantment (e.g. 3.29 talisman enchantments).
     static PobModSection Section(HashSet<string> tags, bool implicitSection) =>
