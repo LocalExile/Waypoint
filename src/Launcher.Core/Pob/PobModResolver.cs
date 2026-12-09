@@ -541,6 +541,7 @@ internal sealed class ModText
             .ThenByDescending(c => LocalFit(c.Mod, type))
             .ThenBy(c => c.Outside)
             .ThenBy(c => c.Distance)
+            .ThenBy(c => c.Mod.ElevatedInfluenceTags is not null)
             .ThenByDescending(c => c.Mod.FitsCraft(type.ClassRow) && c.Mod.CraftingClasses.Contains(type.ClassRow))
             .ThenBy(c => c.Mod.Stats.Sum(s => (long)Math.Abs(s.Max - s.Min)))
             .ThenByDescending(c => c.Mod.WeightFor(type.Tags) > 0)
@@ -589,6 +590,8 @@ internal sealed class ModText
     internal static bool Accepts(Line line, ModCatalog.Mod mod, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
     {
         if (line.Group is { } group && mods.ById(group) is { } named && named.Id != mod.Id) return false;
+        if (mod.ElevatedInfluenceTags is not null && line.Group != mod.Id &&
+            (line.Section != PobModSection.Explicit || !mod.FitsAffixTags(type.Tags))) return false;
         if (line.Section == PobModSection.Explicit && mod.GenerationType is 1 or 2
             && mod.Influence != PobItemInfluence.None && !item.Influences.HasFlag(mod.Influence)
             && line.Group != mod.Id) return false;
@@ -617,7 +620,7 @@ internal sealed class ModText
             if (item.Corrupted && mod.GenerationType == 5) return mod.WeightFor(type.Tags) > 0 ? 4 : 3;
         }
         if (line.Section == PobModSection.Explicit && item.Rarity != PobItemRarity.Unique
-            && mod.Domain == type.ModDomain && mod.GenerationType is 1 or 2 && mod.WeightFor(type.Tags) > 0
+            && mod.Domain == type.ModDomain && mod.GenerationType is 1 or 2 && mod.FitsAffixTags(type.Tags)
             && (item.ItemLevel == 1 || mod.Level <= item.ItemLevel)) return 1;
         if (line.Section == PobModSection.Explicit && item.Rarity == PobItemRarity.Unique)
         {

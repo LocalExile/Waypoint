@@ -764,6 +764,13 @@ internal static class PobItemBuilder
                     warnings.Add($"{type.Name}: reconstructed {catalog.Mods.ByHash(pair.First.Hash)!.Id} and {catalog.Mods.ByHash(pair.Second.Hash)!.Id} from the exported totals. The original individual rolls are unknown.");
                     break;
                 }
+                if (shown is null && item.Mods.Any(m => ReferenceEquals(m, match.Mod))
+                    && ExactAffixTier(match.Mod, item.ItemLevel, catalog.Mods, type) is { } tier)
+                {
+                    item = item with { Mods = [.. item.Mods.Select(m => ReferenceEquals(m, match.Mod)
+                        ? m with { Hash = tier.Hash } : m)] };
+                    beyond.RemoveAll(entry => ReferenceEquals(entry.Mod, match.Mod));
+                }
             }
         }
         if (!item.NativeMods && shown is not null)
@@ -834,6 +841,24 @@ internal static class PobItemBuilder
 
     // PoB's character export sums identical stats across natural affixes. A companion
     // line (e.g. stun recovery) can identify a hybrid without identifying its exact rolls.
+    // PoB can export a tier that does not normally roll on this base. Only use it
+    // when the unscaled value identifies one tier in the same natural affix family.
+    static ModCatalog.Mod? ExactAffixTier(ItemMod mod, int itemLevel, ModCatalog mods, ItemCatalog.BaseType type)
+    {
+        if (mods.ByHash(mod.Hash) is not { Stats.Count: 1, Families.Count: 1, Influence: PobItemInfluence.None } source
+            || source.Domain != type.ModDomain || source.EssenceOnly || source.WeightFor(type.Tags) <= 0)
+            return null;
+
+        int value = mod.Values[0];
+        var matches = mods.All.Where(m => m.Domain == source.Domain && m.GenerationType == source.GenerationType
+            && m.Influence == source.Influence && m.ModType == source.ModType && m.Level <= itemLevel
+            && m.Families.Count == 1 && m.Families[0] == source.Families[0]
+            && m.Stats.Count == 1 && m.Stats[0].Id == source.Stats[0].Id
+            && value >= Math.Min(m.Stats[0].Min, m.Stats[0].Max) && value <= Math.Max(m.Stats[0].Min, m.Stats[0].Max))
+            .Take(2).ToArray();
+        return matches is [var tier] && !tier.EssenceOnly && tier.SpawnWeights.Any(w => w.Weight > 0) ? tier : null;
+    }
+
     static (ItemMod First, ItemMod Second)? SplitAffixes(NativeItem item, ItemCatalog.BaseType type,
         ModCatalog mods, ItemMod merged, ItemMod? companion, ItemModStats.ModifierValueRule? shown)
     {
@@ -867,13 +892,14 @@ internal static class PobItemBuilder
         }
         int prefixes = Free(1), suffixes = Free(2);
         var eligible = mods.All.Where(m => m.Domain == type.ModDomain && m.GenerationType is 1 or 2
-            && m.Level <= item.ItemLevel && m.WeightFor(type.Tags) > 0 && item.Influences.HasFlag(m.Influence)
+            && m.Level <= item.ItemLevel && m.FitsAffixTags(type.Tags) && item.Influences.HasFlag(m.Influence)
             && m.Stats.Count > 0 && m.Stats.All(s => totals.ContainsKey(s.Name))
             && m.Stats.DistinctBy(s => s.Name).Count() == m.Stats.Count
             && !occupied.Any(other => other.Id == m.Id || other.Families.Intersect(m.Families).Any()))
             .OrderByDescending(m => m.Id == original.Id)
             .ThenByDescending(m => m.Families.Intersect(original.Families).Any())
-            .ThenByDescending(m => m.Stats.Count).ThenByDescending(m => m.Level).ThenBy(m => m.Id, StringComparer.Ordinal)
+            .ThenByDescending(m => m.Stats.Count).ThenBy(m => m.ElevatedInfluenceTags is not null)
+            .ThenByDescending(m => m.Level).ThenBy(m => m.Id, StringComparer.Ordinal)
             .ToArray();
 
         int Display(ModCatalog.Mod row, int i, int value)
@@ -1090,7 +1116,7 @@ internal static class PobItemBuilder
                 : line.Crafted ? m.Domain == 9 && m.GenerationType is 1 or 2
                 : item.Rarity == PobItemRarity.Unique ? m.Domain == type.ModDomain && m.GenerationType == 3
                 : line.Section == PobModSection.Implicit ? m.Domain == type.ModDomain && m.GenerationType == 3
-                : m.Domain == type.ModDomain && m.GenerationType is 1 or 2 && m.Level <= item.ItemLevel && m.WeightFor(type.Tags) > 0);
+                : m.Domain == type.ModDomain && m.GenerationType is 1 or 2 && m.Level <= item.ItemLevel && m.FitsAffixTags(type.Tags));
 
         var candidates = pool
             .Where(m => ModText.Accepts(source, m, type, item, catalog.Mods)
@@ -1098,6 +1124,7 @@ internal static class PobItemBuilder
                 && m.Stats.Count == values.Count
                 && m.Stats.All(s => values.Any(v => v.Id == s.Name && v.Value >= Math.Min(s.Min, s.Max) && v.Value <= Math.Max(s.Min, s.Max))))
             .OrderByDescending(m => ModText.OriginFit(source, m, type, item, unique))
+            .ThenBy(m => m.ElevatedInfluenceTags is not null)
             .ThenBy(m => m.Stats.Sum(s => (long)Math.Abs(s.Max - s.Min)))
             .ThenByDescending(m => m.Level)
             .ThenBy(m => m.Id, StringComparer.Ordinal)

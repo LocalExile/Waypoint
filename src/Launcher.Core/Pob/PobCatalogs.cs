@@ -33,6 +33,9 @@ internal sealed class ModCatalog
             && Id.Length > prefix.Length && !char.IsDigit(Id[prefix.Length]);
 
         public PobItemInfluence Influence { get; init; }
+        public IReadOnlyList<string>? ElevatedInfluenceTags { get; init; }
+        public bool FitsAffixTags(IReadOnlySet<string> tags) =>
+            ElevatedInfluenceTags is { } elevated ? elevated.Any(tags.Contains) : WeightFor(tags) > 0;
         public bool EssenceOnly { get; init; }
         public string ModType { get; init; } = "";
         public IReadOnlySet<string> Tags { get; init; } = new HashSet<string>();
@@ -115,6 +118,11 @@ internal sealed class ModCatalog
         }
 
         var modsTable = ctx.Table("Mods");
+        // Elevated affixes retain their class-specific influence tags but have zero
+        // spawn weight. Identify upgrade targets from the same catalogue as the items.
+        var elevatedRows = ctx.TableOrEmpty("InfluenceModUpgrades").Where(r => r.BoolOrFalse("HighestTier"))
+            .Select(r => r.IntOrNull("UpgradedMod")).OfType<int>().ToHashSet();
+        var influenceTagIds = ctx.TableOrEmpty("InfluenceTags").Select(r => r.IntOrNull("Tag")).OfType<int>().ToHashSet();
         bool hasHardmode = modsTable.HasColumn("HasHardmodeStatValues");
         bool hasTagsKeys = modsTable.HasColumn("TagsKeys");
         bool hasImplicitTagsKeys = modsTable.HasColumn("ImplicitTagsKeys");
@@ -161,6 +169,10 @@ internal sealed class ModCatalog
             {
                 Influence = r.IntOrNull("InfluenceTypes") is int influence and >= 0 and < 6
                     ? (PobItemInfluence)(1 << influence) : PobItemInfluence.None,
+                ElevatedInfluenceTags = elevatedRows.Contains(r.Index)
+                    ? r.Ints("SpawnWeight_TagsKeys").Where(k => k >= 0 && k < tags.Length && influenceTagIds.Contains(k))
+                        .Select(k => tags[k]).ToArray()
+                    : null,
                 Families = r.Ints("Families"),
                 CraftingClasses = r.Has("CraftingItemClassRestrictions") ? r.Ints("CraftingItemClassRestrictions") : [],
                 SpawnWeights = Weights(r, "SpawnWeight_TagsKeys", "SpawnWeight_Values"),

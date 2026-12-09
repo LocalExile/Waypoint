@@ -1526,6 +1526,10 @@ Advanced mode), the **Diagnostic report** button on an operation's failure dialo
 The build preview uses each exported modifier's section, crafting tags, and the local game's unique-item catalogue to
 choose its native modifier. It reads Eldritch influence headers, Foulborn replacements, anointed passives, and jewel
 radii. For mirrored rare jewellery it can retain signed rolls outside the ordinary affix range. For rare items, the importer also checks the base, item level and influence when resolving affixes with the same wording.
+Elevated affixes are matched using the client's influence upgrade table and the item's class and influence. The extra
+stat on an elevated hybrid or a roll above the ordinary tier can identify the upgrade.
+For unscaled single-stat affixes, an exported roll can also identify a tier outside the base's normal spawn pool when
+it fits exactly one tier in the same family and cannot be explained by overlapping natural affixes.
 When two compatible natural affixes share a stat and one affix cannot explain the total, the preview reports the pair
 it reconstructed. Both rolls must reproduce the exported totals after magnitude scaling. Several distributions can give
 the same total.

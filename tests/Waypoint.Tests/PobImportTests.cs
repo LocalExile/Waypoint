@@ -712,6 +712,62 @@ public sealed class PobImportTests : IDisposable
         Assert.Equal(expected, Assert.Single(ring.Mods!).Id);
     }
 
+    [Theory]
+    [InlineData(12, true)]
+    [InlineData(10, false)]
+    public void Preview_MatchesElevatedHelmetAffixesByInfluenceClassWordingAndRoll(int intelligence, bool elevated)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            ALTER TABLE Mods ADD COLUMN InfluenceTypes INTEGER;
+            INSERT INTO ItemClasses VALUES (5,'Helmet',0);
+            INSERT INTO BaseItemTypes VALUES (6,'Metadata/Items/Armours/Helmets/TestCirclet','Test Circlet',
+                8001,2,2,0,5,0,1,'[]','[1]',1);
+            INSERT INTO item_types VALUES (6,'Metadata/Items/Armours/Helmets/TestCirclet',
+                '["Base","Armour","Mods"]',5,'["armour","helmet"]');
+            INSERT INTO Tags VALUES (7,'helmet_warlord'),(8,'helmet_hunter'),(9,'ring_hunter');
+            CREATE TABLE InfluenceTags (_row INTEGER PRIMARY KEY, ItemClass INTEGER, Influence INTEGER, Tag INTEGER);
+            INSERT INTO InfluenceTags VALUES (0,5,5,7),(1,5,4,8),(2,2,4,9);
+            INSERT INTO Stats VALUES (7,'gain_accuracy_rating_equal_to_strength',0,0),
+                (8,'critical_strike_chance_+%_per_10_strength',0,1),(9,'intelligence_+%',0,1);
+            INSERT INTO stat_descriptions VALUES
+                (6,'description' || char(10) || '1 gain_accuracy_rating_equal_to_strength' || char(10) ||
+                    '1' || char(10) || '1 "Gain Accuracy Rating equal to your Strength"'),
+                (7,'description' || char(10) || '1 critical_strike_chance_+%_per_10_strength' || char(10) ||
+                    '1' || char(10) || '1|# "{0}% increased Critical Strike Chance per 10 Strength"'),
+                (8,'description' || char(10) || '1 intelligence_+%' || char(10) ||
+                    '1' || char(10) || '# "{0}% increased Intelligence"');
+            INSERT INTO Mods (_row,Id,HASH16,Domain,GenerationType,Level,StatsKey1,Stat1Min,Stat1Max,
+                StatsKey2,Stat2Min,Stat2Max,InfluenceTypes,SpawnWeight_TagsKeys,SpawnWeight_Values) VALUES
+                (8,'NormalAccuracy',109,1,2,75,7,1,1,NULL,0,0,5,'[7,0]','[500,0]'),
+                (9,'ElevatedAccuracy',110,1,2,85,7,1,1,8,1,1,5,'[7,0]','[0,0]'),
+                (10,'NormalIntelligence',111,1,2,75,9,9,10,NULL,0,0,4,'[8,0]','[500,0]'),
+                (11,'ElevatedIntelligence',112,1,2,85,9,11,12,NULL,0,0,4,'[8,0]','[0,0]'),
+                (12,'ElevatedRingOnly',113,1,2,85,9,12,12,NULL,0,0,4,'[9,0]','[0,0]');
+            CREATE TABLE InfluenceModUpgrades (_row INTEGER PRIMARY KEY, InfluenceMod INTEGER, UpgradedMod INTEGER, HighestTier BOOLEAN);
+            INSERT INTO InfluenceModUpgrades VALUES (0,8,9,1),(1,9,9,1),(2,10,11,1),(3,12,12,1);
+            """);
+        string criticalStrike = elevated ? "1% increased Critical Strike Chance per 10 Strength" : "";
+        var helmet = PreviewItem(repo, $"""
+            Rarity: RARE
+            Dread Shell
+            Test Circlet
+            Warlord Item
+            Hunter Item
+            Item Level: 85
+            Implicits: 0
+            {intelligence}% increased Intelligence
+            {criticalStrike}
+            Gain Accuracy Rating equal to your Strength
+            """, "Helmet", 4);
+        var mods = helmet.Mods!;
+        Assert.Equal(2, mods.Count);
+        var accuracy = Assert.Single(mods, m => m.Id == (elevated ? "ElevatedAccuracy" : "NormalAccuracy"));
+        Assert.Equal(elevated ? new[] { 1, 1 } : new[] { 1 }, accuracy.Values.ToArray());
+        var intellect = Assert.Single(mods, m => m.Id == (elevated ? "ElevatedIntelligence" : "NormalIntelligence"));
+        Assert.Equal(intelligence, Assert.Single(intellect.Values));
+    }
+
     [Fact]
     public void Preview_LegacyCatalogEntriesFallback_DisambiguatesUnique()
     {
