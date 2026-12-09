@@ -754,10 +754,31 @@ internal static class PobItemBuilder
 
         var texts = active.Select(l => new ModText.Line(l.Section, l.Text, l.Eldritch, l.Vestigial,
             l.Crafted, l.Fractured, l.Mutated, l.Group)).ToArray();
-        bool reflected = item.Mirrored && rarity == PobItemRarity.Rare && type.Class is "Ring" or "Amulet";
+        bool canBeReflected = rarity == PobItemRarity.Rare && type.Class is "Ring" or "Amulet";
+        bool reflected = canBeReflected && item.Mirrored;
         var modText = reflected ? ctx.ReflectedModText : ctx.ModText;
-        IReadOnlyList<ModText.Found> found = texts.Length == 0 ? [] : modText.Resolve(texts, type, item, catalog.Mods, unique,
-            baseMagnitudes != default || catalystDisplay is not null ? ScoreNativeRoll : null);
+        Func<ItemMod, ModCatalog.Mod, (bool Outside, double Distance)>? scoreRoll =
+            baseMagnitudes != default || catalystDisplay is not null ? ScoreNativeRoll : null;
+        IReadOnlyList<ModText.Found> found = texts.Length == 0 ? [] : modText.Resolve(texts, type, item, catalog.Mods, unique, scoreRoll);
+        if (canBeReflected && !reflected && !item.NativeMods && directMods.Count == 0)
+        {
+            // Reflecting Mist can reverse a scalable affix even if the export omits the Mirrored flag.
+            var ordinaryLines = found.Where(f => !f.OutsideRoll).SelectMany(f => f.Lines).ToHashSet();
+            bool NeedsReflection(int i) => texts[i] is { Section: PobModSection.Explicit, Crafted: false }
+                && !ordinaryLines.Contains(i);
+            if (Enumerable.Range(0, texts.Length).Any(NeedsReflection))
+            {
+                var reflectedText = ctx.ReflectedModText;
+                var reflectedMatches = reflectedText.Resolve(texts, type, item, catalog.Mods, unique, scoreRoll);
+                if (reflectedMatches.Any(f => f.Lines.All(NeedsReflection) && IsReversedAffix(f.Mod)))
+                {
+                    item = item with { Mirrored = true };
+                    reflected = true;
+                    modText = reflectedText;
+                    found = reflectedMatches;
+                }
+            }
+        }
         // An unnamed catalyst is told by the matched rolls; then match again on native rolls.
         if (unnamedCatalystQuality is int unnamedQuality && found.Count > 0)
         {
@@ -782,7 +803,7 @@ internal static class PobItemBuilder
         foreach (var match in found)
         {
             mods.Add((match.Mod, active[match.Lines[0]].Fractured));
-            if (match.OutsideRoll)
+            if (match.OutsideRoll && !(reflected && match.Mod.Section == PobModSection.Explicit))
                 beyond.Add((match.Mod, string.Join(", ", match.Lines.Select(i => texts[i].Text))));
         }
         for (int i = 0; i < active.Count; i++)
@@ -866,7 +887,6 @@ internal static class PobItemBuilder
         foreach (var (mod, text) in beyond)
         {
             if (catalog.Mods.ByHash(mod.Hash) is { } row
-                && !(reflected && mod.Section == PobModSection.Explicit && row.GenerationType is 1 or 2 && row.Domain is 1 or 9 or 28)
                 // A cluster jewel's passive count is rewritten from its enchantment afterwards (FixClusterEnchant).
                 && !row.Stats.Any(s => s.Name == "local_jewel_expansion_passive_node_count")
                 && nativeRolls.GetValueOrDefault(mod, mod).Values
@@ -920,6 +940,17 @@ internal static class PobItemBuilder
 
         string displayName = string.IsNullOrWhiteSpace(title) ? type.Name : title;
         return (type, item, displayName);
+
+        bool IsReversedAffix(ItemMod mod)
+        {
+            if (catalog.Mods.ByHash(mod.Hash) is not { GenerationType: 1 or 2, Unscalable: false, GrantedEffects: 0 } row
+                || row.Domain != type.ModDomain || !row.FitsAffixTags(type.Tags))
+                return false;
+
+            return row.Stats.Zip(mod.Values).Any(pair => pair.First.Scalable
+                && (pair.First.Min > 0 && pair.First.Max > 0 && pair.Second < 0
+                    || pair.First.Min < 0 && pair.First.Max < 0 && pair.Second > 0));
+        }
 
         (bool Outside, double Distance) ScoreNativeRoll(ItemMod mod, ModCatalog.Mod row)
         {

@@ -460,21 +460,25 @@ public sealed class PobImportTests : IDisposable
         Assert.Contains(mods, m => m.Section == PobModSection.Enchant && m.Id == "GrantedPassive2" && m.Values[0] == 102);
     }
 
-    [Fact]
-    public void Preview_MirroredRingPreservesNegativeLifeRoll()
+    [Theory]
+    [InlineData(-120, "Mirrored", true)]
+    [InlineData(-120, "", true)]
+    [InlineData(55, "", false)]
+    [InlineData(120, "", false)]
+    public void Preview_RingDetectsReflectionAndPreservesLifeRoll(int life, string flag, bool mirrored)
     {
         string repo = CreateSyntheticRepo();
-        var ring = PreviewItem(repo, """
+        var ring = PreviewItem(repo, $$"""
             Rarity: RARE
             Dread Shell
             Iron Ring
             Item Level: 86
             Implicits: 0
-            -120 to maximum Life
-            Mirrored
+            {{life:+0;-0}} to maximum Life
+            {{flag}}
             """, "Ring 1", 6);
-        Assert.True(ring.Mirrored);
-        Assert.Contains(ring.Mods!, m => m.Id == "IncreasedLifeRing1" && m.Values[0] == -120);
+        Assert.Equal(mirrored, ring.Mirrored);
+        Assert.Contains(ring.Mods!, m => m.Id == "IncreasedLifeRing1" && m.Values[0] == life);
     }
 
     [Fact]
