@@ -1626,6 +1626,10 @@ importer uses it, keeps the exported implicits it can import, and reports the ch
 still match, or no unique current base can be chosen, the preview identifies the affected item and skips it.
 Strict mode treats the skipped item as an error and blocks the import.
 
+The offline build importer recovers the original affix rolls on Heist jewellery whose base increases explicit, prefix,
+or suffix modifier magnitudes. It keeps the base modifier and catalyst quality in the imported item so LocalExile applies
+their effects when displaying the item. Catalyst quality contributes only to modifiers it affects.
+
 ### Tools: the lab layout
 
 **Open lab layout** opens a window of its own (one at a time) with the day's Labyrinth as a map, as poelab.com draws it,
