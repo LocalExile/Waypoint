@@ -469,20 +469,22 @@ internal sealed class ModText
             classSources.Add(header);
         }
 
-        // PoB tags only the first physical line of a wrapped vestigial modifier.
+        // PoB tags only the first physical line of a wrapped vestigial or Foulborn modifier.
         // Carry the tag across the exact continuation in the native description.
         for (int i = 0; i < classLines.Count; i++)
         {
             var first = classLines[i];
-            if (!first.Vestigial) continue;
+            if (!first.Vestigial && !first.Mutated) continue;
             foreach (var entry in _byWording.Value[Wording(first.Text)].Where(e => e.Lines.Length > 1
-                && mods.ById(e.Id)?.Vestigial == true && i + e.Lines.Length <= classLines.Count))
+                && mods.ById(e.Id) is { } wrapped && (first.Vestigial ? wrapped.Vestigial : wrapped.IsMutation)
+                && i + e.Lines.Length <= classLines.Count))
             {
                 if (!entry.Lines.Select((part, n) => Wording(part) == Wording(classLines[i + n].Text)
-                    && (classLines[i + n] with { Text = "", Vestigial = true }) == (first with { Text = "" })).All(v => v))
+                    && (classLines[i + n] with { Text = "", Vestigial = first.Vestigial, Mutated = first.Mutated })
+                        == (first with { Text = "" })).All(v => v))
                     continue;
                 for (int n = 1; n < entry.Lines.Length; n++)
-                    classLines[i + n] = classLines[i + n] with { Vestigial = true };
+                    classLines[i + n] = classLines[i + n] with { Vestigial = first.Vestigial, Mutated = first.Mutated };
                 break;
             }
         }
@@ -543,19 +545,21 @@ internal sealed class ModText
                 && c.Lines.Any(i => possible[i].Distinct().Skip(1).Any()));
         }
 
+        var essence = EssenceMods(type);
         var result = type.Name == "Great Crown" ? IndexedMods.Resolve(lines, item, mods, _ctx).ToList() : new List<Found>();
         var used = result.SelectMany(f => f.Lines).ToHashSet();
         var eldritchOrigins = new HashSet<int>();
 
         foreach (var candidate in candidates
-            .OrderByDescending(c => OriginFit(lines[c.Lines[0]], c.Mod, type, item, unique))
+            .OrderByDescending(c => OriginFit(lines[c.Lines[0]], c.Mod, type, item, unique, c.Outside ? null : essence))
             .ThenByDescending(c => SectionFits(c.Mod, c.Section, item))
-            .ThenByDescending(c => DomainFit(c.Mod, type) > 0 ? c.Lines.Length : 0)
+            .ThenByDescending(c => DomainFit(c.Mod, type) > 0 && !c.Outside ? c.Lines.Length : 0)
             .ThenByDescending(c => DomainFit(c.Mod, type))
             .ThenByDescending(c => c.Lines.Length)
             .ThenByDescending(c => LocalFit(c.Mod, type))
             .ThenBy(c => c.Outside)
             .ThenBy(c => c.Distance)
+            .ThenBy(c => c.Mod.EssenceOnly)
             .ThenBy(c => c.Mod.ElevatedInfluenceTags is not null)
             .ThenByDescending(c => c.Mod.FitsCraft(type.ClassRow) && c.Mod.CraftingClasses.Contains(type.ClassRow))
             .ThenBy(c => c.Mod.Stats.Sum(s => (long)Math.Abs(s.Max - s.Min)))
@@ -604,6 +608,12 @@ internal sealed class ModText
 
     internal static bool Accepts(Line line, ModCatalog.Mod mod, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
     {
+        // Jewel (10) and abyss jewel (13) modifiers, and talisman enchantments, never appear on other bases.
+        if (mod.Domain is 10 or 13 && mod.Domain != type.ModDomain) return false;
+        if (mod.Id.StartsWith("TalismanEnchant", StringComparison.Ordinal) && !type.Tags.Contains("talisman")
+            && !type.Name.EndsWith(" Talisman", StringComparison.Ordinal)) return false;
+        // Unique-only modifiers are never explicit affixes of a normal, magic or rare item.
+        if (item.Rarity != PobItemRarity.Unique && line.Section == PobModSection.Explicit && mod.GenerationType == 3) return false;
         if (line.Group is { } group && mods.ById(group) is { } named && named.Id != mod.Id) return false;
         if (mod.ElevatedInfluenceTags is not null && line.Group != mod.Id &&
             (line.Section != PobModSection.Explicit || !mod.FitsAffixTags(type.Tags))) return false;
@@ -626,7 +636,40 @@ internal sealed class ModText
         return true;
     }
 
-    internal static int OriginFit(Line line, ModCatalog.Mod mod, ItemCatalog.BaseType type, NativeItem item, UniqueCatalog.UniqueDefinition? unique)
+    // Essence-only affixes have no spawn weights; the Essences table names the ones each item class can have.
+    IReadOnlySet<int> EssenceMods(ItemCatalog.BaseType type)
+    {
+        var byClass = _ctx.Shared("essence-mods-by-class", static ctx =>
+        {
+            var map = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+            if (!ctx.HasTable("Essences")) return map;
+            var essences = ctx.Table("Essences");
+            string[] columns = ["Helmet", "BodyArmour", "Boots", "Gloves", "Bow", "Wand", "Staff", "TwoHandSword", "TwoHandAxe",
+                "TwoHandMace", "Claw", "Dagger", "OneHandSword", "OneHandThrustingSword", "OneHandAxe", "OneHandMace", "Sceptre",
+                "Belt", "Amulet", "Ring", "Display_Quiver", "Display_Shield"];
+            foreach (string column in columns.Select(c => c + "_ModsKey").Where(essences.HasColumn))
+            {
+                string key = column[..^"_ModsKey".Length];
+                if (!map.TryGetValue(key, out var rows)) map[key] = rows = [];
+                foreach (var row in essences)
+                    if (row.IntOrNull(column) is int mod and >= 0) rows.Add(mod);
+            }
+            return map;
+        });
+        string key = type.Class switch
+        {
+            "Thrusting One Hand Sword" => "OneHandThrustingSword",
+            "Warstaff" => "Staff",
+            "Rune Dagger" => "Dagger",
+            "Quiver" => "Display_Quiver",
+            "Shield" => "Display_Shield",
+            _ => type.Class.Replace(" ", ""),
+        };
+        return byClass.TryGetValue(key, out var found) ? found : new HashSet<int>();
+    }
+
+    internal static int OriginFit(Line line, ModCatalog.Mod mod, ItemCatalog.BaseType type, NativeItem item, UniqueCatalog.UniqueDefinition? unique,
+        IReadOnlySet<int>? essence = null)
     {
         if (line.Section == PobModSection.Implicit)
         {
@@ -635,8 +678,9 @@ internal sealed class ModText
             if (item.Corrupted && mod.GenerationType == 5) return mod.WeightFor(type.Tags) > 0 ? 4 : 3;
         }
         if (line.Section == PobModSection.Explicit && item.Rarity != PobItemRarity.Unique
-            && mod.Domain == type.ModDomain && mod.GenerationType is 1 or 2 && mod.FitsAffixTags(type.Tags)
-            && (item.ItemLevel == 1 || mod.Level <= item.ItemLevel)) return 1;
+            && (mod.Domain == type.ModDomain || mod.Domain == 28) && mod.GenerationType is 1 or 2
+            && (mod.FitsAffixTags(type.Tags) || mod.EssenceOnly && essence?.Contains(mod.Row) == true)
+            && (item.ItemLevel == 1 || mod.Level <= item.ItemLevel || mod.ElevatedInfluenceTags is not null)) return 1;
         if (line.Section == PobModSection.Explicit && item.Rarity == PobItemRarity.Unique)
         {
             if (item.JewelRadius is int radius && mod.Stats.Any(s => s.Name == "local_jewel_effect_base_radius"))

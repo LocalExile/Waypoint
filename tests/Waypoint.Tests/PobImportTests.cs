@@ -712,10 +712,44 @@ public sealed class PobImportTests : IDisposable
         Assert.Equal(expected, Assert.Single(ring.Mods!).Id);
     }
 
+    [Fact]
+    public void Preview_RareAffixesIgnoreOtherItemKindsAndOutOfRangeHybrids()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Name, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max, SpawnWeight_TagsKeys, SpawnWeight_Values) VALUES
+                (8, 'JewelSpellDamage', 109, 'of Jewels', 10, 2, 1, 3, 15, 25, NULL, 0, 0, '[0]', '[1000]'),
+                (9, 'RingColdRes', 110, 'of Frost', 1, 2, 1, 2, 10, 20, NULL, 0, 0, '[3]', '[1000]'),
+                (10, 'RingLifeAndColdRes', 111, 'Hybrid', 1, 1, 1, 0, 20, 30, 2, 10, 15, '[3]', '[1000]');
+            """);
+
+        var ring = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 86
+            Implicits: 0
+            +60 to maximum Life
+            +12% to Cold Resistance
+            20% increased Spell Damage
+            """, "Ring 1", 6);
+
+        var mods = ring.Mods!.Select(m => m.Id).ToArray();
+        // A jewel affix or a talisman enchantment never rolls on a ring; the hybrid cannot hold 60 Life.
+        Assert.DoesNotContain("JewelSpellDamage", mods);
+        Assert.DoesNotContain("TalismanEnchantSpellDmg", mods);
+        Assert.DoesNotContain("RingLifeAndColdRes", mods);
+        Assert.Contains("IncreasedLifeRing1", mods);
+        Assert.Contains("RingColdRes", mods);
+    }
+
     [Theory]
-    [InlineData(12, true)]
-    [InlineData(10, false)]
-    public void Preview_MatchesElevatedHelmetAffixesByInfluenceClassWordingAndRoll(int intelligence, bool elevated)
+    [InlineData(12, true, 85)]
+    [InlineData(10, false, 85)]
+    // Elevated affixes come from an upgrade, so an item below their level can still hold them.
+    [InlineData(12, true, 84)]
+    public void Preview_MatchesElevatedHelmetAffixesByInfluenceClassWordingAndRoll(int intelligence, bool elevated, int itemLevel)
     {
         string repo = CreateSyntheticRepo();
         AddImportData(repo, "client.db", """
@@ -754,7 +788,7 @@ public sealed class PobImportTests : IDisposable
             Test Circlet
             Warlord Item
             Hunter Item
-            Item Level: 85
+            Item Level: {itemLevel}
             Implicits: 0
             {intelligence}% increased Intelligence
             {criticalStrike}

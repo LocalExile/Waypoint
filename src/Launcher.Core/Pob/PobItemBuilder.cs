@@ -668,7 +668,7 @@ internal static class PobItemBuilder
 
         var baseMagnitudes = type.Class is "Ring" or "Amulet"
             ? ExplicitMagnitudes.FromBase(type) : default;
-        var catalystDisplay = baseMagnitudes != default ? HeistModifierMagnitudes.For(item, catalog.Mods, ctx) : null;
+        var catalystDisplay = HeistModifierMagnitudes.For(item, catalog.Mods, ctx);
         var mods = directMods.Select(m => (m.Mod, m.Fractured)).ToList();
         var tinctureLines = new List<PobTinctures.Line>();
         var active = new List<ParsedMod>();
@@ -740,9 +740,17 @@ internal static class PobItemBuilder
         var texts = active.Select(l => new ModText.Line(l.Section, l.Text, l.Eldritch, l.Vestigial,
             l.Crafted, l.Fractured, l.Mutated, l.Group)).ToArray();
         bool reflected = item.Mirrored && rarity == PobItemRarity.Rare && type.Class is "Ring" or "Amulet";
-        IReadOnlyList<ModText.Found> found = texts.Length == 0 ? [] : (reflected ? ctx.ReflectedModText : ctx.ModText)
-            .Resolve(texts, type, item, catalog.Mods, unique,
-                baseMagnitudes != default ? ScoreNativeRoll : null);
+        var modText = reflected ? ctx.ReflectedModText : ctx.ModText;
+        IReadOnlyList<ModText.Found> found = texts.Length == 0 ? [] : modText.Resolve(texts, type, item, catalog.Mods, unique,
+            baseMagnitudes != default || catalystDisplay is not null ? ScoreNativeRoll : null);
+        // A Heist or talisman enchantment that scales modifier magnitudes is only known once the lines are matched.
+        // Match again on native rolls, or a scaled roll can pick a tier that never had that value.
+        if (catalystDisplay is null && found.Count > 0
+            && HeistModifierMagnitudes.For(item with { Mods = [.. found.Select(f => f.Mod)] }, catalog.Mods, ctx) is { } scaled)
+        {
+            catalystDisplay = scaled;
+            found = modText.Resolve(texts, type, item, catalog.Mods, unique, ScoreNativeRoll);
+        }
         var covered = found.SelectMany(f => f.Lines).ToHashSet();
         foreach (var match in found)
         {
@@ -806,12 +814,22 @@ internal static class PobItemBuilder
                 }
             }
         }
-        if (!item.NativeMods && (shown is not null || baseMagnitudes != default))
+        // A unique such as Subsume the Source scales its other explicit modifiers itself.
+        long ownMagnitude = baseMagnitudes == default && item.Rarity == PobItemRarity.Unique && directMods.Count == 0
+            ? item.Mods.Where(m => m.Section == PobModSection.Explicit).Sum(m => catalog.Mods.ByHash(m.Hash) is { } row
+                ? row.Stats.Select((s, i) => s.Name == ExplicitMagnitudes.ExplicitEffect && i < m.Values.Count ? (long)m.Values[i] : 0).Sum()
+                : 0)
+            : 0;
+        if (!item.NativeMods && (shown is not null || baseMagnitudes != default || ownMagnitude != 0))
         {
             var exact = new HashSet<ItemMod>(directMods.Select(d => d.Mod), ReferenceEqualityComparer.Instance);
             foreach (var mod in item.Mods)
                 if (!exact.Contains(mod) && !reconstructed.Contains(mod) && catalog.Mods.ByHash(mod.Hash) is { } row)
-                    nativeRolls[mod] = NativeRoll(mod, row, shown, baseMagnitudes.For(mod.Section, row), type.Name, warnings);
+                {
+                    long effect = baseMagnitudes.For(mod.Section, row);
+                    if (mod.Section == PobModSection.Explicit && !ExplicitMagnitudes.IsMagnitudeModifier(row)) effect += ownMagnitude;
+                    nativeRolls[mod] = NativeRoll(mod, row, shown, effect, type.Name, warnings);
+                }
             item = item with { Mods = [.. item.Mods.Select(m => nativeRolls.GetValueOrDefault(m, m))] };
         }
 
@@ -824,7 +842,7 @@ internal static class PobItemBuilder
                 warnings.Add($"{type.Name}: kept a value beyond the native roll of '{text}'.");
         }
 
-        if (baseMagnitudes == default && !item.NativeMods && directMods.Count == 0 && item.Mods.Any(m => catalog.Mods.ByHash(m.Hash) is { } row
+        if (baseMagnitudes == default && ownMagnitude == 0 && !item.NativeMods && directMods.Count == 0 && item.Mods.Any(m => catalog.Mods.ByHash(m.Hash) is { } row
             && row.Stats.Select((s, i) => (Id: s.Name, Value: m.Values[i])).Any(s => s.Value != 0
                 && s.Id is "local_explicit_mod_effect_+%" or "local_prefix_mod_effect_+%" or "local_suffix_mod_effect_+%")))
             throw new PobUnsupportedException($"{type.Name}: the export shows already-scaled affixes; original rolls cannot be recovered safely from PoB text without applying modifier magnitudes twice");
@@ -1043,9 +1061,12 @@ internal static class PobItemBuilder
 
     readonly record struct ExplicitMagnitudes(long All, long Prefix, long Suffix)
     {
-        const string ExplicitEffect = "local_explicit_mod_effect_+%";
+        public const string ExplicitEffect = "local_explicit_mod_effect_+%";
         const string PrefixEffect = "local_prefix_mod_effect_+%";
         const string SuffixEffect = "local_suffix_mod_effect_+%";
+
+        public static bool IsMagnitudeModifier(ModCatalog.Mod mod) =>
+            mod.Stats.Any(s => s.Name is ExplicitEffect or PrefixEffect or SuffixEffect);
 
         public static bool IsFixedBaseModifier(ModCatalog.Mod mod) =>
             mod.Stats.All(s => s.Min == s.Max)

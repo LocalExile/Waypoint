@@ -1624,6 +1624,15 @@ When two compatible natural affixes share a stat and one affix cannot explain th
 it reconstructed. Both rolls must reproduce the exported totals after magnitude scaling. Several distributions can give
 the same total.
 
+A modifier is only taken from the kind of item it can appear on: jewel and abyss jewel affixes never go on equipment,
+talisman enchantments only on talismans, and unique-only modifiers never on a normal, magic or rare item. Unveiled
+affixes count as natural affixes, and so do essence-only affixes on the item classes the client's Essences table gives
+them. An elevated affix is matched whatever the item level, because it comes from an upgrade. A hybrid whose rolls do
+not fit is not preferred over separate affixes that do. When catalyst quality, a Heist base or an enchantment such as
+"increased Explicit Defence Modifier magnitudes" scales the item's affixes, the tier is chosen from the native roll, not
+the value PoB shows. A unique that scales its own explicit modifiers, such as Subsume the Source, is imported with the
+native rolls instead of being skipped. A Foulborn modifier that wraps over two lines keeps its tag on both.
+
 For tinctures with a shared name, the offline importer looks up the usable base in the client's Tinctures table.
 It preserves the flask slot and quality, and recovers native rolls for supported base modifiers and affixes using
 the item's quality and increased or reduced effect. When a modifier cannot be reconstructed, the preview identifies
