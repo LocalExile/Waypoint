@@ -358,7 +358,7 @@ public static class PobBuildImporter
                     item.Corrupted,
                     item.Synthesised,
                     item.Vestigial,
-                    own.Distinct().ToArray()));
+                    own.Distinct().Where(w => !HandledPassiveLine(w, ctx)).ToArray()));
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException)
             {
