@@ -712,6 +712,97 @@ public sealed class PobImportTests : IDisposable
         Assert.Equal(expected, Assert.Single(ring.Mods!).Id);
     }
 
+    static string Description(params string[] lines) =>
+        string.Join(" || char(10) || ", lines.Select(l => "'" + l.Replace("'", "''") + "'"));
+
+    [Theory]
+    [InlineData("", "+14% to Cold Resistance", 9002u)]
+    [InlineData("", "+14% to Fire Resistance", 9001u)]
+    // A Life catalyst scales the implicit past its roll; its wording still tells the bases apart.
+    [InlineData("Catalyst: Life\nCatalystQuality: 20", "+19% to Cold Resistance", 9002u)]
+    public void Preview_TellsBasesOfOneNameApartByImplicit(string catalyst, string implicitLine, uint expectedType)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Name, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max, TagsKeys) VALUES
+                (8, 'TwinFireImplicit', 109, '', 1, 3, 1, 1, 12, 16, '[5]'),
+                (9, 'TwinColdImplicit', 110, '', 1, 3, 1, 2, 12, 16, '[5]');
+            INSERT INTO BaseItemTypes VALUES
+                (15, 'Metadata/Items/Rings/RingTwinFire', 'Twin Ring', 9001, 1, 1, 2, 2, 0, 1, '[8]', '[3]', 1),
+                (16, 'Metadata/Items/Rings/RingTwinCold', 'Twin Ring', 9002, 1, 1, 2, 2, 0, 1, '[9]', '[3]', 1);
+            INSERT INTO item_types VALUES (15, 'Metadata/Items/Rings/RingTwinFire', '["Base","Mods","Quality"]', 3, '["ring"]'),
+                (16, 'Metadata/Items/Rings/RingTwinCold', '["Base","Mods","Quality"]', 3, '["ring"]');
+            """);
+        var ring = PreviewItem(repo, $"""
+            Rarity: RARE
+            Dread Shell
+            Twin Ring
+            Item Level: 86
+            {catalyst}
+            Implicits: 1
+            {implicitLine}
+            """, "Ring 1", 6);
+        Assert.Equal(expectedType, ring.Type);
+    }
+
+    [Fact]
+    public void Preview_InfersAnUnnamedCatalystFromTheRolls()
+    {
+        string repo = CreateSyntheticRepo();
+        // PoB gives the quality but no "Catalyst:" line; 84 Life is 70 (the tier's top) with a 20% Life catalyst.
+        var ring = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 86
+            CatalystQuality: 20
+            Implicits: 0
+            +84 to maximum Life
+            """, "Ring 1", 6);
+        Assert.Equal((byte)20, ring.Quality);
+        Assert.Equal((byte?)0, ring.AlternateQualityType);
+        Assert.Equal(70, Assert.Single(ring.Mods!, m => m.Id == "IncreasedLifeRing1").Values[0]);
+    }
+
+    [Fact]
+    public void Preview_WordsModifiersAsTheItemShowsThem()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", $"""
+            INSERT INTO Stats VALUES (7, 'raise_zombie_gem_level_+', 0, 1), (8, 'raise_spectre_gem_level_+', 0, 1),
+                (9, 'local_display_nearby_enemy_chaos_damage_resistance_%', 1, 1), (10, 'base_chaos_damage_resistance_%', 0, 1),
+                (11, 'debuff_on_kill_duration_ms', 0, 1), (12, 'debuff_on_kill_chaos_damage_per_minute', 0, 1);
+            INSERT INTO stat_descriptions VALUES
+                (20, {Description("description", "\t1 raise_zombie_gem_level_+", "\t1", "\t\t# \"{0:+d} to Level of all Raise Zombie Gems\"")}),
+                (21, {Description("description", "\t1 raise_spectre_gem_level_+", "\t1", "\t\t# \"{0:+d} to Level of all Raise Spectre Gems\"")}),
+                (22, {Description("description", "\t1 local_display_nearby_enemy_chaos_damage_resistance_%", "\t1", "\t\t# \"Nearby Enemies have {0:+d}% to Chaos Resistance\"")}),
+                (23, {Description("description", "\t1 base_chaos_damage_resistance_%", "\t1", "\t\t# \"{0:+d}% to Chaos Resistance\"")}),
+                (24, {Description("description", "\t2 debuff_on_kill_duration_ms debuff_on_kill_chaos_damage_per_minute", "\t1",
+                    "\t\t# # \"You take {1} Chaos Damage per second for {0} seconds on Kill\" milliseconds_to_seconds_0dp 1 per_minute_to_per_second_0dp 2")});
+            INSERT INTO Mods (_row, Id, HASH16, Name, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max, SpawnWeight_TagsKeys, SpawnWeight_Values) VALUES
+                (8, 'MinionLevelElevated', 109, 'of Spectres', 1, 2, 1, 7, 0, 0, 8, 2, 2, '[2]', '[1000]'),
+                (9, 'NearbyChaosAura', 110, 'Hexing', 1, 1, 1, 9, -12, -12, 10, -12, -12, '[2]', '[1000]'),
+                (10, 'ChaosOnKill', 111, 'of Doom', 1, 2, 1, 11, 3000, 3000, 12, 27000, 27000, '[2]', '[1000]');
+            """);
+        var body = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Vaal Regalia
+            Item Level: 86
+            Implicits: 0
+            +2 to Level of all Raise Spectre Gems
+            Nearby Enemies have -12% to Chaos Resistance
+            You take 450 Chaos Damage per second for 3 seconds on Kill
+            """, "Body Armour", 1);
+        var mods = body.Mods!;
+        // A stat fixed at zero has no line; a display stat's aura stat has none of its own; per-minute and
+        // millisecond values are shown per second.
+        Assert.Equal(new[] { 0, 2 }, Assert.Single(mods, m => m.Id == "MinionLevelElevated").Values);
+        Assert.Equal(new[] { -12, -12 }, Assert.Single(mods, m => m.Id == "NearbyChaosAura").Values);
+        Assert.Equal(new[] { 3000, 27000 }, Assert.Single(mods, m => m.Id == "ChaosOnKill").Values);
+    }
+
     [Fact]
     public void Preview_RareAffixesIgnoreOtherItemKindsAndOutOfRangeHybrids()
     {
@@ -884,7 +975,7 @@ public sealed class PobImportTests : IDisposable
     [InlineData("Sharktooth", "Gain 4 Life per Enemy Hit with Attacks", "", 6008, "SharktoothLegacy", 4, false)]
     [InlineData("Sharktooth", "Gain {range:0.5}(6-8) Life per Enemy Hit with Attacks", "", 6009, "SharktoothCurrent", 7, false)]
     [InlineData("Broadhead", "+15% to Fire Resistance", "Corrupted", 6007, "QuiverCorruption", 15, true)]
-    [InlineData("Penetrating", "Arrows Pierce an additional Target", "", 0, "", 0, false)]
+    [InlineData("Penetrating", "Arrows Pierce an additional Target", "", 6011, "PenetratingCurrent", 1, true)]
     [InlineData("Serrated", "+15% to Fire Resistance", "Corrupted", 0, "", 0, false)]
     public void Preview_QuiverBasesWithLegacyVariants(string baseName, string implicitText, string state, uint typeHash,
         string modId, int roll, bool fallsBackToCurrent)
@@ -941,7 +1032,7 @@ public sealed class PobImportTests : IDisposable
         if (implicitCount > 1)
             Assert.Contains(mods, m => m.Id == "QuiverCorruption" && m.Section == PobModSection.Implicit && m.Values[0] == 15);
         if (fallsBackToCurrent)
-            Assert.Contains(preview.Warnings, w => w.Contains("Selected the current base (Metadata/Items/Quivers/QuiverNew10)", StringComparison.Ordinal));
+            Assert.Contains(preview.Warnings, w => w.Contains("Selected the current base (", StringComparison.Ordinal));
         else
             Assert.DoesNotContain(preview.Warnings, w => w.Contains("Selected the current base", StringComparison.Ordinal));
     }

@@ -1044,7 +1044,7 @@ internal static class NativeNames
                 ?? throw new PobUnsupportedException($"unique name '{title}' cannot be identified in this client");
             if (!data.Visuals.TryGetValue(name.Index, out var art))
                 throw new PobUnsupportedException($"unique artwork for '{title}' is unavailable");
-            return item with { NameWords = [name.Hash], VisualIdentity = art.Hash, MutationPrefix = art.Id is null ? null : "Mutated" + art.Id };
+            return item with { NameWords = [name.Hash], VisualIdentity = art.Hash, MutationPrefix = art.Id is null ? null : "Mutated" + art.Id.TrimEnd('_') };
         }
         foreach (var prefix in data.Prefixes.Where(w => title.StartsWith(w.Text, StringComparison.Ordinal)))
             if (data.Suffixes.TryGetValue(title[prefix.Text.Length..], out var suffix))

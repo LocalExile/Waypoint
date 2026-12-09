@@ -358,7 +358,7 @@ public static class PobBuildImporter
                     item.Corrupted,
                     item.Synthesised,
                     item.Vestigial,
-                    own.Distinct().ToArray()));
+                    own.Distinct().Where(w => !HandledPassiveLine(w, ctx)).ToArray()));
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException)
             {
@@ -721,11 +721,11 @@ public static class PobBuildImporter
         if (theme < 0)
         {
             var wording = Regex.Matches(text, @"Added Small Passive Skills grant:[ \t]*([^\r\n]+)")
-                .Select(m => m.Groups[1].Value.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                .Select(m => ThemeWording(m.Groups[1].Value)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (wording.Count > 0 && ctx.HasTable("PassiveTreeExpansionSkills"))
             {
                 var matchingThemes = ctx.Shared("cluster-theme-wording", ClusterThemeWording)
-                    .Where(t => t.Size == size && wording.SetEquals(t.Lines))
+                    .Where(t => t.Size == size && wording.SetEquals(t.Lines.Select(ThemeWording)))
                     .Select(t => t.Index).Distinct().Take(2).ToArray();
                 if (matchingThemes.Length == 1) theme = matchingThemes[0];
             }
@@ -745,6 +745,9 @@ public static class PobBuildImporter
         mods.Insert(0, new PobSavedMod("JewelExpansionPassiveNodes", PobModSection.Enchant, [theme + 1, count]));
         return item with { Mods = mods };
     }
+
+    // Path of Building drops the client's "Global" ("12% increased Global Physical Damage") from a theme's line.
+    static string ThemeWording(string line) => line.Trim().Replace("Global ", "", StringComparison.Ordinal);
 
     static (int Index, int Size, string[] Lines)[] ClusterThemeWording(PobDataContext ctx)
     {
