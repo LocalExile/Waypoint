@@ -27,6 +27,7 @@ internal static class PobItemBuilder
     sealed record StatValue(string Id, int Value);
 
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+    const string LegacyBaseTag = "trade_market_legacy_item";
     static readonly Regex Tags = new(@"\{([^}:]+)(?::([^}]+))?\}", RegexOptions.CultureInvariant);
     static readonly Regex Ranges = new(@"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)", RegexOptions.CultureInvariant);
 
@@ -370,23 +371,22 @@ internal static class PobItemBuilder
                 }
             }
 
-            if (bases.Length > 1)
+            if (bases.Length > 1 && !bases.Any(b => b.Tags.Contains(LegacyBaseTag)))
                 throw new ArgumentException($"the native base '{baseName}' is ambiguous");
         }
 
-        var type = bases[0];
-        if (type.Components.Contains("Transformed"))
+        if (bases.Length == 1 && bases[0].Components.Contains("Transformed"))
             throw new PobUnsupportedException("transformed Energy Blade weapons omit calculated damage in PoB text and cannot be reconstructed offline");
 
-        var item = ItemCatalog.Create(type, defenceBaseRoll: NativeItem.MaximumDefenceBaseRoll) with
+        var item = new NativeItem(0, [], 0)
         {
+            DefenceBaseRoll = NativeItem.MaximumDefenceBaseRoll,
             Rarity = rarity,
-            Mods = [],
             RelicStyle = relicItem ? (byte)0 : null,
         };
 
         var rawMods = new List<ParsedMod>();
-        var directMods = new List<(ItemMod Mod, bool Fractured)>();
+        var directMods = new List<(ItemMod Mod, bool Fractured, ModCatalog.Mod Source)>();
         int implicitLines = 0, selectedVariant = definition.Variant ?? 1;
         string? catalyst = null;
         int? catalystQuality = null;
@@ -463,13 +463,6 @@ internal static class PobItemBuilder
                     }
                     if (n > 0) links.Add((byte)n);
                 }
-                if (colours.Count > CurrencyEffects.SocketCapacity(item, type)
-                    && !(type.Class is "Quiver" or "Ring" or "Amulet" or "Belt" && type.Components.Contains("Sockets") && colours.Count <= 3))
-                {
-                    if (type.Class is "Quiver" or "Ring" or "Amulet" or "Belt")
-                        throw new PobUnsupportedException($"special sockets on {type.Name} are not supported");
-                    throw new ArgumentException($"{type.Name} cannot hold the exported {colours.Count} sockets");
-                }
                 item = item with { Sockets = [.. colours.Select(c => new ItemSocket(c))], Links = links };
                 continue;
             }
@@ -496,13 +489,12 @@ internal static class PobItemBuilder
                 var mod = catalog.Mods.ById(text) ?? throw new PobUnsupportedException($"modifier '{text}' is absent from this client");
                 if (mod.GenerationType != (field == "Prefix" ? 1 : 2))
                     throw new ArgumentException($"{text} is not a {field.ToLowerInvariant()}");
-                if (mod.Domain != type.ModDomain && mod.Domain != 9 && mod.Domain != 28)
-                    throw new ArgumentException($"{text} is not an item modifier for {type.Name}");
                 if (ranges.Length > 1 && ranges.Any(r => r != ranges[0]))
                     throw new ArgumentException($"{text} has independent rolls which cannot be mapped safely to native stat order");
                 double range = ranges.Length == 0 ? 0.5 : ranges[0];
                 directMods.Add((new ItemMod(PobModSection.Explicit, mod.Hash,
-                    [.. mod.Stats.Select(s => checked((int)Math.Floor(s.Min + (s.Max - (double)s.Min) * range + 0.5)))]), flags.Contains("fractured")));
+                    [.. mod.Stats.Select(s => checked((int)Math.Floor(s.Min + (s.Max - (double)s.Min) * range + 0.5)))]),
+                    flags.Contains("fractured"), mod));
                 continue;
             }
             if (field is "Unique ID" or "League" or "Crafted" or "Variant" or "Selected Variant" or "Source" or "Upgrade"
@@ -591,18 +583,35 @@ internal static class PobItemBuilder
         if (implicitLines > 0)
             throw new ArgumentException("the Implicits count exceeds the modifier lines");
 
+        var orderedMods = rawMods.OrderBy(m => m.Section switch
+            { PobModSection.Enchant => 0, PobModSection.Scourge => 1, PobModSection.Implicit => 2, _ => 3 }).ToArray();
+        var type = bases.Length == 1 ? bases[0] : ResolveLegacyBase(bases, orderedMods, definition, item, ctx, title, warnings);
+        item = item with { TypeHash = type.Hash, Components = type.Components, VisualIdentity = type.VisualIdentity, Charges = type.MaxCharges };
+
+        if (bases.Length > 1 && type.Components.Contains("Transformed"))
+            throw new PobUnsupportedException("transformed Energy Blade weapons omit calculated damage in PoB text and cannot be reconstructed offline");
+        if (item.Sockets.Count > CurrencyEffects.SocketCapacity(item, type)
+            && !(type.Class is "Quiver" or "Ring" or "Amulet" or "Belt" && type.Components.Contains("Sockets") && item.Sockets.Count <= 3))
+        {
+            if (type.Class is "Quiver" or "Ring" or "Amulet" or "Belt")
+                throw new PobUnsupportedException($"special sockets on {type.Name} are not supported");
+            throw new ArgumentException($"{type.Name} cannot hold the exported {item.Sockets.Count} sockets");
+        }
+        foreach (var (_, _, mod) in directMods)
+            if (mod.Domain != type.ModDomain && mod.Domain is not (9 or 28))
+                throw new ArgumentException($"{mod.Id} is not an item modifier for {type.Name}");
+
         // PR #114: Tinctures cannot be reconstructed from PoB text without double-scaling quality/effect.
         if (type.Class == "Tincture" && rawMods.Any(m => m.Enabled))
             throw new PobUnsupportedException($"{type.Name}: tincture modifiers are not supported from offline PoB text because client stat descriptions omit tincture stats and PoB pre-scales their values with quality and increased effect");
 
-        var mods = new List<(ItemMod Mod, bool Fractured)>(directMods);
+        var mods = directMods.Select(m => (m.Mod, m.Fractured)).ToList();
         var unresolved = new List<(ParsedMod Line, string Reason)>();
         var translated = new List<(ParsedMod Line, ItemMod Mod)>();
         var beyond = new List<(ItemMod Mod, string Text)>();
         int modIndex = 0;
 
-        foreach (var rawMod in rawMods.OrderBy(m => m.Section switch
-            { PobModSection.Enchant => 0, PobModSection.Scourge => 1, PobModSection.Implicit => 2, _ => 3 }))
+        foreach (var rawMod in orderedMods)
         {
             double roll = definition.ModRanges.GetValueOrDefault(++modIndex, rawMod.Range);
             if (!rawMod.Enabled) continue;
@@ -618,13 +627,7 @@ internal static class PobItemBuilder
                 roll = rawMod.Range;
             }
 
-            var line = rawMod with
-            {
-                Text = Ranges.Replace(rawMod.Text, m => Math.Floor(
-                    double.Parse(m.Groups[1].Value, Invariant)
-                    + (double.Parse(m.Groups[2].Value, Invariant) - double.Parse(m.Groups[1].Value, Invariant)) * roll + 0.5)
-                    .ToString(Invariant)),
-            };
+            var line = rawMod with { Text = RollText(rawMod.Text, roll) };
             if (line.Derived && directMods.Count > 0) continue;
             try { translated.Add((line, ResolveMod(line, type, item, catalog))); }
             catch (PobUnsupportedException e) { unresolved.Add((line, e.Message)); }
@@ -792,6 +795,36 @@ internal static class PobItemBuilder
         }
         return mod with { Values = values };
     }
+
+    static ItemCatalog.BaseType ResolveLegacyBase(ItemCatalog.BaseType[] bases, ParsedMod[] mods,
+        ParsedPobItem definition, NativeItem item, PobDataContext ctx, string? title, List<string> warnings)
+    {
+        var baseModIds = bases.SelectMany(b => b.Implicits ?? []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        var lines = mods
+            .Select((mod, index) => (Mod: mod, Index: index + 1))
+            .Where(x => !item.Synthesised && x.Mod.Enabled && x.Mod.Section == PobModSection.Implicit)
+            .Select(x => new ModText.Line(x.Mod.Section,
+                RollText(x.Mod.Text, definition.ModRanges.GetValueOrDefault(x.Index, x.Mod.Range)), x.Mod.Eldritch, x.Mod.Vestigial))
+            .ToArray();
+        var matches = lines.Length == 0 || baseModIds.Count == 0
+            ? new HashSet<string>()
+            : ctx.ModText.MatchingBaseImplicits(lines, baseModIds, ctx.Mods);
+        var matchingBases = bases.Where(b => b.Implicits?.Any(m => matches.Contains(m.Id)) == true).ToArray();
+        if (matchingBases.Length == 1) return matchingBases[0];
+
+        string name = title is null ? bases[0].Name : $"{title} ({bases[0].Name})";
+        if (matchingBases.Length == 0 && bases.Where(b => !b.Tags.Contains(LegacyBaseTag)).ToArray() is [var current])
+        {
+            warnings.Add($"{name}: no original implicit identifies the base. Selected the current base ({current.Id}).");
+            return current;
+        }
+        throw new PobUnsupportedException($"{name}: the native base is ambiguous ({string.Join(", ", bases.Select(b => b.Id))})");
+    }
+
+    static string RollText(string text, double roll) => Ranges.Replace(text, m => Math.Floor(
+        double.Parse(m.Groups[1].Value, Invariant)
+        + (double.Parse(m.Groups[2].Value, Invariant) - double.Parse(m.Groups[1].Value, Invariant)) * roll + 0.5)
+        .ToString(Invariant));
 
     // PR #114: {crafted} inside Implicits: N is an enchantment (e.g. 3.29 talisman enchantments).
     static PobModSection Section(HashSet<string> tags, bool implicitSection) =>

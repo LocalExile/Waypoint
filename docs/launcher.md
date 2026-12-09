@@ -1613,6 +1613,14 @@ moved to the `gm-commands` mod in v0.4.0-beta, so the `commands` list no longer 
 checkout needs updating and building; nothing starts. A release has the hook from v0.2.2-beta; its modifier wording comes
 from `client.db` from v0.4.0-beta.
 
+### Tools: the Path of Building importer
+
+When a legacy item base shares a name with another base, the offline importer checks the exported original implicit
+modifiers and their roll ranges. If no original implicit matches and the catalogue has exactly one current base, the
+importer uses it, keeps the exported implicits it can import, and reports the choice in the preview. If several bases
+still match, or no unique current base can be chosen, the preview identifies the affected item and skips it.
+Strict mode treats the skipped item as an error and blocks the import.
+
 ### Tools: the lab layout
 
 **Open lab layout** opens a window of its own (one at a time) with the day's Labyrinth as a map, as poelab.com draws it,
