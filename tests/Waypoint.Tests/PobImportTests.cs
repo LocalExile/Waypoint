@@ -385,13 +385,18 @@ public sealed class PobImportTests : IDisposable
             </PathOfBuilding>
             """;
 
-        var preview = PobBuildImporter.Preview(xml, repo, strict: true);
+        var preview = PobBuildImporter.Preview(xml, repo);
         Assert.True(preview.Success, string.Join("\n", preview.Errors.Concat(preview.Warnings)));
         var inventories = preview.PreparedBuild!.Inventories;
         if (typeHash == 0)
         {
             Assert.False(inventories.ContainsKey(3));
-            Assert.Contains(preview.Warnings, w => w.Contains($"Dread Shell ({baseName} Arrow Quiver): the native base is ambiguous", StringComparison.Ordinal));
+            string warning = Assert.Single(preview.Warnings, w =>
+                w.Contains($"Dread Shell ({baseName} Arrow Quiver): the native base is ambiguous", StringComparison.Ordinal));
+            var strictPreview = PobBuildImporter.Preview(xml, repo, strict: true);
+            Assert.False(strictPreview.Success);
+            Assert.Null(strictPreview.PreparedBuild);
+            Assert.Contains(warning, strictPreview.Errors);
             return;
         }
 

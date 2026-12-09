@@ -1613,6 +1613,7 @@ When a legacy item base shares a name with another base, the offline importer ch
 modifiers and their roll ranges. If no original implicit matches and the catalogue has exactly one current base, the
 importer uses it, keeps the exported implicits it can import, and reports the choice in the preview. If several bases
 still match, or no unique current base can be chosen, the preview identifies the affected item and skips it.
+Strict mode treats the skipped item as an error and blocks the import.
 
 ### Tools: the lab layout
 
