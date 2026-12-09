@@ -1615,6 +1615,11 @@ from `client.db` from v0.4.0-beta.
 
 ### Tools: the Path of Building importer
 
+For tinctures with a shared name, the offline importer looks up the usable base in the client's Tinctures table.
+It preserves the flask slot and quality, and recovers native rolls for supported base modifiers and affixes using
+the item's quality and increased or reduced effect. When a modifier cannot be reconstructed, the preview identifies
+the tincture and the affected line. The default import skips that item and continues with the rest of the build.
+
 When a legacy item base shares a name with another base, the offline importer checks the exported original implicit
 modifiers and their roll ranges. If no original implicit matches and the catalogue has exactly one current base, the
 importer uses it, keeps the exported implicits it can import, and reports the choice in the preview. If several bases

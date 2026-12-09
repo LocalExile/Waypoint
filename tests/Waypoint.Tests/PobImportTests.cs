@@ -349,6 +349,81 @@ public sealed class PobImportTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, "250", true)]
+    [InlineData(false, "250", true)]
+    [InlineData(true, "{range:0.98}(100-150)", true)]
+    [InlineData(true, "251", false)]
+    public void Preview_TinctureRecoversNativeRolls(bool duplicateBase, string exportedCrit, bool recoverable)
+    {
+        string repo = CreateSyntheticRepo();
+        using (var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(repo, "data", "client.db"), Pooling = false,
+        }.ToString()))
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO Stats VALUES (7, 'critical_strike_chance_+%_with_tinctured_weapons', 0, 1),
+                    (8, 'local_tincture_mod_effect_+%', 1, 0), (9, 'local_tincture_toxicity_rate_+%', 1, 1),
+                    (10, 'critical_strike_multiplier_+_with_tinctured_weapons', 0, 1);
+                INSERT INTO Mods (_row, Id, HASH16, Name, Domain, GenerationType, Level,
+                    StatsKey1, Stat1Min, Stat1Max, StatsKey2, Stat2Min, Stat2Max) VALUES
+                    (8, 'TinctureCrit', 109, '', 34, 3, 1, 7, 100, 150, NULL, 0, 0),
+                    (9, 'TinctureEffect', 110, 'Potent', 34, 1, 1, 8, 35, 35, 9, 47, 51),
+                    (10, 'TinctureMultiplier', 111, 'of Ferocity', 34, 2, 1, 10, 29, 33, NULL, 0, 0);
+                INSERT INTO BaseItemTypes VALUES
+                    (6, 'Metadata/Items/Tinctures/Tincture2', 'Rosethorn Tincture', 4002, 1, 2, 3, 3, 0, 18, '[8]', '[6]', 34);
+                INSERT INTO item_types VALUES (6, 'Metadata/Items/Tinctures/Tincture2', '["Base","Mods","Quality","Tincture"]', 4, '["tincture"]');
+                CREATE TABLE Tinctures (_row INTEGER PRIMARY KEY, BaseItem INTEGER);
+                INSERT INTO Tinctures VALUES (0, 6);
+                UPDATE BaseItemTypes SET Name='Rosethorn Tincture' WHERE _row=4 AND $duplicate=1;
+                """;
+            cmd.Parameters.AddWithValue("$duplicate", duplicateBase ? 1 : 0);
+            cmd.ExecuteNonQuery();
+        }
+        string xml = MinimalXml("3_29").Replace("""<ItemSet id="1" />""", $$"""
+            <Item id="1">
+            Rarity: MAGIC
+            Potent Rosethorn Tincture of Ferocity
+            Item Level: 85
+            Quality: 25
+            Implicits: 1
+            {{exportedCrit}}% increased Critical Strike Chance with Melee Weapons
+            35% increased effect
+            80% increased Mana Burn rate
+            +55% to Melee Weapon Critical Strike Multiplier
+            </Item>
+            <Item id="2">
+            Rarity: NORMAL
+            Iron Ring
+            Implicits: 0
+            </Item>
+            <ItemSet id="1"><Slot name="Flask 2" itemId="1" /><Slot name="Ring 1" itemId="2" /></ItemSet>
+            """);
+        var preview = PobBuildImporter.Preview(xml, repo);
+        Assert.True(preview.Success, string.Join("\n", preview.Errors));
+        var inventories = preview.PreparedBuild!.Inventories;
+        Assert.Single(inventories[6]);
+        if (!recoverable)
+        {
+            Assert.False(inventories.ContainsKey(11));
+            Assert.Contains(preview.Warnings, w => w.Contains("Rosethorn Tincture") && w.Contains("251%"));
+            return;
+        }
+        var placement = Assert.Single(inventories[11]);
+        Assert.Equal((byte)1, placement.X);
+        var item = placement.Item;
+        Assert.Equal(4002u, item.Type);
+        Assert.Equal((byte)25, item.Quality);
+        var mods = item.Mods!;
+        Assert.Equal(3, mods.Count);
+        Assert.Equal(149, Assert.Single(mods, m => m.Section == PobModSection.Implicit).Values[0]);
+        Assert.Equal(new[] { 35, 48 }, Assert.Single(mods, m => m.Id == "TinctureEffect").Values);
+        Assert.Equal(33, Assert.Single(mods, m => m.Id == "TinctureMultiplier").Values[0]);
+    }
+
+    [Theory]
     [InlineData("Broadhead", "10% increased Attack Speed", "", 6007, "BroadheadCurrent", 10, false)]
     [InlineData("Broadhead", "6 to 12 Added Physical Damage with Bow Attacks", "Corrupted", 6006, "BroadheadLegacy", 6, false)]
     [InlineData("Broadhead", "10% increased Attack Speed\n+15% to Fire Resistance", "Corrupted", 6007, "BroadheadCurrent", 10, false)]
