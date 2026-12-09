@@ -348,6 +348,70 @@ public sealed class PobImportTests : IDisposable
         Assert.NotEmpty(strictPreview.Errors);
     }
 
+    [Theory]
+    [InlineData("Broadhead", "10% increased Attack Speed", "", 6007, "BroadheadCurrent", 10, false)]
+    [InlineData("Broadhead", "6 to 12 Added Physical Damage with Bow Attacks", "Corrupted", 6006, "BroadheadLegacy", 6, false)]
+    [InlineData("Broadhead", "10% increased Attack Speed\n+15% to Fire Resistance", "Corrupted", 6007, "BroadheadCurrent", 10, false)]
+    [InlineData("Sharktooth", "Gain 4 Life per Enemy Hit with Attacks", "", 6008, "SharktoothLegacy", 4, false)]
+    [InlineData("Sharktooth", "Gain {range:0.5}(6-8) Life per Enemy Hit with Attacks", "", 6009, "SharktoothCurrent", 7, false)]
+    [InlineData("Broadhead", "+15% to Fire Resistance", "Corrupted", 6007, "QuiverCorruption", 15, true)]
+    [InlineData("Penetrating", "Arrows Pierce an additional Target", "", 0, "", 0, false)]
+    [InlineData("Serrated", "+15% to Fire Resistance", "Corrupted", 0, "", 0, false)]
+    public void Preview_QuiverBasesWithLegacyVariants(string baseName, string implicitText, string state, uint typeHash,
+        string modId, int roll, bool fallsBackToCurrent)
+    {
+        string repo = CreateSyntheticRepo();
+        AddLegacyQuiverBases(repo);
+        int implicitCount = implicitText.Split('\n').Length;
+        string xml = $$"""
+            <PathOfBuilding>
+              <Build className="Witch" ascendClassName="None" level="90" />
+              <Tree activeSpec="1">
+                <Spec treeVersion="3_29" classId="3" ascendClassId="0" nodes="100,101" />
+              </Tree>
+              <Items activeItemSet="1">
+                <Item id="1">
+            Rarity: RARE
+            Dread Shell
+            {{baseName}} Arrow Quiver
+            Item Level: 85
+            Implicits: {{implicitCount}}
+            {{implicitText}}
+            {{state}}
+                </Item>
+                <ItemSet id="1"><Slot name="Weapon 2" itemId="1" /></ItemSet>
+              </Items>
+              <Skills activeSkillSet="1"><SkillSet id="1" /></Skills>
+            </PathOfBuilding>
+            """;
+
+        var preview = PobBuildImporter.Preview(xml, repo, strict: true);
+        Assert.True(preview.Success, string.Join("\n", preview.Errors.Concat(preview.Warnings)));
+        var inventories = preview.PreparedBuild!.Inventories;
+        if (typeHash == 0)
+        {
+            Assert.False(inventories.ContainsKey(3));
+            Assert.Contains(preview.Warnings, w => w.Contains($"Dread Shell ({baseName} Arrow Quiver): the native base is ambiguous", StringComparison.Ordinal));
+            return;
+        }
+
+        var item = Assert.Single(inventories[3]).Item;
+        Assert.Equal(typeHash, item.Type);
+        Assert.Equal(state == "Corrupted", item.Corrupted);
+        var mods = item.Mods!;
+        Assert.Equal(implicitCount, mods.Count);
+        var mod = Assert.Single(mods, m => m.Id == modId);
+        Assert.Equal(PobModSection.Implicit, mod.Section);
+        Assert.Equal(modId, mod.Id);
+        Assert.Equal(roll, mod.Values[0]);
+        if (implicitCount > 1)
+            Assert.Contains(mods, m => m.Id == "QuiverCorruption" && m.Section == PobModSection.Implicit && m.Values[0] == 15);
+        if (fallsBackToCurrent)
+            Assert.Contains(preview.Warnings, w => w.Contains("Selected the current base (Metadata/Items/Quivers/QuiverNew10)", StringComparison.Ordinal));
+        else
+            Assert.DoesNotContain(preview.Warnings, w => w.Contains("Selected the current base", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Preview_LegacyCatalogEntriesFallback_DisambiguatesUnique()
     {
@@ -776,6 +840,54 @@ public sealed class PobImportTests : IDisposable
         BuildSyntheticClientDb(Path.Combine(dataDir, "client.db"));
         BuildSyntheticWorldDb(Path.Combine(dataDir, "world.db"), useLegacyCatalogEntries);
         return repo;
+    }
+
+    static void AddLegacyQuiverBases(string repo)
+    {
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(repo, "data", "client.db"),
+            Pooling = false,
+        }.ToString());
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO Tags VALUES (7, 'trade_market_legacy_item'), (8, 'not_for_sale');
+            INSERT INTO ItemClasses VALUES (5, 'Quiver', 0);
+            INSERT INTO Stats VALUES
+                (7, 'attack_speed_+%', 0, 1),
+                (8, 'base_life_gain_per_target', 0, 1),
+                (9, 'attack_minimum_added_physical_damage_with_bow', 0, 1),
+                (10, 'attack_maximum_added_physical_damage_with_bow', 0, 1),
+                (11, 'arrow_base_number_of_targets_to_pierce', 0, 1);
+            INSERT INTO Mods VALUES
+                (8, 'BroadheadLegacy', 109, '', 1, 3, 1, 9, 6, 6, 10, 12, 12, NULL, 0, 0, NULL, 0, 0, '[]', '[]', '[]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                (9, 'BroadheadCurrent', 110, '', 1, 3, 1, 7, 8, 10, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[]', '[]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                (10, 'SharktoothLegacy', 111, '', 1, 3, 1, 8, 3, 4, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[]', '[]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                (11, 'SharktoothCurrent', 112, '', 1, 3, 1, 8, 6, 8, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[]', '[]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                (12, 'QuiverCorruption', 113, '', 1, 5, 1, 1, 10, 20, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[]', '[]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                (13, 'PenetratingLegacy', 114, '', 1, 3, 1, 11, 1, 1, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[]', '[]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]'),
+                (14, 'PenetratingCurrent', 115, '', 1, 3, 1, 11, 1, 1, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0, '[]', '[]', '[]', '[]', '[]', 0, 0, NULL, '', '[]', 0, '[]', '[]');
+            INSERT INTO BaseItemTypes VALUES
+                (6, 'Metadata/Items/Quivers/Quiver11', 'Broadhead Arrow Quiver', 6006, 2, 3, 0, 5, 0, 28, '[8]', '[7]', 1),
+                (7, 'Metadata/Items/Quivers/QuiverNew10', 'Broadhead Arrow Quiver', 6007, 2, 3, 0, 5, 0, 49, '[9]', '[]', 1),
+                (8, 'Metadata/Items/Quivers/Quiver8', 'Sharktooth Arrow Quiver', 6008, 2, 3, 0, 5, 0, 10, '[10]', '[7]', 1),
+                (9, 'Metadata/Items/Quivers/QuiverNew3', 'Sharktooth Arrow Quiver', 6009, 2, 3, 0, 5, 0, 14, '[11]', '[]', 1),
+                (10, 'Metadata/Items/Quivers/Quiver12', 'Penetrating Arrow Quiver', 6010, 2, 3, 0, 5, 0, 36, '[13]', '[7]', 1),
+                (11, 'Metadata/Items/Quivers/QuiverNew5', 'Penetrating Arrow Quiver', 6011, 2, 3, 0, 5, 0, 25, '[14]', '[]', 1),
+                (12, 'Metadata/Items/Quivers/Quiver6', 'Serrated Arrow Quiver', 6012, 2, 3, 0, 5, 0, 5, '[]', '[7]', 1),
+                (13, 'Metadata/Items/Quivers/QuiverNew1', 'Serrated Arrow Quiver', 6013, 2, 3, 0, 5, 0, 4, '[]', '[]', 1),
+                (14, 'Metadata/Items/Quivers/QuiverDescent', 'Serrated Arrow Quiver', 6014, 2, 3, 0, 5, 0, 1, '[]', '[8]', 1);
+            INSERT INTO item_types SELECT _row, Id, '["Base","Mods"]', 2, '[]' FROM BaseItemTypes WHERE _row >= 6;
+            INSERT INTO stat_descriptions VALUES
+                (6, 'description' || char(10) || ' 1 attack_speed_+%' || char(10) || ' 1' || char(10) || '  # "{0}% increased Attack Speed"'),
+                (7, 'description' || char(10) || ' 1 base_life_gain_per_target' || char(10) || ' 1' || char(10) || '  # "Gain {0} Life per Enemy Hit with Attacks"'),
+                (8, 'description' || char(10) || ' 2 attack_minimum_added_physical_damage_with_bow attack_maximum_added_physical_damage_with_bow'
+                    || char(10) || ' 1' || char(10) || '  # # "{0} to {1} Added Physical Damage with Bow Attacks"'),
+                (9, 'description' || char(10) || ' 1 arrow_base_number_of_targets_to_pierce' || char(10) || ' 1'
+                    || char(10) || '  1 "Arrows Pierce an additional Target"');
+            """;
+        cmd.ExecuteNonQuery();
     }
 
     static void BuildSyntheticClientDb(string path)
