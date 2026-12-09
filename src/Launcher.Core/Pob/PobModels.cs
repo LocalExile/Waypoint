@@ -157,6 +157,7 @@ public sealed record PobSavedItem(
     bool Synthesised = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PobSavedItem? OriginalItem = null)
 {
+    public bool Foulborn { get; init; }
     public byte? AlternateQualityType { get; init; }
     public byte MemoryStrands { get; init; }
     public byte Intangibility { get; init; }
@@ -219,6 +220,12 @@ internal sealed record NativeItem(uint TypeHash, IReadOnlyList<string> Component
     public bool Corrupted { get; init; }
     public byte FracturedCount { get; init; }
     public bool Mirrored { get; init; }
+    public bool Foulborn { get; init; }
+    public bool TaggedMutations { get; init; }
+    public string? MutationPrefix { get; init; }
+    public int? JewelRadius { get; init; }
+    public bool Exarch { get; init; }
+    public bool Eater { get; init; }
     public PobItemInfluence Influences { get; init; }
     public bool Split { get; init; }
     public bool Synthesised { get; init; }
@@ -328,5 +335,6 @@ internal static class PobSaveConverter
             RequiredLevel = item.RequiredLevel,
             RelicStyle = item.RelicStyle,
             Vestigial = item.Vestigial,
+            Foulborn = item.Foulborn,
         };
 }

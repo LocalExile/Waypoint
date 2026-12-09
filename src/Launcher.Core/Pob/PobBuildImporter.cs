@@ -791,11 +791,6 @@ public static class PobBuildImporter
                     PobModSection.Explicit,
                     [notable]));
 
-        foreach (Match anoint in Regex.Matches(text.Replace("\r", ""), @"^(?:\{[^}]*\})*Allocates ([^\n]+?)\s*$", RegexOptions.Multiline))
-            if (!anoint.Groups[1].Value.Contains(" if you have ", StringComparison.Ordinal)
-                && GraphIdByName(ctx, anoint.Groups[1].Value.Trim(), ascendancy: false, notable: true) is int granted)
-                added.Add(new PobSavedMod("GrantedPassive", PobModSection.Enchant, [granted]));
-
         if (added.Count == 0) return item;
         var ids = added.Select(a => a.Id).ToHashSet(StringComparer.Ordinal);
         return item with { Mods = [.. (item.Mods ?? []).Where(m => !ids.Contains(m.Id)), .. added] };
@@ -809,13 +804,11 @@ public static class PobBuildImporter
             return GraphIdByName(ctx, escape.Groups[1].Value.Trim(), ascendancy: false) is not null;
         if (Regex.Match(line, @"^Allocates (.+?) if you have the matching modifier on Forbidden (?:Flame|Flesh)") is { Success: true } forbidden)
             return GraphIdByName(ctx, forbidden.Groups[1].Value.Trim(), ascendancy: true) is not null;
-        if (Regex.Match(line, @"^Allocates (.+?)\s*$") is { Success: true } anoint)
-            return GraphIdByName(ctx, anoint.Groups[1].Value.Trim(), ascendancy: false, notable: true) is not null;
         return line.StartsWith("without being connected to your tree", StringComparison.Ordinal)
             || line.StartsWith("Passage", StringComparison.Ordinal);
     }
 
-    static int? GraphIdByName(PobDataContext ctx, string name, bool ascendancy, bool notable = false)
+    internal static int? GraphIdByName(PobDataContext ctx, string name, bool ascendancy, bool notable = false)
     {
         var map = ctx.Shared("passive-graph-by-name", static c =>
         {

@@ -1521,12 +1521,6 @@ Advanced mode), the **Diagnostic report** button on an operation's failure dialo
   which the launcher skips. The Gateway that is asked loads the mods as well, so the commands of the mods that are
   turned on are in the list.
 
-### Tools: the Path of Building importer
-
-The importer accepts a Path of Building share code or XML and previews it before saving the character.
-For rare Cluster Jewels exported by poe.ninja, it reads the small-passive theme from the item's enchantment text
-when the export omits the theme ID, and writes a single modifier for the passive count and theme.
-
 ### Tools: the item crafter
 
 The interface follows the selected language. Simplified Chinese includes built-in translations for item classes, selected
@@ -1614,6 +1608,30 @@ checkout needs updating and building; nothing starts. A release has the hook fro
 from `client.db` from v0.4.0-beta.
 
 ### Tools: the Path of Building importer
+
+The importer accepts a Path of Building share code or XML and previews it before saving the character.
+For rare Cluster Jewels exported by poe.ninja, it reads the small-passive theme from the item's enchantment text
+when the export omits the theme ID, and writes a single modifier for the passive count and theme.
+
+The build preview uses each exported modifier's section, crafting tags, and the local game's unique-item catalogue to
+choose its native modifier. It reads Eldritch influence headers, Foulborn replacements, anointed passives, and jewel
+radii. For mirrored rare jewellery it can retain signed rolls outside the ordinary affix range. For rare items, the importer also checks the base, item level and influence when resolving affixes with the same wording.
+Elevated affixes are matched using the client's influence upgrade table and the item's class and influence. The extra
+stat on an elevated hybrid or a roll above the ordinary tier can identify the upgrade.
+For unscaled single-stat affixes, an exported roll can also identify a tier outside the base's normal spawn pool when
+it fits exactly one tier in the same family and cannot be explained by overlapping natural affixes.
+When two compatible natural affixes share a stat and one affix cannot explain the total, the preview reports the pair
+it reconstructed. Both rolls must reproduce the exported totals after magnitude scaling. Several distributions can give
+the same total.
+
+A modifier is only taken from the kind of item it can appear on: jewel and abyss jewel affixes never go on equipment,
+talisman enchantments only on talismans, and unique-only modifiers never on a normal, magic or rare item. Unveiled
+affixes count as natural affixes, and so do essence-only affixes on the item classes the client's Essences table gives
+them. An elevated affix is matched whatever the item level, because it comes from an upgrade. A hybrid whose rolls do
+not fit is not preferred over separate affixes that do. When catalyst quality, a Heist base or an enchantment such as
+"increased Explicit Defence Modifier magnitudes" scales the item's affixes, the tier is chosen from the native roll, not
+the value PoB shows. A unique that scales its own explicit modifiers, such as Subsume the Source, is imported with the
+native rolls instead of being skipped. A Foulborn modifier that wraps over two lines keeps its tag on both.
 
 For tinctures with a shared name, the offline importer looks up the usable base in the client's Tinctures table.
 It preserves the flask slot and quality, and recovers native rolls for supported base modifiers and affixes using
