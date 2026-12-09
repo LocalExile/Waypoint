@@ -754,10 +754,11 @@ internal static class PobItemBuilder
 
         var texts = active.Select(l => new ModText.Line(l.Section, l.Text, l.Eldritch, l.Vestigial,
             l.Crafted, l.Fractured, l.Mutated, l.Group)).ToArray();
-        bool reflected = item.Mirrored && rarity == PobItemRarity.Rare && type.Class is "Ring" or "Amulet";
+        bool canBeReflected = rarity == PobItemRarity.Rare && type.Class is "Ring" or "Amulet";
+        bool reflected = canBeReflected && item.Mirrored;
         var modText = reflected ? ctx.ReflectedModText : ctx.ModText;
         IReadOnlyList<ModText.Found> found = texts.Length == 0 ? [] : modText.Resolve(texts, type, item, catalog.Mods, unique,
-            baseMagnitudes != default || catalystDisplay is not null ? ScoreNativeRoll : null);
+            reflected || baseMagnitudes != default || catalystDisplay is not null ? ScoreNativeRoll : null);
         // An unnamed catalyst is told by the matched rolls; then match again on native rolls.
         if (unnamedCatalystQuality is int unnamedQuality && found.Count > 0)
         {
@@ -777,6 +778,28 @@ internal static class PobItemBuilder
         {
             catalystDisplay = scaled;
             found = modText.Resolve(texts, type, item, catalog.Mods, unique, ScoreNativeRoll);
+        }
+        if (canBeReflected && !reflected && !item.NativeMods && directMods.Count == 0)
+        {
+            var ordinaryLines = found.Where(f => !f.OutsideRoll).SelectMany(f => f.Lines).ToHashSet();
+            bool NeedsReflection(int i) => texts[i].Section == PobModSection.Explicit && !ordinaryLines.Contains(i);
+            // Three independently oversized positive affixes can also identify an all-positive reflection.
+            bool amplified = item.Influences == PobItemInfluence.None && !item.Corrupted && !item.Synthesised
+                && item.Sockets.Count == 0 && found.Where(f => f.OutsideRoll && f.Lines.All(NeedsReflection)
+                    && catalog.Mods.ByHash(f.Mod.Hash) is { } row && IsReflectionEvidence(f.Mod, row)
+                    && NativeAffixRoll(f.Mod, row).Values.Zip(row.Stats)
+                        .Any(pair => pair.Second.Scalable && pair.Second.Min > 0 && pair.First > pair.Second.Max))
+                    .Select(f => f.Mod.Hash).Distinct().Take(3).Count() == 3;
+            if (Enumerable.Range(0, texts.Length).Any(NeedsReflection))
+            {
+                var reflectedMatches = ctx.ReflectedModText.Resolve(texts, type, item, catalog.Mods, unique, ScoreReflectedRoll);
+                if (amplified || reflectedMatches.Any(f => f.Lines.All(NeedsReflection) && IsReversedAffix(f.Mod)))
+                {
+                    item = item with { Mirrored = true };
+                    reflected = true;
+                    found = reflectedMatches;
+                }
+            }
         }
         var covered = found.SelectMany(f => f.Lines).ToHashSet();
         foreach (var match in found)
@@ -865,13 +888,16 @@ internal static class PobItemBuilder
 
         foreach (var (mod, text) in beyond)
         {
-            if (catalog.Mods.ByHash(mod.Hash) is { } row
-                && !(reflected && mod.Section == PobModSection.Explicit && row.GenerationType is 1 or 2 && row.Domain is 1 or 9 or 28)
+            if (catalog.Mods.ByHash(mod.Hash) is not { } row
                 // A cluster jewel's passive count is rewritten from its enchantment afterwards (FixClusterEnchant).
-                && !row.Stats.Any(s => s.Name == "local_jewel_expansion_passive_node_count")
-                && nativeRolls.GetValueOrDefault(mod, mod).Values
-                .Where((v, i) => i < row.Stats.Count && (v < Math.Min(row.Stats[i].Min, row.Stats[i].Max) || v > Math.Max(row.Stats[i].Min, row.Stats[i].Max))).Any())
-                warnings.Add($"{type.Name}: kept a value beyond the native roll of '{text}'.");
+                || row.Stats.Any(s => s.Name == "local_jewel_expansion_passive_node_count"))
+                continue;
+
+            var native = nativeRolls.GetValueOrDefault(mod, mod);
+            if (RollDistance(native, row, reflected) > 0)
+                warnings.Add(reflected && CanReflectAffix(mod, row)
+                    ? $"{type.Name}: kept a value beyond the Reflecting Mist roll of '{text}'."
+                    : $"{type.Name}: kept a value beyond the native roll of '{text}'.");
         }
 
         if (baseMagnitudes == default && ownMagnitude == 0 && !item.NativeMods && directMods.Count == 0 && item.Mods.Any(m => catalog.Mods.ByHash(m.Hash) is { } row
@@ -921,22 +947,72 @@ internal static class PobItemBuilder
         string displayName = string.IsNullOrWhiteSpace(title) ? type.Name : title;
         return (type, item, displayName);
 
-        (bool Outside, double Distance) ScoreNativeRoll(ItemMod mod, ModCatalog.Mod row)
+        bool IsReversedAffix(ItemMod mod)
+        {
+            if (catalog.Mods.ByHash(mod.Hash) is not { } row || !IsReflectionEvidence(mod, row))
+                return false;
+
+            return row.Stats.Zip(mod.Values).Any(pair => pair.First.Scalable
+                && (pair.First.Min > 0 && pair.First.Max > 0 && pair.Second < 0
+                    || pair.First.Min < 0 && pair.First.Max < 0 && pair.Second > 0));
+        }
+
+        bool IsReflectionEvidence(ItemMod mod, ModCatalog.Mod row) =>
+            CanReflectAffix(mod, row)
+            && (row.FitsCraft(type.ClassRow) || row.Domain == type.ModDomain && row.FitsAffixTags(type.Tags))
+            && (item.ItemLevel == 1 || row.Level <= item.ItemLevel);
+
+        ItemMod NativeAffixRoll(ItemMod mod, ModCatalog.Mod row) =>
+            NativeRoll(mod, row, catalystDisplay, baseMagnitudes.For(mod.Section, row), type.Name, warnings: null);
+
+        (bool Outside, double Distance) ScoreNativeRoll(ItemMod mod, ModCatalog.Mod row) => ScoreRoll(mod, row, reflected);
+        (bool Outside, double Distance) ScoreReflectedRoll(ItemMod mod, ModCatalog.Mod row) => ScoreRoll(mod, row, allowReflection: true);
+
+        (bool Outside, double Distance) ScoreRoll(ItemMod mod, ModCatalog.Mod row, bool allowReflection)
         {
             long effect = baseMagnitudes.For(mod.Section, row);
-            var native = NativeRoll(mod, row, catalystDisplay, effect, type.Name, warnings: null);
-            double distance = 0;
-            bool outside = false;
+            var native = NativeAffixRoll(mod, row);
+            double outsideBy = RollDistance(native, row, allowReflection);
+            double distance = outsideBy;
             for (int i = 0; i < native.Values.Count && i < row.Stats.Count; i++)
             {
                 int roll = native.Values[i];
-                var stat = row.Stats[i];
-                int low = Math.Min(stat.Min, stat.Max), high = Math.Max(stat.Min, stat.Max);
-                double outsideBy = Math.Max(0, Math.Max((double)low - roll, (double)roll - high));
-                outside |= outsideBy != 0;
-                distance += outsideBy + Math.Abs((long)(DisplayValue(native, row, i, catalystDisplay, effect) ?? roll) - mod.Values[i]);
+                distance += Math.Abs((long)(DisplayValue(native, row, i, catalystDisplay, effect) ?? roll) - mod.Values[i]);
             }
-            return (outside, distance);
+            return (outsideBy != 0, distance);
+        }
+    }
+
+    static bool CanReflectAffix(ItemMod mod, ModCatalog.Mod row) =>
+        mod.Section == PobModSection.Explicit && row is
+            { GenerationType: 1 or 2, Domain: 1 or 9 or 28, Unscalable: false, GrantedEffects: 0 }
+        && row.Stats.Any(stat => stat.Scalable);
+
+    static double RollDistance(ItemMod mod, ModCatalog.Mod row, bool allowReflection)
+    {
+        double ordinary = Distance(scale: false, invert: false);
+        if (ordinary == 0 || !allowReflection || !CanReflectAffix(mod, row)) return ordinary;
+        return Math.Min(Distance(scale: true, invert: false), Distance(scale: true, invert: true));
+
+        double Distance(bool scale, bool invert)
+        {
+            double distance = 0;
+            for (int i = 0; i < mod.Values.Count && i < row.Stats.Count; i++)
+            {
+                var stat = row.Stats[i];
+                long low = Math.Min(stat.Min, stat.Max), high = Math.Max(stat.Min, stat.Max);
+                if (scale && stat.Scalable)
+                {
+                    // Reported 3.29 currency ceiling. The export does not identify the original
+                    // tier's roll or the exact multiplier, so use the native range as the lower bound.
+                    const decimal maximumReflectionMultiplier = 1.596m;
+                    if (low < 0) low = (long)decimal.Ceiling(low * maximumReflectionMultiplier);
+                    if (high > 0) high = (long)decimal.Floor(high * maximumReflectionMultiplier);
+                    if (invert) (low, high) = (-high, -low);
+                }
+                distance += Math.Max(0, Math.Max(low - mod.Values[i], mod.Values[i] - high));
+            }
+            return distance;
         }
     }
 

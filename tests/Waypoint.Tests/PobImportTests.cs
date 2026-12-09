@@ -360,7 +360,7 @@ public sealed class PobImportTests : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    static PobSavedItem PreviewItem(string repo, string item, string slot, byte inventory)
+    static PobSavedItem PreviewItem(string repo, string item, string slot, byte inventory, List<string>? warnings = null)
     {
         string xml = $"""
             <PathOfBuilding>
@@ -374,6 +374,7 @@ public sealed class PobImportTests : IDisposable
         var preview = PobBuildImporter.Preview(xml, repo);
         Assert.True(preview.Success, string.Join("\n", preview.Errors));
         Assert.True(preview.PreparedBuild!.Inventories.ContainsKey(inventory), string.Join("\n", preview.Warnings));
+        warnings?.AddRange(preview.Warnings);
         return Assert.Single(preview.PreparedBuild.Inventories[inventory]).Item;
     }
 
@@ -460,21 +461,62 @@ public sealed class PobImportTests : IDisposable
         Assert.Contains(mods, m => m.Section == PobModSection.Enchant && m.Id == "GrantedPassive2" && m.Values[0] == 102);
     }
 
-    [Fact]
-    public void Preview_MirroredRingPreservesNegativeLifeRoll()
+    [Theory]
+    [InlineData(-111, "Mirrored", true, null)]
+    [InlineData(-111, "", true, null)]
+    [InlineData(-112, "", true, "Reflecting Mist")]
+    [InlineData(-39, "", true, "Reflecting Mist")]
+    [InlineData(111, "Mirrored", true, null)]
+    [InlineData(112, "Mirrored", true, "Reflecting Mist")]
+    [InlineData(55, "", false, null)]
+    [InlineData(120, "", false, "native")]
+    public void Preview_RingDetectsReflectionAndPreservesLifeRoll(int life, string flag, bool mirrored, string? warning)
     {
         string repo = CreateSyntheticRepo();
-        var ring = PreviewItem(repo, """
+        var warnings = new List<string>();
+        var ring = PreviewItem(repo, $$"""
             Rarity: RARE
             Dread Shell
             Iron Ring
             Item Level: 86
             Implicits: 0
-            -120 to maximum Life
-            Mirrored
-            """, "Ring 1", 6);
-        Assert.True(ring.Mirrored);
-        Assert.Contains(ring.Mods!, m => m.Id == "IncreasedLifeRing1" && m.Values[0] == -120);
+            {{life:+0;-0}} to maximum Life
+            {{flag}}
+            """, "Ring 1", 6, warnings);
+        Assert.Equal(mirrored, ring.Mirrored);
+        Assert.Contains(ring.Mods!, m => m.Id == "IncreasedLifeRing1" && m.Values[0] == life);
+        Assert.Equal(warning is null ? [] : new[] { $"Iron Ring: kept a value beyond the {warning} roll of '{life:+0;-0} to maximum Life'." }, warnings);
+    }
+
+    [Theory]
+    [InlineData(45, 45, true, false)]
+    [InlineData(48, 45, true, true)]
+    [InlineData(45, 30, false, false)]
+    public void Preview_InfersMirroredFromThreeOversizedPositiveAffixes(int fire, int cold, bool mirrored, bool beyondMist)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                SpawnWeight_TagsKeys, SpawnWeight_Values) VALUES
+                (8, 'RingFire', 109, 1, 2, 1, 1, 20, 30, '[3]', '[1000]'),
+                (9, 'RingCold', 110, 1, 2, 1, 2, 20, 30, '[3]', '[1000]');
+            """);
+        var warnings = new List<string>();
+        var ring = PreviewItem(repo, $$"""
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 86
+            Implicits: 0
+            +100 to maximum Life
+            +{{fire}}% to Fire Resistance
+            +{{cold}}% to Cold Resistance
+            """, "Ring 1", 6, warnings);
+
+        Assert.Equal(mirrored, ring.Mirrored);
+        Assert.Contains(ring.Mods!, m => m.Id == "RingFire" && m.Values[0] == fire);
+        Assert.Equal(beyondMist, warnings.Any(w => w.Contains("beyond the Reflecting Mist roll", StringComparison.Ordinal)));
+        if (mirrored && !beyondMist) Assert.Empty(warnings);
     }
 
     [Fact]

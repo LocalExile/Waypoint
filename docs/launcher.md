@@ -1615,7 +1615,11 @@ when the export omits the theme ID, and writes a single modifier for the passive
 
 The build preview uses each exported modifier's section, crafting tags, and the local game's unique-item catalogue to
 choose its native modifier. It reads Eldritch influence headers, Foulborn replacements, anointed passives, and jewel
-radii. For mirrored rare jewellery it can retain signed rolls outside the ordinary affix range. For rare items, the importer also checks the base, item level and influence when resolving affixes with the same wording.
+radii. If the export omits the Mirrored flag on a rare ring or amulet, the importer can infer it from a reversed
+affix or three distinct positive affixes above their ordinary tiers. The preview checks these rolls against the
+3.29 Reflecting Mist currency ceiling after accounting for the base and catalyst. It keeps the exported rolls
+and warns when they exceed that range.
+For rare items, the importer also checks the base, item level and influence when resolving affixes with the same wording.
 Elevated affixes are matched using the client's influence upgrade table and the item's class and influence. The extra
 stat on an elevated hybrid or a roll above the ordinary tier can identify the upgrade.
 For unscaled single-stat affixes, an exported roll can also identify a tier outside the base's normal spawn pool when
