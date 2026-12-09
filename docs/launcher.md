@@ -1521,6 +1521,12 @@ Advanced mode), the **Diagnostic report** button on an operation's failure dialo
   which the launcher skips. The Gateway that is asked loads the mods as well, so the commands of the mods that are
   turned on are in the list.
 
+### Tools: the Path of Building importer
+
+The importer accepts a Path of Building share code or XML and previews it before saving the character.
+For rare Cluster Jewels exported by poe.ninja, it reads the small-passive theme from the item's enchantment text
+when the export omits the theme ID, and writes a single modifier for the passive count and theme.
+
 ### Tools: the item crafter
 
 The interface follows the selected language. Simplified Chinese includes built-in translations for item classes, selected
@@ -1608,6 +1614,17 @@ checkout needs updating and building; nothing starts. A release has the hook fro
 from `client.db` from v0.4.0-beta.
 
 ### Tools: the Path of Building importer
+
+For tinctures with a shared name, the offline importer looks up the usable base in the client's Tinctures table.
+It preserves the flask slot and quality, and recovers native rolls for supported base modifiers and affixes using
+the item's quality and increased or reduced effect. When a modifier cannot be reconstructed, the preview identifies
+the tincture and the affected line. The default import skips that item and continues with the rest of the build.
+
+When a legacy item base shares a name with another base, the offline importer checks the exported original implicit
+modifiers and their roll ranges. If no original implicit matches and the catalogue has exactly one current base, the
+importer uses it, keeps the exported implicits it can import, and reports the choice in the preview. If several bases
+still match, or no unique current base can be chosen, the preview identifies the affected item and skips it.
+Strict mode treats the skipped item as an error and blocks the import.
 
 The offline build importer recovers the original affix rolls on Heist jewellery whose base increases explicit, prefix,
 or suffix modifier magnitudes. It keeps the base modifier and catalyst quality in the imported item so LocalExile applies
