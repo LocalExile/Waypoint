@@ -54,7 +54,7 @@ internal static class NativeModText
     sealed record Fragment(string Text, Binding[] Bindings);
     sealed record State(int[] Low, int[] High, HashSet<string> Done, List<Fragment> Fragments, List<Condition> Conditions);
 
-    public static IReadOnlyList<Pattern> Build(PobDataContext ctx)
+    public static IReadOnlyList<Pattern> Build(PobDataContext ctx, IEnumerable<ModCatalog.Mod>? mods = null)
     {
         var descriptions = StatDescriptions.Load(ctx);
         if (descriptions.All.Count == 0)
@@ -64,7 +64,7 @@ internal static class NativeModText
             .ToLookup(p => p.Stat, p => p.Description);
         var result = new List<Pattern>();
 
-        foreach (var mod in ctx.Mods.All)
+        foreach (var mod in mods ?? ctx.Mods.All)
         {
             var positions = mod.Stats.Select((s, i) => (Id: s.Name, i))
                 .GroupBy(x => x.Id)
@@ -458,7 +458,11 @@ internal sealed class ModText
             .ToArray();
     }
 
-    IReadOnlyList<Found> ResolveCore(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
+    public HashSet<string> MatchingBaseImplicits(IReadOnlyList<Line> lines, IReadOnlySet<string> baseModIds, ModCatalog mods) =>
+        FindCandidates(lines, mods, baseModIds).Where(candidate => !candidate.Outside)
+            .Select(candidate => candidate.Mod.Id).ToHashSet(StringComparer.Ordinal);
+
+    List<Candidate> FindCandidates(IReadOnlyList<Line> lines, ModCatalog mods, IReadOnlySet<string>? allowedIds = null)
     {
         var candidates = new List<Candidate>();
         var seen = new HashSet<(Entry, PobModSection)>();
@@ -466,7 +470,8 @@ internal sealed class ModText
         {
             foreach (var entry in _byWording.Value[Wording(line.Text)])
             {
-                if (seen.Add((entry, line.Section)) && mods.ById(entry.Id) is { } mod)
+                if ((allowedIds is null || allowedIds.Contains(entry.Id))
+                    && seen.Add((entry, line.Section)) && mods.ById(entry.Id) is { } mod)
                 {
                     var excluded = new HashSet<int>();
                     while (Match(entry, mod, line.Section, lines, excluded) is { } candidate)
@@ -477,7 +482,12 @@ internal sealed class ModText
                 }
             }
         }
+        return candidates;
+    }
 
+    IReadOnlyList<Found> ResolveCore(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods)
+    {
+        var candidates = FindCandidates(lines, mods);
         var result = type.Name == "Great Crown" ? IndexedMods.Resolve(lines, item, mods, _ctx).ToList() : new List<Found>();
         var used = result.SelectMany(f => f.Lines).ToHashSet();
 
