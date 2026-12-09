@@ -1607,6 +1607,13 @@ moved to the `gm-commands` mod in v0.4.0-beta, so the `commands` list no longer 
 checkout needs updating and building; nothing starts. A release has the hook from v0.2.2-beta; its modifier wording comes
 from `client.db` from v0.4.0-beta.
 
+### Tools: the Path of Building importer
+
+For tinctures with a shared name, the offline importer looks up the usable base in the client's Tinctures table.
+It preserves the flask slot and quality, and recovers native rolls for supported base modifiers and affixes using
+the item's quality and increased or reduced effect. When a modifier cannot be reconstructed, the preview identifies
+the tincture and the affected line. The default import skips that item and continues with the rest of the build.
+
 ### Tools: the lab layout
 
 **Open lab layout** opens a window of its own (one at a time) with the day's Labyrinth as a map, as poelab.com draws it,

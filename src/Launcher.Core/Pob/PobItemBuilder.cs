@@ -347,6 +347,15 @@ internal static class PobItemBuilder
         if (bases.Length == 0)
             throw new PobUnsupportedException($"base '{baseName}' is unknown or unsupported in this client's data");
 
+        if (bases.Length > 1 && bases.All(b => b.Class == "Tincture"))
+        {
+            var usable = ctx.Shared("tincture-base-rows", static c => c.HasTable("Tinctures")
+                ? c.Table("Tinctures").Select(r => r.Int("BaseItem")).ToHashSet() : new HashSet<int>());
+            bases = bases.Where(b => usable.Contains(b.Row)).ToArray();
+            if (bases.Length != 1)
+                throw new PobUnsupportedException($"{baseName}: the tincture catalogue does not identify a single usable base");
+        }
+
         if (bases.Length > 1)
         {
             // PR #114: disambiguate shared base names (e.g. Greatwolf Talisman) via world.db unique_items.
@@ -591,11 +600,8 @@ internal static class PobItemBuilder
         if (implicitLines > 0)
             throw new ArgumentException("the Implicits count exceeds the modifier lines");
 
-        // PR #114: Tinctures cannot be reconstructed from PoB text without double-scaling quality/effect.
-        if (type.Class == "Tincture" && rawMods.Any(m => m.Enabled))
-            throw new PobUnsupportedException($"{type.Name}: tincture modifiers are not supported from offline PoB text because client stat descriptions omit tincture stats and PoB pre-scales their values with quality and increased effect");
-
         var mods = new List<(ItemMod Mod, bool Fractured)>(directMods);
+        var tinctureLines = new List<PobTinctures.Line>();
         var unresolved = new List<(ParsedMod Line, string Reason)>();
         var translated = new List<(ParsedMod Line, ItemMod Mod)>();
         var beyond = new List<(ItemMod Mod, string Text)>();
@@ -626,8 +632,22 @@ internal static class PobItemBuilder
                     .ToString(Invariant)),
             };
             if (line.Derived && directMods.Count > 0) continue;
+            if (type.Class == "Tincture")
+            {
+                tinctureLines.Add(new(line.Section, line.Text, line.Fractured, Ranges.Match(rawMod.Text)));
+                continue;
+            }
             try { translated.Add((line, ResolveMod(line, type, item, catalog))); }
             catch (PobUnsupportedException e) { unresolved.Add((line, e.Message)); }
+        }
+
+        if (type.Class == "Tincture")
+        {
+            if (type.Implicits is { Count: > 0 } && (!hasImplicitMarker
+                || !item.Corrupted && !item.Synthesised && !tinctureLines.Any(l => l.Section == PobModSection.Implicit)))
+                throw new PobUnsupportedException($"{type.Name}: missing tincture implicit values");
+            var unique = title is null ? null : ctx.Uniques.Definition(title, type, item);
+            mods.AddRange(PobTinctures.Resolve(type, item, title ?? baseName, tinctureLines, directMods, catalog.Mods, unique));
         }
 
         if (unresolved.Count > 0)
