@@ -199,5 +199,63 @@ public class SettingsFormTests : IDisposable
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
         Assert.Null(failure);
     }
+    [Fact]
+    public void MatchesSearch_and_CountSettings_cover_metadata_options_and_groups()
+    {
+        var form = Load();
+        Assert.True(ModSettingsForm.CountSettings(form.Settings) > form.Settings.Count);
+        var rate = form.Settings.Single(s => s.Name == "rate");
+        var mode = form.Settings.Single(s => s.Name == "mode");
+        var enabled = form.Settings.Single(s => s.Name == "enabled");
+        Assert.True(ModSettingsForm.MatchesSearch(rate, ""));
+        Assert.True(ModSettingsForm.MatchesSearch(rate, "   "));
+        Assert.True(ModSettingsForm.MatchesSearch(rate, "RATE"));
+        Assert.True(ModSettingsForm.MatchesSearch(mode, "first"));
+        Assert.True(ModSettingsForm.MatchesSearch(mode, "mode b"));
+        Assert.False(ModSettingsForm.MatchesSearch(enabled, "rate"));
+        Assert.True(ModSettingsForm.MatchesSearch(enabled, "Включено", s => s == "enabled" ? "Включено" : s));
+    }
+    [Fact]
+    public void Editor_search_filters_cards_expands_groups_and_does_not_mark_dirty()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var editor = new SettingsEditor(Load());
+                IEnumerable<System.Windows.DependencyObject> Walk(System.Windows.DependencyObject root)
+                {
+                    yield return root;
+                    foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(root).OfType<System.Windows.DependencyObject>())
+                        foreach (var nested in Walk(child)) yield return nested;
+                }
+                var search = Walk(editor).OfType<System.Windows.Controls.TextBox>().First();
+                var clear = Walk(editor).OfType<System.Windows.Controls.Button>().First();
+                var countHolder = editor.Children.OfType<System.Windows.Controls.StackPanel>().First(p =>
+                    Walk(p).OfType<System.Windows.Controls.Slider>().Any());
+                Assert.Equal(System.Windows.Visibility.Visible, countHolder.Visibility);
+                Assert.Equal(System.Windows.Visibility.Collapsed, clear.Visibility);
+
+                search.Text = "bonuses";
+                Assert.False(editor.Dirty);
+                Assert.Equal(System.Windows.Visibility.Visible, clear.Visibility);
+                Assert.Equal(System.Windows.Visibility.Collapsed, countHolder.Visibility);
+
+                search.Text = "nonexistent_setting_xyz";
+                var notes = editor.Children.OfType<System.Windows.Controls.TextBlock>().ToArray();
+                Assert.Contains(notes, n => n.Visibility == System.Windows.Visibility.Visible && n.Text.Contains("No settings match", StringComparison.Ordinal));
+
+                clear.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Equal("", search.Text);
+                Assert.Equal(System.Windows.Visibility.Collapsed, clear.Visibility);
+                Assert.Equal(System.Windows.Visibility.Visible, countHolder.Visibility);
+                Assert.False(editor.Dirty);
+            }
+            catch (Exception e) { failure = e; }
+        });
+        thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+        Assert.Null(failure);
+    }
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
 }
