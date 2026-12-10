@@ -1641,7 +1641,8 @@ is worded as the item shows it: a stat fixed at zero has no line, a `local_displ
 stat it describes, and the client's value handlers (per-minute, millisecond and the `divide_by_…` ones) are applied. The
 Hungry Loop's consumed supports, a Foulborn unique whose artwork id ends in `_`, "Global" in a cluster jewel theme and
 Path of Building's "This item can be anointed by Cassia" are recognized. Pearl of Tsoatha is
-imported with one support or two. Jewel corruption implicits fit cluster jewels.
+imported with one support or two. A unique's random modifiers come from its roll options in `world.db`, and Cane of
+Kulemak's unveiled modifiers are imported with their native rolls. An unveiled affix can be half of a reconstructed pair. Jewel corruption implicits fit cluster jewels.
 
 For tinctures with a shared name, the offline importer looks up the usable base in the client's Tinctures table.
 It preserves the flask slot and quality, and recovers native rolls for supported base modifiers and affixes using

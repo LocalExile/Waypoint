@@ -512,6 +512,78 @@ public sealed class PobImportTests : IDisposable
     }
 
     [Fact]
+    public void Preview_RecoversNativeRollsOfScaledUnveiledModifiers()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Stats VALUES (7,'unveiled_mod_effect_+%',1,0);
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max) VALUES
+                (8,'VeiledEffect',109,1,3,1,7,60,90,NULL,0,0),
+                (9,'VeiledLife',110,28,1,1,0,18,22,NULL,0,0),
+                (10,'OtherUniqueLife',111,1,3,1,0,36,36,NULL,0,0);
+            INSERT INTO stat_descriptions VALUES
+                (6,'description' || char(10) || '1 unveiled_mod_effect_+%' || char(10) || '1' || char(10) || '# "{0}% increased Unveiled Modifier magnitudes"');
+            """);
+        AddImportData(repo, "world.db", """
+            UPDATE unique_item_mods SET mod='VeiledEffect';
+            CREATE TABLE unique_item_roll_options (name TEXT, base_type TEXT, grp INTEGER, ord INTEGER, mod TEXT);
+            INSERT INTO unique_item_roll_options SELECT name,base_type,0,0,'VeiledLife' FROM unique_items;
+            """);
+        var item = PreviewItem(repo, """
+            Rarity: UNIQUE
+            Eyes of the Greatwolf
+            Greatwolf Talisman
+            Implicits: 0
+            84% increased Unveiled Modifier magnitudes
+            +36 to maximum Life
+            """, "Amulet", 5, out var warnings);
+
+        var veiled = Assert.Single(item.Mods!, m => m.Id == "VeiledLife");
+        Assert.Equal(20, veiled.Values[0]);
+        Assert.DoesNotContain(warnings, w => w.Contains("native roll", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Preview_ReconstructsAPairWithAnUnveiledAffix()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO ItemClasses VALUES (5,'Staff',0);
+            INSERT INTO Tags VALUES (7,'weapon');
+            INSERT INTO BaseItemTypes VALUES
+                (6,'Metadata/Items/Weapons/TestStaff','Ezomyte Staff',8001,2,4,0,5,0,1,'[]','[7]',1);
+            INSERT INTO item_types VALUES
+                (6,'Metadata/Items/Weapons/TestStaff','["Base","Mods","Weapon"]',3,'["weapon"]');
+            INSERT INTO Stats VALUES (7,'local_physical_damage_+%',1,1),(8,'local_accuracy_rating',1,1),
+                (9,'local_gem_level_+',1,0);
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max, Families, SpawnWeight_TagsKeys, SpawnWeight_Values)
+            VALUES (8,'Natural',109,1,1,1,7,7,9,8,16,16,'[1]','[7]','[25]'),
+                   (9,'Unveiled',110,28,1,1,7,8,10,9,2,2,'[2]','[7]','[25]'),
+                   (10,'NotAnAffix',111,1,24,1,9,1,1,NULL,0,0,'[]','[]','[]');
+            INSERT INTO stat_descriptions VALUES
+                (6,'description' || char(10) || '1 local_physical_damage_+%' || char(10) || '1' || char(10) || '# "{0}% increased Physical Damage"'),
+                (7,'description' || char(10) || '1 local_accuracy_rating' || char(10) || '1' || char(10) || '# "{0:+d} to Accuracy Rating"'),
+                (8,'description' || char(10) || '1 local_gem_level_+' || char(10) || '1' || char(10) || '# "{0:+d} to Level of Socketed Gems"');
+            """);
+        var mods = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Ezomyte Staff
+            Item Level: 85
+            Implicits: 0
+            19% increased Physical Damage
+            +16 to Accuracy Rating
+            +2 to Level of Socketed Gems
+            """, "Weapon 1", 2).Mods!;
+
+        Assert.Equal([9, 16], Assert.Single(mods, m => m.Id == "Natural").Values);
+        Assert.Equal([10, 2], Assert.Single(mods, m => m.Id == "Unveiled").Values);
+        Assert.DoesNotContain(mods, m => m.Id == "NotAnAffix");
+    }
+
+    [Fact]
     public void Preview_AcceptsPearlOfTsoathaWithOneSupport()
     {
         string repo = CreateSyntheticRepo();

@@ -730,7 +730,7 @@ internal sealed class ModText
                 return mod.Stats.Any(s => s.Name == "local_jewel_effect_base_radius" && s.Min == radius && s.Max == radius) ? 7 : -1;
             if (mod.BelongsToMutation(item.MutationPrefix) && item.Foulborn) return 6;
             if (unique?.Jewel is { } jewel && (jewel.Conversion == mod.Id || jewel.Variants.Contains(mod.Id))) return 5;
-            if (unique?.Mods.Contains(mod.Id) == true) return 5;
+            if (unique?.Mods.Contains(mod.Id) == true || unique?.RollOptions?.Contains(mod.Id) == true) return 5;
             if (mod.GenerationType == 3) return 1;
         }
         return 0;
