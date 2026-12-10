@@ -1631,7 +1631,10 @@ them. An elevated affix is matched whatever the item level, because it comes fro
 not fit is not preferred over separate affixes that do. When catalyst quality, a Heist base or an enchantment such as
 "increased Explicit Defence Modifier magnitudes" scales the item's affixes, the tier is chosen from the native roll, not
 the value PoB shows. A unique that scales its own explicit modifiers, such as Subsume the Source, is imported with the
-native rolls instead of being skipped. A Foulborn modifier that wraps over two lines keeps its tag on both.
+native rolls instead of being skipped. Subsume the Source's retained abyss jewel modifiers are imported as those
+affixes: a line no single affix explains is split into up to four whose scaled rolls add up to it. A corrupted unique's
+value that a Volatile Vaal Orb can give (0.78 to 1.22 times a native roll) is kept without a warning. A Foulborn modifier that wraps over two lines keeps its tag on both.
+A synthesis implicit whose roll fits is preferred to a unique-only modifier of the same wording.
 
 Bases of one name (the three Two-Stone Rings, a legacy and a current quiver) are told apart by the exported implicit,
 by its wording when catalyst quality pushes its value past the roll range; when that cannot decide, the one current base
@@ -1640,7 +1643,9 @@ for a catalyst it cannot name) gets the catalyst whose quality brings the most r
 is worded as the item shows it: a stat fixed at zero has no line, a `local_display_` stat stands without the aura or buff
 stat it describes, and the client's value handlers (per-minute, millisecond and the `divide_by_…` ones) are applied. The
 Hungry Loop's consumed supports, a Foulborn unique whose artwork id ends in `_`, "Global" in a cluster jewel theme and
-Path of Building's "This item can be anointed by Cassia" are recognized. Jewel corruption implicits fit cluster jewels.
+Path of Building's "This item can be anointed by Cassia" are recognized. Pearl of Tsoatha is
+imported with one support or two. A unique's random modifiers come from its roll options in `world.db`, and Cane of
+Kulemak's unveiled modifiers are imported with their native rolls. An unveiled affix can be half of a reconstructed pair. Jewel corruption implicits fit cluster jewels.
 
 For tinctures with a shared name, the offline importer looks up the usable base in the client's Tinctures table.
 It preserves the flask slot and quality, and recovers native rolls for supported base modifiers and affixes using
