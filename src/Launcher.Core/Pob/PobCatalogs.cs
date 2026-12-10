@@ -947,6 +947,8 @@ internal sealed class UniqueCatalog
         foreach (string id in unique.Mods)
         {
             if (Has(id) || item.Foulborn) continue;
+            // Pearl of Tsoatha drops with one support or two; world.db lists only the two-support variant.
+            if (id == "UniquePearlSupportTwo" && Has("UniquePearlSupportOne")) continue;
             var mod = mods.ById(id) ?? throw new ArgumentException($"Native unique modifier '{id}' is unavailable.");
             if (parsed.Any(m => m.Hash == mod.Hash && m.Section == PobModSection.Hidden)) continue;
             if (jewel is not null && hasConversion && (mod.Stats.Any(s => s.Name == "local_jewel_effect_base_radius")

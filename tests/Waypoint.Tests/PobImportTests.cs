@@ -360,7 +360,10 @@ public sealed class PobImportTests : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    static PobSavedItem PreviewItem(string repo, string item, string slot, byte inventory)
+    static PobSavedItem PreviewItem(string repo, string item, string slot, byte inventory) =>
+        PreviewItem(repo, item, slot, inventory, out _);
+
+    static PobSavedItem PreviewItem(string repo, string item, string slot, byte inventory, out IReadOnlyList<string> warnings)
     {
         string xml = $"""
             <PathOfBuilding>
@@ -372,6 +375,7 @@ public sealed class PobImportTests : IDisposable
             </PathOfBuilding>
             """;
         var preview = PobBuildImporter.Preview(xml, repo);
+        warnings = preview.Warnings;
         Assert.True(preview.Success, string.Join("\n", preview.Errors));
         Assert.True(preview.PreparedBuild!.Inventories.ContainsKey(inventory), string.Join("\n", preview.Warnings));
         return Assert.Single(preview.PreparedBuild.Inventories[inventory]).Item;
@@ -505,6 +509,32 @@ public sealed class PobImportTests : IDisposable
         Assert.Equal(2, mods.Count);
         Assert.Contains(mods, m => m.Id == "UniqueLife" && m.Values[0] == 5);
         Assert.Contains(mods, m => m.Id == "UniqueSpellDamage" && m.Values[0] == 6);
+    }
+
+    [Fact]
+    public void Preview_AcceptsPearlOfTsoathaWithOneSupport()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max) VALUES
+                (8,'UniquePearlSupportOne',109,1,3,1,0,4,6,NULL,0,0),
+                (9,'UniquePearlSupportTwo',110,1,3,1,3,4,6,NULL,0,0);
+            """);
+        AddImportData(repo, "world.db", """
+            UPDATE unique_item_mods SET mod='UniquePearlSupportOne';
+            INSERT INTO unique_item_mods SELECT name,base_type,0,1,'UniquePearlSupportTwo' FROM unique_items;
+            """);
+        var item = PreviewItem(repo, """
+            Rarity: UNIQUE
+            Eyes of the Greatwolf
+            Greatwolf Talisman
+            Implicits: 0
+            +5 to maximum Life
+            """, "Amulet", 5, out var warnings);
+
+        Assert.Equal("UniquePearlSupportOne", Assert.Single(item.Mods!).Id);
+        Assert.DoesNotContain(warnings, w => w.Contains("could not be completed", StringComparison.Ordinal));
     }
 
     [Theory]
