@@ -1216,7 +1216,8 @@ internal static class PobItemBuilder
         => shown?.Invoke(mod, row, index, ordinaryEffect)
             // The game scales an unveiled modifier's rolls even when it also grants a skill (36% attack speed with Blood Rage).
             ?? (ordinaryEffect != 0 && !row.Unscalable && (row.GrantedEffects == 0 || row.Domain == 28) && row.Stats[index].Scalable
-                ? (int)Math.Clamp(decimal.Floor((decimal)mod.Values[index] * (100 + ordinaryEffect) / 100), int.MinValue, int.MaxValue)
+                // Toward zero, as catalyst and Heist scaling rounds: -217 at 150% shows as -325.
+                ? (int)Math.Clamp(decimal.Truncate((decimal)mod.Values[index] * (100 + ordinaryEffect) / 100), int.MinValue, int.MaxValue)
                 : (int?)null);
 
     static ItemMod NativeRoll(ItemMod mod, ModCatalog.Mod row, ItemModStats.ModifierValueRule? shown,

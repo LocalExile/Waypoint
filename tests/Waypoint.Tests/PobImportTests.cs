@@ -481,6 +481,61 @@ public sealed class PobImportTests : IDisposable
         Assert.Contains(ring.Mods!, m => m.Id == "IncreasedLifeRing1" && m.Values[0] == -120);
     }
 
+    [Theory]
+    [InlineData(4, "SynthesisImplicitLife1")]
+    [InlineData(5, "UniqueJewelLife")]
+    public void Preview_SynthesisImplicitIsPreferredToAUniqueOnlyModifierWhenItsRollFits(int life, string expected)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            UPDATE BaseItemTypes SET ModDomain=10 WHERE _row=3;
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max) VALUES
+                (8,'UniqueJewelLife',109,10,3,1,0,5,5),
+                (9,'SynthesisImplicitLife1',110,1,3,1,0,3,4);
+            """);
+        var item = PreviewItem(repo, $"""
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 86
+            Implicits: 1
+            +{life} to maximum Life
+            """, "Ring 1", 6, out var warnings);
+
+        var mod = Assert.Single(item.Mods!);
+        Assert.Equal((expected, life), (mod.Id, mod.Values[0]));
+        Assert.DoesNotContain(warnings, w => w.Contains("native roll", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(-325, -217)]
+    [InlineData(-324, -216)]
+    [InlineData(91, 61)]
+    public void Preview_ScaledRollsRoundTowardZero(int displayed, int native)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Stats VALUES (7,'local_prefix_mod_effect_+%',1,0);
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max)
+                VALUES (8,'PrefixMagnitudeImplicit',109,1,3,1,7,50,50);
+            UPDATE BaseItemTypes SET Implicit_ModsKeys='[8]' WHERE _row=3;
+            INSERT INTO stat_descriptions VALUES
+                (6,'description' || char(10) || '1 local_prefix_mod_effect_+%' || char(10) || '1' || char(10) || '# "{0}% increased Prefix Modifier magnitudes"');
+            """);
+        var ring = PreviewItem(repo, $"""
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 86
+            Implicits: 1
+            50% increased Prefix Modifier magnitudes
+            {displayed:+0;-0} to maximum Life
+            """, "Ring 1", 6, out var warnings);
+
+        Assert.Contains(ring.Mods!, m => m.Id == "IncreasedLifeRing1" && m.Values[0] == native);
+        Assert.DoesNotContain(warnings, w => w.Contains("displays exactly as", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Preview_KeepsNativeUniqueModifiersSeparateWhenAHybridMatchesBothLines()
     {

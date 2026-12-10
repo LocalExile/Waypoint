@@ -598,7 +598,7 @@ internal sealed class ModText
         var eldritchOrigins = new HashSet<int>();
 
         foreach (var candidate in candidates
-            .OrderByDescending(c => OriginFit(lines[c.Lines[0]], c.Mod, type, item, unique, c.Outside ? null : essence))
+            .OrderByDescending(c => OriginFit(lines[c.Lines[0]], c.Mod, type, item, unique, c.Outside ? null : essence, c.Outside))
             .ThenByDescending(c => SectionFits(c.Mod, c.Section, item))
             .ThenByDescending(c => DomainFit(c.Mod, type) > 0 && !c.Outside ? c.Lines.Length : 0)
             .ThenByDescending(c => DomainFit(c.Mod, type))
@@ -724,13 +724,17 @@ internal sealed class ModText
         && mod.Influence == PobItemInfluence.None && mod.SpawnWeights.All(w => w.Weight <= 0);
 
     internal static int OriginFit(Line line, ModCatalog.Mod mod, ItemCatalog.BaseType type, NativeItem item, UniqueCatalog.UniqueDefinition? unique,
-        IReadOnlySet<int>? essence = null)
+        IReadOnlySet<int>? essence = null, bool outside = true)
     {
         if (line.Section == PobModSection.Implicit)
         {
             if (mod.GenerationType is 28 or 29) return mod.WeightFor(type.Tags) > 0 ? 6 : 5;
             if (unique?.Implicits?.Contains(mod.Id) == true || type.Implicits?.Contains(mod) == true) return 4;
             if (item.Corrupted && mod.GenerationType == 5) return mod.WeightFor(type.Tags) > 0 ? 4 : 3;
+            // A synthesis implicit has no spawn weights and is in the equipment domain even on a jewel, so a unique
+            // jewel's own modifier of the same wording would win. It is the likelier one when the value fits its roll.
+            if (!outside && mod.Id.StartsWith("SynthesisImplicit", StringComparison.Ordinal)
+                && Regex.IsMatch(mod.Id, @"Jewel\d*_*$") == (type.Class is "Jewel" or "AbyssJewel")) return 2;
         }
         if (line.Section == PobModSection.Explicit && item.Rarity != PobItemRarity.Unique
             && (mod.Domain == type.ModDomain || mod.Domain == 28) && mod.GenerationType is 1 or 2

@@ -1634,6 +1634,7 @@ the value PoB shows. A unique that scales its own explicit modifiers, such as Su
 native rolls instead of being skipped. Subsume the Source's retained abyss jewel modifiers are imported as those
 affixes: a line no single affix explains is split into up to four whose scaled rolls add up to it. A corrupted unique's
 value that a Volatile Vaal Orb can give (0.78 to 1.22 times a native roll) is kept without a warning. A Foulborn modifier that wraps over two lines keeps its tag on both.
+A synthesis implicit whose roll fits is preferred to a unique-only modifier of the same wording.
 
 Bases of one name (the three Two-Stone Rings, a legacy and a current quiver) are told apart by the exported implicit,
 by its wording when catalyst quality pushes its value past the roll range; when that cannot decide, the one current base
