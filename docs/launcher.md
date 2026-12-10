@@ -1631,7 +1631,9 @@ them. An elevated affix is matched whatever the item level, because it comes fro
 not fit is not preferred over separate affixes that do. When catalyst quality, a Heist base or an enchantment such as
 "increased Explicit Defence Modifier magnitudes" scales the item's affixes, the tier is chosen from the native roll, not
 the value PoB shows. A unique that scales its own explicit modifiers, such as Subsume the Source, is imported with the
-native rolls instead of being skipped. A Foulborn modifier that wraps over two lines keeps its tag on both.
+native rolls instead of being skipped. Subsume the Source's retained abyss jewel modifiers are imported as those
+affixes: a line no single affix explains is split into up to four whose scaled rolls add up to it. A corrupted unique's
+value that a Volatile Vaal Orb can give (0.78 to 1.22 times a native roll) is kept without a warning. A Foulborn modifier that wraps over two lines keeps its tag on both.
 
 Bases of one name (the three Two-Stone Rings, a legacy and a current quiver) are told apart by the exported implicit,
 by its wording when catalyst quality pushes its value past the roll range; when that cannot decide, the one current base

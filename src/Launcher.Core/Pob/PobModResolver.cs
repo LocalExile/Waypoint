@@ -526,6 +526,18 @@ internal sealed class ModText
             .ToArray();
     }
 
+    /// <summary>The abyss jewel affixes whose whole description is worded like <paramref name="text"/>, with the values
+    /// the line shows, highest tier first.</summary>
+    public IReadOnlyList<(ModCatalog.Mod Mod, int[] Values)> AbyssJewelAffixes(string text, ModCatalog mods)
+    {
+        Line[] lines = [new(PobModSection.Explicit, text)];
+        return [.. _byWording.Value[Wording(text)].Distinct()
+            .Select(e => mods.ById(e.Id) is { Domain: 13, GenerationType: 1 or 2 } mod && mod.SpawnWeights.Any(w => w.Weight > 0)
+                ? Match(e, mod, PobModSection.Explicit, lines, [0], new HashSet<int>(), null) : null)
+            .OfType<Candidate>().Select(c => (c.Mod, c.Values))
+            .DistinctBy(c => c.Mod.Id).OrderByDescending(c => c.Mod.Level)];
+    }
+
     /// <summary>The modifiers whose description has a line worded like <paramref name="text"/>.</summary>
     public IEnumerable<string> IdsWithLine(string text) => _byWording.Value[Wording(text)].Select(e => e.Id).Distinct();
 

@@ -584,6 +584,74 @@ public sealed class PobImportTests : IDisposable
     }
 
     [Fact]
+    public void Preview_SplitsConsumedAbyssJewelModifiers()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Tags VALUES (7,'abyss_jewel');
+            INSERT INTO Stats VALUES (7,'local_explicit_mod_effect_+%',1,0),(8,'local_accuracy_rating',1,1),
+                (9,'accuracy_rating',1,1),(10,'consume_abyssal_jewel_when_socketed_display_stat',1,0);
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max, Families, SpawnWeight_TagsKeys, SpawnWeight_Values) VALUES
+                (8,'Magnitude',109,1,3,1,7,120,240,NULL,0,0,'[]','[]','[]'),
+                (9,'ConsumeAbyssJewelUnique__1',110,1,3,1,10,1,1,NULL,0,0,'[]','[]','[]'),
+                (10,'LocalAccuracyUnique',111,1,3,1,8,400,500,NULL,0,0,'[]','[]','[]'),
+                (11,'AbyssAccuracy',112,13,1,1,9,241,300,NULL,0,0,'[1]','[7]','[25]');
+            INSERT INTO stat_descriptions VALUES
+                (6,'description' || char(10) || '1 local_explicit_mod_effect_+%' || char(10) || '1' || char(10) || '# "{0}% increased Explicit Modifier magnitudes"'),
+                (7,'description' || char(10) || '1 local_accuracy_rating' || char(10) || '1' || char(10) || '# "{0:+d} to Accuracy Rating"'),
+                (8,'description' || char(10) || '1 accuracy_rating' || char(10) || '1' || char(10) || '# "{0:+d} to Accuracy Rating"');
+            """);
+        AddImportData(repo, "world.db", """
+            UPDATE unique_item_mods SET mod='Magnitude';
+            INSERT INTO unique_item_mods SELECT name,base_type,0,1,'ConsumeAbyssJewelUnique__1' FROM unique_items;
+            """);
+        var item = PreviewItem(repo, """
+            Rarity: UNIQUE
+            Eyes of the Greatwolf
+            Greatwolf Talisman
+            Implicits: 0
+            240% increased Explicit Modifier magnitudes
+            +4041 to Accuracy Rating
+            """, "Amulet", 5, out var warnings);
+
+        var retained = item.Mods!.Where(m => m.Id == "AbyssAccuracy").ToArray();
+        Assert.Equal(4, retained.Length);
+        Assert.All(retained, m => Assert.InRange(m.Values[0], 241, 300));
+        Assert.Equal(4041, retained.Sum(m => m.Values[0] * 340 / 100));
+        Assert.DoesNotContain(item.Mods!, m => m.Id == "LocalAccuracyUnique");
+        Assert.DoesNotContain(warnings, w => w.Contains("native roll", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(28, true, false)]
+    [InlineData(16, true, false)]
+    [InlineData(31, true, false)]
+    [InlineData(32, true, true)]
+    [InlineData(15, true, true)]
+    [InlineData(28, false, true)]
+    public void Preview_AcceptsVolatileVaalRollsOfCorruptedUniques(int value, bool corrupted, bool warns)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max) VALUES (8,'VolatileLife',109,1,3,1,0,20,25,NULL,0,0);
+            """);
+        AddImportData(repo, "world.db", "UPDATE unique_item_mods SET mod='VolatileLife';");
+        var item = PreviewItem(repo, $"""
+            Rarity: UNIQUE
+            Eyes of the Greatwolf
+            Greatwolf Talisman
+            Implicits: 0
+            +{value} to maximum Life
+            {(corrupted ? "Corrupted" : "")}
+            """, "Amulet", 5, out var warnings);
+
+        Assert.Equal(value, Assert.Single(item.Mods!).Values[0]);
+        Assert.Equal(warns, warnings.Any(w => w.Contains("beyond the native roll", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void Preview_AcceptsPearlOfTsoathaWithOneSupport()
     {
         string repo = CreateSyntheticRepo();
