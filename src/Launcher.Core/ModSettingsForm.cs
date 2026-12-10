@@ -291,4 +291,80 @@ public sealed class ModSettingsForm
         return saved;
     }
 
+    /// <summary>Total declared settings in <paramref name="settings"/>, counting nested group children.</summary>
+    public static int CountSettings(IEnumerable<ModSetting> settings)
+    {
+        int total = 0;
+        foreach (var setting in settings)
+        {
+            total++;
+            if (setting.Children is { Count: > 0 } children)
+                total += CountSettings(children);
+        }
+        return total;
+    }
+
+    /// <summary>Whether <paramref name="setting"/> matches every whitespace-separated search token across its key,
+    /// title, description, unit, option labels/values, and localized forms.</summary>
+    public static bool MatchesSearch(ModSetting setting, string? query, Func<string, string>? localize = null)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return true;
+        var tokens = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length == 0) return true;
+
+        var fragments = new List<string>(8) { setting.Name, setting.Title };
+        if (localize is not null)
+        {
+            string localizedTitle = localize(setting.Title);
+            if (!string.IsNullOrWhiteSpace(localizedTitle)) fragments.Add(localizedTitle);
+        }
+        if (setting.Description.Length > 0)
+        {
+            fragments.Add(setting.Description);
+            if (localize is not null)
+            {
+                string localizedDesc = localize(setting.Description);
+                if (!string.IsNullOrWhiteSpace(localizedDesc)) fragments.Add(localizedDesc);
+            }
+        }
+        if (setting.Unit.Length > 0)
+        {
+            fragments.Add(setting.Unit);
+            if (localize is not null)
+            {
+                string localizedUnit = localize(setting.Unit);
+                if (!string.IsNullOrWhiteSpace(localizedUnit)) fragments.Add(localizedUnit);
+            }
+        }
+        foreach (var (optValue, optLabel) in setting.Options)
+        {
+            if (optLabel.Length > 0)
+            {
+                fragments.Add(optLabel);
+                if (localize is not null)
+                {
+                    string localizedOpt = localize(optLabel);
+                    if (!string.IsNullOrWhiteSpace(localizedOpt)) fragments.Add(localizedOpt);
+                }
+            }
+            string shown = Show(optValue);
+            if (shown.Length > 0) fragments.Add(shown);
+        }
+
+        foreach (string token in tokens)
+        {
+            bool hit = false;
+            foreach (string fragment in fragments)
+            {
+                if (fragment.Contains(token, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    hit = true;
+                    break;
+                }
+            }
+            if (!hit) return false;
+        }
+        return true;
+    }
+
 }

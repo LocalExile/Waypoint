@@ -1171,7 +1171,7 @@ Mod names, descriptions and settings labels use the selected interface language 
 matches both the manifest text and its translation. Clicking a row opens the mod's page: its README (Overview,
 drawn as GitHub-flavoured Markdown with Markdig; images show their alt text, HTML is left out, relative links open
 the mod's folder on GitHub), its shared settings editor
-(all declared types below; written to `data/mods/<id>.json`, which holds only what differs from the defaults,
+(all declared types below, with a search box when two or more settings are present to filter by key, label, description, unit, or option values—auto-expanding matching groups and restoring collapse state when cleared; written to `data/mods/<id>.json`, which holds only what differs from the defaults,
 and a running Gateway reloads the mod), and its releases (Versions, each installable). The page scrolls as one, its heading
 and tabs with it; the back button stays above it, and the settings' Save bar below it on the Settings tab. Right-clicking a
 row shows its actions; **Uninstall** asks first. A replaced or uninstalled mod is moved to `Mods/.replaced/<time>/`, never
