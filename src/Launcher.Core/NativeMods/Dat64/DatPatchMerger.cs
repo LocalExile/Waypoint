@@ -1180,32 +1180,85 @@ public static class DatPatchMerger
             return directRow;
         }
 
-        // Ergonomic fallback for join tables whose unique key is a foreignrow to a table with a string Id
-        // (e.g. CurrencyItems.BaseItemTypesKey -> BaseItemTypes, MtxTypeGameSpecific.Type -> MtxTypes).
-        Dat64ColumnSchema? uniqueFk = state.Schema.UniqueColumns.FirstOrDefault(c =>
-            !c.IsArray && c.Type == Dat64ColumnType.ForeignRow && !string.IsNullOrWhiteSpace(c.ReferenceTable));
-        if (uniqueFk is not null && registry.TryGetTable(uniqueFk.ReferenceTable!, out Dat64TableSchema? refSchema) &&
-            refSchema?.PrimaryIdColumn is { } refIdCol)
+        // Ergonomic fallback for join tables keyed by a unique foreignrow chain to a table with a string Id
+        // (e.g. CurrencyItems -> BaseItemTypes, MtxTypeGameSpecific -> MtxTypes, ItemisedVisualEffect -> MtxTypeGameSpecific -> MtxTypes).
+        int fkRow = TryResolveRowByForeignKeyChain(state.Schema, state.StockTable, primaryId, source, registry, loadedStates, auxReadTables);
+        if (fkRow >= 0)
         {
-            Dat64Table? refTable = TryGetReadOnlyStockTable(refSchema.Name, source, loadedStates, auxReadTables);
-            if (refTable is not null)
-            {
-                int refRow = refTable.FindRowByString(refIdCol.Offset, primaryId, StringComparison.OrdinalIgnoreCase);
-                if (refRow >= 0)
-                {
-                    for (int r = 0; r < state.StockTable.RowCount; r++)
-                    {
-                        if (state.StockTable.ReadForeignRow(r, uniqueFk.Offset) == (ulong)refRow)
-                        {
-                            return r;
-                        }
-                    }
-                }
-            }
+            return fkRow;
         }
 
         throw new InvalidOperationException(
             $"Mod '{modId}' could not find stock row with id '{primaryId}' in '{state.Schema.Name}'.");
+    }
+
+    private static int TryResolveRowByForeignKeyChain(
+        Dat64TableSchema schema,
+        Dat64Table table,
+        string primaryId,
+        IDat64Source source,
+        Dat64SchemaRegistry registry,
+        Dictionary<string, TableMergeState> loadedStates,
+        Dictionary<string, Dat64Table> auxReadTables,
+        int maxDepth = 2)
+    {
+        if (maxDepth <= 0)
+        {
+            return -1;
+        }
+
+        Dat64ColumnSchema? fkCol = schema.UniqueColumns.FirstOrDefault(c =>
+            !c.IsArray && c.Type == Dat64ColumnType.ForeignRow && !string.IsNullOrWhiteSpace(c.ReferenceTable));
+
+        // Support external schemas (e.g. upstream poe-dat-schema via --schema) where ItemisedVisualEffect.Mtx is not marked unique.
+        if (fkCol is null &&
+            schema.Name.Equals("ItemisedVisualEffect", StringComparison.OrdinalIgnoreCase) &&
+            schema.TryResolveColumn("Mtx", out Dat64ColumnSchema? iveMtx) &&
+            iveMtx is { IsArray: false, Type: Dat64ColumnType.ForeignRow } &&
+            !string.IsNullOrWhiteSpace(iveMtx.ReferenceTable))
+        {
+            fkCol = iveMtx;
+        }
+
+        if (fkCol is null ||
+            !registry.TryGetTable(fkCol.ReferenceTable!, out Dat64TableSchema? refSchema) ||
+            refSchema is null)
+        {
+            return -1;
+        }
+
+        int refRow = -1;
+        if (refSchema.PrimaryIdColumn is { } refIdCol)
+        {
+            if (loadedStates.TryGetValue(refSchema.Name, out TableMergeState? loadedRef))
+            {
+                refRow = loadedRef.StockRowByPrimaryId.TryGetValue(primaryId, out int cachedRow) ? cachedRow : -1;
+            }
+            else if (TryGetReadOnlyStockTable(refSchema.Name, source, loadedStates, auxReadTables) is { } refTable)
+            {
+                refRow = refTable.FindRowByString(refIdCol.Offset, primaryId, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        else if (maxDepth > 1 && TryGetReadOnlyStockTable(refSchema.Name, source, loadedStates, auxReadTables) is { } refTable)
+        {
+            refRow = TryResolveRowByForeignKeyChain(
+                refSchema, refTable, primaryId, source, registry, loadedStates, auxReadTables, maxDepth - 1);
+        }
+
+        if (refRow < 0)
+        {
+            return -1;
+        }
+
+        for (int r = 0; r < table.RowCount; r++)
+        {
+            if (table.ReadForeignRow(r, fkCol.Offset) == (ulong)refRow)
+            {
+                return r;
+            }
+        }
+
+        return -1;
     }
 
     private static Dat64Table? TryGetReadOnlyStockTable(
@@ -2645,28 +2698,11 @@ public static class DatPatchMerger
                 }
             }
 
-            // Fallback for join tables whose unique key is a foreignrow to a table with a primary string Id.
-            Dat64ColumnSchema? uniqueFk = schema.UniqueColumns.FirstOrDefault(c =>
-                !c.IsArray && c.Type == Dat64ColumnType.ForeignRow && !string.IsNullOrWhiteSpace(c.ReferenceTable));
-            if (uniqueFk is not null &&
-                registry.TryGetTable(uniqueFk.ReferenceTable!, out Dat64TableSchema? refSchema) &&
-                refSchema?.PrimaryIdColumn is { } refIdCol)
+            // Fallback for join tables keyed by a unique foreignrow chain (e.g. CurrencyItems, MtxTypeGameSpecific, ItemisedVisualEffect).
+            int fkRow = TryResolveRowByForeignKeyChain(schema, table, rowId, source, registry, loadedStates, auxReadTables);
+            if (fkRow >= 0)
             {
-                Dat64Table? refTable = TryGetReadOnlyStockTable(refSchema.Name, source, loadedStates, auxReadTables);
-                if (refTable is not null)
-                {
-                    int refRow = refTable.FindRowByString(refIdCol.Offset, rowId, StringComparison.OrdinalIgnoreCase);
-                    if (refRow >= 0)
-                    {
-                        for (int r = 0; r < table.RowCount; r++)
-                        {
-                            if (table.ReadForeignRow(r, uniqueFk.Offset) == (ulong)refRow)
-                            {
-                                return r;
-                            }
-                        }
-                    }
-                }
+                return fkRow;
             }
 
             throw new InvalidOperationException(
