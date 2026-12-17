@@ -1079,6 +1079,9 @@
   <data name="Text_1379508dcb5b" xml:space="preserve">
     <value>Головоломка с рычагами</value>
   </data>
+  <data name="Text_138115c1bfde" xml:space="preserve">
+    <value>Осквернение Ваала: выберите одно осквернённое собственное свойство в «Добавить свойства», тип «Осквернённые собственные свойства»; скрытые свойства сохраняются.</value>
+  </data>
   <data name="Text_13aa2f3dfce2" xml:space="preserve">
     <value>Возвращает лигу Горнило с деревьями пассивных умений оружия и щитов, добычей лиги, жеодами, останками, верстаком объединения и печами в Кузне титанов. Для штатного интерфейса кузни доступен плагин LECE.</value>
   </data>
@@ -2548,6 +2551,9 @@
   <data name="Text_2db432a7964b" xml:space="preserve">
     <value>Скачать {0}</value>
   </data>
+  <data name="Text_2dbe0f867f09" xml:space="preserve">
+    <value>Выберите осквернённое собственное свойство в «Добавить свойства», тип «Осквернённые собственные свойства», или переключитесь на «Нет» или «Нестабильную сферу Ваала».</value>
+  </data>
   <data name="Text_2dc9323270b1" xml:space="preserve">
     <value>Этот клиент:</value>
   </data>
@@ -2992,9 +2998,6 @@
   </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>Играть в LocalExile можно будет только после завершения настройки. Этот мастер можно запустить снова позже.</value>
-  </data>
-  <data name="Text_35865fc715c4" xml:space="preserve">
-    <value>Выбрать это осквернённое собственное свойство</value>
   </data>
   <data name="Text_358cc201f87d" xml:space="preserve">
     <value>Операции</value>
@@ -3569,6 +3572,9 @@
   </data>
   <data name="Text_406a373b9a40" xml:space="preserve">
     <value>Нельзя запустить LECE со связанной папкой Client. Сделайте локальную копию игрового клиента или отключите LECE в «Настройках».</value>
+  </data>
+  <data name="Text_4092b64d35c1" xml:space="preserve">
+    <value>Сначала выберите уникальный предмет: его база определяет, какие свойства можно добавить.</value>
   </data>
   <data name="Text_40bb50da160c" xml:space="preserve">
     <value>Ниже</value>
@@ -6799,9 +6805,6 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Поиск по веткам, заголовкам PR, авторам или хешам коммитов</value>
   </data>
-  <data name="Text_7fdb817b3bdf" xml:space="preserve">
-    <value>Выбрать это зачарование</value>
-  </data>
   <data name="Text_7fe8f088bca8" xml:space="preserve">
     <value>Проверка скачанных файлов · {0}</value>
   </data>
@@ -7545,9 +7548,6 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_8e588cd18774" xml:space="preserve">
     <value>Средний</value>
-  </data>
-  <data name="Text_8e635e9fbcf8" xml:space="preserve">
-    <value>Выберите осквернённое собственное свойство на вкладке «Осквернённые собственные свойства» или переключитесь на «Нет» либо «Нестабильную сферу Ваала».</value>
   </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>Шаг</value>
@@ -8458,9 +8458,6 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9ea238c03a99" xml:space="preserve">
     <value>Зависимости от других модулей не указаны.</value>
   </data>
-  <data name="Text_9ea733da1bd6" xml:space="preserve">
-    <value>Поиск осквернённых собственных свойств</value>
-  </data>
   <data name="Text_9ecdfa3146b3" xml:space="preserve">
     <value>Природа и стихии</value>
   </data>
@@ -8643,9 +8640,6 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>ПАМЯТЬ</value>
-  </data>
-  <data name="Text_a27eebe31c77" xml:space="preserve">
-    <value>Осквернение Ваала: выберите одно осквернённое собственное свойство на вкладке «Осквернённые собственные свойства»; скрытые свойства сохраняются.</value>
   </data>
   <data name="Text_a29c13b95838" xml:space="preserve">
     <value>Временный</value>
@@ -9024,9 +9018,6 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a86bfd7816e2" xml:space="preserve">
     <value>Скрипт LocalExile live.ps1</value>
-  </data>
-  <data name="Text_a88a044b4d1f" xml:space="preserve">
-    <value>ЗАЧАРОВАНИЕ</value>
   </data>
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>Строки с этим текстом (без учёта регистра)</value>
@@ -10269,9 +10260,6 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_c057cbc9d604" xml:space="preserve">
     <value>Старая версия исходного кода LocalExile, которая не обновляется. Персонажи у неё свои.</value>
   </data>
-  <data name="Text_c05dcf989e17" xml:space="preserve">
-    <value>Поиск зачарований</value>
-  </data>
   <data name="Text_c06ebfe76d4a" xml:space="preserve">
     <value>При переносе свойства сохраняются точные целочисленные значения исходного предмета.</value>
   </data>
@@ -10686,9 +10674,6 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_c8a65cc9f35a" xml:space="preserve">
     <value>По вашему запросу настройки не найдены.</value>
-  </data>
-  <data name="Text_c8adf0c412ec" xml:space="preserve">
-    <value>Сначала выберите уникальный предмет: его база определяет, какие осквернённые собственные свойства возможны.</value>
   </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway запустил новый процесс в том же сеансе отслеживания. Войдите повторно, если игра вернулась на экран входа.</value>

@@ -376,7 +376,7 @@ public class CrafterCatalogTests
         Assert.DoesNotContain("qualityType", item.Spec());
     }
 
-    // Flask enchanting: two single methods, an Oils method of passives (max 4); and uniques that override or keep the base's list.
+    // Flask enchanting: two single methods, an Anointment (Oils) method of passives (max 4); and uniques that override or keep the base's list.
     const string Enchanters = """
         {"type":"pool","id":5,"mods":["IncreasedLife6"]}
         {"type":"pool","id":6,"mods":["ReducedMana1","IncreasedLife7"]}
@@ -394,8 +394,8 @@ public class CrafterCatalogTests
         {"type":"desc","stats":["fire_stat"],"variants":[{"when":["#"],"text":"{0}% increased Fire Damage","handlers":[]}]}
         {"type":"passive","value":6,"name":"Twin Terrors","oils":["Clear","Azure","Black"],"stats":[{"id":"fire_stat","value":12}]}
         {"type":"passive","value":7,"name":"Fast Lane","oils":["Clear"],"stats":[{"id":"fire_stat","value":5}]}
-        {"type":"base","id":"Metadata/Items/Flasks/Flask1","name":"Diamond Flask","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Instilling Orb","pool":5},{"name":"Enkindling Orb","pool":6},{"name":"Oils","pool":7,"max":4,"passives":true}]}
-        {"type":"unique","name":"Cowl","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[{"name":"Oils","pool":6,"max":2}]}
+        {"type":"base","id":"Metadata/Items/Flasks/Flask1","name":"Diamond Flask","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Instilling Orb","pool":5},{"name":"Enkindling Orb","pool":6},{"name":"Anointment (Oils)","pool":7,"max":4,"passives":true}]}
+        {"type":"unique","name":"Cowl","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[{"name":"Anointment (Oils)","pool":6,"max":2}]}
         {"type":"unique","name":"Plain","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[]}
         {"type":"unique","name":"Bare","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[]}
         """;
@@ -409,10 +409,10 @@ public class CrafterCatalogTests
     {
         var catalog = Enchanted();
         var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
-        Assert.Equal([new CraftEnchanting("Instilling Orb", 5), new CraftEnchanting("Enkindling Orb", 6), new CraftEnchanting("Oils", 7, 4, true)],
+        Assert.Equal([new CraftEnchanting("Instilling Orb", 5), new CraftEnchanting("Enkindling Orb", 6), new CraftEnchanting("Anointment (Oils)", 7, 4, true)],
             flask.Enchanting);
         Assert.Equal([("Instilling Orb", "IncreasedLife6"), ("Enkindling Orb", "ReducedMana1"), ("Enkindling Orb", "IncreasedLife7"),
-            ("Oils", "GrantedPassive"), ("Oils", "GrantedPassive2"), ("Oils", "GrantedPassive3"), ("Oils", "GrantedPassive4"), ("Oils", "GrantedPassive5")],
+            ("Anointment (Oils)", "GrantedPassive"), ("Anointment (Oils)", "GrantedPassive2"), ("Anointment (Oils)", "GrantedPassive3"), ("Anointment (Oils)", "GrantedPassive4"), ("Anointment (Oils)", "GrantedPassive5")],
             catalog.Enchantings(flask).SelectMany(e => catalog.Pools[e.Pool].Select(m => (e.Name, m.Id))));
         Assert.Empty(catalog.Enchantings(catalog.Bases.Single(b => b.Id == "Metadata/Items/Rings/Ring1")));
         Assert.Empty(catalog.Enchantings(null));
@@ -424,7 +424,7 @@ public class CrafterCatalogTests
         var catalog = Enchanted();
         var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
         var unique = (string name) => catalog.Uniques.Single(u => u.Name == name);
-        Assert.Equal([new CraftEnchanting("Oils", 6, 2)], catalog.Enchantings(flask, unique("Cowl")));
+        Assert.Equal([new CraftEnchanting("Anointment (Oils)", 6, 2)], catalog.Enchantings(flask, unique("Cowl")));
         Assert.Empty(catalog.Enchantings(flask, unique("Plain")));
         Assert.Equal(catalog.Enchantings(flask).Count, catalog.Enchantings(flask, unique("Bare")).Count);
     }
