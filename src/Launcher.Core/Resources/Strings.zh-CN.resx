@@ -27,6 +27,9 @@
   <data name="Text_005cb5071483" xml:space="preserve">
     <value>服务器已就绪</value>
   </data>
+  <data name="Text_006a804b4df6" xml:space="preserve">
+    <value>镶嵌辅助：{0}</value>
+  </data>
   <data name="Text_008773e93e28" xml:space="preserve">
     <value>{0} · 已达到速率限制（{1:t} 重置）</value>
   </data>
@@ -371,6 +374,9 @@
   <data name="Text_06e08ef1bdc8" xml:space="preserve">
     <value>已关闭：{0}</value>
   </data>
+  <data name="Text_06ed7c0b2bb7" xml:space="preserve">
+    <value>等级 {0}</value>
+  </data>
   <data name="Text_06f8025705e4" xml:space="preserve">
     <value>没有 {0}，此联盟将不再具备其名称所代表的规则或内容。其中的角色保持不变，之后可以重新启用。</value>
   </data>
@@ -469,6 +475,9 @@
   </data>
   <data name="Text_08de788b0ede" xml:space="preserve">
     <value>悬停的控件</value>
+  </data>
+  <data name="Text_08e4bff6c580" xml:space="preserve">
+    <value>等级：{0}（最高）</value>
   </data>
   <data name="Text_08f0236c1886" xml:space="preserve">
     <value>选择你的流放之路 {0} 文件夹：独立安装（PathOfExile.exe 和 Content.ggpk）或 Steam 安装（PathOfExileSteam.exe 和 Bundles2）。</value>
@@ -595,6 +604,9 @@
   </data>
   <data name="Text_0b18588ea170" xml:space="preserve">
     <value>传家宝里程碑阶数</value>
+  </data>
+  <data name="Text_0b1921463d11" xml:space="preserve">
+    <value>技能宝石</value>
   </data>
   <data name="Text_0b41f142bb40" xml:space="preserve">
     <value>限制自然掉落的最高区域或怪物等级，包含该等级。设为 0 时无上限。</value>
@@ -833,6 +845,9 @@
   <data name="Text_0e9b3aa04e8a" xml:space="preserve">
     <value>山脉</value>
   </data>
+  <data name="Text_0eb8e9311c70" xml:space="preserve">
+    <value>移除镶嵌的辅助</value>
+  </data>
   <data name="Text_0ee67faf52dd" xml:space="preserve">
     <value>仅显示房间预设锚点；实际生成可能不同。不显示随机散布的怪物。</value>
   </data>
@@ -1003,6 +1018,9 @@
   </data>
   <data name="Text_11d3f9b625c9" xml:space="preserve">
     <value>已准备好采集新加载的区域。</value>
+  </data>
+  <data name="Text_11d410ad06a9" xml:space="preserve">
+    <value>搜索宝石</value>
   </data>
   <data name="Text_11d4bf8985f6" xml:space="preserve">
     <value>装备的宠物会拾取所选通货，可按角色设置过滤规则，并可随时暂停。</value>
@@ -1388,6 +1406,9 @@
   <data name="Text_19094b4ee12e" xml:space="preserve">
     <value>线程，排队的工作项</value>
   </data>
+  <data name="Text_1918a584c326" xml:space="preserve">
+    <value>宝石制作器已重置：请选择一颗宝石。</value>
+  </data>
   <data name="Text_19376ffd346d" xml:space="preserve">
     <value>查看生成的地图、图块、通行区域和重要位置。</value>
   </data>
@@ -1619,6 +1640,9 @@
   </data>
   <data name="Text_1ce2913deb7b" xml:space="preserve">
     <value>最大范围拾取半径（格）</value>
+  </data>
+  <data name="Text_1cf093625893" xml:space="preserve">
+    <value>辅助宝石</value>
   </data>
   <data name="Text_1d00daee5079" xml:space="preserve">
     <value>挂单或成交时，浮士德会说一句话。</value>
@@ -2320,6 +2344,9 @@
   <data name="Text_293d8864e78d" xml:space="preserve">
     <value>用于游戏本身的工具。每个工具都在单独的窗口中打开，并通过客户端控制桥（Python 与 Frida）与游戏中的角色交互。</value>
   </data>
+  <data name="Text_294afd143246" xml:space="preserve">
+    <value>共 {0} 颗宝石。选择一颗，设置等级与品质，然后保存或在游戏中发放给角色。</value>
+  </data>
   <data name="Text_294f085ed9d0" xml:space="preserve">
     <value>此副本保留为 {0} 制作的 LocalExile：最新版本需要 {1} 客户端。</value>
   </data>
@@ -2936,6 +2963,9 @@
   <data name="Text_3495e757855a" xml:space="preserve">
     <value>白色</value>
   </data>
+  <data name="Text_3497b141b3fe" xml:space="preserve">
+    <value>新宝石</value>
+  </data>
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>缺少模块：{0}。更改此联盟前请先恢复该模块。</value>
   </data>
@@ -3010,6 +3040,9 @@
   </data>
   <data name="Text_35dd8b832082" xml:space="preserve">
     <value>显示 Waypoint</value>
+  </data>
+  <data name="Text_35eb5b0d8370" xml:space="preserve">
+    <value>搜索已保存的宝石</value>
   </data>
   <data name="Text_35ed5fa746ff" xml:space="preserve">
     <value>深色模式颜色</value>
@@ -3202,6 +3235,9 @@
   </data>
   <data name="Text_39b962416666" xml:space="preserve">
     <value>从 Steam 下载未完成。</value>
+  </data>
+  <data name="Text_39b9b10e099e" xml:space="preserve">
+    <value>重新开始并清空宝石：不选择宝石，清除搜索。已保存的宝石保留。</value>
   </data>
   <data name="Text_39c6d90df02e" xml:space="preserve">
     <value>精华</value>
@@ -4023,6 +4059,9 @@
   <data name="Text_494d2555d158" xml:space="preserve">
     <value>Waypoint 无法回到该版本。</value>
   </data>
+  <data name="Text_495ac250acff" xml:space="preserve">
+    <value>状态</value>
+  </data>
   <data name="Text_4985a64efe69" xml:space="preserve">
     <value>更新 LocalExile</value>
   </data>
@@ -4094,6 +4133,9 @@
   </data>
   <data name="Text_4ac7c0534db1" xml:space="preserve">
     <value>破裂石</value>
+  </data>
+  <data name="Text_4acf982b71f1" xml:space="preserve">
+    <value>瓦尔</value>
   </data>
   <data name="Text_4afea6a9cacf" xml:space="preserve">
     <value>运行安装向导…</value>
@@ -4368,6 +4410,9 @@
   <data name="Text_50033201e1f5" xml:space="preserve">
     <value>配置文件是存放 LocalExile 游戏设置的文件夹：画面、按键、网络模式和保存的登录信息，位于 {0}。游戏会从下次启动起使用当前配置文件。</value>
   </data>
+  <data name="Text_50096973f721" xml:space="preserve">
+    <value>全部宝石</value>
+  </data>
   <data name="Text_5010cae2d615" xml:space="preserve">
     <value>Waypoint 会下载新版本并重启；服务器和游戏会继续运行。</value>
   </data>
@@ -4631,6 +4676,9 @@
   </data>
   <data name="Text_5543a365d0d7" xml:space="preserve">
     <value>每个角色独立</value>
+  </data>
+  <data name="Text_5544c63e1a9a" xml:space="preserve">
+    <value>此网关尚未列出宝石：请更新 LocalExile 并重新构建网关。</value>
   </data>
   <data name="Text_555bbeab2a7c" xml:space="preserve">
     <value>无法使用备份文件夹 {0}（{1}），暂时将备份保存到 {2}。</value>
@@ -5153,6 +5201,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_5fd3eedf0f92" xml:space="preserve">
     <value>Waypoint 已在管理一个源码副本。准备好后，请在正在运行的窗口中使用“更改位置”。本次启动未更改其源码副本或设置。</value>
   </data>
+  <data name="Text_5fd77ace2bed" xml:space="preserve">
+    <value>技能宝石</value>
+  </data>
   <data name="Text_5fdc6c8aaff9" xml:space="preserve">
     <value>分支（{0}）</value>
   </data>
@@ -5191,6 +5242,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_608f1cf89149" xml:space="preserve">
     <value>登录密钥</value>
+  </data>
+  <data name="Text_608fa72eae7f" xml:space="preserve">
+    <value>蜕变</value>
   </data>
   <data name="Text_6090013bebc7" xml:space="preserve">
     <value>没有比 {0} 更新的发行版。</value>
@@ -5410,6 +5464,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_6443a33bc8c7" xml:space="preserve">
     <value>同时会删除已下载的 {0:0.#} GB。</value>
+  </data>
+  <data name="Text_645450c32a04" xml:space="preserve">
+    <value>蜕变宝石</value>
   </data>
   <data name="Text_646204c2d8fb" xml:space="preserve">
     <value>你的 LocalExile 文件夹</value>
@@ -5842,6 +5899,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_6c5d8ab4464e" xml:space="preserve">
     <value>拾取延迟</value>
   </data>
+  <data name="Text_6c6210786cb2" xml:space="preserve">
+    <value>只有技能宝石可以镶嵌辅助：请在左侧选择技能宝石以添加辅助。</value>
+  </data>
   <data name="Text_6c6a74a46bee" xml:space="preserve">
     <value>传奇虹吸石排除的词缀</value>
   </data>
@@ -6051,6 +6111,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_714df70573cc" xml:space="preserve">
     <value>准备客户端</value>
+  </data>
+  <data name="Text_7150a387d2cb" xml:space="preserve">
+    <value>无：请在左侧的“镶嵌辅助”中添加</value>
   </data>
   <data name="Text_7168faaaea2a" xml:space="preserve">
     <value>正常停止此源码副本的服务器。</value>
@@ -6375,6 +6438,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_775530099b57" xml:space="preserve">
     <value>LocalExile 现在使用 Path of Exile {0}。方便时请迁移过去：3.30 发布后将不再提供 {1} 的版本。</value>
+  </data>
+  <data name="Text_776ade5df799" xml:space="preserve">
+    <value>卓越宝石</value>
   </data>
   <data name="Text_777a88e600e2" xml:space="preserve">
     <value>请求的构建</value>
@@ -7591,6 +7657,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8f0d1b30eba5" xml:space="preserve">
     <value>宠物</value>
   </data>
+  <data name="Text_8f19bace1980" xml:space="preserve">
+    <value>瓦尔宝石</value>
+  </data>
   <data name="Text_8f1ebfba27b1" xml:space="preserve">
     <value>此文件夹中保留了 {0:0.#} GB 未完成的下载。</value>
   </data>
@@ -7835,6 +7904,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9405f22c1a59" xml:space="preserve">
     <value>允许自然掉落</value>
   </data>
+  <data name="Text_94083c629eb5" xml:space="preserve">
+    <value>制作任意宝石：等级最高21，品质最高23%，蜕变、瓦尔、觉醒与卓越宝石，以及镶嵌辅助。可保存，或在游戏中发放给角色。</value>
+  </data>
   <data name="Text_9411c675ea29" xml:space="preserve">
     <value>正在将 LECE 更新至 {0}…</value>
   </data>
@@ -8022,6 +8094,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_96deeebf9888" xml:space="preserve">
     <value>启用拾取</value>
   </data>
+  <data name="Text_96fe14674237" xml:space="preserve">
+    <value>特拉尔坦宝石</value>
+  </data>
   <data name="Text_9701a68fede6" xml:space="preserve">
     <value>搜索分支和拉取请求</value>
   </data>
@@ -8048,6 +8123,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_975513c93515" xml:space="preserve">
     <value>每次合并均要求拾取工具客户端提供过滤器可见的物品 ID，包括自动合并和聊天命令触发的合并。</value>
+  </data>
+  <data name="Text_976169d7fc1d" xml:space="preserve">
+    <value>镶嵌辅助</value>
   </data>
   <data name="Text_9773db12d339" xml:space="preserve">
     <value>{0} 处未提交的更改</value>
@@ -8154,6 +8232,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9925626dddef" xml:space="preserve">
     <value>角色切换</value>
   </data>
+  <data name="Text_9928a4d9dee4" xml:space="preserve">
+    <value>将宝石保存到列表中，方便之后再次编辑</value>
+  </data>
   <data name="Text_992a93455c71" xml:space="preserve">
     <value>固定</value>
   </data>
@@ -8174,6 +8255,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_996ecd9d0bad" xml:space="preserve">
     <value>{0}（{1} 个模组）</value>
+  </data>
+  <data name="Text_997d60ef7eb4" xml:space="preserve">
+    <value>要重新开始并清空宝石吗？此宝石的更改尚未保存。</value>
   </data>
   <data name="Text_998195e4aaa2" xml:space="preserve">
     <value>重新搜索</value>
@@ -8608,6 +8692,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a1957387f6b5" xml:space="preserve">
     <value>自动合并间隔</value>
   </data>
+  <data name="Text_a1a5f1d983f3" xml:space="preserve">
+    <value>宝石制作器</value>
+  </data>
   <data name="Text_a1ac9a887b35" xml:space="preserve">
     <value>正在验证每个必需监听端口的归属。</value>
   </data>
@@ -9019,6 +9106,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>包含此文本的行（不区分大小写）</value>
   </data>
+  <data name="Text_a8a2c14a3f0a" xml:space="preserve">
+    <value>搜索辅助</value>
+  </data>
   <data name="Text_a8aefbf4fc38" xml:space="preserve">
     <value>无限制模式按词缀自身权重选择，可用于该词缀能生效的任意装备</value>
   </data>
@@ -9027,6 +9117,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a8e176f580cf" xml:space="preserve">
     <value>请检查上方的账号名和密码要求。</value>
+  </data>
+  <data name="Text_a8f30c691cb7" xml:space="preserve">
+    <value>镶嵌辅助</value>
   </data>
   <data name="Text_a8fb315652f2" xml:space="preserve">
     <value>外部转换器程序</value>
@@ -9244,6 +9337,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_ad6e2a06e006" xml:space="preserve">
     <value>基础旗帜</value>
   </data>
+  <data name="Text_ad8838401c73" xml:space="preserve">
+    <value>暂无已保存的宝石。制作一个并点击“保存”。</value>
+  </data>
   <data name="Text_ad8878cc2cd0" xml:space="preserve">
     <value>天赋树方案</value>
   </data>
@@ -9261,6 +9357,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_adb91b20d763" xml:space="preserve">
     <value>时间雕像</value>
+  </data>
+  <data name="Text_adbd597648b9" xml:space="preserve">
+    <value>此网关中没有宝石 {0}</value>
   </data>
   <data name="Text_adc68e774dc4" xml:space="preserve">
     <value>外部 AI 控制（MCP）</value>
@@ -9446,6 +9545,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_b0ebcb44a8da" xml:space="preserve">
     <value>设置未保存</value>
+  </data>
+  <data name="Text_b10dfa6226df" xml:space="preserve">
+    <value>{0}（已镶嵌）</value>
   </data>
   <data name="Text_b10fb966d720" xml:space="preserve">
     <value>音量</value>
@@ -9977,6 +10079,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_baf5d82057e7" xml:space="preserve">
     <value>兰花紫</value>
+  </data>
+  <data name="Text_baf9088dd6fb" xml:space="preserve">
+    <value>请在左侧选择宝石</value>
   </data>
   <data name="Text_bafcc6962f7f" xml:space="preserve">
     <value>这是一项个人显示偏好，不影响玩法或游戏美术素材。</value>
@@ -10696,6 +10801,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_c8f6940914be" xml:space="preserve">
     <value>切回 {0}</value>
   </data>
+  <data name="Text_c90d84023528" xml:space="preserve">
+    <value>品质 +{0}%</value>
+  </data>
   <data name="Text_c9129025bd3f" xml:space="preserve">
     <value>排序依据</value>
   </data>
@@ -11007,6 +11115,12 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_cf5c6c0d1737" xml:space="preserve">
     <value>退出 Waypoint 时服务会继续运行。</value>
   </data>
+  <data name="Text_cf6916e991ed" xml:space="preserve">
+    <value>特拉尔坦宝石</value>
+  </data>
+  <data name="Text_cf6d4fe7fb49" xml:space="preserve">
+    <value>等级：{0}</value>
+  </data>
   <data name="Text_cf9138da3097" xml:space="preserve">
     <value>请先选择其他备份文件夹或默认文件夹，然后再移动 Waypoint 的数据。</value>
   </data>
@@ -11214,6 +11328,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d3d8d0a92084" xml:space="preserve">
     <value>联盟设置</value>
   </data>
+  <data name="Text_d3e627cac419" xml:space="preserve">
+    <value>打开宝石制作器</value>
+  </data>
   <data name="Text_d3ed59cb8331" xml:space="preserve">
     <value>超级严格+</value>
   </data>
@@ -11267,6 +11384,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d4b1ea5708dd" xml:space="preserve">
     <value>概览</value>
+  </data>
+  <data name="Text_d4bebb69f6b2" xml:space="preserve">
+    <value>已将 {0} 镶嵌到 {1}</value>
   </data>
   <data name="Text_d4c9f823432c" xml:space="preserve">
     <value>-Walkmaps：用 Frida 采集每个区域的行走地图（GettingStarted 第 9 步）</value>
@@ -11355,8 +11475,14 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d6cad96724fa" xml:space="preserve">
     <value>Waypoint 无法移动链接文件或文件夹。</value>
   </data>
+  <data name="Text_d6cca755581e" xml:space="preserve">
+    <value>觉醒宝石</value>
+  </data>
   <data name="Text_d6d6be81ee89" xml:space="preserve">
     <value>{0} 已是最新。“重启服务器”（或“开始游戏”）会构建它。</value>
+  </data>
+  <data name="Text_d6e21ff7f0cd" xml:space="preserve">
+    <value>等级 {0} 及高于 {1}% 的品质只存在于已污染的宝石上</value>
   </data>
   <data name="Text_d6e2428f2f31" xml:space="preserve">
     <value>{0} 宝石</value>
@@ -11430,6 +11556,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d8161e94c679" xml:space="preserve">
     <value>来源不可用。已暂停更新。</value>
   </data>
+  <data name="Text_d81674b2bdd5" xml:space="preserve">
+    <value>等级</value>
+  </data>
   <data name="Text_d81ab149e977" xml:space="preserve">
     <value>靛蓝</value>
   </data>
@@ -11483,6 +11612,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d8d18f1c15b6" xml:space="preserve">
     <value>{0} · 剩余 {1:N0} / {2:N0} 次请求（{3:t} 重置）</value>
+  </data>
+  <data name="Text_d8d5a6a2f9ed" xml:space="preserve">
+    <value>卓越</value>
   </data>
   <data name="Text_d8db81812799" xml:space="preserve">
     <value>Steam 上没有适用于这个 LocalExile 的该版本。此副本只能删除。</value>
@@ -11858,6 +11990,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_dfc29a65920b" xml:space="preserve">
     <value>{0} 大于 256 KB</value>
   </data>
+  <data name="Text_dfdf1ffadc2b" xml:space="preserve">
+    <value>辅助宝石</value>
+  </data>
   <data name="Text_dfe308f69da2" xml:space="preserve">
     <value>已安装 {0} 个 · {1} 个更新</value>
   </data>
@@ -11948,6 +12083,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e13e67646d95" xml:space="preserve">
     <value>矿石产量</value>
+  </data>
+  <data name="Text_e141f396dbd1" xml:space="preserve">
+    <value>将宝石放入游戏中角色的背包（Waypoint Tools 模组）</value>
   </data>
   <data name="Text_e153a0e8e725" xml:space="preserve">
     <value>缺少 {0} 项。请从各自的下载页面安装，然后重新检查；无需重启 Waypoint。</value>
@@ -12561,6 +12699,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ed077f3d8125" xml:space="preserve">
     <value>打开</value>
   </data>
+  <data name="Text_ed175549bd14" xml:space="preserve">
+    <value>技能宝石可镶嵌一个辅助宝石。它视为仅与此宝石相连的1级辅助，若无法辅助该技能则不起作用。</value>
+  </data>
   <data name="Text_ed1a5a81b812" xml:space="preserve">
     <value>魔法</value>
   </data>
@@ -13173,6 +13314,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f91e879068bc" xml:space="preserve">
     <value>用 robocopy 将你的游戏客户端复制到 Client，然后将 PathOfExile.exe（Steam 版为 PathOfExileSteam.exe）复制为 Game.exe</value>
   </data>
+  <data name="Text_f9309053a53d" xml:space="preserve">
+    <value>制作过程中，宝石会显示在这里。</value>
+  </data>
   <data name="Text_f938c3286fd7" xml:space="preserve">
     <value>清理</value>
   </data>
@@ -13398,6 +13542,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_fc6ff3c71d52" xml:space="preserve">
     <value>调整每次击杀掉落的金币数量倍率。</value>
   </data>
+  <data name="Text_fc71112d04e0" xml:space="preserve">
+    <value>将此辅助镶嵌到宝石上</value>
+  </data>
   <data name="Text_fca91d59bc5a" xml:space="preserve">
     <value>选择你的源码副本以开始。</value>
   </data>
@@ -13421,6 +13568,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fd41af0c5144" xml:space="preserve">
     <value>商人店铺、出售奖励与配方。</value>
+  </data>
+  <data name="Text_fd4bfde0345e" xml:space="preserve">
+    <value>觉醒</value>
   </data>
   <data name="Text_fd4d54ace369" xml:space="preserve">
     <value>物品等级：{0}</value>

@@ -27,6 +27,9 @@
   <data name="Text_005cb5071483" xml:space="preserve">
     <value>Servers ready</value>
   </data>
+  <data name="Text_006a804b4df6" xml:space="preserve">
+    <value>Imbued support: {0}</value>
+  </data>
   <data name="Text_008773e93e28" xml:space="preserve">
     <value>{0} · rate limit reached (resets at {1:t})</value>
   </data>
@@ -371,6 +374,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_06e08ef1bdc8" xml:space="preserve">
     <value>Turned off: {0}</value>
   </data>
+  <data name="Text_06ed7c0b2bb7" xml:space="preserve">
+    <value>Level {0}</value>
+  </data>
   <data name="Text_06f8025705e4" xml:space="preserve">
     <value>Without {0}, this league runs without the rules or content it is named for. Its characters stay as they are, and you can turn it back on.</value>
   </data>
@@ -469,6 +475,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_08de788b0ede" xml:space="preserve">
     <value>Hovered controls</value>
+  </data>
+  <data name="Text_08e4bff6c580" xml:space="preserve">
+    <value>Level: {0} (Max)</value>
   </data>
   <data name="Text_08f0236c1886" xml:space="preserve">
     <value>Choose your Path of Exile {0} folder: a standalone install (PathOfExile.exe and Content.ggpk) or a Steam install (PathOfExileSteam.exe and Bundles2).</value>
@@ -595,6 +604,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0b18588ea170" xml:space="preserve">
     <value>Heirloom milestone rank</value>
+  </data>
+  <data name="Text_0b1921463d11" xml:space="preserve">
+    <value>Skill gems</value>
   </data>
   <data name="Text_0b41f142bb40" xml:space="preserve">
     <value>Optional inclusive maximum area or monster level for natural drops; 0 imposes no upper bound.</value>
@@ -833,6 +845,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0e9b3aa04e8a" xml:space="preserve">
     <value>Mountains</value>
   </data>
+  <data name="Text_0eb8e9311c70" xml:space="preserve">
+    <value>Remove the imbued support</value>
+  </data>
   <data name="Text_0ee67faf52dd" xml:space="preserve">
     <value>Authored anchors only; actual spawns may differ. Scattered monsters are not shown.</value>
   </data>
@@ -1003,6 +1018,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_11d3f9b625c9" xml:space="preserve">
     <value>Ready to capture newly loaded areas.</value>
+  </data>
+  <data name="Text_11d410ad06a9" xml:space="preserve">
+    <value>Search gems</value>
   </data>
   <data name="Text_11d4bf8985f6" xml:space="preserve">
     <value>Worn pets collect selected currency with per-character filters and an immediate pause switch.</value>
@@ -1388,6 +1406,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_19094b4ee12e" xml:space="preserve">
     <value>threads, queued work items</value>
   </data>
+  <data name="Text_1918a584c326" xml:space="preserve">
+    <value>The gem crafter is reset: choose a gem.</value>
+  </data>
   <data name="Text_19376ffd346d" xml:space="preserve">
     <value>Inspect generated maps, tiles, walkability and points of interest.</value>
   </data>
@@ -1619,6 +1640,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_1ce2913deb7b" xml:space="preserve">
     <value>Maximum AoE Pickup Radius (Cells)</value>
+  </data>
+  <data name="Text_1cf093625893" xml:space="preserve">
+    <value>Support gems</value>
   </data>
   <data name="Text_1d00daee5079" xml:space="preserve">
     <value>He says a line when an order is placed or filled.</value>
@@ -2320,6 +2344,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_293d8864e78d" xml:space="preserve">
     <value>Tools for the game itself. Each opens in its own window and works with the character in game through the client control bridge (Python with Frida).</value>
   </data>
+  <data name="Text_294afd143246" xml:space="preserve">
+    <value>{0} gems. Choose one, set its level and quality, then save it or give it to the character in game.</value>
+  </data>
   <data name="Text_294f085ed9d0" xml:space="preserve">
     <value>This copy stays on the LocalExile made for {0}: the newest one needs a {1} client.</value>
   </data>
@@ -2936,6 +2963,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3495e757855a" xml:space="preserve">
     <value>White</value>
   </data>
+  <data name="Text_3497b141b3fe" xml:space="preserve">
+    <value>New gem</value>
+  </data>
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>Missing module: {0}. Restore it before changing this league.</value>
   </data>
@@ -3010,6 +3040,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_35dd8b832082" xml:space="preserve">
     <value>Show Waypoint</value>
+  </data>
+  <data name="Text_35eb5b0d8370" xml:space="preserve">
+    <value>Search saved gems</value>
   </data>
   <data name="Text_35ed5fa746ff" xml:space="preserve">
     <value>Dark colors</value>
@@ -3202,6 +3235,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_39b962416666" xml:space="preserve">
     <value>The Steam download did not finish.</value>
+  </data>
+  <data name="Text_39b9b10e099e" xml:space="preserve">
+    <value>Start over with an empty gem: no gem, the searches cleared. Saved gems stay.</value>
   </data>
   <data name="Text_39c6d90df02e" xml:space="preserve">
     <value>Essences</value>
@@ -4023,6 +4059,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_494d2555d158" xml:space="preserve">
     <value>Waypoint couldn't go back to that version.</value>
   </data>
+  <data name="Text_495ac250acff" xml:space="preserve">
+    <value>STATES</value>
+  </data>
   <data name="Text_4985a64efe69" xml:space="preserve">
     <value>Update LocalExile</value>
   </data>
@@ -4094,6 +4133,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4ac7c0534db1" xml:space="preserve">
     <value>Fracturing Orb</value>
+  </data>
+  <data name="Text_4acf982b71f1" xml:space="preserve">
+    <value>Vaal</value>
   </data>
   <data name="Text_4afea6a9cacf" xml:space="preserve">
     <value>Run setup guide…</value>
@@ -4368,6 +4410,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_50033201e1f5" xml:space="preserve">
     <value>A profile is a folder of LocalExile's game settings: graphics, keys, network mode and saved login, in {0}. The game uses the active one from its next start.</value>
   </data>
+  <data name="Text_50096973f721" xml:space="preserve">
+    <value>All gems</value>
+  </data>
   <data name="Text_5010cae2d615" xml:space="preserve">
     <value>Waypoint downloads the new version and restarts; the servers and the game keep running.</value>
   </data>
@@ -4631,6 +4676,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_5543a365d0d7" xml:space="preserve">
     <value>Each character</value>
+  </data>
+  <data name="Text_5544c63e1a9a" xml:space="preserve">
+    <value>This Gateway does not list gems yet: update LocalExile and build the Gateway again.</value>
   </data>
   <data name="Text_555bbeab2a7c" xml:space="preserve">
     <value>The backups folder {0} can't be used ({1}), so backups go to {2} for now.</value>
@@ -5153,6 +5201,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   <data name="Text_5fd3eedf0f92" xml:space="preserve">
     <value>Waypoint is already managing a checkout. Use Change location in the running window when you are ready. This launch has not changed its checkout or settings.</value>
   </data>
+  <data name="Text_5fd77ace2bed" xml:space="preserve">
+    <value>Skill gem</value>
+  </data>
   <data name="Text_5fdc6c8aaff9" xml:space="preserve">
     <value>Branches ({0})</value>
   </data>
@@ -5191,6 +5242,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   </data>
   <data name="Text_608f1cf89149" xml:space="preserve">
     <value>Login keys</value>
+  </data>
+  <data name="Text_608fa72eae7f" xml:space="preserve">
+    <value>Transfigured</value>
   </data>
   <data name="Text_6090013bebc7" xml:space="preserve">
     <value>No newer release than {0}.</value>
@@ -5410,6 +5464,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   </data>
   <data name="Text_6443a33bc8c7" xml:space="preserve">
     <value>It also deletes the {0:0.#} GB already downloaded.</value>
+  </data>
+  <data name="Text_645450c32a04" xml:space="preserve">
+    <value>Transfigured gem</value>
   </data>
   <data name="Text_646204c2d8fb" xml:space="preserve">
     <value>Your LocalExile folder</value>
@@ -5842,6 +5899,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_6c5d8ab4464e" xml:space="preserve">
     <value>Pickup delay</value>
   </data>
+  <data name="Text_6c6210786cb2" xml:space="preserve">
+    <value>Only skill gems can be imbued: choose a skill gem on the left to add a support.</value>
+  </data>
   <data name="Text_6c6a74a46bee" xml:space="preserve">
     <value>Orb of Unique Siphoning: left out</value>
   </data>
@@ -6051,6 +6111,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_714df70573cc" xml:space="preserve">
     <value>Prepare client</value>
+  </data>
+  <data name="Text_7150a387d2cb" xml:space="preserve">
+    <value>None: add one on the left under Imbued support</value>
   </data>
   <data name="Text_7168faaaea2a" xml:space="preserve">
     <value>Gracefully stop servers for this checkout.</value>
@@ -6375,6 +6438,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_775530099b57" xml:space="preserve">
     <value>LocalExile now uses Path of Exile {0}. When you can, move to it: versions for {1} won't be offered after 3.30 comes out.</value>
+  </data>
+  <data name="Text_776ade5df799" xml:space="preserve">
+    <value>Exceptional gem</value>
   </data>
   <data name="Text_777a88e600e2" xml:space="preserve">
     <value>Requested build</value>
@@ -7591,6 +7657,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8f0d1b30eba5" xml:space="preserve">
     <value>Pet</value>
   </data>
+  <data name="Text_8f19bace1980" xml:space="preserve">
+    <value>Vaal gem</value>
+  </data>
   <data name="Text_8f1ebfba27b1" xml:space="preserve">
     <value>{0:0.#} GB of an unfinished download is kept in this folder.</value>
   </data>
@@ -7835,6 +7904,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_9405f22c1a59" xml:space="preserve">
     <value>Enable Natural World Drops</value>
   </data>
+  <data name="Text_94083c629eb5" xml:space="preserve">
+    <value>Make any gem: level up to 21, quality up to 23%, transfigured, Vaal, Awakened and exceptional gems, imbued supports. Save it or give it to the character in game.</value>
+  </data>
   <data name="Text_9411c675ea29" xml:space="preserve">
     <value>Updating LECE to {0}…</value>
   </data>
@@ -8022,6 +8094,9 @@ Dependencies: {3}
   <data name="Text_96deeebf9888" xml:space="preserve">
     <value>Pickup enabled</value>
   </data>
+  <data name="Text_96fe14674237" xml:space="preserve">
+    <value>Trarthan gems</value>
+  </data>
   <data name="Text_9701a68fede6" xml:space="preserve">
     <value>Search branches and pull requests</value>
   </data>
@@ -8048,6 +8123,9 @@ Dependencies: {3}
   </data>
   <data name="Text_975513c93515" xml:space="preserve">
     <value>Require filter-visible IDs from the Loot Tools client for every merge, including automatic merges and chat commands.</value>
+  </data>
+  <data name="Text_976169d7fc1d" xml:space="preserve">
+    <value>IMBUED SUPPORT</value>
   </data>
   <data name="Text_9773db12d339" xml:space="preserve">
     <value>{0} uncommitted change(s)</value>
@@ -8154,6 +8232,9 @@ Dependencies: {3}
   <data name="Text_9925626dddef" xml:space="preserve">
     <value>Character switching</value>
   </data>
+  <data name="Text_9928a4d9dee4" xml:space="preserve">
+    <value>Keep the gem in the saved list to come back to it</value>
+  </data>
   <data name="Text_992a93455c71" xml:space="preserve">
     <value>fixed</value>
   </data>
@@ -8174,6 +8255,9 @@ Dependencies: {3}
   </data>
   <data name="Text_996ecd9d0bad" xml:space="preserve">
     <value>{0} ({1} mods)</value>
+  </data>
+  <data name="Text_997d60ef7eb4" xml:space="preserve">
+    <value>Start over with an empty gem? The changes to this one are not saved.</value>
   </data>
   <data name="Text_998195e4aaa2" xml:space="preserve">
     <value>Search again</value>
@@ -8608,6 +8692,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a1957387f6b5" xml:space="preserve">
     <value>Auto-Merge Tick Interval (Seconds)</value>
   </data>
+  <data name="Text_a1a5f1d983f3" xml:space="preserve">
+    <value>Gem crafter</value>
+  </data>
   <data name="Text_a1ac9a887b35" xml:space="preserve">
     <value>Verifying ownership of every required listening port.</value>
   </data>
@@ -9019,6 +9106,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>Lines containing this text (case ignored)</value>
   </data>
+  <data name="Text_a8a2c14a3f0a" xml:space="preserve">
+    <value>Search supports</value>
+  </data>
   <data name="Text_a8aefbf4fc38" xml:space="preserve">
     <value>NoLimit: any modifier on any equipment where it does something, by its own weight</value>
   </data>
@@ -9027,6 +9117,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a8e176f580cf" xml:space="preserve">
     <value>Check the account name and password requirements above.</value>
+  </data>
+  <data name="Text_a8f30c691cb7" xml:space="preserve">
+    <value>Imbued support</value>
   </data>
   <data name="Text_a8fb315652f2" xml:space="preserve">
     <value>External converter executable</value>
@@ -9244,6 +9337,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_ad6e2a06e006" xml:space="preserve">
     <value>Starting flag</value>
   </data>
+  <data name="Text_ad8838401c73" xml:space="preserve">
+    <value>No saved gems yet. Make one and press Save.</value>
+  </data>
   <data name="Text_ad8878cc2cd0" xml:space="preserve">
     <value>Passive Loadouts</value>
   </data>
@@ -9261,6 +9357,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_adb91b20d763" xml:space="preserve">
     <value>Chrono statues</value>
+  </data>
+  <data name="Text_adbd597648b9" xml:space="preserve">
+    <value>This Gateway has no gem {0}</value>
   </data>
   <data name="Text_adc68e774dc4" xml:space="preserve">
     <value>External AI control (MCP)</value>
@@ -9446,6 +9545,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_b0ebcb44a8da" xml:space="preserve">
     <value>Settings not saved</value>
+  </data>
+  <data name="Text_b10dfa6226df" xml:space="preserve">
+    <value>{0} (imbued)</value>
   </data>
   <data name="Text_b10fb966d720" xml:space="preserve">
     <value>Volume</value>
@@ -9977,6 +10079,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_baf5d82057e7" xml:space="preserve">
     <value>Orchid</value>
+  </data>
+  <data name="Text_baf9088dd6fb" xml:space="preserve">
+    <value>Choose a gem on the left</value>
   </data>
   <data name="Text_bafcc6962f7f" xml:space="preserve">
     <value>This is a personal display choice. Gameplay and game artwork are unchanged.</value>
@@ -10696,6 +10801,9 @@ Last reported Gateway event. Open Gateway output for details.</value>
   <data name="Text_c8f6940914be" xml:space="preserve">
     <value>Back to {0}</value>
   </data>
+  <data name="Text_c90d84023528" xml:space="preserve">
+    <value>Quality +{0}%</value>
+  </data>
   <data name="Text_c9129025bd3f" xml:space="preserve">
     <value>Sort by</value>
   </data>
@@ -11007,6 +11115,12 @@ Client: {2}</value>
   <data name="Text_cf5c6c0d1737" xml:space="preserve">
     <value>Exiting Waypoint leaves services running.</value>
   </data>
+  <data name="Text_cf6916e991ed" xml:space="preserve">
+    <value>Trarthan gem</value>
+  </data>
+  <data name="Text_cf6d4fe7fb49" xml:space="preserve">
+    <value>Level: {0}</value>
+  </data>
   <data name="Text_cf9138da3097" xml:space="preserve">
     <value>Choose another backups folder first, or the default one, then move Waypoint's data.</value>
   </data>
@@ -11214,6 +11328,9 @@ Client: {2}</value>
   <data name="Text_d3d8d0a92084" xml:space="preserve">
     <value>League settings</value>
   </data>
+  <data name="Text_d3e627cac419" xml:space="preserve">
+    <value>Open gem crafter</value>
+  </data>
   <data name="Text_d3ed59cb8331" xml:space="preserve">
     <value>Uber+ strict</value>
   </data>
@@ -11267,6 +11384,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d4b1ea5708dd" xml:space="preserve">
     <value>Overview</value>
+  </data>
+  <data name="Text_d4bebb69f6b2" xml:space="preserve">
+    <value>Imbued {0} on {1}</value>
   </data>
   <data name="Text_d4c9f823432c" xml:space="preserve">
     <value>-Walkmaps: capture each area's walk map with Frida (GettingStarted step 9)</value>
@@ -11355,8 +11475,14 @@ Client: {2}</value>
   <data name="Text_d6cad96724fa" xml:space="preserve">
     <value>Waypoint cannot move linked files or folders.</value>
   </data>
+  <data name="Text_d6cca755581e" xml:space="preserve">
+    <value>Awakened gem</value>
+  </data>
   <data name="Text_d6d6be81ee89" xml:space="preserve">
     <value>{0} is up to date. Restart servers (or Play) builds it.</value>
+  </data>
+  <data name="Text_d6e21ff7f0cd" xml:space="preserve">
+    <value>Level {0} and quality above {1}% only exist on corrupted gems</value>
   </data>
   <data name="Text_d6e2428f2f31" xml:space="preserve">
     <value>{0} gems</value>
@@ -11430,6 +11556,9 @@ Client: {2}</value>
   <data name="Text_d8161e94c679" xml:space="preserve">
     <value>Source unavailable. Updates paused.</value>
   </data>
+  <data name="Text_d81674b2bdd5" xml:space="preserve">
+    <value>LEVEL</value>
+  </data>
   <data name="Text_d81ab149e977" xml:space="preserve">
     <value>Indigo</value>
   </data>
@@ -11483,6 +11612,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d8d18f1c15b6" xml:space="preserve">
     <value>{0} · {1:N0} of {2:N0} requests remaining (resets at {3:t})</value>
+  </data>
+  <data name="Text_d8d5a6a2f9ed" xml:space="preserve">
+    <value>Exceptional</value>
   </data>
   <data name="Text_d8db81812799" xml:space="preserve">
     <value>Steam does not have that version for this LocalExile. This copy can only be deleted.</value>
@@ -11858,6 +11990,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_dfc29a65920b" xml:space="preserve">
     <value>{0} is larger than 256 KB</value>
   </data>
+  <data name="Text_dfdf1ffadc2b" xml:space="preserve">
+    <value>Support gem</value>
+  </data>
   <data name="Text_dfe308f69da2" xml:space="preserve">
     <value>{0} installed · {1} updates</value>
   </data>
@@ -11948,6 +12083,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e13e67646d95" xml:space="preserve">
     <value>Ore found</value>
+  </data>
+  <data name="Text_e141f396dbd1" xml:space="preserve">
+    <value>Put the gem into the inventory of the character in game (the Waypoint Tools mod)</value>
   </data>
   <data name="Text_e153a0e8e725" xml:space="preserve">
     <value>{0} missing. Install them from their download pages, then check again; there is no need to restart Waypoint.</value>
@@ -12561,6 +12699,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_ed077f3d8125" xml:space="preserve">
     <value>Open</value>
   </data>
+  <data name="Text_ed175549bd14" xml:space="preserve">
+    <value>A skill gem can have one imbued support. It counts as a level 1 support linked only to this gem, and does nothing if it cannot support the skill.</value>
+  </data>
   <data name="Text_ed1a5a81b812" xml:space="preserve">
     <value>Magic</value>
   </data>
@@ -13173,6 +13314,9 @@ Mods at backup: </value>
   <data name="Text_f91e879068bc" xml:space="preserve">
     <value>robocopy your game client to Client, then copy PathOfExile.exe (Steam: PathOfExileSteam.exe) to Game.exe</value>
   </data>
+  <data name="Text_f9309053a53d" xml:space="preserve">
+    <value>The gem shows here as you make it.</value>
+  </data>
   <data name="Text_f938c3286fd7" xml:space="preserve">
     <value>Clean up</value>
   </data>
@@ -13398,6 +13542,9 @@ Mods at backup: </value>
   <data name="Text_fc6ff3c71d52" xml:space="preserve">
     <value>How many times as much gold every kill drops.</value>
   </data>
+  <data name="Text_fc71112d04e0" xml:space="preserve">
+    <value>Imbue this support on the gem</value>
+  </data>
   <data name="Text_fca91d59bc5a" xml:space="preserve">
     <value>Choose your checkout to get started.</value>
   </data>
@@ -13421,6 +13568,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fd41af0c5144" xml:space="preserve">
     <value>Vendor shops, sale rewards and recipes.</value>
+  </data>
+  <data name="Text_fd4bfde0345e" xml:space="preserve">
+    <value>Awakened</value>
   </data>
   <data name="Text_fd4d54ace369" xml:space="preserve">
     <value>Item Level: {0}</value>

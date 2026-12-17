@@ -26,6 +26,9 @@ partial class ToolsTab : UserControl
         UniqueCrafterButton.Content = L.Text("Open unique crafter");
         UniqueCrafterTitle.Text = L.Text("Unique crafter");
         UniqueCrafterText.Text = L.Text("Spawn any unique with a chosen corruption implicit or a Volatile Vaal Orb result. Save it or give it to the character in game.");
+        GemCrafterButton.Content = L.Text("Open gem crafter");
+        GemCrafterTitle.Text = L.Text("Gem crafter");
+        GemCrafterText.Text = L.Text("Make any gem: level up to 21, quality up to 23%, transfigured, Vaal, Awakened and exceptional gems, imbued supports. Save it or give it to the character in game.");
         PobButton.Content = L.Text("Open PoB importer");
         PobTitle.Text = L.Text("Path of Building importer");
         PobText.Text = L.Text("Import a Path of Building 3.29 share code or XML file offline into a character: gear, gems, flasks, passive tree, ascendancy, and tattoos.");
@@ -44,6 +47,7 @@ partial class ToolsTab : UserControl
     Shared _shared = null!;
     ItemCrafterWindow? _crafter;
     UniqueCrafterWindow? _uniqueCrafter;
+    GemCrafterWindow? _gemCrafter;
     PobImportWindow? _pobImporter;
 
     MapViewerWindow? _mapViewer;
@@ -148,6 +152,20 @@ partial class ToolsTab : UserControl
         _uniqueCrafter = new UniqueCrafterWindow(_shared) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
         _uniqueCrafter.Closed += (_, _) => _uniqueCrafter = null;
         _uniqueCrafter.Show();
+    }
+
+    /// <summary>The gem crafter's window, or the one already open brought forward.</summary>
+    void OpenGemCrafter(object? sender, RoutedEventArgs e)
+    {
+        if (_gemCrafter is { IsVisible: true })
+        {
+            if (_gemCrafter.WindowState == WindowState.Minimized) _gemCrafter.WindowState = WindowState.Normal;
+            _gemCrafter.Activate();
+            return;
+        }
+        _gemCrafter = new GemCrafterWindow(_shared) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        _gemCrafter.Closed += (_, _) => _gemCrafter = null;
+        _gemCrafter.Show();
     }
 
     /// <summary>The offline Path of Building 3.29 importer window, or the one already open brought forward.</summary>

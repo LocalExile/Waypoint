@@ -10,6 +10,7 @@ public partial class ToolsTab : UserControl
     Shared _shared = null!;
     ItemCrafterWindow? _crafter;
     UniqueCrafterWindow? _uniqueCrafter;
+    GemCrafterWindow? _gemCrafter;
     PobImportWindow? _pobImporter;
     MapViewerWindow? _mapViewer;
     LabLayoutWindow? _labLayout;
@@ -163,6 +164,27 @@ public partial class ToolsTab : UserControl
         else _uniqueCrafter.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         _uniqueCrafter.Closed += (_, _) => _uniqueCrafter = null;
         _uniqueCrafter.Show();
+    }
+
+    /// <summary>The gem crafter's window, or the one already open brought forward.</summary>
+    void OpenGemCrafter(object sender, RoutedEventArgs e)
+    {
+        if (_gemCrafter is { IsLoaded: true })
+        {
+            if (_gemCrafter.WindowState == WindowState.Minimized) _gemCrafter.WindowState = WindowState.Normal;
+            _gemCrafter.Activate();
+            return;
+        }
+        _gemCrafter = new GemCrafterWindow(_shared);
+        if (Window.GetWindow(this) is { WindowState: WindowState.Normal, IsVisible: true } main)
+        {
+            _gemCrafter.WindowStartupLocation = WindowStartupLocation.Manual;
+            _gemCrafter.Left = main.Left + (main.ActualWidth - _gemCrafter.Width) / 2;
+            _gemCrafter.Top = main.Top + (main.ActualHeight - _gemCrafter.Height) / 2;
+        }
+        else _gemCrafter.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        _gemCrafter.Closed += (_, _) => _gemCrafter = null;
+        _gemCrafter.Show();
     }
 
     /// <summary>The offline Path of Building 3.29 importer window, or the one already open brought forward.</summary>
