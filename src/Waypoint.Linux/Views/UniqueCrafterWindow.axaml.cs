@@ -20,9 +20,6 @@ sealed record UniqueRow(CraftUnique Unique, MaterialIconKind Icon, string Name, 
 /// <summary>A corruption implicit that can be added to the selected unique.</summary>
 sealed record CorruptionRow(CraftMod Mod, string Text, string Detail, double Opacity);
 
-/// <summary>A row of the enchantment box: None (no method, no mod), or one outcome of a method.</summary>
-sealed record EnchantRow(string? Method, CraftMod? Mod, string Text);
-
 /// <summary>A saved unique on the left.</summary>
 sealed record UniqueSavedRow(CraftedItem Item, MaterialIconKind Icon, string Name, string Detail, IBrush Brush);
 
@@ -41,6 +38,10 @@ partial class UniqueCrafterWindow : FormWindow
     List<CraftedItem> _saved = CraftedItems.Load(CraftedItems.UniqueFile);
     string _mode = "none";
     string? _corruptionId;
+    /// <summary>The enchanting method whose outcomes the enchantment list shows.</summary>
+    CraftEnchanting? _enchantMethod;
+    /// <summary>What the enchantment list was filled for: filling it again would scroll it back to the top.</summary>
+    (CrafterLanguage, CraftEnchanting, string)? _enchantShown;
     bool _updating;
     readonly Dictionary<string, ToggleButton> _modeButtons = [];
 
@@ -475,12 +476,13 @@ partial class UniqueCrafterWindow : FormWindow
             if (!QualityTypeBox.Items.OfType<QualityTypeRow>().SequenceEqual(typeRows)) QualityTypeBox.ItemsSource = typeRows;
             QualityTypeBox.SelectedItem = QualityTypeBox.Items.OfType<QualityTypeRow>().FirstOrDefault(r => r.Id == _item.QualityType);
             QualityTypeBox.IsVisible = qualityTypes.Count > 0;
-            IReadOnlyList<(string Method, CraftMod Mod)> enchantings = _catalog?.EnchantingOf(UniqueBase) ?? [];
-            EnchantPanel.IsVisible = enchantings.Count > 0;
-            var enchantRows = EnchantRows(enchantings);
-            if (!EnchantBox.Items.OfType<EnchantRow>().SequenceEqual(enchantRows)) EnchantBox.ItemsSource = enchantRows;
-            var enchant = _item.Mods.FirstOrDefault(m => m.Section == "enchant");
-            EnchantBox.SelectedItem = EnchantBox.Items.OfType<EnchantRow>().FirstOrDefault(r => r.Mod?.Id == enchant?.Id);
+            IReadOnlyList<CraftEnchanting> methods = _catalog?.Enchantings(UniqueBase, _unique) ?? [];
+            EnchantPanel.IsVisible = methods.Count > 0;
+            if (!EnchantMethodBox.Items.OfType<CraftEnchanting>().SequenceEqual(methods)) EnchantMethodBox.ItemsSource = methods;
+            EnchantMethodBox.IsVisible = methods.Count > 1;
+            if (!methods.Contains(_enchantMethod!)) _enchantMethod = methods.FirstOrDefault();
+            EnchantMethodBox.SelectedItem = _enchantMethod;
+            ShowEnchant();
             QualitySlider.Maximum = Math.Max(30, _unique?.MaxQuality ?? 0);
             QualitySlider.Value = _item.Quality;
             QualityBox.Text = _item.Quality.ToString();
@@ -492,24 +494,60 @@ partial class UniqueCrafterWindow : FormWindow
         ShowPreview();
     }
 
-    /// <summary>None, then one row per outcome of each enchanting method: "{Method}: {the mod's line}".</summary>
-    List<EnchantRow> EnchantRows(IReadOnlyList<(string Method, CraftMod Mod)> enchantings)
+    // --- Enchantments ---
+
+    /// <summary>The method's outcomes, filtered by the search: an outcome is added with +, double-click or Enter.</summary>
+    void ShowEnchant()
     {
-        var rows = new List<EnchantRow> { new(null, null, L.Text("None")) };
-        foreach (var (method, mod) in enchantings)
+        if (EnchantList is null) return;
+        if (_display is null || _enchantMethod is null)
         {
-            IReadOnlyList<string> lines = _display?.Lines(mod) ?? [];
-            rows.Add(new(method, mod, $"{method}: {(lines.Count > 0 ? string.Join(" ", lines) : mod.Id)}"));
+            EnchantList.ItemsSource = null;
+            EnchantHint.Text = "";
+            _enchantShown = null;
+            return;
         }
-        return rows;
+        string search = (EnchantSearch.Text ?? "").Trim();
+        if (_enchantShown == (_display, _enchantMethod, search)) return;
+        _enchantShown = (_display, _enchantMethod, search);
+        var rows = _display.EnchantOutcomes(_enchantMethod, search);
+        EnchantList.ItemsSource = rows;
+        EnchantHint.Text = rows.Count == 0 ? L.Text("Nothing matches.") : CrafterLanguage.EnchantHint(rows.Count, _enchantMethod);
     }
 
-    void EnchantChanged(object? sender, SelectionChangedEventArgs e)
+    void EnchantMethodChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_updating || _unique is null || _catalog is null) return;
-        var row = EnchantBox.SelectedItem as EnchantRow;
-        CrafterCatalog.SetEnchantment(_item.Mods, row?.Mod is { } mod ? CrafterCatalog.NewMod(UniqueBase, mod, "enchant") : null);
+        if (_updating || EnchantMethodBox.SelectedItem is not CraftEnchanting method) return;
+        _enchantMethod = method;
+        ShowEnchant();
+    }
+
+    void EnchantSearchChanged(object? sender, TextChangedEventArgs e) => ShowEnchant();
+
+    void AddEnchantClicked(object? sender, RoutedEventArgs e)
+    {
+        if (((Control)sender!).Tag is EnchantOutcome row) AddEnchant(row);
+    }
+
+    void EnchantListDoubleClick(object? sender, TappedEventArgs e)
+    {
+        if (EnchantList.SelectedItem is EnchantOutcome row && (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is null) AddEnchant(row);
+    }
+
+    void EnchantListKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && EnchantList.SelectedItem is EnchantOutcome row) { AddEnchant(row); e.Handled = true; }
+    }
+
+    /// <summary>Adds the outcome through its method: another of the method's kind is replaced, as the method's Max says.</summary>
+    void AddEnchant(EnchantOutcome row)
+    {
+        if (_unique is null || _catalog is null || _enchantMethod is null) return;
+        _catalog.AddEnchantment(_item.Mods, _enchantMethod, row.Passive is { } passive
+            ? new CraftedMod { Id = row.Mod.Id, Section = "enchant", Values = [passive.Value] }
+            : CrafterCatalog.NewMod(UniqueBase, row.Mod, "enchant"));
         ShowItem();
+        Status(L.Text("Added enchantment {0}", row.Text.Replace('\n', ' ')));
     }
 
     void ShowModRows()
@@ -604,7 +642,7 @@ partial class UniqueCrafterWindow : FormWindow
         {
             var remove = IconButton(MaterialIconKind.Close, L.Text("Remove"), () =>
             {
-                if (m.Section == "enchant") _item.Mods.RemoveAll(x => x.Section == "enchant");
+                if (m.Section == "enchant") _item.Mods.Remove(m);
                 else RemoveChosenCorruption();
                 ShowItem();
             });
@@ -731,6 +769,13 @@ partial class UniqueCrafterWindow : FormWindow
                 ShowItem();
             };
             sliders.Children.Add(picker);
+        }
+        // A passive enchantment has no slider and no tier: its stat lines, in secondary text, are all it shows.
+        if (_catalog is not null && _catalog.PassiveOf(_catalog.Enchantings(UniqueBase, _unique), m) is { } enchantPassive)
+        {
+            foreach (string line in _display!.PassiveLines(enchantPassive))
+                sliders.Children.Add(new TextBlock { Text = line, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 6, 0), Foreground = AppTheme.Brush("Shell.TextSecondary") });
+            return card;
         }
         for (int i = 0; i < mod.Stats.Count; i++)
         {

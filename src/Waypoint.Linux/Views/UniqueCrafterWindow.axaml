@@ -213,9 +213,30 @@
 
         <StackPanel x:Name="EnchantPanel" Margin="0,14,0,0" IsVisible="False">
           <TextBlock Classes="crafterHeading" Text="{l:Loc 'ENCHANTMENT'}" />
-          <ComboBox x:Name="EnchantBox" Margin="0,6,0,14" HorizontalAlignment="Stretch" SelectionChanged="EnchantChanged">
-            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" /></DataTemplate></ComboBox.ItemTemplate>
+          <ComboBox x:Name="EnchantMethodBox" Margin="0,6,0,6" HorizontalAlignment="Stretch" IsVisible="False" SelectionChanged="EnchantMethodChanged">
+            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
+          <TextBox x:Name="EnchantSearch" Margin="0,0,0,6" PlaceholderText="{l:Loc 'Search enchantments'}" TextChanged="EnchantSearchChanged">
+            <TextBox.InnerLeftContent><icons:MaterialIcon Kind="Magnify" Width="18" Height="18" Margin="8,0,0,0" /></TextBox.InnerLeftContent>
+          </TextBox>
+          <TextBlock x:Name="EnchantHint" Classes="secondary" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,4" />
+          <ListBox x:Name="EnchantList" Height="180" Margin="0,0,0,14" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   DoubleTapped="EnchantListDoubleClick" KeyDown="EnchantListKeyDown">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel Margin="0,2" Opacity="{Binding Opacity}">
+                  <Button DockPanel.Dock="Right" Classes="icon" Width="28" Height="28" Click="AddEnchantClicked" Tag="{Binding}"
+                          ToolTip.Tip="{l:Loc 'Choose this enchantment'}" AutomationProperties.Name="{l:Loc 'Choose this enchantment'}" VerticalAlignment="Center">
+                    <icons:MaterialIcon Kind="Plus" Width="18" Height="18" />
+                  </Button>
+                  <StackPanel>
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Detail}" Classes="secondary" FontSize="11" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </StackPanel>
 
         <TextBlock Classes="crafterHeading" Text="{l:Loc 'CORRUPTION'}" />

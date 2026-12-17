@@ -41,8 +41,17 @@ sealed record CraftBase(string Id, string Name, string Class, int Width, int Hei
     int Sockets, bool Quality, IReadOnlyList<string> Implicits, IReadOnlyDictionary<string, int> Pools, IReadOnlyList<CraftEnchant> Enchants,
     CraftCluster? Cluster = null, IReadOnlyList<string>? QualityTypes = null, IReadOnlyList<CraftEnchanting>? Enchanting = null);
 
-/// <summary>A method that enchants a base: its name as the server sends it, and the id of the pool of its outcomes.</summary>
-sealed record CraftEnchanting(string Name, int Pool);
+/// <summary>A method that enchants a base: its name as the server sends it, the id of the pool of its outcomes, how many
+/// enchantments an item can have at once from it (Max), and whether its outcomes are passives (Passives, see CraftPassive).</summary>
+sealed record CraftEnchanting(string Name, int Pool, int Max = 1, bool Passives = false);
+
+/// <summary>A passive a passives enchanting method's outcome grants: its value (the mod's value), its name, the oils that
+/// pick it, and its stats (each Min and Max are its one value).</summary>
+sealed record CraftPassive(int Value, string Name, IReadOnlyList<string> Oils, IReadOnlyList<CraftStat> Stats);
+
+/// <summary>A row of an enchanting method's list: its pool's mod (for a passive, the pool's first), the passive it adds (null for a
+/// mod), the text as the game words it, and the detail line (a passive's oils, or the mod's name and id).</summary>
+sealed record EnchantOutcome(CraftMod Mod, CraftPassive? Passive, string Text, string Detail, double Opacity = 1);
 
 /// <summary>A quality type from a catalog "quality" line: what it raises (a catalyst or chisel), the tags of the mods it
 /// raises (none: all of the kinds it raises), and the kinds it raises (implicit, enchant, prefix, suffix, explicit).</summary>
@@ -77,8 +86,10 @@ sealed record UniqueRollOption(string Id, IReadOnlyList<int> Values, IReadOnlyLi
 sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options, bool Repeats = false);
 
 /// <summary>A selectable unique from a catalog "unique" line (a definition or one of its variants).</summary>
+/// <param name="Enchanting">The unique's own enchanting methods; null for the base's (an empty list: none).</param>
 sealed record CraftUnique(string Name, string Base, string Class, int ItemLevel, IReadOnlyList<string> States, int Fractured,
-    bool Volatile, IReadOnlyList<UniqueMod> Mods, IReadOnlyList<UniqueRollPool>? Rolls = null, int MaxQuality = 0);
+    bool Volatile, IReadOnlyList<UniqueMod> Mods, IReadOnlyList<UniqueRollPool>? Rolls = null, int MaxQuality = 0,
+    IReadOnlyList<CraftEnchanting>? Enchanting = null);
 
 /// <summary>
 /// What the item crafter offers, from the Gateway itself (<c>GameServer.Gateway crafter</c>, the server's
@@ -94,6 +105,8 @@ sealed class CrafterCatalog
     public IReadOnlyList<RareWord> Words { get; }
     public IReadOnlyList<CraftUnique> Uniques { get; }
     public IReadOnlyDictionary<string, CraftQuality> Qualities { get; }
+    /// <summary>The passives of the passives enchanting methods, by their value.</summary>
+    public IReadOnlyDictionary<int, CraftPassive> Passives { get; }
     readonly Dictionary<string, StatDescription> _descriptions;
     readonly Dictionary<int, Dictionary<string, int>> _tiers = [];
 
@@ -102,7 +115,8 @@ sealed class CrafterCatalog
 
     CrafterCatalog(Dictionary<string, string> classes, List<CraftBase> bases, Dictionary<string, CraftMod> mods,
         Dictionary<int, IReadOnlyList<CraftMod>> pools, Dictionary<string, StatDescription> descriptions, List<RareWord> words,
-        List<CraftUnique>? uniques = null, IReadOnlyDictionary<string, CraftQuality>? qualities = null)
+        List<CraftUnique>? uniques = null, IReadOnlyDictionary<string, CraftQuality>? qualities = null,
+        IReadOnlyDictionary<int, CraftPassive>? passives = null)
     {
         Classes = classes;
         Bases = bases;
@@ -112,6 +126,7 @@ sealed class CrafterCatalog
         Words = words;
         Uniques = uniques ?? [];
         Qualities = qualities ?? new Dictionary<string, CraftQuality>(StringComparer.Ordinal);
+        Passives = passives ?? new Dictionary<int, CraftPassive>();
     }
 
     static CrafterCatalog? _loaded;
@@ -172,6 +187,7 @@ sealed class CrafterCatalog
         var words = new List<RareWord>();
         var uniques = new List<CraftUnique>();
         var qualities = new Dictionary<string, CraftQuality>(StringComparer.Ordinal);
+        var passives = new Dictionary<int, CraftPassive>();
         foreach (string line in jsonLines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!line.StartsWith('{')) continue;
@@ -206,7 +222,7 @@ sealed class CrafterCatalog
                         e.TryGetProperty("enchants", out var enchants) ? [.. enchants.EnumerateArray().Select(Enchant)] : [],
                         e.TryGetProperty("cluster", out var cluster) ? Cluster(cluster) : null,
                         e.TryGetProperty("qualityTypes", out var qualityTypes) ? [.. qualityTypes.EnumerateArray().Select(q => q.GetString()!)] : null,
-                        e.TryGetProperty("enchanting", out var enchanting) ? [.. enchanting.EnumerateArray().Select(x => new CraftEnchanting(Str(x, "name"), Int(x, "pool")))] : null));
+                        e.TryGetProperty("enchanting", out var enchanting) ? [.. enchanting.EnumerateArray().Select(Enchanting)] : null));
                     break;
                 case "desc":
                     var description = ParseDescription(e);
@@ -214,6 +230,10 @@ sealed class CrafterCatalog
                     break;
                 case "quality":
                     qualities[Str(e, "id")] = new CraftQuality(Str(e, "id"), Str(e, "name"), Str(e, "item"), Strings(e, "tags"), Strings(e, "raises"));
+                    break;
+                case "passive":
+                    passives[Int(e, "value")] = new CraftPassive(Int(e, "value"), Str(e, "name"), Strings(e, "oils"),
+                        [.. e.GetProperty("stats").EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "value"), Int(s, "value")))]);
                     break;
                 case "word":
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));
@@ -230,12 +250,13 @@ sealed class CrafterCatalog
                             m.TryGetProperty("roll", out var roll) && roll.ValueKind == JsonValueKind.Number ? roll.GetInt32() : null))],
                         e.TryGetProperty("rolls", out var rolls) && rolls.ValueKind == JsonValueKind.Array
                             ? [.. rolls.EnumerateArray().Select(ParseRollPool)] : null,
-                        e.TryGetProperty("maxQuality", out var maxQuality) ? maxQuality.GetInt32() : 0));
+                        e.TryGetProperty("maxQuality", out var maxQuality) ? maxQuality.GetInt32() : 0,
+                        e.TryGetProperty("enchanting", out var uniqueEnchanting) ? [.. uniqueEnchanting.EnumerateArray().Select(Enchanting)] : null));
                     break;
             }
         }
         var resolved = poolIds.ToDictionary(p => p.Key, p => (IReadOnlyList<CraftMod>)[.. p.Value.Select(mods.GetValueOrDefault).OfType<CraftMod>()]);
-        return new(classes, bases, mods, resolved, descriptions, words, uniques, qualities);
+        return new(classes, bases, mods, resolved, descriptions, words, uniques, qualities, passives);
     }
 
     static UniqueFoulbornMod ParseFoulbornMod(JsonElement e) => new(Str(e, "id"),
@@ -268,6 +289,10 @@ sealed class CrafterCatalog
     static CraftEnchant Enchant(JsonElement e) => new(Str(e, "id"),
         [.. e.GetProperty("values").EnumerateArray().Select(v => v.GetInt32())],
         e.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : []);
+
+    /// <summary>One of a base's (or a unique's) enchanting methods: {"name", "pool", "max"?, "passives"?}.</summary>
+    static CraftEnchanting Enchanting(JsonElement e) => new(Str(e, "name"), Int(e, "pool"),
+        e.TryGetProperty("max", out var max) && max.ValueKind == JsonValueKind.Number ? max.GetInt32() : 1, Bool(e, "passives", false));
 
     /// <summary>A base's "cluster": {"size", "passives": {"mod", "min", "max"}, "sockets": [{"count", "mod"}],
     /// "themes": [{"value", "name", "tag", "stats": [{"id", "value"}], "pool"}]}.</summary>
@@ -364,15 +389,57 @@ sealed class CrafterCatalog
         return raised;
     }
 
-    /// <summary>Every mod of every enchanting method of the base, in order, with the method's name; empty for null or none.</summary>
-    public IReadOnlyList<(string Method, CraftMod Mod)> EnchantingOf(CraftBase? b) =>
-        [.. (b?.Enchanting ?? []).SelectMany(e => Pools.GetValueOrDefault(e.Pool, []).Select(m => (e.Name, m)))];
+    /// <summary>The passive a passive enchantment of these methods grants (its value is the passive's), or null: not a passive of a
+    /// passives method, or a value the catalog has no passive for.</summary>
+    public CraftPassive? PassiveOf(IReadOnlyList<CraftEnchanting> methods, CraftedMod m) =>
+        m.Section == "enchant" && methods.Any(e => e.Passives && Pools.GetValueOrDefault(e.Pool, []).Any(p => p.Id == m.Id))
+            && m.Values.Count > 0 ? Passives.GetValueOrDefault(m.Values[0]) : null;
 
-    /// <summary>Puts the item's one enchantment in place: every enchant mod is removed, then the new one is appended.</summary>
-    public static void SetEnchantment(List<CraftedMod> mods, CraftedMod? enchantment)
+    /// <summary>The enchanting methods of a base, or of a unique on it (the unique's own list when it has one): none for null.</summary>
+    public IReadOnlyList<CraftEnchanting> Enchantings(CraftBase? b, CraftUnique? u = null) =>
+        u?.Enchanting ?? b?.Enchanting ?? [];
+
+    /// <summary>Adds an enchantment by a method. The item keeps only enchantments of that method's pool; an enchantment of the
+    /// same kind (a passive of the same value, else the same modifier group) is replaced; then the oldest go while the method's
+    /// Max is reached. A passive's enchantments are renumbered so the i-th has the pool's i-th mod. Other mods stay as they are.</summary>
+    public void AddEnchantment(List<CraftedMod> mods, CraftEnchanting method, CraftedMod mod)
     {
-        mods.RemoveAll(m => m.Section == "enchant");
-        if (enchantment is not null) mods.Add(enchantment);
+        var pool = Pools.GetValueOrDefault(method.Pool, []);
+        var inPool = pool.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        mods.RemoveAll(m => m.Section == "enchant" && !inPool.Contains(m.Id));
+        var added = Mods.GetValueOrDefault(mod.Id);
+        mods.RemoveAll(m => m.Section == "enchant" && SameKind(m, mod, method, added));
+        while (mods.Count(m => m.Section == "enchant") >= Math.Max(1, method.Max))
+            mods.Remove(mods.First(m => m.Section == "enchant"));
+        mods.Add(new CraftedMod { Id = mod.Id, Section = "enchant", Values = [.. mod.Values] });
+        if (method.Passives)
+        {
+            int i = 0;
+            foreach (var enchant in mods.Where(m => m.Section == "enchant"))
+                if (i < pool.Count) enchant.Id = pool[i++].Id;
+        }
+    }
+
+    /// <summary>Whether an enchantment is the same as the one being added: a passive of the same value, else the same group.</summary>
+    bool SameKind(CraftedMod existing, CraftedMod added, CraftEnchanting method, CraftMod? addedMod)
+    {
+        if (method.Passives) return existing.Values.FirstOrDefault() == added.Values.FirstOrDefault();
+        var group = Mods.GetValueOrDefault(existing.Id)?.Group;
+        return group is not null && addedMod is not null ? group == addedMod.Group : existing.Id == added.Id;
+    }
+
+    /// <summary>The enchantments of a base's methods (and of a unique's) an item keeps when it changes to them: those of a pool
+    /// of the new base's methods, all of them only when one method has them all and they fit its Max, else none.</summary>
+    public List<CraftedMod> KeptEnchantments(CraftBase b, IEnumerable<CraftedMod> mods, CraftUnique? u = null)
+    {
+        var enchants = mods.Where(m => m.Section == "enchant").ToList();
+        if (enchants.Count == 0) return [];
+        foreach (var method in Enchantings(b, u))
+        {
+            var ids = Pools.GetValueOrDefault(method.Pool, []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+            if (enchants.All(e => ids.Contains(e.Id)) && enchants.Count <= Math.Max(1, method.Max)) return enchants;
+        }
+        return [];
     }
 
     /// <summary>The mods a new item of the base has: its enchantments with the base's values (a cluster jewel adds no
@@ -422,7 +489,14 @@ sealed class CrafterCatalog
         [.. Pools.GetValueOrDefault(pool, []).Where(m => m.Group == mod.Group).OrderByDescending(m => m.Level)];
 
     /// <summary>The lines the game shows for a mod: with these values, or its roll ranges ("(71-85) to maximum Life").</summary>
-    public IReadOnlyList<string> Lines(CraftMod mod, IReadOnlyList<int>? values = null) => ModText.Lines(mod, Description, values);
+    public IReadOnlyList<string> Lines(CraftMod mod, IReadOnlyList<int>? values = null) => ModText.Lines(mod, Description, values, PassiveName);
+
+    /// <summary>The name of the passive a passive mod's value is, or null when the catalog has no such passive.</summary>
+    public string? PassiveName(int value) => Passives.GetValueOrDefault(value) is { } passive ? passive.Name : null;
+
+    /// <summary>A passive's stat lines, worded as the game words them ("12% increased Fire Damage"), without "Allocates".</summary>
+    public IReadOnlyList<string> PassiveLines(CraftPassive passive) =>
+        [.. ModText.Lines(new CraftMod("", "", 0, 0, 0, [], [], passive.Stats), Description, null)];
 }
 
 /// <summary>
@@ -432,7 +506,8 @@ sealed class CrafterCatalog
 /// </summary>
 static class ModText
 {
-    public static IReadOnlyList<string> Lines(CraftMod mod, Func<string, StatDescription?> describe, IReadOnlyList<int>? values)
+    public static IReadOnlyList<string> Lines(CraftMod mod, Func<string, StatDescription?> describe, IReadOnlyList<int>? values,
+        Func<int, string?>? passive = null)
     {
         var lines = new List<string>();
         var done = new HashSet<StatDescription>(ReferenceEqualityComparer.Instance);
@@ -445,7 +520,7 @@ static class ModText
                 if (i < 0) return (0, 0);
                 return values is null ? (mod.Stats[i].Min, mod.Stats[i].Max) : (i < values.Count ? (values[i], values[i]) : (mod.Stats[i].Min, mod.Stats[i].Max));
             }).ToArray();
-            if (Format(d, ranges) is { Length: > 0 } line) lines.AddRange(line.Split('\n'));
+            if (Format(d, ranges, passive) is { Length: > 0 } line) lines.AddRange(line.Split('\n'));
         }
         return lines;
     }
@@ -460,7 +535,7 @@ static class ModText
 
     /// <summary>The line for these values (min and max of each stat, the same for a rolled mod), or null when no variant
     /// applies (a value of 0 for a description that only words other values).</summary>
-    internal static string? Format(StatDescription d, IReadOnlyList<(int Min, int Max)> ranges)
+    internal static string? Format(StatDescription d, IReadOnlyList<(int Min, int Max)> ranges, Func<int, string?>? passive = null)
     {
         var variant = d.Variants.FirstOrDefault(v => Matches(v, ranges.Select(r => r.Max).ToList()))
             ?? d.Variants.FirstOrDefault(v => Matches(v, ranges.Select(r => r.Min).ToList()));
@@ -474,6 +549,9 @@ static class ModText
         {
             int index = m.Groups[1].Length > 0 ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : next++;
             if (index >= ranges.Count) return m.Value;
+            // A passive's value is the passive's name ("Allocates Twin Terrors"), or the number when the catalog has no such passive.
+            if (variant.Handlers.Any(h => h.Stat == index + 1 && h.Name == "passive_hash"))
+                return passive?.Invoke(ranges[index].Min) ?? ranges[index].Min.ToString(CultureInfo.InvariantCulture);
             bool plus = m.Groups[2].Value.StartsWith('+');
             var handlers = variant.Handlers.Where(h => h.Stat == index + 1).Select(h => h.Name).ToList();
             var (min, max) = ranges[index];

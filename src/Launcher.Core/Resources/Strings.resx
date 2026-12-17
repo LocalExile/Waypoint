@@ -1388,6 +1388,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_19376ffd346d" xml:space="preserve">
     <value>Inspect generated maps, tiles, walkability and points of interest.</value>
   </data>
+  <data name="Text_19403fddb8d9" xml:space="preserve">
+    <value>{0} Oil</value>
+  </data>
   <data name="Text_19425c82f698" xml:space="preserve">
     <value>Automatically pick up dropped Filled Coffins within radius around your character directly into the Coffin Locker.</value>
   </data>
@@ -2929,6 +2932,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>Missing module: {0}. Restore it before changing this league.</value>
+  </data>
+  <data name="Text_3498e2fc069d" xml:space="preserve">
+    <value>{0} shown. The item can have one at a time; another replaces it.</value>
   </data>
   <data name="Text_349999ba0325" xml:space="preserve">
     <value>Not offered: hidden, ended, unloaded or unreachable through valid mode links. Inspect this definition before showing it.</value>
@@ -6793,6 +6799,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Search branch names, PR titles, authors or commit hashes</value>
   </data>
+  <data name="Text_7fdb817b3bdf" xml:space="preserve">
+    <value>Choose this enchantment</value>
+  </data>
   <data name="Text_7fe8f088bca8" xml:space="preserve">
     <value>Validating existing files · {0}</value>
   </data>
@@ -7952,6 +7961,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_962ebe576545" xml:space="preserve">
     <value>First local account</value>
   </data>
+  <data name="Text_962f33520f13" xml:space="preserve">
+    <value>{0} shown. The item can have {1} at once; another replaces the oldest.</value>
+  </data>
   <data name="Text_96390d79e507" xml:space="preserve">
     <value>RARITY</value>
   </data>
@@ -8580,6 +8592,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a0f27c9b01f2" xml:space="preserve">
     <value>Leave a field empty to use the default.</value>
+  </data>
+  <data name="Text_a100ab07133a" xml:space="preserve">
+    <value>Added enchantment {0}</value>
   </data>
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>Get Python</value>
@@ -10253,6 +10268,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_c057cbc9d604" xml:space="preserve">
     <value>An older version of LocalExile's source, which doesn't update. Its characters are its own.</value>
+  </data>
+  <data name="Text_c05dcf989e17" xml:space="preserve">
+    <value>Search enchantments</value>
   </data>
   <data name="Text_c06ebfe76d4a" xml:space="preserve">
     <value>Keep the exact integer stat values stolen from the source item when imbuing the target item.</value>
