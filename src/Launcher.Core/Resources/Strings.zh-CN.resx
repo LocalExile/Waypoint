@@ -3888,9 +3888,6 @@
   <data name="Text_4700b9ee6a2f" xml:space="preserve">
     <value>使用色轮、滑块上的方向键或精确的十六进制颜色值。Escape 取消此次颜色更改。</value>
   </data>
-  <data name="Text_4709a224b4c0" xml:space="preserve">
-    <value>物品制作器不制作附魔</value>
-  </data>
   <data name="Text_473c0bd78c0b" xml:space="preserve">
     <value>链接到游戏文件夹</value>
   </data>

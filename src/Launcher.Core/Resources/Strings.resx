@@ -3888,9 +3888,6 @@ This checkout has modified tracked files.</value>
   <data name="Text_4700b9ee6a2f" xml:space="preserve">
     <value>Use the wheel, the arrow keys on a slider, or an exact hex color. Escape cancels this color change.</value>
   </data>
-  <data name="Text_4709a224b4c0" xml:space="preserve">
-    <value>The crafter makes no enchantments</value>
-  </data>
   <data name="Text_473c0bd78c0b" xml:space="preserve">
     <value>linked to a game folder</value>
   </data>

@@ -12,7 +12,8 @@ public class CrafterCatalogTests
         {"type":"mod","id":"IncreasedLife6","name":"Robust","generation":1,"domain":1,"level":36,"families":[0],"tags":["life"],"stats":[{"id":"base_maximum_life","min":80,"max":99}]}
         {"type":"mod","id":"IncreasedLife7","name":"Virile","generation":1,"domain":1,"level":44,"families":[0],"tags":["life"],"stats":[{"id":"base_maximum_life","min":100,"max":114}]}
         {"type":"mod","id":"ReducedMana1","name":"","generation":2,"domain":1,"level":1,"families":[1],"tags":[],"stats":[{"id":"mana_+%","min":-20,"max":-10},{"id":"mana_regeneration_rate_per_minute","min":60,"max":90}]}
-        {"type":"base","id":"Metadata/Items/Rings/Ring1","name":"Iron Ring","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0}
+        {"type":"base","id":"Metadata/Items/Rings/Ring1","name":"Iron Ring","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"qualityTypes":["Resist"]}
+        {"type":"quality","id":"Resist","name":"Quality (Resistance Modifiers)","item":"Resistance Catalyst","tags":[],"raises":["prefix","suffix","explicit"]}
         {"type":"desc","stats":["base_maximum_life"],"variants":[{"when":["#"],"text":"{0:+d} to maximum Life","handlers":[]}]}
         {"type":"desc","stats":["mana_+%"],"variants":[{"when":["1|#"],"text":"{0}% increased maximum Mana","handlers":[]},{"when":["#|-1"],"text":"{0}% reduced maximum Mana","handlers":[["negate",1]]}]}
         {"type":"desc","stats":["mana_regeneration_rate_per_minute"],"variants":[{"when":["!0"],"text":"Regenerate {0} Mana per second","handlers":[["per_minute_to_per_second",1]]}]}
@@ -278,6 +279,100 @@ public class CrafterCatalogTests
         Assert.Empty(ring.Enchants);
         Assert.Null(ring.Cluster);
         Assert.Empty(CrafterCatalog.Parse(Lines).NewMods(ring));
+    }
+
+    // An amulet with a passives method (its pool 3 holds the passives' mods) and the ring's quality type; a passive is
+    // "Allocates" and its name.
+    const string AmuletLines = """
+        {"type":"class","id":"Amulet","name":"Amulets"}
+        {"type":"pool","id":3,"mods":["PassiveHash1","PassiveHash2"]}
+        {"type":"pool","id":4,"mods":["IncreasedLife7"]}
+        {"type":"mod","id":"PassiveHash1","name":"","generation":1,"domain":1,"level":1,"families":[5],"tags":[],"stats":[{"id":"passive_hash","min":1,"max":300000}]}
+        {"type":"mod","id":"PassiveHash2","name":"","generation":1,"domain":1,"level":1,"families":[6],"tags":[],"stats":[{"id":"passive_hash","min":1,"max":300000}]}
+        {"type":"passive","value":31337,"name":"Twin Terrors","oils":[],"stats":[]}
+        {"type":"passive","value":4242,"name":"Iron Will","oils":[],"stats":[]}
+        {"type":"base","id":"Metadata/Items/Amulets/Amulet1","name":"Iron Amulet","class":"Amulet","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":true,"implicits":[],"pool":4,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Instilling Orb","pool":3,"max":2,"passives":true}],"qualityTypes":["Resist"]}
+        {"type":"desc","stats":["passive_hash"],"variants":[{"when":["#"],"text":"Allocates {0}","handlers":[["passive_hash",1]]}]}
+        """;
+
+    [Fact]
+    public void A_Path_of_Building_enchantment_and_catalyst_are_read()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        // The catalyst's quality is kept whatever order its lines come in: "Quality: 0" after CatalystQuality does not reset it.
+        var read = ItemImport.Read("""
+            Rarity: MAGIC
+            Iron Amulet
+            Catalyst: Resistance
+            CatalystQuality: 20
+            Quality: 0
+            Implicits: 0
+            {enchant}Allocates Twin Terrors
+            +107 to maximum Life
+            """, catalog);
+        Assert.Equal(("Resist", 20), (read.Item.QualityType, read.Item.Quality));
+        Assert.Equal([("PassiveHash1", "enchant"), ("IncreasedLife7", "explicit")], read.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Equal([[31337], [107]], read.Item.Mods.Select(m => m.Values));
+        Assert.Empty(read.Unmatched);
+    }
+
+    [Fact]
+    public void A_game_copy_reads_its_quality_type_and_the_values_it_raised()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        // Plain Ctrl+C: the 100 roll shows raised by 20%.
+        var plain = ItemImport.Read("""
+            Item Class: Rings
+            Rarity: Rare
+            Sol Hold
+            Iron Ring
+            --------
+            Item Level: 84
+            Quality (Resistance Modifiers): +20% (augmented)
+            --------
+            +120 to maximum Life
+            """, catalog);
+        Assert.Equal(("Resist", 20), (plain.Item.QualityType, plain.Item.Quality));
+        Assert.Equal(["IncreasedLife7"], plain.Item.Mods.Select(m => m.Id));
+        Assert.Equal([100], plain.Item.Mods[0].Values);
+        Assert.Equal(ImportStatus.Used, plain.Lines.Single(l => l.Text.StartsWith("Quality", StringComparison.Ordinal)).Status);
+
+        // Ctrl+Alt+C: the numbers are the roll's, before the catalyst, and keep it.
+        var detailed = ItemImport.Read("""
+            Item Class: Rings
+            Rarity: Rare
+            Sol Hold
+            Iron Ring
+            --------
+            Item Level: 84
+            Quality (Resistance Modifiers): +20% (augmented)
+            --------
+            { Prefix Modifier "Virile" (Tier: 1) — Life }
+            +100(100-114) to maximum Life
+            """, catalog);
+        Assert.Equal(["IncreasedLife7"], detailed.Item.Mods.Select(m => m.Id));
+        Assert.Equal([100], detailed.Item.Mods[0].Values);
+        Assert.Equal(20, detailed.Item.Quality);
+    }
+
+    [Fact]
+    public void A_game_copy_reads_enchantments_and_leaves_out_the_ones_nothing_words()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        var read = ItemImport.Read("""
+            Item Class: Amulets
+            Rarity: Magic
+            Iron Amulet
+            --------
+            Item Level: 84
+            --------
+            Allocates Twin Terrors (enchant)
+            +107 to maximum Life (enchant)
+            Allocates Nothing Here (enchant)
+            """, catalog);
+        Assert.Equal([("PassiveHash1", "enchant"), ("IncreasedLife7", "enchant")], read.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Equal([[31337], [107]], read.Item.Mods.Select(m => m.Values));
+        Assert.Equal(["Allocates Nothing Here (enchant)"], read.Unmatched.Select(l => l.Text.Trim()));
     }
 
     [Fact]

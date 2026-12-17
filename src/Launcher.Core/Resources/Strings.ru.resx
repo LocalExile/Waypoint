@@ -3888,9 +3888,6 @@
   <data name="Text_4700b9ee6a2f" xml:space="preserve">
     <value>Используйте круг, клавиши со стрелками на ползунке или точный HEX-код. Escape отменяет это изменение цвета.</value>
   </data>
-  <data name="Text_4709a224b4c0" xml:space="preserve">
-    <value>Конструктор не делает зачарования</value>
-  </data>
   <data name="Text_473c0bd78c0b" xml:space="preserve">
     <value>ссылка на папку игры</value>
   </data>
