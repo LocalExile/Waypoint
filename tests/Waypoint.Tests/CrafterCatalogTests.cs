@@ -377,6 +377,36 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_base_with_enchanting_methods_lists_their_outcomes_in_order()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + """
+            {"type":"pool","id":5,"mods":["IncreasedLife6"]}
+            {"type":"pool","id":6,"mods":["ReducedMana1","IncreasedLife7"]}
+            {"type":"base","id":"Metadata/Items/Flasks/Flask1","name":"Diamond Flask","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Instilling Orb","pool":5},{"name":"Enkindling Orb","pool":6}]}
+            """);
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        Assert.Equal([new CraftEnchanting("Instilling Orb", 5), new CraftEnchanting("Enkindling Orb", 6)], flask.Enchanting);
+        Assert.Equal([("Instilling Orb", "IncreasedLife6"), ("Enkindling Orb", "ReducedMana1"), ("Enkindling Orb", "IncreasedLife7")],
+            catalog.EnchantingOf(flask).Select(e => (e.Method, e.Mod.Id)));
+        Assert.Empty(catalog.EnchantingOf(catalog.Bases.Single(b => b.Id == "Metadata/Items/Rings/Ring1")));
+        Assert.Empty(catalog.EnchantingOf(null));
+    }
+
+    [Fact]
+    public void Setting_an_enchantment_replaces_the_one_the_item_has_and_null_removes_it()
+    {
+        var mods = new List<CraftedMod>
+        {
+            new() { Id = "IncreasedLife6", Section = "explicit", Values = [90] },
+            new() { Id = "IncreasedLife7", Section = "enchant", Values = [1] },
+        };
+        CrafterCatalog.SetEnchantment(mods, new CraftedMod { Id = "ReducedMana1", Section = "enchant", Values = [-15, 75] });
+        Assert.Equal(["IncreasedLife6", "ReducedMana1"], mods.Select(m => m.Id));
+        CrafterCatalog.SetEnchantment(mods, null);
+        Assert.Equal(["IncreasedLife6"], mods.Select(m => m.Id));
+    }
+
+    [Fact]
     public void A_line_break_in_a_description_makes_two_lines()
     {
         var description = new StatDescription(["charges"], [new DescriptionVariant(["#"], @"Used {0} times\nDoes not Queue", [])]);

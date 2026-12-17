@@ -211,6 +211,13 @@
           </StackPanel>
         </Grid>
 
+        <StackPanel x:Name="EnchantPanel" Margin="0,14,0,0" IsVisible="False">
+          <TextBlock Classes="crafterHeading" Text="{l:Loc 'ENCHANTMENT'}" />
+          <ComboBox x:Name="EnchantBox" Margin="0,6,0,14" HorizontalAlignment="Stretch" SelectionChanged="EnchantChanged">
+            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+
         <TextBlock Classes="crafterHeading" Text="{l:Loc 'CORRUPTION'}" />
         <WrapPanel x:Name="ModeButtons" />
         <StackPanel x:Name="VolatilePanel" IsVisible="False">

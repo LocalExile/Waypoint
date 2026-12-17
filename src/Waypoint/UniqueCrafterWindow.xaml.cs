@@ -15,6 +15,9 @@ sealed record UniqueRow(CraftUnique Unique, PackIconKind Icon, string Name, stri
 /// <summary>A corruption implicit that can be added to the selected unique.</summary>
 sealed record CorruptionRow(CraftMod Mod, string Text, string Detail, double Opacity);
 
+/// <summary>A row of the enchantment box: None (no method, no mod), or one outcome of a method.</summary>
+sealed record EnchantRow(string? Method, CraftMod? Mod, string Text);
+
 /// <summary>A saved unique on the left.</summary>
 sealed record UniqueSavedRow(CraftedItem Item, PackIconKind Icon, string Name, string Detail, Brush Brush);
 
@@ -198,8 +201,7 @@ public partial class UniqueCrafterWindow : FormWindow
     }
 
     static string? FindChosenCorruption(CraftUnique unique, CraftedItem item) =>
-        item.Mods.Count > unique.Mods.Count && item.Mods[unique.Mods.Count] is { Section: "implicit" } mod && mod.Id.Length > 0
-            ? mod.Id : null;
+        item.Mods.Skip(unique.Mods.Count).FirstOrDefault(m => m.Section == "implicit") is { Id.Length: > 0 } mod ? mod.Id : null;
 
     // --- Corruption implicits ---
 
@@ -271,9 +273,10 @@ public partial class UniqueCrafterWindow : FormWindow
 
     void RemoveChosenCorruption()
     {
+        // After the unique's own mods; an enchantment may sit before it.
         if (_unique is not null && _item.Mods.Count > _unique.Mods.Count
-            && _item.Mods[_unique.Mods.Count].Section == "implicit")
-            _item.Mods.RemoveAt(_unique.Mods.Count);
+            && _item.Mods.FindIndex(_unique.Mods.Count, m => m.Section == "implicit") is var at and >= 0)
+            _item.Mods.RemoveAt(at);
         _corruptionId = null;
     }
 
@@ -465,6 +468,12 @@ public partial class UniqueCrafterWindow : FormWindow
             if (!QualityTypeBox.Items.OfType<QualityTypeRow>().SequenceEqual(typeRows)) QualityTypeBox.ItemsSource = typeRows;
             QualityTypeBox.SelectedItem = QualityTypeBox.Items.OfType<QualityTypeRow>().FirstOrDefault(r => r.Id == _item.QualityType);
             QualityTypeBox.Visibility = qualityTypes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            IReadOnlyList<(string Method, CraftMod Mod)> enchantings = _catalog?.EnchantingOf(UniqueBase) ?? [];
+            EnchantPanel.Visibility = enchantings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var enchantRows = EnchantRows(enchantings);
+            if (!EnchantBox.Items.OfType<EnchantRow>().SequenceEqual(enchantRows)) EnchantBox.ItemsSource = enchantRows;
+            var enchant = _item.Mods.FirstOrDefault(m => m.Section == "enchant");
+            EnchantBox.SelectedItem = EnchantBox.Items.OfType<EnchantRow>().FirstOrDefault(r => r.Mod?.Id == enchant?.Id);
             QualitySlider.Maximum = Math.Max(30, _unique?.MaxQuality ?? 0);
             QualitySlider.Value = _item.Quality;
             QualityBox.Text = _item.Quality.ToString();
@@ -474,6 +483,26 @@ public partial class UniqueCrafterWindow : FormWindow
         }
         finally { _updating = false; }
         ShowPreview();
+    }
+
+    /// <summary>None, then one row per outcome of each enchanting method: "{Method}: {the mod's line}".</summary>
+    List<EnchantRow> EnchantRows(IReadOnlyList<(string Method, CraftMod Mod)> enchantings)
+    {
+        var rows = new List<EnchantRow> { new(null, null, L.Text("None")) };
+        foreach (var (method, mod) in enchantings)
+        {
+            IReadOnlyList<string> lines = _display?.Lines(mod) ?? [];
+            rows.Add(new(method, mod, $"{method}: {(lines.Count > 0 ? string.Join(" ", lines) : mod.Id)}"));
+        }
+        return rows;
+    }
+
+    void EnchantChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || _unique is null || _catalog is null) return;
+        var row = EnchantBox.SelectedItem as EnchantRow;
+        CrafterCatalog.SetEnchantment(_item.Mods, row?.Mod is { } mod ? CrafterCatalog.NewMod(UniqueBase, mod, "enchant") : null);
+        ShowItem();
     }
 
     void ShowModRows()
@@ -564,9 +593,14 @@ public partial class UniqueCrafterWindow : FormWindow
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         DockPanel.SetDock(head, Dock.Top);
         body.Children.Add(head);
-        if (_unique is not null && slotIndex >= _unique.Mods.Count && m.Section == "implicit" && m.Id == _corruptionId)
+        if (_unique is not null && slotIndex >= _unique.Mods.Count && (m.Section == "implicit" && m.Id == _corruptionId || m.Section == "enchant"))
         {
-            var remove = IconButton(PackIconKind.Close, L.Text("Remove"), () => { RemoveChosenCorruption(); ShowItem(); });
+            var remove = IconButton(PackIconKind.Close, L.Text("Remove"), () =>
+            {
+                if (m.Section == "enchant") _item.Mods.RemoveAll(x => x.Section == "enchant");
+                else RemoveChosenCorruption();
+                ShowItem();
+            });
             DockPanel.SetDock(remove, Dock.Right);
             head.Children.Add(remove);
         }

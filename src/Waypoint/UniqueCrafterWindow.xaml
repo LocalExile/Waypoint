@@ -224,6 +224,11 @@
                     </StackPanel>
                 </Grid>
 
+                <StackPanel x:Name="EnchantPanel" Margin="0,14,0,0" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'ENCHANTMENT'}" />
+                    <ComboBox x:Name="EnchantBox" Margin="0,6,0,14" DisplayMemberPath="Text" SelectionChanged="EnchantChanged" />
+                </StackPanel>
+
                 <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'CORRUPTION'}" />
                 <WrapPanel x:Name="ModeButtons" />
                 <StackPanel x:Name="VolatilePanel" Visibility="Collapsed">

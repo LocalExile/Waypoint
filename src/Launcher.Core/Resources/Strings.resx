@@ -9010,6 +9010,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a86bfd7816e2" xml:space="preserve">
     <value>Upstream live.ps1</value>
   </data>
+  <data name="Text_a88a044b4d1f" xml:space="preserve">
+    <value>ENCHANTMENT</value>
+  </data>
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>Lines containing this text (case ignored)</value>
   </data>

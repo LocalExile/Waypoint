@@ -332,7 +332,8 @@ public partial class ItemCrafterWindow : FormWindow
         if (_catalog is null) return;
         // What the new base can have, with the theme a new item of it starts with.
         var start = _catalog.NewMods(b);
-        var kept = _item.Mods.Where(m => m.Section == "explicit" && b.Pools.Keys.Any(k => _catalog.Pool(b, k, start).Any(p => p.Id == m.Id))).ToList();
+        var kept = _item.Mods.Where(m => m.Section == "explicit" && b.Pools.Keys.Any(k => _catalog.Pool(b, k, start).Any(p => p.Id == m.Id)))
+            .Concat(_item.Mods.Where(m => m.Section == "enchant" && _catalog.EnchantingOf(b).Any(e => e.Mod.Id == m.Id)).Take(1)).ToList();
         _base = b;
         _item.Base = b.Id;
         _item.Mods = [.. start, .. kept];
@@ -348,13 +349,16 @@ public partial class ItemCrafterWindow : FormWindow
     // --- The modifiers to add ---
 
     /// <summary>A kind in the picker: a pool of the base, the list its mods go into, and which of them.</summary>
-    sealed record ModKindChoice(string Label, string Pool, string Section, Func<CraftMod, bool> Filter)
+    sealed record ModKindChoice(string Label, string Pool, string Section, Func<CraftMod, bool> Filter, int PoolId = -1)
     {
         public override string ToString() => Label;
     }
 
     /// <summary>The kind that lists the base's own enchantments: not one of its pools.</summary>
     const string BaseEnchants = "enchants";
+
+    /// <summary>The kind of one of the base's enchanting methods: its pool's outcomes, whose pool id is the kind's.</summary>
+    const string EnchantingPool = "enchanting";
 
     void ShowModKinds()
     {
@@ -371,6 +375,9 @@ public partial class ItemCrafterWindow : FormWindow
                 kinds.Add(new(L.Text("{0} modifiers", StateName(influence)), influence, "explicit", _ => true));
         // What a new item of the base has in its enchant list (a cluster jewel's passives), to put one back.
         if (_base?.Enchants.Count > 0) kinds.Add(new(L.Text("Enchantments"), BaseEnchants, "enchant", _ => true));
+        // One kind per enchanting method (Instilling Orb, Enkindling Orb …): a single enchantment on the item at a time.
+        foreach (var method in _base?.Enchanting ?? Array.Empty<CraftEnchanting>())
+            kinds.Add(new(method.Name, EnchantingPool, "enchant", _ => true, method.Pool));
         kinds.Add(new(L.Text("Corruption implicits"), "corrupted", "implicit", _ => true));
         kinds.Add(new(L.Text("Eldritch implicits"), "eldritch", "implicit", _ => true));
         kinds.Add(new(L.Text("Any modifier (no rules)"), "", "explicit", _ => true));
@@ -396,6 +403,7 @@ public partial class ItemCrafterWindow : FormWindow
         IEnumerable<(CraftMod Mod, int Pool)> mods = kind.Pool.Length == 0
             ? _catalog.Mods.Values.Select(m => (m, -1))
             : kind.Pool == BaseEnchants ? _base.Enchants.Select(e => _catalog.Mods.GetValueOrDefault(e.Id)).OfType<CraftMod>().Select(m => (m, -1))
+            : kind.Pool == EnchantingPool ? (_catalog.Pools.GetValueOrDefault(kind.PoolId) ?? Array.Empty<CraftMod>()).Select(m => (m, kind.PoolId))
             : _catalog.PoolId(_base, kind.Pool, _item.Mods) is var pool && _catalog.Pools.TryGetValue(pool, out var listed) ? listed.Where(kind.Filter).Select(m => (m, pool)) : [];
         var rows = new List<ModRow>();
         foreach (var group in mods.GroupBy(p => p.Mod.Group))
@@ -443,7 +451,10 @@ public partial class ItemCrafterWindow : FormWindow
 
     void AddMod(ModRow row)
     {
-        _item.Mods.Add(NewMod(row.Mod, row.Section));
+        // An item has one enchantment: the one of any enchanting method replaces the one it has.
+        if (row.Section == "enchant" && _catalog is not null && _catalog.EnchantingOf(_base).Count > 0)
+            CrafterCatalog.SetEnchantment(_item.Mods, NewMod(row.Mod, row.Section));
+        else _item.Mods.Add(NewMod(row.Mod, row.Section));
         ShowItem();
         Status(L.Text("Added {0}", row.Text.Replace('\n', ' ')));
     }

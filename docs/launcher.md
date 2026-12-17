@@ -1654,6 +1654,8 @@ write and gives it to the character in game.
   without rules. Each shows its tier (T1 the best),
   its range as the game words it, its affix name and the item level it needs; **Best tier only** keeps the best tier for
   the item level of each group, **Above item level** also lists those that need more. Double-click, Enter or **+** adds one.
+  A base an orb can enchant (a flask's Instilling or Enkindling Orb) has a kind per method with its outcomes; an item
+  has one enchantment at a time, so a new one replaces the old.
 - The item (middle): rarity, item level, quality, sockets as `/sockets` takes them (shown as coloured, linked circles;
   empty for what a new item gets), the states and influences, a rare's name from the game's two word lists (or random),
   and the modifiers. Each modifier has its kind, a tier list to change tier, its line with the current values, a slider
@@ -1750,6 +1752,8 @@ without `unique` lines shows an empty unique list.
   Foulborn works alongside Vaal corruption and Volatile Vaal Orb; **Give item** and **Copy** require at least one
   Foulborn replacement when the item is marked Foulborn.
 - **Quality** has the same list of types on rings, amulets, belts and maps as in the item crafter.
+- **Enchantment** (center), on a unique whose base an orb can enchant (a utility flask), lists **None** and each orb's
+  outcomes. The item has one at a time; corruption, Foulborn and **Reroll modifiers** keep it.
 - **Preview** (right) shows the unique in its game colour with its base, item level, quality, implicits, explicits,
   Foulborn replacements and corruption. **Save** stores uniques in `unique-crafted-items.json` beside Waypoint's
   settings, separate from item crafter saved items; **Give item** and **Copy** send the same `/item_give` JSON with the

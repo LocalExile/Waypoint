@@ -36,9 +36,13 @@ sealed record CraftCluster(int Size, string Passives, int Min, int Max, IReadOnl
 /// an influence adds).</param>
 /// <param name="Enchants">Empty for most bases, and for every base of a Gateway that does not list them yet.</param>
 /// <param name="QualityTypes">The ids of the quality types (catalysts, chisels) the base takes, in the catalog's order.</param>
+/// <param name="Enchanting">The methods that enchant the base (Instilling Orb, Enkindling Orb …), with the pool of their outcomes.</param>
 sealed record CraftBase(string Id, string Name, string Class, int Width, int Height, int DropLevel, IReadOnlyList<int> Requirements,
     int Sockets, bool Quality, IReadOnlyList<string> Implicits, IReadOnlyDictionary<string, int> Pools, IReadOnlyList<CraftEnchant> Enchants,
-    CraftCluster? Cluster = null, IReadOnlyList<string>? QualityTypes = null);
+    CraftCluster? Cluster = null, IReadOnlyList<string>? QualityTypes = null, IReadOnlyList<CraftEnchanting>? Enchanting = null);
+
+/// <summary>A method that enchants a base: its name as the server sends it, and the id of the pool of its outcomes.</summary>
+sealed record CraftEnchanting(string Name, int Pool);
 
 /// <summary>A quality type from a catalog "quality" line: what it raises (a catalyst or chisel), the tags of the mods it
 /// raises (none: all of the kinds it raises), and the kinds it raises (implicit, enchant, prefix, suffix, explicit).</summary>
@@ -201,7 +205,8 @@ sealed class CrafterCatalog
                         e.GetProperty("quality").GetBoolean(), [.. e.GetProperty("implicits").EnumerateArray().Select(m => m.GetString()!)], pools,
                         e.TryGetProperty("enchants", out var enchants) ? [.. enchants.EnumerateArray().Select(Enchant)] : [],
                         e.TryGetProperty("cluster", out var cluster) ? Cluster(cluster) : null,
-                        e.TryGetProperty("qualityTypes", out var qualityTypes) ? [.. qualityTypes.EnumerateArray().Select(q => q.GetString()!)] : null));
+                        e.TryGetProperty("qualityTypes", out var qualityTypes) ? [.. qualityTypes.EnumerateArray().Select(q => q.GetString()!)] : null,
+                        e.TryGetProperty("enchanting", out var enchanting) ? [.. enchanting.EnumerateArray().Select(x => new CraftEnchanting(Str(x, "name"), Int(x, "pool")))] : null));
                     break;
                 case "desc":
                     var description = ParseDescription(e);
@@ -357,6 +362,17 @@ sealed class CrafterCatalog
             if (mod.Stats[i].Scalable)
                 raised.Values[i] = (int)decimal.Truncate((decimal)raised.Values[i] * (100 + percent) / 100);
         return raised;
+    }
+
+    /// <summary>Every mod of every enchanting method of the base, in order, with the method's name; empty for null or none.</summary>
+    public IReadOnlyList<(string Method, CraftMod Mod)> EnchantingOf(CraftBase? b) =>
+        [.. (b?.Enchanting ?? []).SelectMany(e => Pools.GetValueOrDefault(e.Pool, []).Select(m => (e.Name, m)))];
+
+    /// <summary>Puts the item's one enchantment in place: every enchant mod is removed, then the new one is appended.</summary>
+    public static void SetEnchantment(List<CraftedMod> mods, CraftedMod? enchantment)
+    {
+        mods.RemoveAll(m => m.Section == "enchant");
+        if (enchantment is not null) mods.Add(enchantment);
     }
 
     /// <summary>The mods a new item of the base has: its enchantments with the base's values (a cluster jewel adds no
