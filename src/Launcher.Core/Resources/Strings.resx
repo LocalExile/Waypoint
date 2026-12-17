@@ -1079,6 +1079,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_1379508dcb5b" xml:space="preserve">
     <value>Switch puzzle</value>
   </data>
+  <data name="Text_138115c1bfde" xml:space="preserve">
+    <value>Vaal corruption: pick one corruption implicit under Add modifiers, kind Corruption implicits; hidden modifiers are kept.</value>
+  </data>
   <data name="Text_13aa2f3dfce2" xml:space="preserve">
     <value>Restore the Crucible league with weapon and shield passive trees, league drops, Geodes, Remnants, the Forge of the Titans combining bench and furnaces, and an optional LECE plugin for the native Forge interface.</value>
   </data>
@@ -2548,6 +2551,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2db432a7964b" xml:space="preserve">
     <value>Get {0}</value>
   </data>
+  <data name="Text_2dbe0f867f09" xml:space="preserve">
+    <value>Choose a corruption implicit under Add modifiers, kind Corruption implicits, or switch to None or Volatile Vaal Orb.</value>
+  </data>
   <data name="Text_2dc9323270b1" xml:space="preserve">
     <value>This client:</value>
   </data>
@@ -2992,9 +2998,6 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>LocalExile won't be ready to play until setup is finished. You can run this guide again later.</value>
-  </data>
-  <data name="Text_35865fc715c4" xml:space="preserve">
-    <value>Choose this corruption implicit</value>
   </data>
   <data name="Text_358cc201f87d" xml:space="preserve">
     <value>Operations</value>
@@ -3569,6 +3572,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_406a373b9a40" xml:space="preserve">
     <value>Cannot run LECE with a linked Client folder. Make a copy of the game client or turn LECE off in Settings.</value>
+  </data>
+  <data name="Text_4092b64d35c1" xml:space="preserve">
+    <value>Choose a unique first: its base decides which modifiers can be added.</value>
   </data>
   <data name="Text_40bb50da160c" xml:space="preserve">
     <value>Move down</value>
@@ -6796,9 +6802,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Search branch names, PR titles, authors or commit hashes</value>
   </data>
-  <data name="Text_7fdb817b3bdf" xml:space="preserve">
-    <value>Choose this enchantment</value>
-  </data>
   <data name="Text_7fe8f088bca8" xml:space="preserve">
     <value>Validating existing files · {0}</value>
   </data>
@@ -7542,9 +7545,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8e588cd18774" xml:space="preserve">
     <value>Medium</value>
-  </data>
-  <data name="Text_8e635e9fbcf8" xml:space="preserve">
-    <value>Choose a corruption implicit from the Corruption implicits page, or switch to None or Volatile Vaal Orb.</value>
   </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>Step</value>
@@ -8455,9 +8455,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9ea238c03a99" xml:space="preserve">
     <value>No module dependencies declared.</value>
   </data>
-  <data name="Text_9ea733da1bd6" xml:space="preserve">
-    <value>Search corruption implicits</value>
-  </data>
   <data name="Text_9ecdfa3146b3" xml:space="preserve">
     <value>Nature and elements</value>
   </data>
@@ -8640,9 +8637,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>MEMORY</value>
-  </data>
-  <data name="Text_a27eebe31c77" xml:space="preserve">
-    <value>Vaal corruption: pick one corruption implicit from the Corruption implicits page; hidden modifiers are kept.</value>
   </data>
   <data name="Text_a29c13b95838" xml:space="preserve">
     <value>Temporary</value>
@@ -9021,9 +9015,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a86bfd7816e2" xml:space="preserve">
     <value>Upstream live.ps1</value>
-  </data>
-  <data name="Text_a88a044b4d1f" xml:space="preserve">
-    <value>ENCHANTMENT</value>
   </data>
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>Lines containing this text (case ignored)</value>
@@ -10266,9 +10257,6 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_c057cbc9d604" xml:space="preserve">
     <value>An older version of LocalExile's source, which doesn't update. Its characters are its own.</value>
   </data>
-  <data name="Text_c05dcf989e17" xml:space="preserve">
-    <value>Search enchantments</value>
-  </data>
   <data name="Text_c06ebfe76d4a" xml:space="preserve">
     <value>Keep the exact integer stat values stolen from the source item when imbuing the target item.</value>
   </data>
@@ -10683,9 +10671,6 @@ Last reported Gateway event. Open Gateway output for details.</value>
   </data>
   <data name="Text_c8a65cc9f35a" xml:space="preserve">
     <value>No settings match your search.</value>
-  </data>
-  <data name="Text_c8adf0c412ec" xml:space="preserve">
-    <value>Choose a unique first: its base decides which corruption implicits are possible.</value>
   </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway started a new process under the same watcher. Sign in again if the game returned to login.</value>
