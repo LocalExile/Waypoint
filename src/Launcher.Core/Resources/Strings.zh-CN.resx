@@ -1748,6 +1748,9 @@
   <data name="Text_19376ffd346d" xml:space="preserve">
     <value>查看生成的地图、图块、通行区域和重要位置。</value>
   </data>
+  <data name="Text_19403fddb8d9" xml:space="preserve">
+    <value>{0}油</value>
+  </data>
   <data name="Text_19425c82f698" xml:space="preserve">
     <value>自动拾取角色周围范围内掉落的装有尸体的棺柩，直接存入棺柩储物柜。</value>
   </data>
@@ -3694,6 +3697,9 @@
   </data>
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>缺少模块：{0}。更改此联盟前请先恢复该模块。</value>
+  </data>
+  <data name="Text_3498e2fc069d" xml:space="preserve">
+    <value>已显示 {0} 条。物品一次只能有一个附魔；另一个会替换它。</value>
   </data>
   <data name="Text_349999ba0325" xml:space="preserve">
     <value>不可选：已隐藏、已结束、未加载或无法通过有效模式关联到达。请先检查此定义，再启用显示。</value>
@@ -8686,6 +8692,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>搜索分支名称、PR 标题、作者或提交哈希</value>
   </data>
+  <data name="Text_7fdb817b3bdf" xml:space="preserve">
+    <value>选择此附魔</value>
+  </data>
   <data name="Text_7fe8f088bca8" xml:space="preserve">
     <value>正在校验已下载文件 · {0}</value>
   </data>
@@ -10154,6 +10163,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_962ebe576545" xml:space="preserve">
     <value>首个本地账号</value>
   </data>
+  <data name="Text_962f33520f13" xml:space="preserve">
+    <value>已显示 {0} 条。物品可同时拥有 {1} 个附魔；新的会替换最旧的。</value>
+  </data>
   <data name="Text_96390d79e507" xml:space="preserve">
     <value>稀有度</value>
   </data>
@@ -10960,6 +10972,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a0f27c9b01f2" xml:space="preserve">
     <value>留空以使用默认值。</value>
   </data>
+  <data name="Text_a100ab07133a" xml:space="preserve">
+    <value>已添加附魔 {0}</value>
+  </data>
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>获取 Python</value>
   </data>
@@ -11472,6 +11487,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a86bfd7816e2" xml:space="preserve">
     <value>上游 live.ps1</value>
+  </data>
+  <data name="Text_a88a044b4d1f" xml:space="preserve">
+    <value>附魔</value>
   </data>
   <data name="Text_a86f4ca76f13" xml:space="preserve">
     <value>包括穿越神庙、深渊深处、裂隙领主、矿坑、先祖和背叛等联盟的传奇物品。</value>
@@ -13079,6 +13097,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_c057cbc9d604" xml:space="preserve">
     <value>LocalExile 源码的旧版本，不会更新。它有自己的角色。</value>
+  </data>
+  <data name="Text_c05dcf989e17" xml:space="preserve">
+    <value>搜索附魔</value>
   </data>
   <data name="Text_c06ebfe76d4a" xml:space="preserve">
     <value>赋予目标物品词缀时，保留从来源物品提取的整数数值。</value>

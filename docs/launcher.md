@@ -1657,6 +1657,9 @@ write and gives it to the character in game.
   shows its tier (T1 the best),
   its range as the game words it, its affix name and the item level it needs; **Best tier only** keeps the best tier for
   the item level of each group, **Above item level** also lists those that need more. Double-click, Enter or **+** adds one.
+  A base that can be enchanted has a kind per method the catalog names (Instilling Orb, Oils, Tempering Orb, Harvest …).
+  An item has the enchantments of one method, one of them unless the catalog says more (`max`): a new one replaces the
+  oldest, or another method's. Oils on an amulet list the passives, with what each grants and its three oils.
 - The item (middle): rarity, item level, quality, sockets as `/sockets` takes them (shown as coloured, linked circles;
   empty for what a new item gets), the states and influences, a rare's name from the game's two word lists (or random),
   and the modifiers. Each modifier has its kind, a tier list to change tier, its line with the current values, a slider
@@ -1753,6 +1756,9 @@ without `unique` lines shows an empty unique list.
   Foulborn works alongside Vaal corruption and Volatile Vaal Orb; **Give item** and **Copy** require at least one
   Foulborn replacement when the item is marked Foulborn.
 - **Quality** has the same list of types on rings, amulets, belts and maps as in the item crafter.
+- **Enchantment** (center), on a unique that can be enchanted, has the methods (when there is more than one), a search and
+  the method's outcomes, added as in the item crafter. The Blight uniques take oils, a Cowl two passives and Stranglegasp
+  four. Corruption, Foulborn and **Reroll modifiers** keep the enchantments.
 - **Preview** (right) shows the unique in its game colour with its base, item level, quality, implicits, explicits,
   Foulborn replacements and corruption. **Save** stores uniques in `unique-crafted-items.json` beside Waypoint's
   settings, separate from item crafter saved items; **Give item** and **Copy** send the same `/item_give` JSON with the

@@ -38,6 +38,10 @@ partial class UniqueCrafterWindow : FormWindow
     List<CraftedItem> _saved = CraftedItems.Load(CraftedItems.UniqueFile);
     string _mode = "none";
     string? _corruptionId;
+    /// <summary>The enchanting method whose outcomes the enchantment list shows.</summary>
+    CraftEnchanting? _enchantMethod;
+    /// <summary>What the enchantment list was filled for: filling it again would scroll it back to the top.</summary>
+    (CrafterLanguage, CraftEnchanting, string)? _enchantShown;
     bool _updating;
     readonly Dictionary<string, ToggleButton> _modeButtons = [];
 
@@ -204,8 +208,7 @@ partial class UniqueCrafterWindow : FormWindow
     }
 
     static string? FindChosenCorruption(CraftUnique unique, CraftedItem item) =>
-        item.Mods.Count > unique.Mods.Count && item.Mods[unique.Mods.Count] is { Section: "implicit" } mod && mod.Id.Length > 0
-            ? mod.Id : null;
+        item.Mods.Skip(unique.Mods.Count).FirstOrDefault(m => m.Section == "implicit") is { Id.Length: > 0 } mod ? mod.Id : null;
 
     // --- Corruption implicits ---
 
@@ -277,9 +280,10 @@ partial class UniqueCrafterWindow : FormWindow
 
     void RemoveChosenCorruption()
     {
+        // After the unique's own mods; an enchantment may sit before it.
         if (_unique is not null && _item.Mods.Count > _unique.Mods.Count
-            && _item.Mods[_unique.Mods.Count].Section == "implicit")
-            _item.Mods.RemoveAt(_unique.Mods.Count);
+            && _item.Mods.FindIndex(_unique.Mods.Count, m => m.Section == "implicit") is var at and >= 0)
+            _item.Mods.RemoveAt(at);
         _corruptionId = null;
     }
 
@@ -472,6 +476,13 @@ partial class UniqueCrafterWindow : FormWindow
             if (!QualityTypeBox.Items.OfType<QualityTypeRow>().SequenceEqual(typeRows)) QualityTypeBox.ItemsSource = typeRows;
             QualityTypeBox.SelectedItem = QualityTypeBox.Items.OfType<QualityTypeRow>().FirstOrDefault(r => r.Id == _item.QualityType);
             QualityTypeBox.IsVisible = qualityTypes.Count > 0;
+            IReadOnlyList<CraftEnchanting> methods = _catalog?.Enchantings(UniqueBase, _unique) ?? [];
+            EnchantPanel.IsVisible = methods.Count > 0;
+            if (!EnchantMethodBox.Items.OfType<CraftEnchanting>().SequenceEqual(methods)) EnchantMethodBox.ItemsSource = methods;
+            EnchantMethodBox.IsVisible = methods.Count > 1;
+            if (!methods.Contains(_enchantMethod!)) _enchantMethod = methods.FirstOrDefault();
+            EnchantMethodBox.SelectedItem = _enchantMethod;
+            ShowEnchant();
             QualitySlider.Maximum = Math.Max(30, _unique?.MaxQuality ?? 0);
             QualitySlider.Value = _item.Quality;
             QualityBox.Text = _item.Quality.ToString();
@@ -481,6 +492,62 @@ partial class UniqueCrafterWindow : FormWindow
         }
         finally { _updating = false; }
         ShowPreview();
+    }
+
+    // --- Enchantments ---
+
+    /// <summary>The method's outcomes, filtered by the search: an outcome is added with +, double-click or Enter.</summary>
+    void ShowEnchant()
+    {
+        if (EnchantList is null) return;
+        if (_display is null || _enchantMethod is null)
+        {
+            EnchantList.ItemsSource = null;
+            EnchantHint.Text = "";
+            _enchantShown = null;
+            return;
+        }
+        string search = (EnchantSearch.Text ?? "").Trim();
+        if (_enchantShown == (_display, _enchantMethod, search)) return;
+        _enchantShown = (_display, _enchantMethod, search);
+        var rows = _display.EnchantOutcomes(_enchantMethod, search);
+        EnchantList.ItemsSource = rows;
+        EnchantHint.Text = rows.Count == 0 ? L.Text("Nothing matches.") : CrafterLanguage.EnchantHint(rows.Count, _enchantMethod);
+    }
+
+    void EnchantMethodChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || EnchantMethodBox.SelectedItem is not CraftEnchanting method) return;
+        _enchantMethod = method;
+        ShowEnchant();
+    }
+
+    void EnchantSearchChanged(object? sender, TextChangedEventArgs e) => ShowEnchant();
+
+    void AddEnchantClicked(object? sender, RoutedEventArgs e)
+    {
+        if (((Control)sender!).Tag is EnchantOutcome row) AddEnchant(row);
+    }
+
+    void EnchantListDoubleClick(object? sender, TappedEventArgs e)
+    {
+        if (EnchantList.SelectedItem is EnchantOutcome row && (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is null) AddEnchant(row);
+    }
+
+    void EnchantListKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && EnchantList.SelectedItem is EnchantOutcome row) { AddEnchant(row); e.Handled = true; }
+    }
+
+    /// <summary>Adds the outcome through its method: another of the method's kind is replaced, as the method's Max says.</summary>
+    void AddEnchant(EnchantOutcome row)
+    {
+        if (_unique is null || _catalog is null || _enchantMethod is null) return;
+        _catalog.AddEnchantment(_item.Mods, _enchantMethod, row.Passive is { } passive
+            ? new CraftedMod { Id = row.Mod.Id, Section = "enchant", Values = [passive.Value] }
+            : CrafterCatalog.NewMod(UniqueBase, row.Mod, "enchant"));
+        ShowItem();
+        Status(L.Text("Added enchantment {0}", row.Text.Replace('\n', ' ')));
     }
 
     void ShowModRows()
@@ -571,9 +638,14 @@ partial class UniqueCrafterWindow : FormWindow
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         DockPanel.SetDock(head, Dock.Top);
         body.Children.Add(head);
-        if (_unique is not null && slotIndex >= _unique.Mods.Count && m.Section == "implicit" && m.Id == _corruptionId)
+        if (_unique is not null && slotIndex >= _unique.Mods.Count && (m.Section == "implicit" && m.Id == _corruptionId || m.Section == "enchant"))
         {
-            var remove = IconButton(MaterialIconKind.Close, L.Text("Remove"), () => { RemoveChosenCorruption(); ShowItem(); });
+            var remove = IconButton(MaterialIconKind.Close, L.Text("Remove"), () =>
+            {
+                if (m.Section == "enchant") _item.Mods.Remove(m);
+                else RemoveChosenCorruption();
+                ShowItem();
+            });
             DockPanel.SetDock(remove, Dock.Right);
             head.Children.Add(remove);
         }
@@ -697,6 +769,13 @@ partial class UniqueCrafterWindow : FormWindow
                 ShowItem();
             };
             sliders.Children.Add(picker);
+        }
+        // A passive enchantment has no slider and no tier: its stat lines, in secondary text, are all it shows.
+        if (_catalog is not null && _catalog.PassiveOf(_catalog.Enchantings(UniqueBase, _unique), m) is { } enchantPassive)
+        {
+            foreach (string line in _display!.PassiveLines(enchantPassive))
+                sliders.Children.Add(new TextBlock { Text = line, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 6, 0), Foreground = AppTheme.Brush("Shell.TextSecondary") });
+            return card;
         }
         for (int i = 0; i < mod.Stats.Count; i++)
         {
