@@ -11,6 +11,14 @@ sealed class CraftedMod
     public List<int> Values { get; set; } = [];
 }
 
+/// <summary>A gem the gem crafter composed: its level and variant, and the support imbued on it (its id), when one is.</summary>
+sealed class CraftedGem
+{
+    public int Level { get; set; } = 1;
+    public int Variant { get; set; }
+    public string? Imbued { get; set; }
+}
+
 /// <summary>An item the crafter composed: what /item_give takes (the server's Agents/docs/dev/item-crafter.md), with a
 /// label and when it was saved.</summary>
 sealed class CraftedItem
@@ -36,6 +44,8 @@ sealed class CraftedItem
     /// <summary>As /sockets takes them ("RRG B"); "" for none, null for what the base gets by default.</summary>
     public string? Sockets { get; set; }
     public List<CraftedMod> Mods { get; set; } = [];
+    /// <summary>The level, variant and imbued support of a gem the gem crafter made; null for every other item.</summary>
+    public CraftedGem? Gem { get; set; }
     public DateTime Saved { get; set; }
 
     public CraftedItem Copy() => JsonSerializer.Deserialize<CraftedItem>(JsonSerializer.Serialize(this, CraftedItems.Json), CraftedItems.Json)!;
@@ -43,7 +53,13 @@ sealed class CraftedItem
     static readonly JsonSerializerOptions SpecJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>The /item_give argument: one line of JSON.</summary>
-    public string Spec() => JsonSerializer.Serialize(new
+    public string Spec() => Gem is { } gem ? JsonSerializer.Serialize(new
+    {
+        @base = Base,
+        quality = Quality > 0 ? Quality : (int?)null,
+        states = States.Count > 0 ? States : null,
+        gem = new { level = gem.Level, variant = gem.Variant, imbued = gem.Imbued },
+    }, SpecJson) : JsonSerializer.Serialize(new
     {
         @base = Base,
         unique = string.IsNullOrEmpty(Unique) ? null : Unique,
@@ -68,6 +84,7 @@ static class CraftedItems
 
     public const string DefaultFile = "crafted-items.json";
     public const string UniqueFile = "unique-crafted-items.json";
+    public const string GemFile = "gem-crafted-items.json";
 
     static string File(string fileName) => Path.Combine(Settings.Home, fileName);
 

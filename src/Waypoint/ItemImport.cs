@@ -56,6 +56,9 @@ static class ItemImport
     static readonly Regex GameValue = new(@"([+-]?)(\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)(?:-(-?\d+(?:\.\d+)?))?\)", RegexOptions.Compiled);
     // The game's plain Ctrl+C marks a line's kind after it.
     static readonly Regex Marker = new(@"\s+\((implicit|crafted|enchant|fractured|scourge)\)$", RegexOptions.Compiled);
+    // The game's plain Ctrl+C shows a quality type's line: "Quality (Resistance Modifiers): +20% (augmented)".
+    static readonly Regex GameQuality = new(@"^(Quality \([^)]*\)):\s*\+?(\d+)%", RegexOptions.Compiled);
+    static readonly Regex Allocates = new(@"^Allocates (.+)$", RegexOptions.Compiled);
 
     static readonly string[] Influences = ["shaper", "elder", "crusader", "redeemer", "hunter", "warlord"];
     static readonly string[] Instructions = ["Right click", "Place into", "Note:", "Travel to", "Can only"];
@@ -100,10 +103,26 @@ static class ItemImport
         var ids = new Dictionary<string, (double Range, int Line)>(StringComparer.Ordinal);
         var lines = new List<ModLine>();
         int levelGiven = 0;
+        // The quality type (a catalyst or chisel) the item's quality is of, and PoB's CatalystQuality, which it becomes.
+        CraftQuality? quality = null;
+        int? catalystQuality = null;
+        var qualities = catalog.QualitiesOf(b);
 
         // A line the crafter takes as it is: a state, the item level, quality, sockets, PoB's modifier Ids.
         bool Take(int i, string line)
         {
+            if (GameQuality.Match(line) is { Success: true } gameQuality)
+            {
+                if (qualities.FirstOrDefault(q => string.Equals(q.Name, gameQuality.Groups[1].Value, StringComparison.OrdinalIgnoreCase)) is { } named)
+                {
+                    quality = named;
+                    item.QualityType = named.Id;
+                    item.Quality = Math.Clamp(Int(gameQuality.Groups[2].Value), 0, 30);
+                    Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                }
+                else Note(i, ImportStatus.Skipped);
+                return true;
+            }
             if (State(line) is { } state)
             {
                 if (!item.States.Contains(state)) item.States.Add(state);
@@ -125,8 +144,29 @@ static class ItemImport
                     Note(i, ImportStatus.Used, L.Text("Item level {0}", levelGiven));
                     return true;
                 case "Quality":
-                    item.Quality = Math.Clamp(Int(value), 0, 30);
+                    // With a catalyst's CatalystQuality the quality is that one, whatever order the lines come in.
+                    if (catalystQuality is null) item.Quality = Math.Clamp(Int(value), 0, 30);
                     Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                    return true;
+                case "Catalyst":
+                    if (qualities.FirstOrDefault(q => string.Equals(q.Item, value + " Catalyst", StringComparison.OrdinalIgnoreCase)) is { } catalyst)
+                    {
+                        quality = catalyst;
+                        item.QualityType = catalyst.Id;
+                        // PoB takes 20 for a catalyst without a CatalystQuality line, which it writes after this one.
+                        catalystQuality = item.Quality = 20;
+                        Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                    }
+                    else Note(i, ImportStatus.Skipped);
+                    return true;
+                case "CatalystQuality":
+                    // Without a catalyst line the value is left out.
+                    if (quality is null) Note(i, ImportStatus.Skipped);
+                    else
+                    {
+                        catalystQuality = item.Quality = Math.Clamp(Int(value), 0, 30);
+                        Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                    }
                     return true;
                 case "Sockets":
                     item.Sockets = string.Concat(value.ToUpperInvariant().Where(c => c is 'R' or 'G' or 'B' or 'W' or '-' or ' ')).Trim();
@@ -255,6 +295,36 @@ static class ItemImport
                 }
         }
 
+        // The game's plain copy shows the values RAISED by the item's quality type: they are matched raised, and kept unraised.
+        bool plain = game && source.All(l => !Header.IsMatch(l.Trim()) && !GameValue.IsMatch(l));
+        Func<CraftMod, int[], int[]>? Raise(string section)
+        {
+            if (!plain || quality is null || item.Quality == 0) return null;
+            return (mod, values) => CrafterCatalog.Raised(new CraftedMod { Id = mod.Id, Section = section, Values = [.. values] }, mod,
+                quality, item.Quality).Values.ToArray();
+        }
+
+        // A passive's enchantment: "Allocates" and the passive's name. The passives method's pool mod takes the n-th such line
+        // (a base without a passives method takes any base's), with the passive's value.
+        var imported = new List<CraftedMod>();
+        var passiveMethod = (b.Enchanting ?? []).FirstOrDefault(e => e.Passives)
+            ?? catalog.Bases.SelectMany(x => x.Enchanting ?? []).FirstOrDefault(e => e.Passives);
+        if (passiveMethod is not null)
+        {
+            var passivePool = catalog.Pools.GetValueOrDefault(passiveMethod.Pool, []);
+            int n = 0;
+            foreach (var line in enchantLines.ToList())
+            {
+                if (n >= passivePool.Count) break;
+                if (Allocates.Match(line.Text.Trim()) is not { Success: true } allocates) continue;
+                if (catalog.Passives.Values.FirstOrDefault(p => string.Equals(p.Name, allocates.Groups[1].Value.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } passive) continue;
+                var pooled = passivePool[n++];
+                imported.Add(new CraftedMod { Id = pooled.Id, Section = "enchant", Values = [passive.Value] });
+                enchantLines.Remove(line);
+                Note(line.Number, ImportStatus.Mod, Describe(pooled, false));
+            }
+        }
+
         var mods = new List<CraftedMod>();
         var pools = b.Pools.ToDictionary(p => p.Key, p => catalog.Pool(b, p.Key, enchants).Select(m => m.Id).ToHashSet(StringComparer.Ordinal));
         HashSet<string> Pool(string key) => pools.GetValueOrDefault(key) ?? [];
@@ -264,19 +334,21 @@ static class ItemImport
             (line.Affix is { Length: > 0 } affix && !string.Equals(affix, mod.Name, StringComparison.OrdinalIgnoreCase) ? 20 : 0)
             + (line.Kind is { } kind && ((kind.Contains("Prefix", StringComparison.Ordinal) && !mod.Prefix) || (kind.Contains("Suffix", StringComparison.Ordinal) && !mod.Suffix)) ? 20 : 0);
 
-        // An enchantment line the base's own enchantments took is done; the others are told they are left out.
-        bool Left(ModLine l) => !l.Enchant || enchantLines.Contains(l);
-        Match(catalog, [.. lines.Where(l => l.Implicit && Left(l))], "implicit", mods, Note, (mod, line) =>
+        // The enchantment lines the base's own enchantments and the passives did not take are matched as enchantments.
+        Match(catalog, [.. lines.Where(l => l.Implicit && !l.Enchant)], "implicit", mods, Note, (mod, line) =>
             (baseImplicits.Contains(mod.Id) ? 1 : Pool("corrupted").Contains(mod.Id) ? 2 : Pool("eldritch").Contains(mod.Id) ? 3
-            : mod.Generation is 3 or 5 or 28 or 29 ? 4 : 5) + Hint(mod, line));
-        Match(catalog, [.. lines.Where(l => !l.Implicit && Left(l))], "explicit", mods, Note, (mod, line) =>
+            : mod.Generation is 3 or 5 or 28 or 29 ? 4 : 5) + Hint(mod, line), Raise("implicit"));
+        Match(catalog, [.. lines.Where(l => !l.Implicit && !l.Enchant)], "explicit", mods, Note, (mod, line) =>
             (ids.ContainsKey(mod.Id) ? 0
             : line.Crafted && Pool("crafted").Contains(mod.Id) ? 1
             : Pool("pool").Contains(mod.Id) ? 2
             : Pool("crafted").Contains(mod.Id) ? 3
             : Influences.Any(i => Pool(i).Contains(mod.Id)) ? 4
-            : mod.Generation is 1 or 2 ? 5 : 6) + Hint(mod, line));
-        foreach (var m in mods) ids.Remove(m.Id);
+            : mod.Generation is 1 or 2 ? 5 : 6) + Hint(mod, line), Raise("explicit"));
+        var enchantPool = (b.Enchanting ?? []).SelectMany(e => catalog.Pools.GetValueOrDefault(e.Pool, [])).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        Match(catalog, enchantLines, "enchant", imported, Note, (mod, _) => enchantPool.Contains(mod.Id) ? 0 : mod.Generation is 1 or 2 or 5 ? 5 : 1,
+            Raise("enchant"));
+        foreach (var m in mods.Concat(imported)) ids.Remove(m.Id);
         // Ids PoB gave whose lines were not found (a mod the game shows no line for): rolled where PoB rolled them.
         foreach (var (id, (range, line)) in ids)
         {
@@ -291,7 +363,7 @@ static class ItemImport
         // A mod only an influence brings makes the item that influence's.
         foreach (var m in mods.Where(m => m.Section == "explicit" && !Pool("pool").Contains(m.Id)))
             if (Influences.FirstOrDefault(i => Pool(i).Contains(m.Id)) is { } influence && !item.States.Contains(influence)) item.States.Add(influence);
-        item.Mods = [.. enchants, .. mods];
+        item.Mods = [.. enchants, .. imported, .. mods];
 
         // Without an item level the item gets one every modifier fits.
         int needed = mods.Select(m => catalog.Mods.GetValueOrDefault(m.Id)?.Level ?? 1).DefaultIfEmpty(1).Max();
@@ -416,7 +488,7 @@ static class ItemImport
     /// whole numbers), and then come after the mods that give the line within theirs.
     /// </summary>
     static void Match(CrafterCatalog catalog, List<ModLine> lines, string section, List<CraftedMod> into, Action<int, ImportStatus, string> note,
-        Func<CraftMod, ModLine, int> rank)
+        Func<CraftMod, ModLine, int> rank, Func<CraftMod, int[], int[]>? raise)
     {
         var index = IndexOf(catalog);
         int i = 0;
@@ -425,13 +497,12 @@ static class ItemImport
             var line = lines[i];
             int block = line.Block < 0 ? 0 : lines.Skip(i).TakeWhile(l => l.Block == line.Block).Count();
             var found = new List<Candidate>();
-            IEnumerable<(CraftMod Mod, int Count)> candidates = line.Enchant ? [] : index.GetValueOrDefault(line.Shape.Words.ToLowerInvariant(), []);
-            foreach (var (mod, count) in candidates)
+            foreach (var (mod, count) in index.GetValueOrDefault(line.Shape.Words.ToLowerInvariant(), []))
             {
                 if (block > 0 ? count != block : i + count > lines.Count) continue;
                 var window = lines.GetRange(i, count);
                 var shapes = window.Select(l => l.Shape).ToList();
-                var (values, distance) = Solve(catalog, mod, shapes, [.. mod.Stats.Select(s => Math.Max(s.Min, s.Max))], 0);
+                var (values, distance) = Solve(catalog, mod, shapes, [.. mod.Stats.Select(s => Math.Max(s.Min, s.Max))], 0, raise);
                 if (!double.IsInfinity(distance)) found.Add(new Candidate(mod, values, distance, false, rank(mod, line), count, shapes, SameRanges(catalog, mod, window)));
             }
             if (found.Any(f => f.Ranges)) found.RemoveAll(f => !f.Ranges);
@@ -439,14 +510,14 @@ static class ItemImport
                 foreach (var f in found.OrderBy(f => (f.Rank, -f.Count)).ToList())
                 {
                     int wider = (int)Math.Min(1_000_000, f.Window.SelectMany(w => w.Numbers).Select(Math.Abs).DefaultIfEmpty(0).Max() * 1000 + 100);
-                    var (values, distance) = Solve(catalog, f.Mod, f.Window, [.. f.Values], wider);
+                    var (values, distance) = Solve(catalog, f.Mod, f.Window, [.. f.Values], wider, raise);
                     if (distance < f.Distance) found.Add(f with { Values = values, Distance = distance, Outside = true });
                     if (distance == 0) break;
                 }
             if (found.Count == 0)
             {
                 for (int k = 0; k < Math.Max(1, block); k++)
-                    note(lines[i + k].Number, ImportStatus.Unmatched, line.Enchant ? L.Text("The crafter makes no enchantments") : L.Text("No modifier is worded like this"));
+                    note(lines[i + k].Number, ImportStatus.Unmatched, L.Text("No modifier is worded like this"));
                 i += Math.Max(1, block);
                 continue;
             }
@@ -460,9 +531,10 @@ static class ItemImport
     /// <summary>The values nearest these lines, in the mod's ranges widened by <paramref name="wider"/> on each side: a
     /// stat at a time from <paramref name="values"/>, its whole range tried (in steps first when it is wide), twice over.
     /// Infinity when the mod never words them so.</summary>
-    static (int[] Values, double Distance) Solve(CrafterCatalog catalog, CraftMod mod, IReadOnlyList<Shape> lines, int[] values, int wider)
+    static (int[] Values, double Distance) Solve(CrafterCatalog catalog, CraftMod mod, IReadOnlyList<Shape> lines, int[] values, int wider,
+        Func<CraftMod, int[], int[]>? raise)
     {
-        double best = Distance(catalog, mod, values, lines);
+        double best = Distance(catalog, mod, values, lines, raise);
         for (int pass = 0; pass < 2 && best > 0; pass++)
             for (int s = 0; s < values.Length && best > 0; s++)
             {
@@ -474,7 +546,7 @@ static class ItemImport
                     for (int v = Math.Max(lo, keep - step * 500); v <= Math.Min(hi, keep + step * 500); v += step)
                     {
                         values[s] = v;
-                        double d = Distance(catalog, mod, values, lines);
+                        double d = Distance(catalog, mod, values, lines, raise);
                         if (d < best) { best = d; keep = v; }
                     }
                     values[s] = keep;
@@ -485,10 +557,10 @@ static class ItemImport
     }
 
     /// <summary>How far the mod's lines with these values are from the item's: the difference of their numbers, infinity
-    /// when their words differ.</summary>
-    static double Distance(CrafterCatalog catalog, CraftMod mod, int[] values, IReadOnlyList<Shape> lines)
+    /// when their words differ. With <paramref name="raise"/> the lines are those of the values it raises them to.</summary>
+    static double Distance(CrafterCatalog catalog, CraftMod mod, int[] values, IReadOnlyList<Shape> lines, Func<CraftMod, int[], int[]>? raise)
     {
-        var mine = catalog.Lines(mod, values).Where(l => l.Length > 0).ToList();
+        var mine = catalog.Lines(mod, raise is null ? values : raise(mod, values)).Where(l => l.Length > 0).ToList();
         if (mine.Count != lines.Count) return double.PositiveInfinity;
         var used = new bool[lines.Count];
         double total = 0;

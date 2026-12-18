@@ -123,7 +123,7 @@ work from, beside a source checkout. It has no `live.ps1`, source or git, so `Re
   client control bridge or Frida. Nothing can read the replies.
 - **Tools** offers the item crafter as on a source copy. Its window reads the release Gateway's assembly before asking it for
   the `crafter` mode ([below](#tools-the-item-crafter)), so a release older than the hook says so instead of starting a server.
-  The unique crafter uses the same hook and the same Waypoint Tools mod for **Give item**.
+  The unique crafter uses the same hook and the same Waypoint Tools mod for **Give item**; the gem crafter does too.
 
 Waypoint drives it only through `LocalExile.exe --json` (`LocalExileTool`), one JSON event per line:
 
@@ -559,7 +559,7 @@ A link to a section Simple mode's list lacks (a log, from a failure) shows that 
 | Logs | every server's `logs\live-*.log` with its `.err`, the walk-map recorder, the dev host, the client's `Client\logs\Client.txt`, the launcher's own lines, and "All errors" from all of them | follows each file twice a second; a file `live.ps1` recreates starts over; a large file from its last 512 KB |
 | Accounts | the accounts and their characters, searchable; registering an account; creating a character; creating, duplicating, renaming, setting a password and deleting with everything stopped | the list and those changes are the adapter's (`QueryAccounts`, `Register`, `ManageAccount`, powered natively by `AccountStore.cs` with `AccountData.py` fallback when run standalone; [account-management.md](account-management.md)); Register and Create go through the server's dev account service (`GameServer.Host`, its `Agents/docs/dev-server.md`): `register`, `create_character`; Waypoint builds and starts it when needed |
 | Console | the Gateway's chat commands for the character in game, with suggestions, usages, pinned lines and history | the server's client control bridge (`scripts/dev/client_control.py --stdio`); the lists come from the built Gateway (`GameServer.Gateway commands` and `values`) |
-| Tools | tools for the game itself, each in its own window: the map viewer, the item crafter, the unique crafter, the Path of Building importer, the lab layout, the loot filter editor | the server's item crafter hook (its `Agents/docs/dev/item-crafter.md`): `GameServer.Gateway crafter`, and items given through the Waypoint Tools mod; read-only `data/client.db` (and `data/world.db`) for the Path of Building importer; the Gateway's `labyrinth <yyyy-mm-dd>` mode for the lab layout; nothing from the server for the loot filter. The map viewer and Path of Building importer cards re-check game-data availability off the UI thread when Tools opens, after setup/updates, and when Gateway or Auth starts or stops listening (`ToolsAvailability`) |
+| Tools | tools for the game itself, each in its own window: the map viewer, the item crafter, the unique crafter, the gem crafter, the Path of Building importer, the lab layout, the loot filter editor | the server's item crafter hook (its `Agents/docs/dev/item-crafter.md`): `GameServer.Gateway crafter`, and items given through the Waypoint Tools mod; read-only `data/client.db` (and `data/world.db`) for the Path of Building importer; the Gateway's `labyrinth <yyyy-mm-dd>` mode for the lab layout; nothing from the server for the loot filter. The map viewer and Path of Building importer cards re-check game-data availability off the UI thread when Tools opens, after setup/updates, and when Gateway or Auth starts or stops listening (`ToolsAvailability`) |
 | Settings | the appearance, the language, what closing the window does, updates, the checkout and its local launch profile (Advanced mode only) | saved as chosen; `Settings.cs` |
 
 ### No longer reached
@@ -1657,6 +1657,9 @@ write and gives it to the character in game.
   shows its tier (T1 the best),
   its range as the game words it, its affix name and the item level it needs; **Best tier only** keeps the best tier for
   the item level of each group, **Above item level** also lists those that need more. Double-click, Enter or **+** adds one.
+  A base that can be enchanted has a kind per method the catalog names (Instilling Orb, Anointment (Oils), Tempering Orb, Harvest …).
+  An item has the enchantments of one method, one of them unless the catalog says more (`max`): a new one replaces the
+  oldest, or another method's. Anointment (Oils) on an amulet lists the passives, with what each grants and its three oils.
 - The item (middle): rarity, item level, quality, sockets as `/sockets` takes them (shown as coloured, linked circles;
   empty for what a new item gets), the states and influences, a rare's name from the game's two word lists (or random),
   and the modifiers. Each modifier has its kind, a tier list to change tier, its line with the current values, a slider
@@ -1685,7 +1688,10 @@ write and gives it to the character in game.
   the values are the ones that give the line's numbers (outside the tier's range only when no tier gives them).
   The base's own enchantments go on as on a new item, each with what the item's lines say: a cluster jewel's passive
   count ("Adds 10 Passive Skills"), its socket count and its theme ("Added Small Passive Skills grant: …"), whose
-  notables are then found among that theme's affixes. Other enchantments and lines no modifier words are left out. Uniques are refused: the
+  notables are then found among that theme's affixes. Enchantments are read too: a passive's "Allocates" line takes the passive, and
+  the other enchantments are matched to the base's enchanting pools first (the game's "(enchant)" lines and PoB's {enchant}); a line
+  no modifier words is left out. A catalyst's quality is read as the item's quality type (PoB's Catalyst and CatalystQuality, the
+  game's "Quality (…): +20%"), and a game copy's raised values are matched back to their rolls. Uniques are refused: the
   crafter makes normal, magic and rare items. `ItemImport.cs`, `ItemImportWindow`.
 - **Give item** gives the item to the character in game, into the main inventory, through the Waypoint Tools mod
   (LocalExile-Mods' `waypoint-tools`, `WaypointToolsMod.cs`), the same on a source copy and a release; it needs no other
@@ -1740,8 +1746,8 @@ without `unique` lines shows an empty unique list.
   implicit. Precursor's Emblem can have the same modifier more than once; the list leaves out what the others on the
   ring rule out (a second +1 to a maximum, or Intimidate beside +1 to maximum Endurance Charges).
 - **Corruption** (center): **None**, **Vaal corruption** or **Volatile Vaal Orb**, never both:
-  - **Vaal corruption** chooses one corruption implicit from the base's corrupted pool on the **Corruption implicits**
-    page. It is added alongside the unique's existing implicits (choosing another replaces it), and the item is marked
+  - **Vaal corruption** chooses one corruption implicit from the base's corrupted pool: under **Add modifiers** (left),
+    kind **Corruption implicits**. It is added alongside the unique's existing implicits (choosing another replaces it), and the item is marked
     Corrupted.
   - **Volatile Vaal Orb** is offered only when the server says the unique can take that orb. Selecting it marks the item
     Corrupted with no chosen corruption implicit, rolls a surviving result the way the server does, and expands each
@@ -1753,10 +1759,33 @@ without `unique` lines shows an empty unique list.
   Foulborn works alongside Vaal corruption and Volatile Vaal Orb; **Give item** and **Copy** require at least one
   Foulborn replacement when the item is marked Foulborn.
 - **Quality** has the same list of types on rings, amulets, belts and maps as in the item crafter.
+- **Add modifiers** (left) has one list for what the unique can take: a **Kind** box with each enchanting method the
+  catalog names for the unique's base (Anointment (Oils), Instilling Orb …) and, when the base has any, **Corruption
+  implicits**; then a search, and the rows of the kind. Double-click, Enter or **+** adds the selected row: an enchantment
+  is added as in the item crafter (its method's Max applies), a corruption implicit as **Vaal corruption** above. The
+  kind chosen stays when another unique is chosen and has it too. The Blight uniques take Anointment (Oils), a Cowl two
+  passives and Stranglegasp four. Corruption, Foulborn and **Reroll modifiers** keep the enchantments.
 - **Preview** (right) shows the unique in its game colour with its base, item level, quality, implicits, explicits,
   Foulborn replacements and corruption. **Save** stores uniques in `unique-crafted-items.json` beside Waypoint's
   settings, separate from item crafter saved items; **Give item** and **Copy** send the same `/item_give` JSON with the
   additive `unique` and `foulborn` fields. **Reset** starts over.
+
+### Tools: the gem crafter
+
+**Open gem crafter** opens a window for making any gem LocalExile knows: skill and support gems, transfigured, Vaal,
+Awakened, exceptional and Trarthan gems. It reads the Gateway's additive `gem` catalog lines and gives the gem through
+the same Waypoint Tools mod as the other crafters. A Gateway without `gem` lines shows an empty gem list.
+
+- **Gems** (left): a kind box (all, skill, support, transfigured, Vaal, Awakened, exceptional, Trarthan) and a search
+  box; choosing a gem starts it at its maximum level and quality 20%, uncorrupted (a Vaal gem is corrupted).
+- **Level** goes up to the gem's corrupted maximum (21 for most gems), **quality** up to 23%. Raising either above the
+  uncorrupted limits (level above the maximum, quality above 20%) marks the gem Corrupted. **Corrupted** can be unticked
+  to uncorrupt it, which brings the level and quality back to the limits; a Vaal gem stays corrupted.
+- **Mirrored** is a state the gem can carry.
+- **Imbued support** (left): a skill gem takes one support, which counts as a level 1 support linked only to that gem and
+  does nothing if it cannot support the skill. Supports that can be imbued are listed there; a support gem has none.
+- **Save** keeps the gem in the saved gems file (`gem-crafted-items.json`, beside the unique crafter's file);
+  **Give item** and **Copy** send it as `/item_give` with a `gem` object (level, variant, imbued support).
 
 ### Tools: the Path of Building importer
 
@@ -2083,7 +2112,7 @@ When a monitored server or the client stops, Waypoint checks the current workspa
 | `AppearanceDialog.cs`, `ColorPickerDialog.cs`, `AccountActionDialog.cs`, `WindowBehaviorChoices.cs` | the appearance, an account change, the close choices |
 | `Workspace.cs`, `OutputPanel.xaml` | the app's side of the adapter: the last inspection, the operations and their output |
 | `SetupTab`, `ModsTab`, `BackupsTab`, `SettingsTab` | those sections |
-| `ToolsTab`, `ItemCrafterWindow`, `UniqueCrafterWindow`, `CrafterCatalog.cs`, `UniqueCrafting.cs`, `CraftedItems.cs`, `ItemImport.cs`, `ItemImportWindow`, `src/Launcher.Core/WaypointToolsMod.cs` | the Tools section; the item crafter and unique crafter, the Gateway's crafter data and the game's wording of modifiers, Volatile Vaal ranges, the saved items, importing an item copied from Path of Building or the game, giving it through the Waypoint Tools mod |
+| `ToolsTab`, `ItemCrafterWindow`, `UniqueCrafterWindow`, `GemCrafterWindow`, `CrafterCatalog.cs`, `UniqueCrafting.cs`, `GemCrafting.cs`, `CraftedItems.cs`, `ItemImport.cs`, `ItemImportWindow`, `src/Launcher.Core/WaypointToolsMod.cs` | the Tools section; the item crafter, unique crafter and gem crafter, the Gateway's crafter data and the game's wording of modifiers, Volatile Vaal ranges, the saved items, importing an item copied from Path of Building or the game, giving it through the Waypoint Tools mod |
 | `Loc.cs`, `src/Launcher.Core/Localization.cs`, `src/Launcher.Core/Resources/` | interface text in XAML and code, the languages (`L.Languages`) and their catalogs |
 | `src/Launcher.Core/` | the adapter's client (`RuntimeClient.cs`, `BridgeScripts.cs`), the mods, backups, accounts, setup guidance, checkout discovery, diagnostics, the single instance |
 | `scripts/` | the adapter: `RuntimeBridge.ps1` and its parts, `SaveBackup.py`, `AccountData.py` |
