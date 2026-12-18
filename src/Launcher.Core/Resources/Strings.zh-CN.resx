@@ -1364,6 +1364,9 @@
   <data name="Text_1379508dcb5b" xml:space="preserve">
     <value>开关谜题</value>
   </data>
+  <data name="Text_138115c1bfde" xml:space="preserve">
+    <value>瓦尔污染：在“添加词缀”中、类型为“已污染固定词缀”的列表里选一个已污染固定词缀；隐藏词缀保留。</value>
+  </data>
   <data name="Text_137c715de8b9" xml:space="preserve">
     <value>调整这些卖家中工匠（业余、熟练、专家、镜级）相对专职刷取者的数量。100 为默认（约每 10 人中 6 名工匠），200 为工匠翻倍，0 则只有刷取者。</value>
   </data>
@@ -1747,6 +1750,9 @@
   </data>
   <data name="Text_19376ffd346d" xml:space="preserve">
     <value>查看生成的地图、图块、通行区域和重要位置。</value>
+  </data>
+  <data name="Text_19403fddb8d9" xml:space="preserve">
+    <value>{0}油</value>
   </data>
   <data name="Text_19425c82f698" xml:space="preserve">
     <value>自动拾取角色周围范围内掉落的装有尸体的棺柩，直接存入棺柩储物柜。</value>
@@ -3223,6 +3229,9 @@
   <data name="Text_2db432a7964b" xml:space="preserve">
     <value>获取 {0}</value>
   </data>
+  <data name="Text_2dbe0f867f09" xml:space="preserve">
+    <value>请在“添加词缀”中、类型为“已污染固定词缀”的列表里选择一个已污染固定词缀，或改选“无”或“不稳定的瓦尔宝珠”。</value>
+  </data>
   <data name="Text_2dc9323270b1" xml:space="preserve">
     <value>此客户端：</value>
   </data>
@@ -3695,6 +3704,9 @@
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>缺少模块：{0}。更改此联盟前请先恢复该模块。</value>
   </data>
+  <data name="Text_3498e2fc069d" xml:space="preserve">
+    <value>已显示 {0} 条。物品一次只能有一个附魔；另一个会替换它。</value>
+  </data>
   <data name="Text_349999ba0325" xml:space="preserve">
     <value>不可选：已隐藏、已结束、未加载或无法通过有效模式关联到达。请先检查此定义，再启用显示。</value>
   </data>
@@ -3775,9 +3787,6 @@
   </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>完成安装前，LocalExile 还无法游玩。你可以稍后再次运行此向导。</value>
-  </data>
-  <data name="Text_35865fc715c4" xml:space="preserve">
-    <value>选择此已污染固定词缀</value>
   </data>
   <data name="Text_358cc201f87d" xml:space="preserve">
     <value>操作</value>
@@ -4497,6 +4506,9 @@
   <data name="Text_406a373b9a40" xml:space="preserve">
     <value>无法在链接的 Client 文件夹中运行 LECE。请制作游戏客户端的本地副本，或在“设置”中关闭 LECE。</value>
   </data>
+  <data name="Text_4092b64d35c1" xml:space="preserve">
+    <value>请先选择一件传奇物品：其基础类型决定可以添加哪些词缀。</value>
+  </data>
   <data name="Text_408cd73d260b" xml:space="preserve">
     <value>每行填写名称、冒号以及用逗号分隔的属性（Stats.dat ID）和数值。每套随机获得一种共鸣，修改后同名共鸣的现有套装也会更新。</value>
   </data>
@@ -4916,9 +4928,6 @@
   </data>
   <data name="Text_4700b9ee6a2f" xml:space="preserve">
     <value>使用色轮、滑块上的方向键或精确的十六进制颜色值。Escape 取消此次颜色更改。</value>
-  </data>
-  <data name="Text_4709a224b4c0" xml:space="preserve">
-    <value>物品制作器不制作附魔</value>
   </data>
   <data name="Text_473c0bd78c0b" xml:space="preserve">
     <value>链接到游戏文件夹</value>
@@ -9610,9 +9619,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8e588cd18774" xml:space="preserve">
     <value>中</value>
   </data>
-  <data name="Text_8e635e9fbcf8" xml:space="preserve">
-    <value>请在“已污染固定词缀”页面选择一条已污染固定词缀，或切换为“无”或“不稳定的瓦尔宝珠”。</value>
-  </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>步长</value>
   </data>
@@ -10153,6 +10159,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_962ebe576545" xml:space="preserve">
     <value>首个本地账号</value>
+  </data>
+  <data name="Text_962f33520f13" xml:space="preserve">
+    <value>已显示 {0} 条。物品可同时拥有 {1} 个附魔；新的会替换最旧的。</value>
   </data>
   <data name="Text_96390d79e507" xml:space="preserve">
     <value>稀有度</value>
@@ -10959,6 +10968,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a0f27c9b01f2" xml:space="preserve">
     <value>留空以使用默认值。</value>
+  </data>
+  <data name="Text_a100ab07133a" xml:space="preserve">
+    <value>已添加附魔 {0}</value>
   </data>
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>获取 Python</value>
@@ -13632,9 +13644,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_c8a65cc9f35a" xml:space="preserve">
     <value>没有与搜索条件匹配的设置。</value>
-  </data>
-  <data name="Text_c8adf0c412ec" xml:space="preserve">
-    <value>请先选择一件传奇物品：其基础类型决定可用的已污染固定词缀。</value>
   </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway 在同一监视进程下启动了新进程。如果游戏回到了登录界面，请重新登录。</value>

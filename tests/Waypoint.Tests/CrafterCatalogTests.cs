@@ -12,7 +12,8 @@ public class CrafterCatalogTests
         {"type":"mod","id":"IncreasedLife6","name":"Robust","generation":1,"domain":1,"level":36,"families":[0],"tags":["life"],"stats":[{"id":"base_maximum_life","min":80,"max":99}]}
         {"type":"mod","id":"IncreasedLife7","name":"Virile","generation":1,"domain":1,"level":44,"families":[0],"tags":["life"],"stats":[{"id":"base_maximum_life","min":100,"max":114}]}
         {"type":"mod","id":"ReducedMana1","name":"","generation":2,"domain":1,"level":1,"families":[1],"tags":[],"stats":[{"id":"mana_+%","min":-20,"max":-10},{"id":"mana_regeneration_rate_per_minute","min":60,"max":90}]}
-        {"type":"base","id":"Metadata/Items/Rings/Ring1","name":"Iron Ring","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0}
+        {"type":"base","id":"Metadata/Items/Rings/Ring1","name":"Iron Ring","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"qualityTypes":["Resist"]}
+        {"type":"quality","id":"Resist","name":"Quality (Resistance Modifiers)","item":"Resistance Catalyst","tags":[],"raises":["prefix","suffix","explicit"]}
         {"type":"desc","stats":["base_maximum_life"],"variants":[{"when":["#"],"text":"{0:+d} to maximum Life","handlers":[]}]}
         {"type":"desc","stats":["mana_+%"],"variants":[{"when":["1|#"],"text":"{0}% increased maximum Mana","handlers":[]},{"when":["#|-1"],"text":"{0}% reduced maximum Mana","handlers":[["negate",1]]}]}
         {"type":"desc","stats":["mana_regeneration_rate_per_minute"],"variants":[{"when":["!0"],"text":"Regenerate {0} Mana per second","handlers":[["per_minute_to_per_second",1]]}]}
@@ -280,6 +281,100 @@ public class CrafterCatalogTests
         Assert.Empty(CrafterCatalog.Parse(Lines).NewMods(ring));
     }
 
+    // An amulet with a passives method (its pool 3 holds the passives' mods) and the ring's quality type; a passive is
+    // "Allocates" and its name.
+    const string AmuletLines = """
+        {"type":"class","id":"Amulet","name":"Amulets"}
+        {"type":"pool","id":3,"mods":["PassiveHash1","PassiveHash2"]}
+        {"type":"pool","id":4,"mods":["IncreasedLife7"]}
+        {"type":"mod","id":"PassiveHash1","name":"","generation":1,"domain":1,"level":1,"families":[5],"tags":[],"stats":[{"id":"passive_hash","min":1,"max":300000}]}
+        {"type":"mod","id":"PassiveHash2","name":"","generation":1,"domain":1,"level":1,"families":[6],"tags":[],"stats":[{"id":"passive_hash","min":1,"max":300000}]}
+        {"type":"passive","value":31337,"name":"Twin Terrors","oils":[],"stats":[]}
+        {"type":"passive","value":4242,"name":"Iron Will","oils":[],"stats":[]}
+        {"type":"base","id":"Metadata/Items/Amulets/Amulet1","name":"Iron Amulet","class":"Amulet","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":true,"implicits":[],"pool":4,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Instilling Orb","pool":3,"max":2,"passives":true}],"qualityTypes":["Resist"]}
+        {"type":"desc","stats":["passive_hash"],"variants":[{"when":["#"],"text":"Allocates {0}","handlers":[["passive_hash",1]]}]}
+        """;
+
+    [Fact]
+    public void A_Path_of_Building_enchantment_and_catalyst_are_read()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        // The catalyst's quality is kept whatever order its lines come in: "Quality: 0" after CatalystQuality does not reset it.
+        var read = ItemImport.Read("""
+            Rarity: MAGIC
+            Iron Amulet
+            Catalyst: Resistance
+            CatalystQuality: 20
+            Quality: 0
+            Implicits: 0
+            {enchant}Allocates Twin Terrors
+            +107 to maximum Life
+            """, catalog);
+        Assert.Equal(("Resist", 20), (read.Item.QualityType, read.Item.Quality));
+        Assert.Equal([("PassiveHash1", "enchant"), ("IncreasedLife7", "explicit")], read.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Equal([[31337], [107]], read.Item.Mods.Select(m => m.Values));
+        Assert.Empty(read.Unmatched);
+    }
+
+    [Fact]
+    public void A_game_copy_reads_its_quality_type_and_the_values_it_raised()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        // Plain Ctrl+C: the 100 roll shows raised by 20%.
+        var plain = ItemImport.Read("""
+            Item Class: Rings
+            Rarity: Rare
+            Sol Hold
+            Iron Ring
+            --------
+            Item Level: 84
+            Quality (Resistance Modifiers): +20% (augmented)
+            --------
+            +120 to maximum Life
+            """, catalog);
+        Assert.Equal(("Resist", 20), (plain.Item.QualityType, plain.Item.Quality));
+        Assert.Equal(["IncreasedLife7"], plain.Item.Mods.Select(m => m.Id));
+        Assert.Equal([100], plain.Item.Mods[0].Values);
+        Assert.Equal(ImportStatus.Used, plain.Lines.Single(l => l.Text.StartsWith("Quality", StringComparison.Ordinal)).Status);
+
+        // Ctrl+Alt+C: the numbers are the roll's, before the catalyst, and keep it.
+        var detailed = ItemImport.Read("""
+            Item Class: Rings
+            Rarity: Rare
+            Sol Hold
+            Iron Ring
+            --------
+            Item Level: 84
+            Quality (Resistance Modifiers): +20% (augmented)
+            --------
+            { Prefix Modifier "Virile" (Tier: 1) — Life }
+            +100(100-114) to maximum Life
+            """, catalog);
+        Assert.Equal(["IncreasedLife7"], detailed.Item.Mods.Select(m => m.Id));
+        Assert.Equal([100], detailed.Item.Mods[0].Values);
+        Assert.Equal(20, detailed.Item.Quality);
+    }
+
+    [Fact]
+    public void A_game_copy_reads_enchantments_and_leaves_out_the_ones_nothing_words()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        var read = ItemImport.Read("""
+            Item Class: Amulets
+            Rarity: Magic
+            Iron Amulet
+            --------
+            Item Level: 84
+            --------
+            Allocates Twin Terrors (enchant)
+            +107 to maximum Life (enchant)
+            Allocates Nothing Here (enchant)
+            """, catalog);
+        Assert.Equal([("PassiveHash1", "enchant"), ("IncreasedLife7", "enchant")], read.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Equal([[31337], [107]], read.Item.Mods.Select(m => m.Values));
+        Assert.Equal(["Allocates Nothing Here (enchant)"], read.Unmatched.Select(l => l.Text.Trim()));
+    }
+
     [Fact]
     public void A_unique_catalog_line_keeps_its_Foulborn_replacement_options()
     {
@@ -407,6 +502,105 @@ public class CrafterCatalogTests
         Assert.Contains("\"qualityType\":\"JewelleryElementalQuality\"", item.Spec());
         item.Quality = 0;
         Assert.DoesNotContain("qualityType", item.Spec());
+    }
+
+    // Flask enchanting: two single methods, an Anointment (Oils) method of passives (max 4); and uniques that override or keep the base's list.
+    const string Enchanters = """
+        {"type":"pool","id":5,"mods":["IncreasedLife6"]}
+        {"type":"pool","id":6,"mods":["ReducedMana1","IncreasedLife7"]}
+        {"type":"pool","id":7,"mods":["GrantedPassive","GrantedPassive2","GrantedPassive3","GrantedPassive4","GrantedPassive5"]}
+        {"type":"mod","id":"GrantedPassive","name":"","generation":8,"domain":1,"level":1,"families":[],"tags":[],"stats":[{"id":"mod_granted_passive_hash","min":1,"max":1}]}
+        {"type":"mod","id":"GrantedPassive2","name":"","generation":8,"domain":1,"level":1,"families":[],"tags":[],"stats":[{"id":"mod_granted_passive_hash_2","min":1,"max":1}]}
+        {"type":"mod","id":"GrantedPassive3","name":"","generation":8,"domain":1,"level":1,"families":[],"tags":[],"stats":[{"id":"mod_granted_passive_hash_3","min":1,"max":1}]}
+        {"type":"mod","id":"GrantedPassive4","name":"","generation":8,"domain":1,"level":1,"families":[],"tags":[],"stats":[{"id":"mod_granted_passive_hash_4","min":1,"max":1}]}
+        {"type":"mod","id":"GrantedPassive5","name":"","generation":8,"domain":1,"level":1,"families":[],"tags":[],"stats":[{"id":"mod_granted_passive_hash_5","min":1,"max":1}]}
+        {"type":"desc","stats":["mod_granted_passive_hash"],"variants":[{"when":["#"],"text":"Allocates {0}","handlers":[["passive_hash",1]]}]}
+        {"type":"desc","stats":["mod_granted_passive_hash_2"],"variants":[{"when":["#"],"text":"Allocates {0}","handlers":[["passive_hash",1]]}]}
+        {"type":"desc","stats":["mod_granted_passive_hash_3"],"variants":[{"when":["#"],"text":"Allocates {0}","handlers":[["passive_hash",1]]}]}
+        {"type":"desc","stats":["mod_granted_passive_hash_4"],"variants":[{"when":["#"],"text":"Allocates {0}","handlers":[["passive_hash",1]]}]}
+        {"type":"desc","stats":["mod_granted_passive_hash_5"],"variants":[{"when":["#"],"text":"Allocates {0}","handlers":[["passive_hash",1]]}]}
+        {"type":"desc","stats":["fire_stat"],"variants":[{"when":["#"],"text":"{0}% increased Fire Damage","handlers":[]}]}
+        {"type":"passive","value":6,"name":"Twin Terrors","oils":["Clear","Azure","Black"],"stats":[{"id":"fire_stat","value":12}]}
+        {"type":"passive","value":7,"name":"Fast Lane","oils":["Clear"],"stats":[{"id":"fire_stat","value":5}]}
+        {"type":"base","id":"Metadata/Items/Flasks/Flask1","name":"Diamond Flask","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Instilling Orb","pool":5},{"name":"Enkindling Orb","pool":6},{"name":"Anointment (Oils)","pool":7,"max":4,"passives":true}]}
+        {"type":"unique","name":"Cowl","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[{"name":"Anointment (Oils)","pool":6,"max":2}]}
+        {"type":"unique","name":"Plain","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[]}
+        {"type":"unique","name":"Bare","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[]}
+        """;
+
+    static CrafterCatalog Enchanted() => CrafterCatalog.Parse(Lines + "\n" + Enchanters);
+
+    static CraftedMod Enchant(string id, params int[] values) => new() { Id = id, Section = "enchant", Values = [.. values] };
+
+    [Fact]
+    public void A_base_with_enchanting_methods_lists_their_outcomes_in_order()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        Assert.Equal([new CraftEnchanting("Instilling Orb", 5), new CraftEnchanting("Enkindling Orb", 6), new CraftEnchanting("Anointment (Oils)", 7, 4, true)],
+            flask.Enchanting);
+        Assert.Equal([("Instilling Orb", "IncreasedLife6"), ("Enkindling Orb", "ReducedMana1"), ("Enkindling Orb", "IncreasedLife7"),
+            ("Anointment (Oils)", "GrantedPassive"), ("Anointment (Oils)", "GrantedPassive2"), ("Anointment (Oils)", "GrantedPassive3"), ("Anointment (Oils)", "GrantedPassive4"), ("Anointment (Oils)", "GrantedPassive5")],
+            catalog.Enchantings(flask).SelectMany(e => catalog.Pools[e.Pool].Select(m => (e.Name, m.Id))));
+        Assert.Empty(catalog.Enchantings(catalog.Bases.Single(b => b.Id == "Metadata/Items/Rings/Ring1")));
+        Assert.Empty(catalog.Enchantings(null));
+    }
+
+    [Fact]
+    public void A_unique_with_its_own_enchanting_methods_replaces_the_bases_and_one_with_none_has_none()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var unique = (string name) => catalog.Uniques.Single(u => u.Name == name);
+        Assert.Equal([new CraftEnchanting("Anointment (Oils)", 6, 2)], catalog.Enchantings(flask, unique("Cowl")));
+        Assert.Empty(catalog.Enchantings(flask, unique("Plain")));
+        Assert.Equal(catalog.Enchantings(flask).Count, catalog.Enchantings(flask, unique("Bare")).Count);
+    }
+
+    [Fact]
+    public void A_passive_reads_as_its_name_and_its_stats_are_worded_through_the_descriptions()
+    {
+        var catalog = Enchanted();
+        var passive = catalog.Passives[6];
+        Assert.Equal("Twin Terrors", passive.Name);
+        Assert.Equal(["Clear", "Azure", "Black"], passive.Oils);
+        Assert.Equal(["12% increased Fire Damage"], catalog.PassiveLines(passive));
+        Assert.Equal(["Allocates Twin Terrors"], catalog.Lines(catalog.Mods["GrantedPassive"], [6]));
+        Assert.Equal(["Allocates 99"], catalog.Lines(catalog.Mods["GrantedPassive"], [99]));
+    }
+
+    [Fact]
+    public void A_method_with_max_one_replaces_the_other_methods_enchantment_and_the_oldest_of_its_own()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var (instilling, enkindling) = (catalog.Enchantings(flask)[0], catalog.Enchantings(flask)[1]);
+        var mods = new List<CraftedMod> { new() { Id = "IncreasedLife6", Section = "explicit", Values = [90] } };
+        catalog.AddEnchantment(mods, instilling, Enchant("IncreasedLife6", 1));
+        Assert.Equal(["IncreasedLife6", "IncreasedLife6"], mods.Select(m => m.Id));
+        catalog.AddEnchantment(mods, enkindling, Enchant("ReducedMana1", -15, 75));
+        Assert.Equal(["IncreasedLife6", "ReducedMana1"], mods.Select(m => m.Id));
+        catalog.AddEnchantment(mods, enkindling, Enchant("IncreasedLife7", 1));
+        Assert.Equal(["IncreasedLife6", "IncreasedLife7"], mods.Select(m => m.Id));
+        Assert.Equal("explicit", mods[0].Section);
+    }
+
+    [Fact]
+    public void A_passive_is_not_doubled_and_at_most_four_are_kept_renumbered_with_the_oldest_gone()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var oils = catalog.Enchantings(flask)[2];
+        var mods = new List<CraftedMod> { new() { Id = "IncreasedLife6", Section = "explicit", Values = [90] } };
+        foreach (int value in new[] { 6, 6, 7, 8, 9 }) catalog.AddEnchantment(mods, oils, Enchant("GrantedPassive", value));
+        Assert.Equal([("GrantedPassive", 6), ("GrantedPassive2", 7), ("GrantedPassive3", 8), ("GrantedPassive4", 9)],
+            mods.Where(m => m.Section == "enchant").Select(m => (m.Id, m.Values[0])));
+        catalog.AddEnchantment(mods, oils, Enchant("GrantedPassive", 10));
+        Assert.Equal([("GrantedPassive", 7), ("GrantedPassive2", 8), ("GrantedPassive3", 9), ("GrantedPassive4", 10)],
+            mods.Where(m => m.Section == "enchant").Select(m => (m.Id, m.Values[0])));
+        Assert.Equal("IncreasedLife6", mods[0].Id);
+        Assert.Equal(4, catalog.KeptEnchantments(flask, mods).Count);
+        Assert.Empty(catalog.KeptEnchantments(catalog.Bases.Single(b => b.Id == "Metadata/Items/Rings/Ring1"), mods));
     }
 
     [Fact]

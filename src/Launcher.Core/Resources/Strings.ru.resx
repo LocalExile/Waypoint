@@ -1364,6 +1364,9 @@
   <data name="Text_1379508dcb5b" xml:space="preserve">
     <value>Головоломка с рычагами</value>
   </data>
+  <data name="Text_138115c1bfde" xml:space="preserve">
+    <value>Осквернение Ваала: выберите одно осквернённое собственное свойство в «Добавить свойства», тип «Осквернённые собственные свойства»; скрытые свойства сохраняются.</value>
+  </data>
   <data name="Text_137c715de8b9" xml:space="preserve">
     <value>Число мастеров (любители, умелые, эксперты, зеркальный уровень) относительно фермеров среди этих продавцов. 100 — как обычно (около 6 из 10), 200 — вдвое больше мастеров, 0 — только фермеры.</value>
   </data>
@@ -1747,6 +1750,9 @@
   </data>
   <data name="Text_19376ffd346d" xml:space="preserve">
     <value>Просмотр созданных карт, фрагментов, проходимости и важных точек.</value>
+  </data>
+  <data name="Text_19403fddb8d9" xml:space="preserve">
+    <value>{0} масло</value>
   </data>
   <data name="Text_19425c82f698" xml:space="preserve">
     <value>Автоматически подбирать заполненные гробы рядом с персонажем и отправлять их прямо в хранилище гробов.</value>
@@ -3223,6 +3229,9 @@
   <data name="Text_2db432a7964b" xml:space="preserve">
     <value>Скачать {0}</value>
   </data>
+  <data name="Text_2dbe0f867f09" xml:space="preserve">
+    <value>Выберите осквернённое собственное свойство в «Добавить свойства», тип «Осквернённые собственные свойства», или переключитесь на «Нет» или «Нестабильную сферу Ваала».</value>
+  </data>
   <data name="Text_2dc9323270b1" xml:space="preserve">
     <value>Этот клиент:</value>
   </data>
@@ -3695,6 +3704,9 @@
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>Отсутствует модуль: {0}. Восстановите его перед изменением этой лиги.</value>
   </data>
+  <data name="Text_3498e2fc069d" xml:space="preserve">
+    <value>Показано: {0}. На предмете может быть одно зачарование; другое заменит его.</value>
+  </data>
   <data name="Text_349999ba0325" xml:space="preserve">
     <value>Недоступно: скрыто, завершено, не загружено или нет корректного пути через режимы. Проверьте определение, прежде чем включать показ.</value>
   </data>
@@ -3775,9 +3787,6 @@
   </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>Играть в LocalExile можно будет только после завершения настройки. Этот мастер можно запустить снова позже.</value>
-  </data>
-  <data name="Text_35865fc715c4" xml:space="preserve">
-    <value>Выбрать это осквернённое собственное свойство</value>
   </data>
   <data name="Text_358cc201f87d" xml:space="preserve">
     <value>Операции</value>
@@ -4497,6 +4506,9 @@
   <data name="Text_406a373b9a40" xml:space="preserve">
     <value>Нельзя запустить LECE со связанной папкой Client. Сделайте локальную копию игрового клиента или отключите LECE в «Настройках».</value>
   </data>
+  <data name="Text_4092b64d35c1" xml:space="preserve">
+    <value>Сначала выберите уникальный предмет: его база определяет, какие свойства можно добавить.</value>
+  </data>
   <data name="Text_408cd73d260b" xml:space="preserve">
     <value>По одному на строку. Укажите имя, двоеточие и характеристики (ID Stats.dat) со значениями через запятую. Пара получает случайный резонанс. Изменения действуют и на существующие пары с тем же именем.</value>
   </data>
@@ -4916,9 +4928,6 @@
   </data>
   <data name="Text_4700b9ee6a2f" xml:space="preserve">
     <value>Используйте круг, клавиши со стрелками на ползунке или точный HEX-код. Escape отменяет это изменение цвета.</value>
-  </data>
-  <data name="Text_4709a224b4c0" xml:space="preserve">
-    <value>Конструктор не делает зачарования</value>
   </data>
   <data name="Text_473c0bd78c0b" xml:space="preserve">
     <value>ссылка на папку игры</value>
@@ -9610,9 +9619,6 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_8e588cd18774" xml:space="preserve">
     <value>Средний</value>
   </data>
-  <data name="Text_8e635e9fbcf8" xml:space="preserve">
-    <value>Выберите осквернённое собственное свойство на вкладке «Осквернённые собственные свойства» или переключитесь на «Нет» либо «Нестабильную сферу Ваала».</value>
-  </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>Шаг</value>
   </data>
@@ -10153,6 +10159,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_962ebe576545" xml:space="preserve">
     <value>Первая локальная учётная запись</value>
+  </data>
+  <data name="Text_962f33520f13" xml:space="preserve">
+    <value>Показано: {0}. На предмете может быть до {1} одновременно; новое заменит самое старое.</value>
   </data>
   <data name="Text_96390d79e507" xml:space="preserve">
     <value>РЕДКОСТЬ</value>
@@ -10959,6 +10968,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a0f27c9b01f2" xml:space="preserve">
     <value>Оставьте поле пустым для значения по умолчанию.</value>
+  </data>
+  <data name="Text_a100ab07133a" xml:space="preserve">
+    <value>Добавлено зачарование {0}</value>
   </data>
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>Скачать Python</value>
@@ -13632,9 +13644,6 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_c8a65cc9f35a" xml:space="preserve">
     <value>По вашему запросу настройки не найдены.</value>
-  </data>
-  <data name="Text_c8adf0c412ec" xml:space="preserve">
-    <value>Сначала выберите уникальный предмет: его база определяет, какие осквернённые собственные свойства возможны.</value>
   </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway запустил новый процесс в том же сеансе отслеживания. Войдите повторно, если игра вернулась на экран входа.</value>

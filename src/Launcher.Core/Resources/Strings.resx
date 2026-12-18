@@ -1364,6 +1364,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_1379508dcb5b" xml:space="preserve">
     <value>Switch puzzle</value>
   </data>
+  <data name="Text_138115c1bfde" xml:space="preserve">
+    <value>Vaal corruption: pick one corruption implicit under Add modifiers, kind Corruption implicits; hidden modifiers are kept.</value>
+  </data>
   <data name="Text_137c715de8b9" xml:space="preserve">
     <value>How many of those sellers are crafters (hobby, skilled, expert, mirror-tier) against content farmers. 100: as tuned (about 6 in 10 are crafters); 200: twice as many crafters; 0: farmers only.</value>
   </data>
@@ -1747,6 +1750,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_19376ffd346d" xml:space="preserve">
     <value>Inspect generated maps, tiles, walkability and points of interest.</value>
+  </data>
+  <data name="Text_19403fddb8d9" xml:space="preserve">
+    <value>{0} Oil</value>
   </data>
   <data name="Text_19425c82f698" xml:space="preserve">
     <value>Automatically pick up dropped Filled Coffins within radius around your character directly into the Coffin Locker.</value>
@@ -3223,6 +3229,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2db432a7964b" xml:space="preserve">
     <value>Get {0}</value>
   </data>
+  <data name="Text_2dbe0f867f09" xml:space="preserve">
+    <value>Choose a corruption implicit under Add modifiers, kind Corruption implicits, or switch to None or Volatile Vaal Orb.</value>
+  </data>
   <data name="Text_2dc9323270b1" xml:space="preserve">
     <value>This client:</value>
   </data>
@@ -3695,6 +3704,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>Missing module: {0}. Restore it before changing this league.</value>
   </data>
+  <data name="Text_3498e2fc069d" xml:space="preserve">
+    <value>{0} shown. The item can have one at a time; another replaces it.</value>
+  </data>
   <data name="Text_349999ba0325" xml:space="preserve">
     <value>Not offered: hidden, ended, unloaded or unreachable through valid mode links. Inspect this definition before showing it.</value>
   </data>
@@ -3775,9 +3787,6 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>LocalExile won't be ready to play until setup is finished. You can run this guide again later.</value>
-  </data>
-  <data name="Text_35865fc715c4" xml:space="preserve">
-    <value>Choose this corruption implicit</value>
   </data>
   <data name="Text_358cc201f87d" xml:space="preserve">
     <value>Operations</value>
@@ -4497,6 +4506,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_406a373b9a40" xml:space="preserve">
     <value>Cannot run LECE with a linked Client folder. Make a copy of the game client or turn LECE off in Settings.</value>
   </data>
+  <data name="Text_4092b64d35c1" xml:space="preserve">
+    <value>Choose a unique first: its base decides which modifiers can be added.</value>
+  </data>
   <data name="Text_408cd73d260b" xml:space="preserve">
     <value>One per line: a name, a colon, then stats (Stats.dat Ids) with their values, separated by commas. A pair gets one at random; changing a line changes the pairs that already carry that name.</value>
   </data>
@@ -4916,9 +4928,6 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4700b9ee6a2f" xml:space="preserve">
     <value>Use the wheel, the arrow keys on a slider, or an exact hex color. Escape cancels this color change.</value>
-  </data>
-  <data name="Text_4709a224b4c0" xml:space="preserve">
-    <value>The crafter makes no enchantments</value>
   </data>
   <data name="Text_473c0bd78c0b" xml:space="preserve">
     <value>linked to a game folder</value>
@@ -9610,9 +9619,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8e588cd18774" xml:space="preserve">
     <value>Medium</value>
   </data>
-  <data name="Text_8e635e9fbcf8" xml:space="preserve">
-    <value>Choose a corruption implicit from the Corruption implicits page, or switch to None or Volatile Vaal Orb.</value>
-  </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>Step</value>
   </data>
@@ -10153,6 +10159,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_962ebe576545" xml:space="preserve">
     <value>First local account</value>
+  </data>
+  <data name="Text_962f33520f13" xml:space="preserve">
+    <value>{0} shown. The item can have {1} at once; another replaces the oldest.</value>
   </data>
   <data name="Text_96390d79e507" xml:space="preserve">
     <value>RARITY</value>
@@ -10959,6 +10968,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a0f27c9b01f2" xml:space="preserve">
     <value>Leave a field empty to use the default.</value>
+  </data>
+  <data name="Text_a100ab07133a" xml:space="preserve">
+    <value>Added enchantment {0}</value>
   </data>
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>Get Python</value>
@@ -13632,9 +13644,6 @@ Last reported Gateway event. Open Gateway output for details.</value>
   </data>
   <data name="Text_c8a65cc9f35a" xml:space="preserve">
     <value>No settings match your search.</value>
-  </data>
-  <data name="Text_c8adf0c412ec" xml:space="preserve">
-    <value>Choose a unique first: its base decides which corruption implicits are possible.</value>
   </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway started a new process under the same watcher. Sign in again if the game returned to login.</value>

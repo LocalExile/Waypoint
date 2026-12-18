@@ -75,12 +75,12 @@
   </l:FormWindow.Styles>
 
   <Grid RowDefinitions="*,Auto" ColumnDefinitions="27*,44*,29*">
-    <!-- Left: the uniques, the corruption implicits to choose, the saved items. -->
+    <!-- Left: the uniques, the modifiers to add (enchanting methods, corruption implicits), the saved items. -->
     <Border Grid.Column="0" Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,0,1,0">
       <DockPanel Margin="14,10,14,10">
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
           <RadioButton x:Name="UniquesPage" Classes="tab" GroupName="UniquePage" IsChecked="True" IsCheckedChanged="PageChanged" Content="{l:Loc 'Uniques'}" />
-          <RadioButton x:Name="CorruptionPage" Classes="tab" GroupName="UniquePage" IsCheckedChanged="PageChanged" Content="{l:Loc 'Corruption implicits'}" />
+          <RadioButton x:Name="ModsPage" Classes="tab" GroupName="UniquePage" IsCheckedChanged="PageChanged" Content="{l:Loc 'Add modifiers'}" />
           <RadioButton x:Name="SavedPage" Classes="tab" GroupName="UniquePage" IsCheckedChanged="PageChanged" Content="{l:Loc 'Saved'}" />
         </WrapPanel>
 
@@ -105,17 +105,20 @@
             </ListBox>
           </DockPanel>
 
-          <DockPanel x:Name="CorruptionView" IsVisible="False">
-            <TextBox x:Name="CorruptionSearch" DockPanel.Dock="Top" Margin="0,0,0,6" PlaceholderText="{l:Loc 'Search corruption implicits'}" TextChanged="CorruptionSearchChanged">
+          <!-- Modifiers to add: one kind at a time (an enchanting method, or the corruption implicits), searched, one list. -->
+          <DockPanel x:Name="ModsView" IsVisible="False">
+            <ComboBox x:Name="ModKind" DockPanel.Dock="Top" Margin="0,0,0,6" HorizontalAlignment="Stretch" SelectionChanged="ModKindChanged"
+                      PlaceholderText="{l:Loc 'Kind'}" />
+            <TextBox x:Name="ModSearch" DockPanel.Dock="Top" Margin="0,0,0,6" PlaceholderText="{l:Loc 'Search modifiers'}" TextChanged="ModSearchChanged">
               <TextBox.InnerLeftContent><icons:MaterialIcon Kind="Magnify" Width="18" Height="18" Margin="8,0,0,0" /></TextBox.InnerLeftContent>
             </TextBox>
-            <TextBlock x:Name="CorruptionHint" DockPanel.Dock="Top" Classes="secondary" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,4" />
-            <ListBox x:Name="CorruptionList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="CorruptionListDoubleClick" KeyDown="CorruptionListKeyDown">
+            <TextBlock x:Name="ModsHint" DockPanel.Dock="Top" Classes="secondary" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,4" />
+            <ListBox x:Name="ModList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="ModListDoubleClick" KeyDown="ModListKeyDown">
               <ListBox.ItemTemplate>
                 <DataTemplate>
                   <DockPanel Margin="0,2" Opacity="{Binding Opacity}">
-                    <Button DockPanel.Dock="Right" Classes="icon" Width="28" Height="28" Click="AddCorruptionClicked" Tag="{Binding}"
-                            ToolTip.Tip="{l:Loc 'Choose this corruption implicit'}" AutomationProperties.Name="{l:Loc 'Choose this corruption implicit'}" VerticalAlignment="Center">
+                    <Button DockPanel.Dock="Right" Classes="icon" Width="28" Height="28" Click="AddModClicked" Tag="{Binding}"
+                            ToolTip.Tip="{l:Loc 'Add to the item'}" AutomationProperties.Name="{l:Loc 'Add to the item'}" VerticalAlignment="Center">
                       <icons:MaterialIcon Kind="Plus" Width="18" Height="18" />
                     </Button>
                     <StackPanel>
