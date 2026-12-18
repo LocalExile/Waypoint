@@ -1,0 +1,65 @@
+namespace Waypoint;
+
+/// <summary>
+/// The rules of the gem crafter, shared by the Windows and the Linux window: a gem's level and quality limits, when it must
+/// be corrupted, what an imbued support may be, and the list filters. Pure: nothing here reads the catalog or the screen.
+/// </summary>
+static class GemCrafting
+{
+    public const int Quality = 20;
+    public const int CorruptedQuality = 23;
+
+    /// <summary>The kinds the list filters by, in the order the filter shows them.</summary>
+    public static readonly (string Filter, string Kind)[] Filters =
+    [
+        ("all", ""), ("skill", "skill"), ("support", "support"), ("transfigured", "transfigured"), ("vaal", "vaal"),
+        ("awakened", "awakened"), ("exceptional", "exceptional"), ("trarthan", "trarthan"),
+    ];
+
+    /// <summary>A Vaal gem is always corrupted: it cannot be made uncorrupted.</summary>
+    public static bool AlwaysCorrupted(CraftGem gem) => gem.Kind == "vaal";
+
+    /// <summary>Corrupted when the gem is a Vaal gem, its level is above the uncorrupted maximum, or its quality is above 20%.</summary>
+    public static bool MustBeCorrupted(CraftGem gem, int level, int quality) =>
+        AlwaysCorrupted(gem) || level > gem.MaxLevel || quality > Quality;
+
+    /// <summary>Brings the item's level and quality into the gem's range, marks it corrupted when it must be, and drops the
+    /// imbued support of a support gem (only a skill gem takes one).</summary>
+    public static void Fit(CraftGem gem, CraftedItem item)
+    {
+        var crafted = item.Gem ??= new CraftedGem();
+        crafted.Level = Math.Clamp(crafted.Level, 1, gem.CorruptedLevel);
+        item.Quality = Math.Clamp(item.Quality, 0, CorruptedQuality);
+        if (MustBeCorrupted(gem, crafted.Level, item.Quality) && !item.States.Contains("corrupted")) item.States.Add("corrupted");
+        if (gem.Support) crafted.Imbued = null;
+    }
+
+    /// <summary>Takes the corruption off: the level and quality go back to the uncorrupted limits. A Vaal gem keeps it.</summary>
+    public static void Uncorrupt(CraftGem gem, CraftedItem item)
+    {
+        if (AlwaysCorrupted(gem)) return;
+        item.States.Remove("corrupted");
+        if (item.Gem is { } crafted) crafted.Level = Math.Min(crafted.Level, gem.MaxLevel);
+        item.Quality = Math.Min(item.Quality, Quality);
+    }
+
+    /// <summary>Whether the gem is in the list filter, and matches the search (in its shown name or its catalog name).</summary>
+    public static bool Matches(CraftGem gem, string kindFilter, string search, string name)
+    {
+        if (!InFilter(gem, kindFilter)) return false;
+        if (search.Length == 0) return true;
+        return name.Contains(search, StringComparison.OrdinalIgnoreCase) || gem.Name.Contains(search, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool InFilter(CraftGem gem, string filter) => filter switch
+    {
+        "skill" => gem.Kind == "ordinary" && !gem.Support,
+        "support" => gem.Kind == "ordinary" && gem.Support,
+        "transfigured" => gem.Kind == "transfigured",
+        "vaal" => gem.Kind == "vaal",
+        "awakened" => gem.Kind == "awakened",
+        "exceptional" => gem.Kind == "exceptional",
+        "trarthan" => gem.Kind == "trarthan" || gem.Name.EndsWith(" of Trarthus", StringComparison.Ordinal),
+        _ => true,
+    };
+}
