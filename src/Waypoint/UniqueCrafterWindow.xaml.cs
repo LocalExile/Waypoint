@@ -1044,7 +1044,7 @@ public partial class UniqueCrafterWindow : FormWindow
         bool unsaved = _unique is not null && (saved is null || saved.Spec() != _item.Spec() || saved.Label != _item.Label);
         if (unsaved && !Dialog.Ask(this, DialogKind.Warning, L.Text("Reset the crafter"),
             L.Text("Start over with an empty item? The changes to this one are not saved."), L.Text("Reset"), cancelByDefault: true)) return;
-        UniqueSearch.Text = CorruptionSearch.Text = SavedSearch.Text = "";
+        UniqueSearch.Text = CorruptionSearch.Text = SavedSearch.Text = EnchantSearch.Text = "";
         SavedList.UnselectAll();
         _updating = true;
         UniqueList.SelectedItem = null;

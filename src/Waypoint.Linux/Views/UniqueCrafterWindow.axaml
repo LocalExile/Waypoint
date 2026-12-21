@@ -214,7 +214,7 @@
         <StackPanel x:Name="EnchantPanel" Margin="0,14,0,0" IsVisible="False">
           <TextBlock Classes="crafterHeading" Text="{l:Loc 'ENCHANTMENT'}" />
           <ComboBox x:Name="EnchantMethodBox" Margin="0,6,0,6" HorizontalAlignment="Stretch" IsVisible="False" SelectionChanged="EnchantMethodChanged">
-            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
           <TextBox x:Name="EnchantSearch" Margin="0,0,0,6" PlaceholderText="{l:Loc 'Search enchantments'}" TextChanged="EnchantSearchChanged">
             <TextBox.InnerLeftContent><icons:MaterialIcon Kind="Magnify" Width="18" Height="18" Margin="8,0,0,0" /></TextBox.InnerLeftContent>

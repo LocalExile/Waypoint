@@ -1364,6 +1364,9 @@
   <data name="Text_131dac929d6e" xml:space="preserve">
     <value>Применение проверенного изменения одной транзакцией SQLite. Учётные данные не записываются в журнал.</value>
   </data>
+  <data name="Text_133f94844291" xml:space="preserve">
+    <value>Багровое</value>
+  </data>
   <data name="Text_1348e93e812c" xml:space="preserve">
     <value>Некоторые связи режимов нельзя надёжно показать. Включите показ скрытых определений, чтобы проверить их.</value>
   </data>
@@ -1651,6 +1654,9 @@
   </data>
   <data name="Text_1723a89c9f51" xml:space="preserve">
     <value>{0:0.0} из {1:0.0} ГБ</value>
+  </data>
+  <data name="Text_17255ae4a1a2" xml:space="preserve">
+    <value>Сфера закалки</value>
   </data>
   <data name="Text_172ff511e03a" xml:space="preserve">
     <value>Действие сферы поглощения уникальных свойств при достижении предела</value>
@@ -2808,6 +2814,9 @@
   <data name="Text_26d257c37e05" xml:space="preserve">
     <value>Дополнительные уровни призраков</value>
   </data>
+  <data name="Text_26e8151d109e" xml:space="preserve">
+    <value>Помазание (масла)</value>
+  </data>
   <data name="Text_26f44c86a9d9" xml:space="preserve">
     <value>Все моды</value>
   </data>
@@ -3484,6 +3493,9 @@
   <data name="Text_300f88d55953" xml:space="preserve">
     <value>Применяется только при полном выходе, включая пункт «Выйти из Waypoint» в меню трея. При сворачивании в трей службы продолжают работать. Если игра открыта, можно отменить выход или оставить всё работающим.</value>
   </data>
+  <data name="Text_30152252234e" xml:space="preserve">
+    <value>Золотое</value>
+  </data>
   <data name="Text_3016539813b7" xml:space="preserve">
     <value>Лагерь</value>
   </data>
@@ -3540,6 +3552,9 @@
   </data>
   <data name="Text_31341f705321" xml:space="preserve">
     <value>Шанс выпадения сферы двойной души — 1 из</value>
+  </data>
+  <data name="Text_3140d22d8cb3" xml:space="preserve">
+    <value>Лазурное</value>
   </data>
   <data name="Text_314b16a3d271" xml:space="preserve">
     <value>Сообщ. клиента</value>
@@ -6051,6 +6066,9 @@
   <data name="Text_569ca49f4aaf" xml:space="preserve">
     <value>Установить</value>
   </data>
+  <data name="Text_56a317a45f18" xml:space="preserve">
+    <value>Масла</value>
+  </data>
   <data name="Text_56bcf6a60f5b" xml:space="preserve">
     <value>Состояния на врагах</value>
   </data>
@@ -8067,6 +8085,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_745d0c6d27f1" xml:space="preserve">
     <value>Число тайников джинна, которые появятся у астральной цепи после гибели её стражей. Свойство карты map_mirage_additional_chain_caches добавляет тайники.</value>
+  </data>
+  <data name="Text_7464e26f3870" xml:space="preserve">
+    <value>Сепия</value>
   </data>
   <data name="Text_74783034b6e6" xml:space="preserve">
     <value>Заменить (случайно в диапазоне)</value>
@@ -10491,6 +10512,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_97bc1cb9f0ad" xml:space="preserve">
     <value>Перенести персонажей в «Новейшую»?</value>
   </data>
+  <data name="Text_97c061a96cb0" xml:space="preserve">
+    <value>Рунное кузнечество</value>
+  </data>
   <data name="Text_97ce5234adcb" xml:space="preserve">
     <value>Ошибка предпросмотра</value>
   </data>
@@ -11155,11 +11179,17 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a08f0f94673a" xml:space="preserve">
     <value>Не отображается</value>
   </data>
+  <data name="Text_a0add1834c56" xml:space="preserve">
+    <value>Дукат Катакохи</value>
+  </data>
   <data name="Text_a0b23bdf2ea5" xml:space="preserve">
     <value>мосту нужен Python с frida, а он не установлен: как установить, показано в разделе «Подготовка» в расширенном режиме</value>
   </data>
   <data name="Text_a0b30cecbd04" xml:space="preserve">
     <value>Открыть просмотр карты</value>
+  </data>
+  <data name="Text_a0b43df06f52" xml:space="preserve">
+    <value>Серебряное</value>
   </data>
   <data name="Text_a0c0082323d1" xml:space="preserve">
     <value>Запросы на слияние ({0})</value>
@@ -11202,6 +11232,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a16e8affb48c" xml:space="preserve">
     <value>Никогда не удалять скрытые уникальные предметы</value>
+  </data>
+  <data name="Text_a171eaefa2b7" xml:space="preserve">
+    <value>Опаловое</value>
   </data>
   <data name="Text_a180b3e8038e" xml:space="preserve">
     <value>Сначала создайте персонажа в LocalExile, затем нажмите «Обновить».</value>
@@ -13011,6 +13044,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_bb459a2e029e" xml:space="preserve">
     <value>Эффект скарабея как собственное свойство — 1 из</value>
   </data>
+  <data name="Text_bb4601ac4d89" xml:space="preserve">
+    <value>Сфера воспламенения</value>
+  </data>
   <data name="Text_bb4f5d64a99b" xml:space="preserve">
     <value>«{0}» — неизвестный редактору базовый тип; фильтр видит его как написано.</value>
   </data>
@@ -13740,6 +13776,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_c67a98c7e9e3" xml:space="preserve">
     <value>Гадальные карты.</value>
   </data>
+  <data name="Text_c6813834b2cf" xml:space="preserve">
+    <value>Сфера кроя</value>
+  </data>
   <data name="Text_c69883335d5b" xml:space="preserve">
     <value>Серверы остановлены</value>
   </data>
@@ -13757,6 +13796,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_c6cafc353a87" xml:space="preserve">
     <value>Для каждого усиленного свойства значение выбирается случайно в этом диапазоне.</value>
+  </data>
+  <data name="Text_c6cfe6e4f129" xml:space="preserve">
+    <value>Чёрное</value>
   </data>
   <data name="Text_c6d5a902b1fb" xml:space="preserve">
     <value>Убрать репозиторий</value>
@@ -17543,6 +17585,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fe1af8738076" xml:space="preserve">
     <value>Останавливает запись планировок</value>
+  </data>
+  <data name="Text_fe225b0a9bca" xml:space="preserve">
+    <value>Сфера внушения</value>
   </data>
   <data name="Text_fe42324f8592" xml:space="preserve">
     <value>Разрешить холодные эффекты</value>

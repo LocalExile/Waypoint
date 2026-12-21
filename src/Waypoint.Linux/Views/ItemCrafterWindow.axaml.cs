@@ -398,7 +398,7 @@ partial class ItemCrafterWindow : FormWindow
         if (_base?.Enchants.Count > 0) kinds.Add(new(L.Text("Enchantments"), BaseEnchants, "enchant", _ => true));
         // One kind per enchanting method (Instilling Orb, Enkindling Orb …): a single enchantment on the item at a time.
         foreach (var method in _base?.Enchanting ?? Array.Empty<CraftEnchanting>())
-            kinds.Add(new(method.Name, EnchantingPool, "enchant", _ => true, "", method.Pool, method));
+            kinds.Add(new(method.DisplayName, EnchantingPool, "enchant", _ => true, "", method.Pool, method));
         kinds.Add(new(L.Text("Corruption implicits"), "corrupted", "implicit", _ => true));
         kinds.Add(new(L.Text("Eldritch implicits"), "eldritch", "implicit", _ => true));
         foreach (var source in _catalog.Sources)
@@ -422,7 +422,7 @@ partial class ItemCrafterWindow : FormWindow
         }
         if (ModKind.SelectedItem is not ModKindChoice kind) return;
         string search = (ModSearch.Text ?? "").Trim();
-        if (kind.Method is { Passives: true } passives) { ShowPassives(passives, search); return; }
+        if (kind.Method is { } method) { ShowEnchanting(method, search); return; }
         HashSet<string> matchingSources = search.Length == 0
             ? []
             : _catalog.Sources.Where(s => Matches(s.Id, search) || Matches(s.Name, search) || Matches(L.Text(s.Name), search))
@@ -433,7 +433,6 @@ partial class ItemCrafterWindow : FormWindow
             : kind.Pool.Length == 0
             ? _catalog.Mods.Values.Select(m => (m, -1))
             : kind.Pool == BaseEnchants ? _base.Enchants.Select(e => _catalog.Mods.GetValueOrDefault(e.Id)).OfType<CraftMod>().Select(m => (m, -1))
-            : kind.Pool == EnchantingPool ? (_catalog.Pools.GetValueOrDefault(kind.PoolId) ?? Array.Empty<CraftMod>()).Select(m => (m, kind.PoolId))
             : _catalog.PoolId(_base, kind.Pool, _item.Mods) is var pool && _catalog.Pools.TryGetValue(pool, out var listed) ? listed.Where(kind.Filter).Select(m => (m, pool)) : [];
         mods = mods.Where(p => ShowLegacy.IsChecked == true || kind.Source.Length > 0 || !p.Mod.Legacy);
         var rows = new List<ModRow>();
@@ -467,8 +466,9 @@ partial class ItemCrafterWindow : FormWindow
         ModHint.Text = rows.Count == 0 ? L.Text("Nothing matches.") : L.Text("{0} shown. The best tier for the item level comes first in each group.", rows.Count);
     }
 
-    /// <summary>A passives method's rows: one per passive, sorted by name, with its stat lines and oils. Not grouped by tier.</summary>
-    void ShowPassives(CraftEnchanting method, string search)
+    /// <summary>An enchanting method's rows: one per passive of a passives method, else one per mod of its pool. Not grouped by tier or
+    /// filtered by item level: the server's pools ignore it.</summary>
+    void ShowEnchanting(CraftEnchanting method, string search)
     {
         var rows = _display!.EnchantOutcomes(method, search)
             .Select(o => new ModRow(o.Mod, method.Pool, "enchant", "", "", o.Text, o.Detail, o.Opacity, method, o.Passive)).ToList();

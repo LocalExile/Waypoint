@@ -475,6 +475,27 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void Malformed_enchanting_and_passive_rows_do_not_stop_the_catalog_and_the_first_duplicate_passive_stands()
+    {
+        string bad = """
+            {"type":"passive","value":6,"name":"Duplicate","oils":["Black"],"stats":[]}
+            {"type":"passive","value":8,"name":"No stats","oils":["Clear",null,"Azure"]}
+            {"type":"passive","value":9,"name":"Stats not a list","oils":[],"stats":5}
+            {"type":"base","id":"Metadata/Items/Flasks/Flask2","name":"Odd Flask","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":5}
+            {"type":"unique","name":"Odd","base":"Metadata/Items/Flasks/Flask2","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":"x"}
+            {"type":"unique","name":"Odder","base":"Metadata/Items/Flasks/Flask2","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[null,{"name":"Oils","pool":7}]}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + bad);
+        Assert.Equal("Twin Terrors", catalog.Passives[6].Name);
+        Assert.Equal(["Clear", "Azure"], catalog.Passives[8].Oils);
+        Assert.Empty(catalog.Passives[8].Stats);
+        Assert.Empty(catalog.Passives[9].Stats);
+        var odd = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask2");
+        Assert.Empty(catalog.Enchantings(odd, catalog.Uniques.Single(u => u.Name == "Odd")));
+        Assert.Equal([new CraftEnchanting("Oils", 7)], catalog.Enchantings(odd, catalog.Uniques.Single(u => u.Name == "Odder")));
+    }
+
+    [Fact]
     public void A_method_with_max_one_replaces_the_other_methods_enchantment_and_the_oldest_of_its_own()
     {
         var catalog = Enchanted();

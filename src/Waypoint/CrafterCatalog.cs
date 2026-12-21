@@ -49,7 +49,11 @@ sealed record CraftBase(string Id, string Name, string Class, int Width, int Hei
 
 /// <summary>A method that enchants a base: its name as the server sends it, the id of the pool of its outcomes, how many
 /// enchantments an item can have at once from it (Max), and whether its outcomes are passives (Passives, see CraftPassive).</summary>
-sealed record CraftEnchanting(string Name, int Pool, int Max = 1, bool Passives = false);
+sealed record CraftEnchanting(string Name, int Pool, int Max = 1, bool Passives = false)
+{
+    /// <summary>The method's name in the selected language.</summary>
+    public string DisplayName => L.Text(Name);
+}
 
 /// <summary>A passive a passives enchanting method's outcome grants: its value (the mod's value), its name, the oils that
 /// pick it, and its stats (each Min and Max are its one value).</summary>
@@ -243,7 +247,8 @@ sealed class CrafterCatalog
                         e.TryGetProperty("enchants", out var enchants) ? [.. enchants.EnumerateArray().Select(Enchant)] : [],
                         e.TryGetProperty("cluster", out var cluster) ? Cluster(cluster) : null,
                         e.TryGetProperty("qualityTypes", out var qualityTypes) ? [.. qualityTypes.EnumerateArray().Select(q => q.GetString()!)] : null,
-                        e.TryGetProperty("enchanting", out var enchanting) ? [.. enchanting.EnumerateArray().Select(Enchanting)] : null));
+                        e.TryGetProperty("enchanting", out var enchanting) && enchanting.ValueKind == JsonValueKind.Array
+                            ? [.. enchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting)] : null));
                     break;
                 case "desc":
                     var description = ParseDescription(e);
@@ -254,8 +259,10 @@ sealed class CrafterCatalog
                     qualities[Str(e, "id")] = new CraftQuality(Str(e, "id"), Str(e, "name"), qualityItem, Strings(e, "tags"), Strings(e, "raises"));
                     break;
                 case "passive":
-                    passives[Int(e, "value")] = new CraftPassive(Int(e, "value"), Str(e, "name"), Strings(e, "oils"),
-                        [.. e.GetProperty("stats").EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "value"), Int(s, "value")))]);
+                    // The first row of a passive stands: a repeated value is skipped, as a repeated source or description is.
+                    passives.TryAdd(Int(e, "value"), new CraftPassive(Int(e, "value"), Str(e, "name"), Strings(e, "oils"),
+                        e.TryGetProperty("stats", out var passiveStats) && passiveStats.ValueKind == JsonValueKind.Array
+                            ? [.. passiveStats.EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "value"), Int(s, "value")))] : []));
                     break;
                 case "word":
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));
@@ -273,7 +280,8 @@ sealed class CrafterCatalog
                         e.TryGetProperty("rolls", out var rolls) && rolls.ValueKind == JsonValueKind.Array
                             ? [.. rolls.EnumerateArray().Select(ParseRollPool)] : null,
                         e.TryGetProperty("maxQuality", out var maxQuality) ? maxQuality.GetInt32() : 0,
-                        e.TryGetProperty("enchanting", out var uniqueEnchanting) ? [.. uniqueEnchanting.EnumerateArray().Select(Enchanting)] : null));
+                        e.TryGetProperty("enchanting", out var uniqueEnchanting) && uniqueEnchanting.ValueKind == JsonValueKind.Array
+                            ? [.. uniqueEnchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting)] : null));
                     break;
             }
         }
@@ -329,7 +337,8 @@ sealed class CrafterCatalog
 
     static string Str(JsonElement e, string name) => e.GetProperty(name).GetString() ?? "";
     static IReadOnlyList<string> Strings(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var array) && array.ValueKind == JsonValueKind.Array ? [.. array.EnumerateArray().Select(s => s.GetString()!)] : [];
+        e.TryGetProperty(name, out var array) && array.ValueKind == JsonValueKind.Array
+            ? [.. array.EnumerateArray().Where(s => s.ValueKind == JsonValueKind.String).Select(s => s.GetString()!)] : [];
     static int Int(JsonElement e, string name) => e.GetProperty(name).GetInt32();
     static bool Bool(JsonElement e, string name, bool fallback) =>
         e.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
