@@ -149,7 +149,7 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
         [.. ModText.Lines(new CraftMod("", "", 0, 0, 0, [], [], passive.Stats), Description, null)];
 
     /// <summary>A passive's oils as the crafter lists them: "Clear Oil + Azure Oil + Black Oil".</summary>
-    public string PassiveOils(CraftPassive passive) => string.Join(" + ", passive.Oils.Select(oil => L.Text("{0} Oil", oil)));
+    public string PassiveOils(CraftPassive passive) => string.Join(" + ", passive.Oils.Select(oil => L.Text("{0} Oil", L.Text(oil))));
 
     /// <summary>A passive's row in a passives method's list: "Allocates {name}" (the pool's mod, with the passive's value) and its stat lines.</summary>
     public IReadOnlyList<string> PassiveRowLines(CraftMod pool, CraftPassive passive) => [.. Lines(pool, [passive.Value]), .. PassiveLines(passive)];

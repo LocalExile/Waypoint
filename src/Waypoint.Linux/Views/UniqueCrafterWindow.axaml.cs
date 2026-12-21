@@ -221,7 +221,7 @@ partial class UniqueCrafterWindow : FormWindow
         var kinds = new List<UniqueKind>();
         if (_catalog is not null && UniqueBase is { } b)
         {
-            foreach (var method in _catalog.Enchantings(b, _unique)) kinds.Add(new UniqueKind(method.Name, method));
+            foreach (var method in _catalog.Enchantings(b, _unique)) kinds.Add(new UniqueKind(method.DisplayName, method));
             if (_catalog.Pool(b, "corrupted").Count > 0) kinds.Add(new UniqueKind(L.Text("Corruption implicits"), null));
         }
         var chosen = previous is null ? null
