@@ -386,6 +386,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_05ac704e5aeb" xml:space="preserve">
     <value>Non-cosmetic shop consumables drop too</value>
   </data>
+  <data name="Text_05b093405ee1" xml:space="preserve">
+    <value>The language of Survivors chat replies (English by default).</value>
+  </data>
   <data name="Text_05b29e057577" xml:space="preserve">
     <value>State Control</value>
   </data>
@@ -1811,6 +1814,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_19f501e2834b" xml:space="preserve">
     <value>Item drops</value>
   </data>
+  <data name="Text_19fb73df7d50" xml:space="preserve">
+    <value>The language of GM command chat replies and help text (English by default).</value>
+  </data>
   <data name="Text_19fc45efcadf" xml:space="preserve">
     <value>The account name must match exactly. Nothing has been deleted.</value>
   </data>
@@ -2778,6 +2784,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_267342d2d102" xml:space="preserve">
     <value>In use: {0} ({1})</value>
   </data>
+  <data name="Text_2675effb5a82" xml:space="preserve">
+    <value>The language of /prestige chat replies (English by default).</value>
+  </data>
   <data name="Text_26776921d6a2" xml:space="preserve">
     <value>Guided setup → Use separate game settings…</value>
   </data>
@@ -3379,6 +3388,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2efd6c79d96d" xml:space="preserve">
     <value>Install Waypoint Tools?</value>
   </data>
+  <data name="Text_2eff45a19c1d" xml:space="preserve">
+    <value>The language of /vgm chat replies (English by default).</value>
+  </data>
   <data name="Text_2f03fcbe6fd5" xml:space="preserve">
     <value>Ultimatum</value>
   </data>
@@ -3601,6 +3613,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_323159be7445" xml:space="preserve">
     <value>Auto-Apply PoB Passives On Level Up</value>
   </data>
+  <data name="Text_323cc41ad987" xml:space="preserve">
+    <value>The language of /afflictionrelics and /wildwood chat replies (English by default).</value>
+  </data>
   <data name="Text_324b134f57c7" xml:space="preserve">
     <value>Preview</value>
   </data>
@@ -3646,6 +3661,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_32e62d5d8917" xml:space="preserve">
     <value>The page is served on this loopback port. Set another one to run a second page beside this one.</value>
+  </data>
+  <data name="Text_32e986fc80fe" xml:space="preserve">
+    <value>The language of /stashqol replies and toasts (English by default).</value>
   </data>
   <data name="Text_32faeb3d6401" xml:space="preserve">
     <value>Veiled</value>
@@ -4389,6 +4407,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3d8c3a14a8cb" xml:space="preserve">
     <value>Off by default. On: any normal unique drop can roll any equippable unique in the game before twisting is decided. Bosses' own dedicated encounter drops are kept as-is.</value>
   </data>
+  <data name="Text_3d9261416c9b" xml:space="preserve">
+    <value>The language of /tto chat replies (English by default).</value>
+  </data>
   <data name="Text_3da394f50cac" xml:space="preserve">
     <value>Volatile Vaal Orb: explicit scalable stats use the 0.78-1.22x range; hidden modifiers are kept.</value>
   </data>
@@ -4910,6 +4931,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_45fd5081ff0d" xml:space="preserve">
     <value>Update check failed</value>
+  </data>
+  <data name="Text_4602207b4789" xml:space="preserve">
+    <value>The language of Sentinel Assembly chat replies (English by default).</value>
   </data>
   <data name="Text_460b3a7da007" xml:space="preserve">
     <value>Chat</value>
@@ -6108,6 +6132,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_579119ffeb50" xml:space="preserve">
     <value>Announce rolled weather in chat</value>
   </data>
+  <data name="Text_57a1e67b841c" xml:space="preserve">
+    <value>The language of Forbidden Crafting chat replies and picker messages (English by default).</value>
+  </data>
   <data name="Text_57acd201b767" xml:space="preserve">
     <value>Star / 星星</value>
   </data>
@@ -7155,6 +7182,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_66b06e996553" xml:space="preserve">
     <value>Growth</value>
+  </data>
+  <data name="Text_66b8f0404b36" xml:space="preserve">
+    <value>The language of /zoom's chat replies (English by default).</value>
   </data>
   <data name="Text_66bf9723b741" xml:space="preserve">
     <value>LocalExile isn't ready yet</value>
@@ -8368,6 +8398,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_79448e892acc" xml:space="preserve">
     <value>Auth and Patch</value>
   </data>
+  <data name="Text_794503bdb7d6" xml:space="preserve">
+    <value>The language of the death recap chat and panel text (English by default).</value>
+  </data>
   <data name="Text_79459a766e14" xml:space="preserve">
     <value>How many rare drops get a generated name; the rest keep the game's.</value>
   </data>
@@ -8848,6 +8881,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Search branch names, PR titles, authors or commit hashes</value>
   </data>
+  <data name="Text_7fe035cb3f19" xml:space="preserve">
+    <value>The language of /crucible chat replies and notices (English by default).</value>
+  </data>
   <data name="Text_7fe8f088bca8" xml:space="preserve">
     <value>Validating existing files · {0}</value>
   </data>
@@ -9139,6 +9175,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_84652e44df2e" xml:space="preserve">
     <value>Drop preview</value>
   </data>
+  <data name="Text_847918c6d368" xml:space="preserve">
+    <value>The language of /merc326 chat replies (English by default).</value>
+  </data>
   <data name="Text_8479ef23a909" xml:space="preserve">
     <value>replace: in place of their see-through spectral look, as the game's spectre skins do (clearest). add: on top of the spectral look (fainter).</value>
   </data>
@@ -9313,6 +9352,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_87bb59ba2f92" xml:space="preserve">
     <value>Workspace</value>
   </data>
+  <data name="Text_87c1649a10e4" xml:space="preserve">
+    <value>The language of [Skip Campaign] chat replies and status (English by default).</value>
+  </data>
   <data name="Text_87dc0fc6cd94" xml:space="preserve">
     <value>Minimum area level for Emporium drops</value>
   </data>
@@ -9327,6 +9369,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_87f63863e23c" xml:space="preserve">
     <value>collections/s, % time</value>
+  </data>
+  <data name="Text_8810788818e8" xml:space="preserve">
+    <value>The language of [Orb of Siphoning] chat replies and picker toasts (English by default).</value>
   </data>
   <data name="Text_88143002dc1b" xml:space="preserve">
     <value>Server phases</value>
@@ -10954,6 +10999,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9e2b60866e8b" xml:space="preserve">
     <value>Checking checkout…</value>
   </data>
+  <data name="Text_9e402639e22f" xml:space="preserve">
+    <value>The language of /petloot's chat replies (English by default).</value>
+  </data>
   <data name="Text_9e471951a1b4" xml:space="preserve">
     <value>Environment</value>
   </data>
@@ -11265,6 +11313,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a2cfa1c111f9" xml:space="preserve">
     <value>/deposit at your stash empties currency, fragments, divination cards, essences, gems and flasks from your inventory into their special tabs in one go. Choose which tabs it fills and which items it keeps; gear always stays.</value>
+  </data>
+  <data name="Text_a2d038a3fa4d" xml:space="preserve">
+    <value>The language of /overlay chat replies and server notices (English by default).</value>
   </data>
   <data name="Text_a2d6529c2a84" xml:space="preserve">
     <value>One implicit: 1 in</value>
@@ -15443,6 +15494,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_e04835e71b94" xml:space="preserve">
     <value>No commands match your filter.</value>
   </data>
+  <data name="Text_e050624091f0" xml:space="preserve">
+    <value>The language of /currencyaura's chat replies (English by default).</value>
+  </data>
   <data name="Text_e07516dda33d" xml:space="preserve">
     <value>Client from Steam</value>
   </data>
@@ -15581,6 +15635,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e240e635ff6d" xml:space="preserve">
     <value>Reset to defaults</value>
+  </data>
+  <data name="Text_e24dfd6d0be8" xml:space="preserve">
+    <value>The language of /spectres replies and the Spectre report (English by default).</value>
   </data>
   <data name="Text_e252d0b058d9" xml:space="preserve">
     <value>Essence</value>
@@ -15740,6 +15797,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e460de11bb28" xml:space="preserve">
     <value>Waypoint Tools is installed from source: it is built when the servers start next, or with Build mod in Mods. Then enter an area with a character and give the item again.</value>
+  </data>
+  <data name="Text_e46fbe638a83" xml:space="preserve">
+    <value>The language of /deposit's chat replies (English by default).</value>
   </data>
   <data name="Text_e4713c6fbacc" xml:space="preserve">
     <value>Phrecia ascendancies</value>
@@ -16793,6 +16853,9 @@ The client must be a version this LocalExile runs. Or choose Game client in the 
   <data name="Text_f3b44e1249f7" xml:space="preserve">
     <value>Any unique, even one that drops normally.</value>
   </data>
+  <data name="Text_f3bccceae4b0" xml:space="preserve">
+    <value>The language of /tree chat replies (English by default).</value>
+  </data>
   <data name="Text_f3d08b9489a1" xml:space="preserve">
     <value>Orb of Empowerment: empowered modifiers per item</value>
   </data>
@@ -17087,6 +17150,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f84337275c50" xml:space="preserve">
     <value>Looking for releases …</value>
+  </data>
+  <data name="Text_f860ea02279d" xml:space="preserve">
+    <value>The language of [Idols] chat replies and board toasts (English by default).</value>
   </data>
   <data name="Text_f8774f0b8c25" xml:space="preserve">
     <value>Use the LocalExile in {0}.</value>
@@ -17531,6 +17597,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fe73b3e30e31" xml:space="preserve">
     <value>Loot and equipment</value>
+  </data>
+  <data name="Text_fe755bcdf837" xml:space="preserve">
+    <value>The language of [Loot Tools] chat replies (English by default).</value>
   </data>
   <data name="Text_fea2a167cfec" xml:space="preserve">
     <value>Optional / Recommended Mods</value>

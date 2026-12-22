@@ -386,6 +386,9 @@
   <data name="Text_05ac704e5aeb" xml:space="preserve">
     <value>Разрешить выпадение прочих расходников магазина</value>
   </data>
+  <data name="Text_05b093405ee1" xml:space="preserve">
+    <value>Язык ответов в чате режима «Выжившие» (по умолчанию английский).</value>
+  </data>
   <data name="Text_05b29e057577" xml:space="preserve">
     <value>Управление сохранениями</value>
   </data>
@@ -1811,6 +1814,9 @@
   <data name="Text_19f501e2834b" xml:space="preserve">
     <value>Выпадение предметов</value>
   </data>
+  <data name="Text_19fb73df7d50" xml:space="preserve">
+    <value>Язык ответов в чате и справочного текста GM-команд (по умолчанию английский).</value>
+  </data>
   <data name="Text_19fc45efcadf" xml:space="preserve">
     <value>Имя аккаунта должно совпадать в точности. Ничего не удалено.</value>
   </data>
@@ -2778,6 +2784,9 @@
   <data name="Text_267342d2d102" xml:space="preserve">
     <value>Используется: {0} ({1})</value>
   </data>
+  <data name="Text_2675effb5a82" xml:space="preserve">
+    <value>Язык ответов в чате для /prestige (по умолчанию английский).</value>
+  </data>
   <data name="Text_26776921d6a2" xml:space="preserve">
     <value>Пошаговая подготовка → Использовать отдельные настройки игры…</value>
   </data>
@@ -3379,6 +3388,9 @@
   <data name="Text_2efd6c79d96d" xml:space="preserve">
     <value>Установить Waypoint Tools?</value>
   </data>
+  <data name="Text_2eff45a19c1d" xml:space="preserve">
+    <value>Язык ответов в чате для /vgm (по умолчанию английский).</value>
+  </data>
   <data name="Text_2f03fcbe6fd5" xml:space="preserve">
     <value>Ультиматум</value>
   </data>
@@ -3601,6 +3613,9 @@
   <data name="Text_323159be7445" xml:space="preserve">
     <value>Автоматически распределять умения из PoB при повышении уровня</value>
   </data>
+  <data name="Text_323cc41ad987" xml:space="preserve">
+    <value>Язык ответов в чате для /afflictionrelics и /wildwood (по умолчанию английский).</value>
+  </data>
   <data name="Text_324b134f57c7" xml:space="preserve">
     <value>Предпросмотр</value>
   </data>
@@ -3646,6 +3661,9 @@
   </data>
   <data name="Text_32e62d5d8917" xml:space="preserve">
     <value>На этом локальном порту работает страница. Для второй страницы задайте другой порт.</value>
+  </data>
+  <data name="Text_32e986fc80fe" xml:space="preserve">
+    <value>Язык ответов /stashqol и уведомлений (по умолчанию английский).</value>
   </data>
   <data name="Text_32faeb3d6401" xml:space="preserve">
     <value>Завуалированные</value>
@@ -4389,6 +4407,9 @@
   <data name="Text_3d8c3a14a8cb" xml:space="preserve">
     <value>По умолчанию выключено. При включении до проверки искажения может выпасть любой экипируемый уникальный предмет. Отдельная добыча боссов не меняется.</value>
   </data>
+  <data name="Text_3d9261416c9b" xml:space="preserve">
+    <value>Язык ответов в чате для /tto (по умолчанию английский).</value>
+  </data>
   <data name="Text_3da394f50cac" xml:space="preserve">
     <value>«Нестабильная сфера Ваала»: масштабируемые значения явных свойств используют диапазон 0.78–1.22×; скрытые свойства сохраняются.</value>
   </data>
@@ -4910,6 +4931,9 @@
   </data>
   <data name="Text_45fd5081ff0d" xml:space="preserve">
     <value>Не удалось проверить обновления</value>
+  </data>
+  <data name="Text_4602207b4789" xml:space="preserve">
+    <value>Язык ответов в чате для сборки часовых (Sentinel Assembly) (по умолчанию английский).</value>
   </data>
   <data name="Text_460b3a7da007" xml:space="preserve">
     <value>Чат</value>
@@ -6108,6 +6132,9 @@
   <data name="Text_579119ffeb50" xml:space="preserve">
     <value>Сообщать о выбранной погоде в чате</value>
   </data>
+  <data name="Text_57a1e67b841c" xml:space="preserve">
+    <value>Язык ответов в чате Forbidden Crafting и сообщений окна выбора (по умолчанию английский).</value>
+  </data>
   <data name="Text_57acd201b767" xml:space="preserve">
     <value>Звезда</value>
   </data>
@@ -7155,6 +7182,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_66b06e996553" xml:space="preserve">
     <value>Рост</value>
+  </data>
+  <data name="Text_66b8f0404b36" xml:space="preserve">
+    <value>Язык ответов в чате для /zoom (по умолчанию английский).</value>
   </data>
   <data name="Text_66bf9723b741" xml:space="preserve">
     <value>LocalExile ещё не готов</value>
@@ -8368,6 +8398,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_79448e892acc" xml:space="preserve">
     <value>Auth и Patch</value>
   </data>
+  <data name="Text_794503bdb7d6" xml:space="preserve">
+    <value>Язык текста сводки о смерти в чате и на панели (по умолчанию английский).</value>
+  </data>
   <data name="Text_79459a766e14" xml:space="preserve">
     <value>Доля редких находок с новым именем. Остальные сохраняют исходное имя.</value>
   </data>
@@ -8848,6 +8881,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Поиск по веткам, заголовкам PR, авторам или хешам коммитов</value>
   </data>
+  <data name="Text_7fe035cb3f19" xml:space="preserve">
+    <value>Язык ответов в чате для /crucible и уведомлений (по умолчанию английский).</value>
+  </data>
   <data name="Text_7fe8f088bca8" xml:space="preserve">
     <value>Проверка скачанных файлов · {0}</value>
   </data>
@@ -9139,6 +9175,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_84652e44df2e" xml:space="preserve">
     <value>Предпросмотр выпадения</value>
   </data>
+  <data name="Text_847918c6d368" xml:space="preserve">
+    <value>Язык ответов в чате для /merc326 (по умолчанию английский).</value>
+  </data>
   <data name="Text_8479ef23a909" xml:space="preserve">
     <value>replace заменяет полупрозрачный облик как у обликов призраков в игре (ярче). add накладывает эффект поверх него (бледнее).</value>
   </data>
@@ -9313,6 +9352,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_87bb59ba2f92" xml:space="preserve">
     <value>Рабочая папка</value>
   </data>
+  <data name="Text_87c1649a10e4" xml:space="preserve">
+    <value>Язык ответов в чате [Skip Campaign] и сообщений о состоянии (по умолчанию английский).</value>
+  </data>
   <data name="Text_87dc0fc6cd94" xml:space="preserve">
     <value>Минимальный уровень области для добычи лавки</value>
   </data>
@@ -9327,6 +9369,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_87f63863e23c" xml:space="preserve">
     <value>сборок/с, % времени</value>
+  </data>
+  <data name="Text_8810788818e8" xml:space="preserve">
+    <value>Язык ответов в чате [Orb of Siphoning] и уведомлений окна выбора (по умолчанию английский).</value>
   </data>
   <data name="Text_88143002dc1b" xml:space="preserve">
     <value>Фазы сервера</value>
@@ -10954,6 +10999,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9e2b60866e8b" xml:space="preserve">
     <value>Проверяем репозиторий…</value>
   </data>
+  <data name="Text_9e402639e22f" xml:space="preserve">
+    <value>Язык ответов в чате для /petloot (по умолчанию английский).</value>
+  </data>
   <data name="Text_9e471951a1b4" xml:space="preserve">
     <value>Среда</value>
   </data>
@@ -11265,6 +11313,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a2cfa1c111f9" xml:space="preserve">
     <value>Команда /deposit у тайника раскладывает валюту, фрагменты, гадальные карты, сущности, камни и флаконы по специальным секциям. Можно выбрать секции и исключения. Снаряжение остаётся в инвентаре.</value>
+  </data>
+  <data name="Text_a2d038a3fa4d" xml:space="preserve">
+    <value>Язык ответов в чате /overlay и уведомлений сервера (по умолчанию английский).</value>
   </data>
   <data name="Text_a2d6529c2a84" xml:space="preserve">
     <value>Одно собственное свойство — 1 из</value>
@@ -15443,6 +15494,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_e04835e71b94" xml:space="preserve">
     <value>Нет команд, подходящих под фильтр.</value>
   </data>
+  <data name="Text_e050624091f0" xml:space="preserve">
+    <value>Язык ответов в чате для ауры подбора валюты (/currencyaura) (по умолчанию английский).</value>
+  </data>
   <data name="Text_e07516dda33d" xml:space="preserve">
     <value>Клиент из Steam</value>
   </data>
@@ -15581,6 +15635,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_e240e635ff6d" xml:space="preserve">
     <value>Вернуть настройки по умолчанию</value>
+  </data>
+  <data name="Text_e24dfd6d0be8" xml:space="preserve">
+    <value>Язык ответов /spectres и отчёта о призраках (по умолчанию английский).</value>
   </data>
   <data name="Text_e252d0b058d9" xml:space="preserve">
     <value>Сущность</value>
@@ -15740,6 +15797,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_e460de11bb28" xml:space="preserve">
     <value>Waypoint Tools установлен из исходного кода: он соберётся при следующем запуске серверов или командой «Собрать мод» в разделе «Моды». Затем войдите в локацию персонажем и выдайте предмет снова.</value>
+  </data>
+  <data name="Text_e46fbe638a83" xml:space="preserve">
+    <value>Язык ответов в чате для /deposit (по умолчанию английский).</value>
   </data>
   <data name="Text_e4713c6fbacc" xml:space="preserve">
     <value>Восхождения Фреции</value>
@@ -16793,6 +16853,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_f3b44e1249f7" xml:space="preserve">
     <value>Любой уникальный предмет, даже доступный обычным способом.</value>
   </data>
+  <data name="Text_f3bccceae4b0" xml:space="preserve">
+    <value>Язык ответов в чате для /tree (по умолчанию английский).</value>
+  </data>
   <data name="Text_f3d08b9489a1" xml:space="preserve">
     <value>Предел усиленных свойств на предмете для сферы усиления</value>
   </data>
@@ -17087,6 +17150,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_f84337275c50" xml:space="preserve">
     <value>Поиск выпусков…</value>
+  </data>
+  <data name="Text_f860ea02279d" xml:space="preserve">
+    <value>Язык ответов в чате [Idols] и уведомлений доски (по умолчанию английский).</value>
   </data>
   <data name="Text_f8774f0b8c25" xml:space="preserve">
     <value>Использовать LocalExile из {0}.</value>
@@ -17531,6 +17597,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fe73b3e30e31" xml:space="preserve">
     <value>Добыча и снаряжение</value>
+  </data>
+  <data name="Text_fe755bcdf837" xml:space="preserve">
+    <value>Язык ответов в чате [Loot Tools] (по умолчанию английский).</value>
   </data>
   <data name="Text_fea2a167cfec" xml:space="preserve">
     <value>Необязательные / рекомендуемые моды</value>
