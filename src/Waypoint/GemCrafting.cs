@@ -16,6 +16,9 @@ static class GemCrafting
         ("awakened", "awakened"), ("exceptional", "exceptional"), ("trarthan", "trarthan"),
     ];
 
+    /// <summary>Whether the item is corrupted, however the state is cased in a saved file.</summary>
+    public static bool IsCorrupted(CraftedItem item) => item.States.Any(s => string.Equals(s, "corrupted", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>A Vaal gem is always corrupted: it cannot be made uncorrupted.</summary>
     public static bool AlwaysCorrupted(CraftGem gem) => gem.Kind == "vaal";
 
@@ -28,9 +31,9 @@ static class GemCrafting
     public static void Fit(CraftGem gem, CraftedItem item)
     {
         var crafted = item.Gem ??= new CraftedGem();
-        crafted.Level = Math.Clamp(crafted.Level, 1, gem.CorruptedLevel);
+        crafted.Level = Math.Clamp(crafted.Level, 1, Math.Max(1, gem.CorruptedLevel));
         item.Quality = Math.Clamp(item.Quality, 0, CorruptedQuality);
-        if (MustBeCorrupted(gem, crafted.Level, item.Quality) && !item.States.Contains("corrupted")) item.States.Add("corrupted");
+        if (MustBeCorrupted(gem, crafted.Level, item.Quality) && !IsCorrupted(item)) item.States.Add("corrupted");
         if (gem.Support) crafted.Imbued = null;
     }
 
@@ -38,8 +41,8 @@ static class GemCrafting
     public static void Uncorrupt(CraftGem gem, CraftedItem item)
     {
         if (AlwaysCorrupted(gem)) return;
-        item.States.Remove("corrupted");
-        if (item.Gem is { } crafted) crafted.Level = Math.Min(crafted.Level, gem.MaxLevel);
+        item.States.RemoveAll(s => string.Equals(s, "corrupted", StringComparison.OrdinalIgnoreCase));
+        if (item.Gem is { } crafted) crafted.Level = Math.Max(1, Math.Min(crafted.Level, gem.MaxLevel));
         item.Quality = Math.Min(item.Quality, Quality);
     }
 

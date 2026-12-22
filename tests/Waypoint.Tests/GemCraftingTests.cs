@@ -74,6 +74,37 @@ public class GemCraftingTests
     }
 
     [Fact]
+    public void Fit_does_not_throw_for_a_gem_whose_levels_are_below_one_and_reads_corrupted_in_any_case()
+    {
+        var odd = new CraftGem("x", 0, "Odd", "ordinary", false, "blue", 0, 0, [], false);
+        var item = new CraftedItem { Quality = 5, Gem = new CraftedGem { Level = 7 } };
+        GemCrafting.Fit(odd, item);
+        Assert.Equal(1, item.Gem!.Level);
+
+        var mixed = new CraftedItem { Quality = 23, States = ["Corrupted"], Gem = new CraftedGem { Level = 20 } };
+        GemCrafting.Fit(Gem("ordinary"), mixed);
+        Assert.Equal(["Corrupted"], mixed.States);
+        GemCrafting.Uncorrupt(Gem("ordinary"), mixed);
+        Assert.Empty(mixed.States);
+    }
+
+    [Fact]
+    public void A_gem_line_of_the_wrong_shape_is_skipped_and_the_rest_of_the_catalog_loads()
+    {
+        string bad = """
+            {"type":"gem","id":"Metadata/Items/Gems/Broken1","name":"Broken","requirements":5}
+            {"type":"gem","id":null,"name":"No id"}
+            {"type":"gem","id":"Metadata/Items/Gems/Broken2","name":"Zero","maxLevel":0,"corruptedLevel":"x","requirements":[[1,"a",null],5]}
+            """;
+        var catalog = CrafterCatalog.Parse(Sample + "\n" + bad);
+        Assert.Equal(7, catalog.Gems.Count);
+        var zero = catalog.Gems.Single(g => g.Name == "Zero");
+        Assert.Equal((1, 1), (zero.MaxLevel, zero.CorruptedLevel));
+        Assert.Equal([[1]], zero.Requirements.Select(r => r.ToArray()));
+        Assert.Empty(catalog.Gems.Single(g => g.Name == "Broken").Requirements);
+    }
+
+    [Fact]
     public void Uncorrupt_brings_level_and_quality_back_but_keeps_vaal()
     {
         var item = new CraftedItem { Quality = 23, States = ["corrupted"], Gem = new CraftedGem { Level = 21 } };

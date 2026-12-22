@@ -91,8 +91,21 @@ static class CraftedItems
     public static List<CraftedItem> Load(string fileName = DefaultFile)
     {
         string file = File(fileName);
-        try { return System.IO.File.Exists(file) ? JsonSerializer.Deserialize<List<CraftedItem>>(System.IO.File.ReadAllText(file), Json) ?? [] : []; }
+        try { return System.IO.File.Exists(file) ? Sanitized(JsonSerializer.Deserialize<List<CraftedItem>>(System.IO.File.ReadAllText(file), Json)) : []; }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>A hand-edited file may hold nulls: those entries go, and an item's null lists and texts become empty.</summary>
+    static List<CraftedItem> Sanitized(List<CraftedItem>? items)
+    {
+        var kept = (items ?? []).OfType<CraftedItem>().ToList();
+        foreach (var item in kept)
+        {
+            item.States = [.. (item.States ?? []).OfType<string>()];
+            item.Label ??= "";
+            item.Mods = [.. (item.Mods ?? []).OfType<CraftedMod>()];
+        }
+        return kept;
     }
 
     public static void Save(IEnumerable<CraftedItem> items, string fileName = DefaultFile)

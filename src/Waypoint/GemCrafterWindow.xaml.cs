@@ -194,7 +194,11 @@ public partial class GemCrafterWindow : FormWindow
             };
             GemCrafting.Fit(gem, _item);
         }
-        else _item = saved.Copy();
+        else
+        {
+            _item = saved.Copy();
+            GemCrafting.Fit(gem, _item);
+        }
         SelectGemRow();
         ShowImbues();
         ShowItem();
@@ -215,6 +219,7 @@ public partial class GemCrafterWindow : FormWindow
         if (_catalog is null) { ImbueList.ItemsSource = null; return; }
         ImbueHint.Text = _gem is { Support: true }
             ? L.Text("Only skill gems can be imbued: choose a skill gem on the left to add a support.")
+            : !_catalog.Gems.Any(g => g.Imbues) ? L.Text("This Gateway lists no imbued supports: update LocalExile to imbue a gem.")
             : L.Text("A skill gem can have one imbued support. It counts as a level 1 support linked only to this gem, and does nothing if it cannot support the skill.");
         string search = ImbueSearch.Text.Trim();
         var rows = _gem is { Support: true } ? []
@@ -234,7 +239,7 @@ public partial class GemCrafterWindow : FormWindow
 
     void ImbueDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ImbueList.SelectedItem is GemRow row && e.OriginalSource is not Button) AddImbue(row.Gem);
+        if (ImbueList.SelectedItem is GemRow row && !ClickedButton.Is(e.OriginalSource)) AddImbue(row.Gem);
     }
 
     void ImbueKeyDown(object sender, KeyEventArgs e)
@@ -255,6 +260,12 @@ public partial class GemCrafterWindow : FormWindow
         if (_item.Gem is null) return;
         _item.Gem.Imbued = null;
         ShowItem();
+    }
+
+    /// <summary>Drops an imbued support the catalog does not list as imbuable: it would not show, yet would be sent.</summary>
+    void DropStaleImbue()
+    {
+        if (_catalog is not null && _item.Gem?.Imbued is { } id && !_catalog.Gems.Any(g => g.Id == id && g.Imbues && g.Support)) _item.Gem.Imbued = null;
     }
 
     CraftGem? ImbuedGem() => _item.Gem?.Imbued is { } id && _catalog is not null ? _catalog.Gems.FirstOrDefault(g => g.Id == id) : null;
@@ -299,7 +310,7 @@ public partial class GemCrafterWindow : FormWindow
     void CorruptedClicked(object sender, RoutedEventArgs e)
     {
         if (_updating || _gem is null) return;
-        if (CorruptedCheck.IsChecked == true) { if (!_item.States.Contains("corrupted")) _item.States.Add("corrupted"); }
+        if (CorruptedCheck.IsChecked == true) { if (!GemCrafting.IsCorrupted(_item)) _item.States.Add("corrupted"); }
         else GemCrafting.Uncorrupt(_gem, _item);
         ShowItem();
     }
@@ -324,6 +335,7 @@ public partial class GemCrafterWindow : FormWindow
         _updating = true;
         try
         {
+            DropStaleImbue();
             bool has = _gem is not null && _catalog is not null && _item.Gem is not null;
             Editor.IsEnabled = has;
             SaveButton.IsEnabled = GiveButton.IsEnabled = CopyButton.IsEnabled = has;
@@ -349,8 +361,9 @@ public partial class GemCrafterWindow : FormWindow
             LevelSlider.IsEnabled = LevelBox.IsEnabled = has;
             QualitySlider.IsEnabled = QualityBox.IsEnabled = has;
             LimitNote.Text = _gem is null ? ""
-                : L.Text("Level {0} and quality above {1}% only exist on corrupted gems", _gem.MaxLevel + 1, GemCrafting.Quality);
-            CorruptedCheck.IsChecked = _item.States.Contains("corrupted");
+                : _gem.CorruptedLevel > _gem.MaxLevel ? L.Text("Level {0} and quality above {1}% only exist on corrupted gems", _gem.MaxLevel + 1, GemCrafting.Quality)
+                : L.Text("Quality above {0}% only exists on corrupted gems", GemCrafting.Quality);
+            CorruptedCheck.IsChecked = GemCrafting.IsCorrupted(_item);
             CorruptedCheck.IsEnabled = has && _gem is not null && !GemCrafting.AlwaysCorrupted(_gem);
             MirroredCheck.IsChecked = _item.States.Contains("mirrored");
             MirroredCheck.IsEnabled = has;
@@ -429,7 +442,7 @@ public partial class GemCrafterWindow : FormWindow
 
         var marks = new List<(string, Brush)>();
         if (_item.States.Contains("mirrored")) marks.Add((L.Text("Mirrored"), Theme.Brush("Shell.Text")));
-        if (_item.States.Contains("corrupted")) marks.Add((L.Text("Corrupted"), GameColour("red")));
+        if (GemCrafting.IsCorrupted(_item)) marks.Add((L.Text("Corrupted"), GameColour("red")));
         if (marks.Count > 0)
         {
             Separator();
@@ -441,8 +454,8 @@ public partial class GemCrafterWindow : FormWindow
     List<string> Requirements(CraftGem gem, int level)
     {
         if (gem.Requirements.Count == 0) return [];
-        var at = gem.Requirements[Math.Clamp(level - 1, 0, gem.Requirements.Count - 1)];
         string[] names = [L.Text("Level"), L.Text("Str"), L.Text("Dex"), L.Text("Int")];
+        var at = gem.Requirements[Math.Clamp(level - 1, 0, gem.Requirements.Count - 1)].Take(names.Length).ToArray();
         return at.Select((value, i) => value > 0 ? $"{names[i]} {value}" : null).OfType<string>().ToList();
     }
 

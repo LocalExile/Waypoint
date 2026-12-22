@@ -281,10 +281,15 @@ sealed class CrafterCatalog
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));
                     break;
                 case "gem":
-                    gems.Add(new CraftGem(Str(e, "id"), Int(e, "variant"), Str(e, "name"), Str(e, "kind"), Bool(e, "support", false),
-                        Str(e, "colour"), Int(e, "maxLevel"), Int(e, "corruptedLevel"),
-                        [.. e.GetProperty("requirements").EnumerateArray().Select(r => r.EnumerateArray().Select(v => v.GetInt32()).ToArray())],
-                        Bool(e, "imbues", false)));
+                    // A gem row of the wrong shape is skipped: it must not stop the catalog every crafter reads.
+                    if (OptionalString(e, "id") is { } gemId && OptionalString(e, "name") is { } gemName)
+                        gems.Add(new CraftGem(gemId, OptionalInt(e, "variant") ?? 0, gemName, OptionalString(e, "kind") ?? "ordinary",
+                            Bool(e, "support", false), OptionalString(e, "colour") ?? "", Math.Max(1, OptionalInt(e, "maxLevel") ?? 1),
+                            Math.Max(1, OptionalInt(e, "corruptedLevel") ?? OptionalInt(e, "maxLevel") ?? 1),
+                            e.TryGetProperty("requirements", out var gemRequirements) && gemRequirements.ValueKind == JsonValueKind.Array
+                                ? [.. gemRequirements.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Array)
+                                    .Select(r => r.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out _)).Select(v => v.GetInt32()).ToArray())] : [],
+                            Bool(e, "imbues", false)));
                     break;
                 case "unique":
                     uniques.Add(new CraftUnique(Str(e, "name"), Str(e, "base"), Str(e, "class"), Int(e, "itemLevel"),

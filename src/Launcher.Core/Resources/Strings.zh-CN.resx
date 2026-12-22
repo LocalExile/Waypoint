@@ -446,6 +446,9 @@
   <data name="Text_06748f34221f" xml:space="preserve">
     <value>请先选择一个账号。</value>
   </data>
+  <data name="Text_0674d3beb6a4" xml:space="preserve">
+    <value>此 Gateway 没有可灌注的辅助宝石：请更新 LocalExile 以灌注宝石。</value>
+  </data>
   <data name="Text_067bb2bccc7d" xml:space="preserve">
     <value>自动拾取当前区域掉落的通货类物品并存入对应仓库页，包括各类宝珠、卷轴、碎片、圣甲虫、精华、化石、共振器、油、催化剂、裂片、裂隙石、迷雾玉、命运卡、孕育石和宝库钥匙。你主动丢弃的物品和放不下的物品留在地面。也可用 /qol autostash [on|off] 切换。</value>
   </data>
@@ -3976,6 +3979,9 @@
   </data>
   <data name="Text_369a124cef05" xml:space="preserve">
     <value>无情迷宫</value>
+  </data>
+  <data name="Text_36c503bba5ea" xml:space="preserve">
+    <value>高于 {0}% 的品质只存在于已腐化的宝石上</value>
   </data>
   <data name="Text_36cc574e08cb" xml:space="preserve">
     <value>超级首领</value>

@@ -446,6 +446,9 @@
   <data name="Text_06748f34221f" xml:space="preserve">
     <value>Сначала выберите аккаунт.</value>
   </data>
+  <data name="Text_0674d3beb6a4" xml:space="preserve">
+    <value>Этот Gateway не знает масляных поддержек: обновите LocalExile, чтобы вставлять поддержки в камни.</value>
+  </data>
   <data name="Text_067bb2bccc7d" xml:space="preserve">
     <value>Автоматически подбирает в текущей области и отправляет в подходящие секции тайника сферы, свитки, фрагменты, скарабеев, сущности, ископаемые, резонаторы, масла, катализаторы, осколки, камни Разлома, сферы Делириума, гадальные карты, инкубаторы и ключи от хранилищ. Выброшенные вами вещи и всё, что не поместилось, остаются на земле. Переключение через /qol autostash [on|off].</value>
   </data>
@@ -3976,6 +3979,9 @@
   </data>
   <data name="Text_369a124cef05" xml:space="preserve">
     <value>Безжалостный Лабиринт</value>
+  </data>
+  <data name="Text_36c503bba5ea" xml:space="preserve">
+    <value>Качество выше {0}% бывает только у осквернённых камней</value>
   </data>
   <data name="Text_36cc574e08cb" xml:space="preserve">
     <value>Убер-боссы</value>

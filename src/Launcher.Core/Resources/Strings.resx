@@ -446,6 +446,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_06748f34221f" xml:space="preserve">
     <value>Select an account first.</value>
   </data>
+  <data name="Text_0674d3beb6a4" xml:space="preserve">
+    <value>This Gateway lists no imbued supports: update LocalExile to imbue a gem.</value>
+  </data>
   <data name="Text_067bb2bccc7d" xml:space="preserve">
     <value>When on, currency-style drops (orbs, scrolls, fragments, scarabs, essences, fossils, resonators, oils, catalysts, splinters, breachstones, delirium orbs, divination cards, incubators, vault keys) are automatically picked up and deposited into matching stash tabs when they drop in your area. Items you dropped yourself are left alone, and anything that does not fit stays on the ground. Can also be toggled with /qol autostash [on|off].</value>
   </data>
@@ -3976,6 +3979,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_369a124cef05" xml:space="preserve">
     <value>Merciless Labyrinth</value>
+  </data>
+  <data name="Text_36c503bba5ea" xml:space="preserve">
+    <value>Quality above {0}% only exists on corrupted gems</value>
   </data>
   <data name="Text_36cc574e08cb" xml:space="preserve">
     <value>Uber bosses</value>
