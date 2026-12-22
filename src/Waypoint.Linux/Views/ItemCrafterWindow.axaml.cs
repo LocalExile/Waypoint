@@ -411,6 +411,8 @@ partial class ItemCrafterWindow : FormWindow
 
     void ModFilterChanged(object? sender, RoutedEventArgs e) => ShowMods();
 
+    (CrafterLanguage?, CraftEnchanting, string)? _enchantShown;
+
     void ShowMods()
     {
         if (_catalog is null || ModList is null || !ModsView.IsVisible) return;
@@ -423,6 +425,7 @@ partial class ItemCrafterWindow : FormWindow
         if (ModKind.SelectedItem is not ModKindChoice kind) return;
         string search = (ModSearch.Text ?? "").Trim();
         if (kind.Method is { } method) { ShowEnchanting(method, search); return; }
+        _enchantShown = null;
         HashSet<string> matchingSources = search.Length == 0
             ? []
             : _catalog.Sources.Where(s => Matches(s.Id, search) || Matches(s.Name, search) || Matches(L.Text(s.Name), search))
@@ -470,6 +473,9 @@ partial class ItemCrafterWindow : FormWindow
     /// filtered by item level: the server's pools ignore it.</summary>
     void ShowEnchanting(CraftEnchanting method, string search)
     {
+        // The outcomes ignore the item, so a change of the item does not rebuild the list (and reset its scroll and selection).
+        if (_enchantShown == (_display, method, search) && ModList.ItemsSource is not null) return;
+        _enchantShown = (_display, method, search);
         var rows = _display!.EnchantOutcomes(method, search)
             .Select(o => new ModRow(o.Mod, method.Pool, "enchant", "", "", o.Text, o.Detail, o.Opacity, method, o.Passive)).ToList();
         ModList.ItemsSource = rows;
