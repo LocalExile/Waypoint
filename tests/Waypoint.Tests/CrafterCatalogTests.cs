@@ -370,9 +370,65 @@ public class CrafterCatalogTests
             +107 to maximum Life (enchant)
             Allocates Nothing Here (enchant)
             """, catalog);
-        Assert.Equal([("PassiveHash1", "enchant"), ("IncreasedLife7", "enchant")], read.Item.Mods.Select(m => (m.Id, m.Section)));
-        Assert.Equal([[31337], [107]], read.Item.Mods.Select(m => m.Values));
-        Assert.Equal(["Allocates Nothing Here (enchant)"], read.Unmatched.Select(l => l.Text.Trim()));
+        // An enchantment line no method of the base words stays unmatched (it is never read as an explicit's or an implicit's mod),
+        // and an item has the enchantments of one method.
+        Assert.Equal([("PassiveHash1", "enchant")], read.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Equal([[31337]], read.Item.Mods.Select(m => m.Values));
+        Assert.Equal(["+107 to maximum Life (enchant)", "Allocates Nothing Here (enchant)"], read.Unmatched.Select(l => l.Text.Trim()));
+    }
+
+    [Fact]
+    public void Passives_are_taken_up_to_the_methods_max_once_each_and_only_for_a_base_with_the_method()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        // The amulet's method has max 2: a repeat of a passive does not count, a third passive is left over.
+        var amulet = ItemImport.Read("""
+            Item Class: Amulets
+            Rarity: Magic
+            Iron Amulet
+            --------
+            Item Level: 84
+            --------
+            Allocates Twin Terrors (enchant)
+            Allocates Twin Terrors (enchant)
+            Allocates Iron Will (enchant)
+            """, catalog);
+        Assert.Equal([31337, 4242], amulet.Item.Mods.Select(m => m.Values[0]));
+        Assert.Single(amulet.Unmatched);
+        // A ring has no passives method: an amulet's does not apply to it.
+        var ring = ItemImport.Read("""
+            Item Class: Rings
+            Rarity: Magic
+            Iron Ring
+            --------
+            Item Level: 84
+            --------
+            Allocates Twin Terrors (enchant)
+            """, catalog);
+        Assert.DoesNotContain(ring.Item.Mods, m => m.Section == "enchant");
+        Assert.Single(ring.Unmatched);
+    }
+
+    [Fact]
+    public void A_catalyst_line_after_its_quality_line_takes_the_quality_in_any_order()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        foreach (string order in new[] { "Catalyst: Resistance\nCatalystQuality: 15", "CatalystQuality: 15\nCatalyst: Resistance" })
+        {
+            var read = ItemImport.Read($"""
+                Rarity: MAGIC
+                Iron Amulet
+                {order}
+                Implicits: 0
+                +107 to maximum Life
+                """, catalog);
+            Assert.Equal(("Resist", 15), (read.Item.QualityType, read.Item.Quality));
+            Assert.Empty(read.Unmatched);
+        }
+        // Without a CatalystQuality line a catalyst is 20; a lone CatalystQuality (no catalyst) is left out.
+        Assert.Equal(20, ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nImplicits: 0\n+107 to maximum Life", catalog).Item.Quality);
+        var lone = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalystQuality: 15\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal((null, 0), (lone.Item.QualityType, lone.Item.Quality));
     }
 
     [Fact]

@@ -11053,9 +11053,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9ea238c03a99" xml:space="preserve">
     <value>No module dependencies declared.</value>
   </data>
-  <data name="Text_9ea733da1bd6" xml:space="preserve">
-    <value>Search corruption implicits</value>
-  </data>
   <data name="Text_9eae7576c191" xml:space="preserve">
     <value>Cobalt</value>
   </data>
@@ -11319,9 +11316,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>MEMORY</value>
-  </data>
-  <data name="Text_a27eebe31c77" xml:space="preserve">
-    <value>Vaal corruption: pick one corruption implicit from the Corruption implicits page; hidden modifiers are kept.</value>
   </data>
   <data name="Text_a29a23961a2a" xml:space="preserve">
     <value>Sanctum: Lycia's uniques and the relics</value>

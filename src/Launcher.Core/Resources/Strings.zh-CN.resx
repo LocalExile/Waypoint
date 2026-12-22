@@ -11053,9 +11053,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9ea238c03a99" xml:space="preserve">
     <value>未声明模块依赖项。</value>
   </data>
-  <data name="Text_9ea733da1bd6" xml:space="preserve">
-    <value>搜索已污染固定词缀</value>
-  </data>
   <data name="Text_9eae7576c191" xml:space="preserve">
     <value>钴蓝</value>
   </data>
@@ -11319,9 +11316,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>内存</value>
-  </data>
-  <data name="Text_a27eebe31c77" xml:space="preserve">
-    <value>瓦尔污染：请在“已污染固定词缀”页面选择一条已污染固定词缀；隐藏词缀会保留。</value>
   </data>
   <data name="Text_a29a23961a2a" xml:space="preserve">
     <value>圣所：莱西亚的传奇物品和圣物</value>

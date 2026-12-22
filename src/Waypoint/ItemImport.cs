@@ -106,6 +106,8 @@ static class ItemImport
         // The quality type (a catalyst or chisel) the item's quality is of, and PoB's CatalystQuality, which it becomes.
         CraftQuality? quality = null;
         int? catalystQuality = null;
+        // A CatalystQuality line read before its Catalyst line: its value and line, applied when the catalyst comes.
+        (int Value, int Line)? earlyCatalystQuality = null;
         var qualities = catalog.QualitiesOf(b);
 
         // A line the crafter takes as it is: a state, the item level, quality, sockets, PoB's modifier Ids.
@@ -117,7 +119,7 @@ static class ItemImport
                 {
                     quality = named;
                     item.QualityType = named.Id;
-                    item.Quality = Math.Clamp(Int(gameQuality.Groups[2].Value), 0, 30);
+                    catalystQuality = item.Quality = Math.Clamp(Int(gameQuality.Groups[2].Value), 0, 30);
                     Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
                 }
                 else Note(i, ImportStatus.Skipped);
@@ -145,23 +147,32 @@ static class ItemImport
                     return true;
                 case "Quality":
                     // With a catalyst's CatalystQuality the quality is that one, whatever order the lines come in.
-                    if (catalystQuality is null) item.Quality = Math.Clamp(Int(value), 0, 30);
-                    Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                    if (catalystQuality is not null) Note(i, ImportStatus.Skipped);
+                    else
+                    {
+                        item.Quality = Math.Clamp(Int(value), 0, 30);
+                        Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                    }
                     return true;
                 case "Catalyst":
                     if (qualities.FirstOrDefault(q => string.Equals(q.Item, value + " Catalyst", StringComparison.OrdinalIgnoreCase)) is { } catalyst)
                     {
                         quality = catalyst;
                         item.QualityType = catalyst.Id;
-                        // PoB takes 20 for a catalyst without a CatalystQuality line, which it writes after this one.
-                        catalystQuality = item.Quality = 20;
+                        // PoB takes 20 for a catalyst without a CatalystQuality line, which it writes after this one (or before it).
+                        catalystQuality = item.Quality = earlyCatalystQuality?.Value ?? 20;
                         Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                        if (earlyCatalystQuality is { } early) Note(early.Line, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
                     }
                     else Note(i, ImportStatus.Skipped);
                     return true;
                 case "CatalystQuality":
-                    // Without a catalyst line the value is left out.
-                    if (quality is null) Note(i, ImportStatus.Skipped);
+                    // Before its catalyst line the value waits for it; with none by the end it stays skipped.
+                    if (quality is null)
+                    {
+                        earlyCatalystQuality = (Math.Clamp(Int(value), 0, 30), i);
+                        Note(i, ImportStatus.Skipped);
+                    }
                     else
                     {
                         catalystQuality = item.Quality = Math.Clamp(Int(value), 0, 30);
@@ -304,20 +315,21 @@ static class ItemImport
                 quality, item.Quality).Values.ToArray();
         }
 
-        // A passive's enchantment: "Allocates" and the passive's name. The passives method's pool mod takes the n-th such line
-        // (a base without a passives method takes any base's), with the passive's value.
+        // A passive's enchantment: "Allocates" and the passive's name. The base's passives method's pool mod takes the n-th such
+        // line, with the passive's value; no more than the method's Max, and a passive once. A base without such a method takes none.
         var imported = new List<CraftedMod>();
-        var passiveMethod = (b.Enchanting ?? []).FirstOrDefault(e => e.Passives)
-            ?? catalog.Bases.SelectMany(x => x.Enchanting ?? []).FirstOrDefault(e => e.Passives);
+        var passiveMethod = (b.Enchanting ?? []).FirstOrDefault(e => e.Passives);
         if (passiveMethod is not null)
         {
             var passivePool = catalog.Pools.GetValueOrDefault(passiveMethod.Pool, []);
-            int n = 0;
+            int limit = Math.Min(passivePool.Count, Math.Max(1, passiveMethod.Max)), n = 0;
+            var taken = new HashSet<int>();
             foreach (var line in enchantLines.ToList())
             {
-                if (n >= passivePool.Count) break;
+                if (n >= limit) break;
                 if (Allocates.Match(line.Text.Trim()) is not { Success: true } allocates) continue;
                 if (catalog.Passives.Values.FirstOrDefault(p => string.Equals(p.Name, allocates.Groups[1].Value.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } passive) continue;
+                if (!taken.Add(passive.Value)) continue;
                 var pooled = passivePool[n++];
                 imported.Add(new CraftedMod { Id = pooled.Id, Section = "enchant", Values = [passive.Value] });
                 enchantLines.Remove(line);
@@ -345,10 +357,12 @@ static class ItemImport
             : Pool("crafted").Contains(mod.Id) ? 3
             : Influences.Any(i => Pool(i).Contains(mod.Id)) ? 4
             : mod.Generation is 1 or 2 ? 5 : 6) + Hint(mod, line), Raise("explicit"));
-        var enchantPool = (b.Enchanting ?? []).SelectMany(e => catalog.Pools.GetValueOrDefault(e.Pool, [])).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
-        Match(catalog, enchantLines, "enchant", imported, Note, (mod, _) => enchantPool.Contains(mod.Id) ? 0 : mod.Generation is 1 or 2 or 5 ? 5 : 1,
-            Raise("enchant"));
-        foreach (var m in mods.Concat(imported)) ids.Remove(m.Id);
+        // The other enchantment lines are matched among the pools of the base's methods only (never as an explicit or an implicit),
+        // and not beside passives: an item has the enchantments of one method.
+        var enchantPool = (b.Enchanting ?? []).Where(e => imported.Count == 0 || e.Passives).SelectMany(e => catalog.Pools.GetValueOrDefault(e.Pool, []))
+            .Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        Match(catalog, enchantLines, "enchant", imported, Note, (mod, _) => 0, Raise("enchant"), mod => enchantPool.Contains(mod.Id));
+        foreach (var m in mods) ids.Remove(m.Id);
         // Ids PoB gave whose lines were not found (a mod the game shows no line for): rolled where PoB rolled them.
         foreach (var (id, (range, line)) in ids)
         {
@@ -366,7 +380,7 @@ static class ItemImport
         item.Mods = [.. enchants, .. imported, .. mods];
 
         // Without an item level the item gets one every modifier fits.
-        int needed = mods.Select(m => catalog.Mods.GetValueOrDefault(m.Id)?.Level ?? 1).DefaultIfEmpty(1).Max();
+        int needed = mods.Concat(imported).Select(m => catalog.Mods.GetValueOrDefault(m.Id)?.Level ?? 1).DefaultIfEmpty(1).Max();
         item.ItemLevel = levelGiven > 0 ? levelGiven : Math.Clamp(Math.Max(item.ItemLevel, needed), 1, 100);
         if (rarity == "rare" && name.Length > 0)
         {
@@ -488,7 +502,7 @@ static class ItemImport
     /// whole numbers), and then come after the mods that give the line within theirs.
     /// </summary>
     static void Match(CrafterCatalog catalog, List<ModLine> lines, string section, List<CraftedMod> into, Action<int, ImportStatus, string> note,
-        Func<CraftMod, ModLine, int> rank, Func<CraftMod, int[], int[]>? raise)
+        Func<CraftMod, ModLine, int> rank, Func<CraftMod, int[], int[]>? raise, Func<CraftMod, bool>? allowed = null)
     {
         var index = IndexOf(catalog);
         int i = 0;
@@ -499,6 +513,7 @@ static class ItemImport
             var found = new List<Candidate>();
             foreach (var (mod, count) in index.GetValueOrDefault(line.Shape.Words.ToLowerInvariant(), []))
             {
+                if (allowed is not null && !allowed(mod)) continue;
                 if (block > 0 ? count != block : i + count > lines.Count) continue;
                 var window = lines.GetRange(i, count);
                 var shapes = window.Select(l => l.Shape).ToList();
