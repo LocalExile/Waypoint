@@ -15543,6 +15543,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e1c753f8d16c" xml:space="preserve">
     <value>{0}：{1} 到 {2} 个字符</value>
   </data>
+  <data name="Text_e1d1697a1e02" xml:space="preserve">
+    <value>死寂亡城模组的聊天回复、提示和服务器界面文本所用语言（默认为英语）。</value>
+  </data>
   <data name="Text_e1d2cd1d0847" xml:space="preserve">
     <value>圣战士</value>
   </data>

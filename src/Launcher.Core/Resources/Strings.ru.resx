@@ -15543,6 +15543,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_e1c753f8d16c" xml:space="preserve">
     <value>{0}: от {1} до {2} символов</value>
   </data>
+  <data name="Text_e1d1697a1e02" xml:space="preserve">
+    <value>Язык ответов Necropolis в чате, уведомлений и текста интерфейса сервера (по умолчанию английский).</value>
+  </data>
   <data name="Text_e1d2cd1d0847" xml:space="preserve">
     <value>Крестоносец</value>
   </data>

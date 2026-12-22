@@ -15543,6 +15543,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_e1c753f8d16c" xml:space="preserve">
     <value>{0}: from {1} to {2} characters</value>
   </data>
+  <data name="Text_e1d1697a1e02" xml:space="preserve">
+    <value>The language of Necropolis chat replies, toasts and server UI text (English by default).</value>
+  </data>
   <data name="Text_e1d2cd1d0847" xml:space="preserve">
     <value>Crusader</value>
   </data>
