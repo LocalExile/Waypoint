@@ -548,7 +548,7 @@ partial class UniqueCrafterWindow : FormWindow
         if (_unique is null || _catalog is null) return;
         _catalog.AddEnchantment(_item.Mods, method, row.Passive is { } passive
             ? new CraftedMod { Id = row.Mod.Id, Section = "enchant", Values = [passive.Value] }
-            : CrafterCatalog.NewMod(UniqueBase, row.Mod, "enchant"));
+            : CrafterCatalog.NewMod(UniqueBase, row.Mod, "enchant"), _unique.Mods.Count);
         ShowItem();
         Status(L.Text("Added enchantment {0}", row.Text.Replace('\n', ' ')));
     }

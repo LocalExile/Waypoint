@@ -296,7 +296,7 @@ public partial class UniqueCrafterWindow : FormWindow
 
     void ModListDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ModList.SelectedItem is EnchantOutcome row && e.OriginalSource is not Button) AddMod(row);
+        if (ModList.SelectedItem is EnchantOutcome row && !ClickedButton.Is(e.OriginalSource)) AddMod(row);
     }
 
     void ModListKeyDown(object sender, KeyEventArgs e)
@@ -542,7 +542,7 @@ public partial class UniqueCrafterWindow : FormWindow
         if (_unique is null || _catalog is null) return;
         _catalog.AddEnchantment(_item.Mods, method, row.Passive is { } passive
             ? new CraftedMod { Id = row.Mod.Id, Section = "enchant", Values = [passive.Value] }
-            : CrafterCatalog.NewMod(UniqueBase, row.Mod, "enchant"));
+            : CrafterCatalog.NewMod(UniqueBase, row.Mod, "enchant"), _unique.Mods.Count);
         ShowItem();
         Status(L.Text("Added enchantment {0}", row.Text.Replace('\n', ' ')));
     }

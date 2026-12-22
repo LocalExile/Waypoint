@@ -216,6 +216,9 @@
   <data name="Text_02d0aa76b41b" xml:space="preserve">
     <value>Любое свойство (без правил)</value>
   </data>
+  <data name="Text_02d1ee545b69" xml:space="preserve">
+    <value>Янтарное масло</value>
+  </data>
   <data name="Text_02f419eca140" xml:space="preserve">
     <value>неизвестная версия</value>
   </data>
@@ -2184,6 +2187,9 @@
   <data name="Text_1ec0cdeb9751" xml:space="preserve">
     <value>Боссы вне карт</value>
   </data>
+  <data name="Text_1ec6d58aa473" xml:space="preserve">
+    <value>Серебряное масло</value>
+  </data>
   <data name="Text_1ecc776c6f65" xml:space="preserve">
     <value>Waypoint предложит установить Frida при использовании функции, которой она нужна.</value>
   </data>
@@ -3055,6 +3061,9 @@
   <data name="Text_29945b65f986" xml:space="preserve">
     <value>игровые данные извлечены (шаг 7)</value>
   </data>
+  <data name="Text_29a396a1dc0c" xml:space="preserve">
+    <value>Багровое масло</value>
+  </data>
   <data name="Text_29a40861bafe" xml:space="preserve">
     <value>Консоль</value>
   </data>
@@ -3384,6 +3393,9 @@
   </data>
   <data name="Text_2e9b5a0c4e6a" xml:space="preserve">
     <value>Победа</value>
+  </data>
+  <data name="Text_2ea732e39fc0" xml:space="preserve">
+    <value>Золотое масло</value>
   </data>
   <data name="Text_2eaf1f9c10ef" xml:space="preserve">
     <value>Поиск…</value>
@@ -4782,6 +4794,9 @@
   <data name="Text_42ed6e27798d" xml:space="preserve">
     <value>{0} не убран</value>
   </data>
+  <data name="Text_42ee7a9b4209" xml:space="preserve">
+    <value>Бирюзовое масло</value>
+  </data>
   <data name="Text_42fb4e8ed2a0" xml:space="preserve">
     <value>Использовать этот профиль со следующего запуска игры.</value>
   </data>
@@ -6056,6 +6071,9 @@
   </data>
   <data name="Text_55ee85f42f97" xml:space="preserve">
     <value>Клиент игры…</value>
+  </data>
+  <data name="Text_55efd773c900" xml:space="preserve">
+    <value>Зелёное масло</value>
   </data>
   <data name="Text_55f68b111c40" xml:space="preserve">
     <value>Дать LocalExile собственные настройки игры, а у вашей обычной игры останутся свои.</value>
@@ -7417,6 +7435,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_68e7e2420b8e" xml:space="preserve">
     <value>Пароль аккаунта: с ним dev host выполняет вход</value>
   </data>
+  <data name="Text_68f198c0aab2" xml:space="preserve">
+    <value>Лазурное масло</value>
+  </data>
   <data name="Text_68fce9b8e435" xml:space="preserve">
     <value>Светлая, тёмная или системная тема; цветовые схемы, свои цвета и параметры чтения.</value>
   </data>
@@ -7470,6 +7491,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_69ae1743c384" xml:space="preserve">
     <value>Предметы для наследных свойств</value>
+  </data>
+  <data name="Text_69ae84b9ec4f" xml:space="preserve">
+    <value>Прозрачное масло</value>
   </data>
   <data name="Text_69e5577bf302" xml:space="preserve">
     <value>пароль должен содержать не менее 4 символов</value>
@@ -7665,6 +7689,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_6cd74b463e70" xml:space="preserve">
     <value>Выпадение валюты зачарования</value>
+  </data>
+  <data name="Text_6cdd82c63bfb" xml:space="preserve">
+    <value>Радужное масло</value>
   </data>
   <data name="Text_6cef8efc5471" xml:space="preserve">
     <value>Из {0}</value>
@@ -9354,6 +9381,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_86d42618a090" xml:space="preserve">
     <value>Или вернитесь назад и выберите новую пустую папку: тогда Waypoint установит LocalExile {0}, сделанный для {1}.</value>
+  </data>
+  <data name="Text_86d4bfd378bb" xml:space="preserve">
+    <value>Опаловое масло</value>
   </data>
   <data name="Text_86d6d627ea27" xml:space="preserve">
     <value>Отражающий туман — 1 из</value>
@@ -11086,6 +11116,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9e802de269e2" xml:space="preserve">
     <value>Получать декорации из магазина только в добыче</value>
   </data>
+  <data name="Text_9e84265af73f" xml:space="preserve">
+    <value>Индиговое масло</value>
+  </data>
   <data name="Text_9e86248cf235" xml:space="preserve">
     <value>Этап</value>
   </data>
@@ -11100,9 +11133,6 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_9ea238c03a99" xml:space="preserve">
     <value>Зависимости от других модулей не указаны.</value>
-  </data>
-  <data name="Text_9ea733da1bd6" xml:space="preserve">
-    <value>Поиск осквернённых собственных свойств</value>
   </data>
   <data name="Text_9eae7576c191" xml:space="preserve">
     <value>Кобальтовый</value>
@@ -11370,9 +11400,6 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>ПАМЯТЬ</value>
-  </data>
-  <data name="Text_a27eebe31c77" xml:space="preserve">
-    <value>Осквернение Ваала: выберите одно осквернённое собственное свойство на вкладке «Осквернённые собственные свойства»; скрытые свойства сохраняются.</value>
   </data>
   <data name="Text_a29a23961a2a" xml:space="preserve">
     <value>Святилище — уникальные предметы Лисии и реликвии</value>
@@ -14994,6 +15021,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d786e7288f9c" xml:space="preserve">
     <value>Включая боссов карт и вершинных боссов</value>
   </data>
+  <data name="Text_d78e1d20da36" xml:space="preserve">
+    <value>Чёрное масло</value>
+  </data>
   <data name="Text_d7967cfaaec9" xml:space="preserve">
     <value>Выберите новую или пустую папку либо уже установленный выпуск. Клиент игры тоже будет скопирован сюда.</value>
   </data>
@@ -15520,6 +15550,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_deeb8da20758" xml:space="preserve">
     <value>репозиторий сервера поддерживает Waypoint</value>
+  </data>
+  <data name="Text_df0103fe6b9d" xml:space="preserve">
+    <value>Сепиевое масло</value>
   </data>
   <data name="Text_df0663641d3e" xml:space="preserve">
     <value>Лестница</value>
@@ -16766,6 +16799,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_f0889a88b042" xml:space="preserve">
     <value>Сохранённый выбор включения для {0}; он не подтверждает загрузку мода в игре.</value>
+  </data>
+  <data name="Text_f08937f58d2e" xml:space="preserve">
+    <value>Фиолетовое масло</value>
   </data>
   <data name="Text_f0911b7e2f8c" xml:space="preserve">
     <value>Поиск в выбранном журнале</value>

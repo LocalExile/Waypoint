@@ -149,7 +149,27 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
         [.. ModText.Lines(new CraftMod("", "", 0, 0, 0, [], [], passive.Stats), Description, null)];
 
     /// <summary>A passive's oils as the crafter lists them: "Clear Oil + Azure Oil + Black Oil".</summary>
-    public string PassiveOils(CraftPassive passive) => string.Join(" + ", passive.Oils.Select(oil => L.Text("{0} Oil", L.Text(oil))));
+    public string PassiveOils(CraftPassive passive) => string.Join(" + ", passive.Oils.Select(OilName));
+
+    /// <summary>An oil's full name, translated whole: a colour word alone would not agree with the noun or would be a different UI string.</summary>
+    static string OilName(string oil) => oil switch
+    {
+        "Prismatic" => L.Text("Prismatic Oil"),
+        "Clear" => L.Text("Clear Oil"),
+        "Sepia" => L.Text("Sepia Oil"),
+        "Amber" => L.Text("Amber Oil"),
+        "Verdant" => L.Text("Verdant Oil"),
+        "Teal" => L.Text("Teal Oil"),
+        "Azure" => L.Text("Azure Oil"),
+        "Indigo" => L.Text("Indigo Oil"),
+        "Violet" => L.Text("Violet Oil"),
+        "Crimson" => L.Text("Crimson Oil"),
+        "Black" => L.Text("Black Oil"),
+        "Opalescent" => L.Text("Opalescent Oil"),
+        "Silver" => L.Text("Silver Oil"),
+        "Golden" => L.Text("Golden Oil"),
+        _ => L.Text("{0} Oil", oil),
+    };
 
     /// <summary>A passive's row in a passives method's list: "Allocates {name}" (the pool's mod, with the passive's value) and its stat lines.</summary>
     public IReadOnlyList<string> PassiveRowLines(CraftMod pool, CraftPassive passive) => [.. Lines(pool, [passive.Value]), .. PassiveLines(passive)];
