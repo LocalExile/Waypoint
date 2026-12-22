@@ -248,7 +248,7 @@ sealed class CrafterCatalog
                         e.TryGetProperty("cluster", out var cluster) ? Cluster(cluster) : null,
                         e.TryGetProperty("qualityTypes", out var qualityTypes) ? [.. qualityTypes.EnumerateArray().Select(q => q.GetString()!)] : null,
                         e.TryGetProperty("enchanting", out var enchanting) && enchanting.ValueKind == JsonValueKind.Array
-                            ? [.. enchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting)] : null));
+                            ? [.. enchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting).OfType<CraftEnchanting>()] : null));
                     break;
                 case "desc":
                     var description = ParseDescription(e);
@@ -260,9 +260,14 @@ sealed class CrafterCatalog
                     break;
                 case "passive":
                     // The first row of a passive stands: a repeated value is skipped, as a repeated source or description is.
-                    passives.TryAdd(Int(e, "value"), new CraftPassive(Int(e, "value"), Str(e, "name"), Strings(e, "oils"),
-                        e.TryGetProperty("stats", out var passiveStats) && passiveStats.ValueKind == JsonValueKind.Array
-                            ? [.. passiveStats.EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "value"), Int(s, "value")))] : []));
+                    // A row of the wrong shape is skipped whole.
+                    if (OptionalInt(e, "value") is int passiveNumber
+                        && !passives.ContainsKey(passiveNumber) && OptionalString(e, "name") is { } passiveName)
+                        passives[passiveNumber] = new CraftPassive(passiveNumber, passiveName, Strings(e, "oils"),
+                            e.TryGetProperty("stats", out var passiveStats) && passiveStats.ValueKind == JsonValueKind.Array
+                                ? [.. passiveStats.EnumerateArray().Where(s => s.ValueKind == JsonValueKind.Object
+                                    && OptionalString(s, "id") is not null && OptionalInt(s, "value") is not null)
+                                    .Select(s => new CraftStat(Str(s, "id"), Int(s, "value"), Int(s, "value")))] : []);
                     break;
                 case "word":
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));
@@ -281,7 +286,7 @@ sealed class CrafterCatalog
                             ? [.. rolls.EnumerateArray().Select(ParseRollPool)] : null,
                         e.TryGetProperty("maxQuality", out var maxQuality) ? maxQuality.GetInt32() : 0,
                         e.TryGetProperty("enchanting", out var uniqueEnchanting) && uniqueEnchanting.ValueKind == JsonValueKind.Array
-                            ? [.. uniqueEnchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting)] : null));
+                            ? [.. uniqueEnchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting).OfType<CraftEnchanting>()] : null));
                     break;
             }
         }
@@ -321,8 +326,17 @@ sealed class CrafterCatalog
         e.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : []);
 
     /// <summary>One of a base's (or a unique's) enchanting methods: {"name", "pool", "max"?, "passives"?}.</summary>
-    static CraftEnchanting Enchanting(JsonElement e) => new(Str(e, "name"), Int(e, "pool"),
-        e.TryGetProperty("max", out var max) && max.ValueKind == JsonValueKind.Number ? max.GetInt32() : 1, Bool(e, "passives", false));
+    /// <summary>A method of an "enchanting" list; a row without a name or a pool is skipped.</summary>
+    static CraftEnchanting? Enchanting(JsonElement e) =>
+        OptionalString(e, "name") is { } name && OptionalInt(e, "pool") is int poolId
+            ? new(name, poolId, OptionalInt(e, "max") ?? 1, Bool(e, "passives", false))
+            : null;
+
+    static int? OptionalInt(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;
+
+    static string? OptionalString(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     /// <summary>A base's "cluster": {"size", "passives": {"mod", "min", "max"}, "sockets": [{"count", "mod"}],
     /// "themes": [{"value", "name", "tag", "stats": [{"id", "value"}], "pool"}]}.</summary>
@@ -430,23 +444,29 @@ sealed class CrafterCatalog
     public IReadOnlyList<CraftEnchanting> Enchantings(CraftBase? b, CraftUnique? u = null) =>
         u?.Enchanting ?? b?.Enchanting ?? [];
 
-    /// <summary>Adds an enchantment by a method. The item keeps only enchantments of that method's pool; an enchantment of the
-    /// same kind (a passive of the same value, else the same modifier group) is replaced; then the oldest go while the method's
-    /// Max is reached. A passive's enchantments are renumbered so the i-th has the pool's i-th mod. Other mods stay as they are.</summary>
-    public void AddEnchantment(List<CraftedMod> mods, CraftEnchanting method, CraftedMod mod)
+    /// <summary>Adds an enchantment by a method. Among the mods from index <paramref name="first"/> on (a unique's own mods before it
+    /// stay as they are, with their positions), the item keeps only enchantments of that method's pool; an enchantment of the same
+    /// kind (a passive of the same value, else the same modifier group) is replaced; then the oldest go while the method's Max is
+    /// reached. A passive's enchantments are renumbered so the i-th has the pool's i-th mod. Other mods stay as they are. A method
+    /// with an empty pool adds nothing.</summary>
+    public void AddEnchantment(List<CraftedMod> mods, CraftEnchanting method, CraftedMod mod, int first = 0)
     {
         var pool = Pools.GetValueOrDefault(method.Pool, []);
+        if (pool.Count == 0) return;
+        first = Math.Clamp(first, 0, mods.Count);
         var inPool = pool.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
-        mods.RemoveAll(m => m.Section == "enchant" && !inPool.Contains(m.Id));
         var added = Mods.GetValueOrDefault(mod.Id);
-        mods.RemoveAll(m => m.Section == "enchant" && SameKind(m, mod, method, added));
-        while (mods.Count(m => m.Section == "enchant") >= Math.Max(1, method.Max))
-            mods.Remove(mods.First(m => m.Section == "enchant"));
+        int max = Math.Max(1, method.Passives ? Math.Min(method.Max, pool.Count) : method.Max);
+        var own = mods.Skip(first).Where(m => m.Section == "enchant").ToList();
+        var keep = own.Where(m => inPool.Contains(m.Id) && !SameKind(m, mod, method, added)).ToList();
+        while (keep.Count >= max) keep.RemoveAt(0);
+        var drop = own.Except(keep).ToHashSet();
+        mods.RemoveAll(drop.Contains);
         mods.Add(new CraftedMod { Id = mod.Id, Section = "enchant", Values = [.. mod.Values] });
         if (method.Passives)
         {
             int i = 0;
-            foreach (var enchant in mods.Where(m => m.Section == "enchant"))
+            foreach (var enchant in mods.Skip(first).Where(m => m.Section == "enchant"))
                 if (i < pool.Count) enchant.Id = pool[i++].Id;
         }
     }
@@ -454,9 +474,9 @@ sealed class CrafterCatalog
     /// <summary>Whether an enchantment is the same as the one being added: a passive of the same value, else the same group.</summary>
     bool SameKind(CraftedMod existing, CraftedMod added, CraftEnchanting method, CraftMod? addedMod)
     {
-        if (method.Passives) return existing.Values.FirstOrDefault() == added.Values.FirstOrDefault();
+        if (method.Passives) return existing.Values.Count > 0 && added.Values.Count > 0 && existing.Values[0] == added.Values[0];
         var group = Mods.GetValueOrDefault(existing.Id)?.Group;
-        return group is not null && addedMod is not null ? group == addedMod.Group : existing.Id == added.Id;
+        return !string.IsNullOrEmpty(group) && addedMod is not null ? group == addedMod.Group : existing.Id == added.Id;
     }
 
     /// <summary>The enchantments of a base's methods (and of a unique's) an item keeps when it changes to them: those of a pool

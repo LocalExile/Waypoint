@@ -38,6 +38,7 @@ public partial class UniqueCrafterWindow : FormWindow
     CraftEnchanting? _enchantMethod;
     /// <summary>What the enchantment list was filled for: filling it again would scroll it back to the top.</summary>
     (CrafterLanguage, CraftEnchanting, string)? _enchantShown;
+    List<string>? _enchantMethodNames;
     bool _updating;
     readonly Dictionary<string, ToggleButton> _modeButtons = [];
 
@@ -251,7 +252,7 @@ public partial class UniqueCrafterWindow : FormWindow
 
     void CorruptionListDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (CorruptionList.SelectedItem is CorruptionRow row && e.OriginalSource is not Button) AddCorruption(row);
+        if (CorruptionList.SelectedItem is CorruptionRow row && !ClickedButton.Is(e.OriginalSource)) AddCorruption(row);
     }
 
     void CorruptionListKeyDown(object sender, KeyEventArgs e)
@@ -472,7 +473,13 @@ public partial class UniqueCrafterWindow : FormWindow
             QualityTypeBox.Visibility = qualityTypes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             IReadOnlyList<CraftEnchanting> methods = _catalog?.Enchantings(UniqueBase, _unique) ?? [];
             EnchantPanel.Visibility = methods.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (!EnchantMethodBox.Items.OfType<CraftEnchanting>().SequenceEqual(methods)) EnchantMethodBox.ItemsSource = methods;
+            var methodNames = methods.Select(m => m.DisplayName).ToList();
+            // The names are translated, so a change of language rebuilds the list although the methods are the same.
+            if (_enchantMethodNames is null || !_enchantMethodNames.SequenceEqual(methodNames) || !EnchantMethodBox.Items.OfType<CraftEnchanting>().SequenceEqual(methods))
+            {
+                EnchantMethodBox.ItemsSource = methods;
+                _enchantMethodNames = methodNames;
+            }
             EnchantMethodBox.Visibility = methods.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             if (!methods.Contains(_enchantMethod!)) _enchantMethod = methods.FirstOrDefault();
             EnchantMethodBox.SelectedItem = _enchantMethod;
@@ -525,7 +532,7 @@ public partial class UniqueCrafterWindow : FormWindow
 
     void EnchantListDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (EnchantList.SelectedItem is EnchantOutcome row && e.OriginalSource is not Button) AddEnchant(row);
+        if (EnchantList.SelectedItem is EnchantOutcome row && !ClickedButton.Is(e.OriginalSource)) AddEnchant(row);
     }
 
     void EnchantListKeyDown(object sender, KeyEventArgs e)
@@ -539,7 +546,7 @@ public partial class UniqueCrafterWindow : FormWindow
         if (_unique is null || _catalog is null || _enchantMethod is null) return;
         _catalog.AddEnchantment(_item.Mods, _enchantMethod, row.Passive is { } passive
             ? new CraftedMod { Id = row.Mod.Id, Section = "enchant", Values = [passive.Value] }
-            : CrafterCatalog.NewMod(UniqueBase, row.Mod, "enchant"));
+            : CrafterCatalog.NewMod(UniqueBase, row.Mod, "enchant"), _unique.Mods.Count);
         ShowItem();
         Status(L.Text("Added enchantment {0}", row.Text.Replace('\n', ' ')));
     }

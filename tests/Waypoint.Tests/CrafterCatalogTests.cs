@@ -530,6 +530,71 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_uniques_own_enchantments_before_the_first_index_keep_their_place_when_one_is_added()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var enkindling = catalog.Enchantings(flask)[1];
+        var mods = new List<CraftedMod>
+        {
+            Enchant("IncreasedLife7", 1),
+            new() { Id = "IncreasedLife6", Section = "explicit", Values = [90] },
+        };
+        catalog.AddEnchantment(mods, enkindling, Enchant("ReducedMana1", -15, 75), first: 2);
+        Assert.Equal(["IncreasedLife7", "IncreasedLife6", "ReducedMana1"], mods.Select(m => m.Id));
+        // The same method's group replaces only an added one, never the unique's own (the same group is IncreasedLife).
+        catalog.AddEnchantment(mods, enkindling, Enchant("IncreasedLife7", 2), first: 2);
+        Assert.Equal(["IncreasedLife7", "IncreasedLife6", "IncreasedLife7"], mods.Select(m => m.Id));
+        Assert.Equal([1, 2], mods.Where(m => m.Section == "enchant").Select(m => m.Values[0]));
+    }
+
+    [Fact]
+    public void A_method_with_an_empty_pool_adds_nothing_and_removes_nothing()
+    {
+        var catalog = Enchanted();
+        var mods = new List<CraftedMod> { Enchant("IncreasedLife6", 1) };
+        catalog.AddEnchantment(mods, new CraftEnchanting("Empty", 99), Enchant("ReducedMana1", 1));
+        Assert.Equal(["IncreasedLife6"], mods.Select(m => m.Id));
+    }
+
+    [Fact]
+    public void A_passives_method_with_a_larger_max_than_its_pool_never_repeats_a_pool_mod()
+    {
+        var catalog = Enchanted();
+        var oils = new CraftEnchanting("Oils", 7, 9, true);
+        var mods = new List<CraftedMod>();
+        for (int value = 1; value <= 8; value++) catalog.AddEnchantment(mods, oils, Enchant("GrantedPassive", value));
+        Assert.Equal(["GrantedPassive", "GrantedPassive2", "GrantedPassive3", "GrantedPassive4", "GrantedPassive5"], mods.Select(m => m.Id));
+        Assert.Equal([4, 5, 6, 7, 8], mods.Select(m => m.Values[0]));
+    }
+
+    [Fact]
+    public void Every_passive_oil_has_a_full_name_and_an_unknown_one_still_reads_as_an_oil()
+    {
+        var display = CrafterLanguage.Parse(Enchanted(), []);
+        string[] oils = ["Prismatic", "Clear", "Sepia", "Amber", "Verdant", "Teal", "Azure", "Indigo", "Violet", "Crimson", "Black", "Opalescent", "Silver", "Golden"];
+        Assert.Equal(string.Join(" + ", oils.Select(o => o + " Oil")), display.PassiveOils(new CraftPassive(1, "P", oils, [])));
+        Assert.Equal("Mauve Oil", display.PassiveOils(new CraftPassive(1, "P", ["Mauve"], [])));
+    }
+
+    [Fact]
+    public void Passive_and_enchanting_rows_of_the_wrong_shape_are_skipped_and_the_rest_of_the_catalog_loads()
+    {
+        string bad = """
+            {"type":"passive","value":"x","name":"Bad value","oils":[],"stats":[]}
+            {"type":"passive","value":20,"name":null,"oils":[],"stats":[]}
+            {"type":"passive","value":21,"name":"Odd stats","oils":[],"stats":[null,5,{"id":"fire_stat","value":3},{"id":null,"value":1},{"id":"fire_stat"}]}
+            {"type":"unique","name":"Fraction","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[{"name":"Oils","pool":7,"max":1.5},{"name":7,"pool":7},{"name":"NoPool"},{"name":"Big","pool":7,"max":99999999999}]}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + bad);
+        Assert.False(catalog.Passives.ContainsKey(20));
+        Assert.Equal(["fire_stat"], catalog.Passives[21].Stats.Select(s => s.Id));
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        Assert.Equal([new CraftEnchanting("Oils", 7), new CraftEnchanting("Big", 7)],
+            catalog.Enchantings(flask, catalog.Uniques.Single(u => u.Name == "Fraction")));
+    }
+
+    [Fact]
     public void A_line_break_in_a_description_makes_two_lines()
     {
         var description = new StatDescription(["charges"], [new DescriptionVariant(["#"], @"Used {0} times\nDoes not Queue", [])]);

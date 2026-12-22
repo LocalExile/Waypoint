@@ -213,6 +213,9 @@
   <data name="Text_02d0aa76b41b" xml:space="preserve">
     <value>任意词缀（无规则）</value>
   </data>
+  <data name="Text_02d1ee545b69" xml:space="preserve">
+    <value>琥珀之油</value>
+  </data>
   <data name="Text_02f419eca140" xml:space="preserve">
     <value>未知版本</value>
   </data>
@@ -2160,6 +2163,9 @@
   <data name="Text_1ec0cdeb9751" xml:space="preserve">
     <value>地图外的首领</value>
   </data>
+  <data name="Text_1ec6d58aa473" xml:space="preserve">
+    <value>银色之油</value>
+  </data>
   <data name="Text_1ecc776c6f65" xml:space="preserve">
     <value>使用需要 Frida 的功能时，Waypoint 会提示安装。</value>
   </data>
@@ -3028,6 +3034,9 @@
   <data name="Text_29945b65f986" xml:space="preserve">
     <value>游戏数据已提取（第 7 步）</value>
   </data>
+  <data name="Text_29a396a1dc0c" xml:space="preserve">
+    <value>绯红之油</value>
+  </data>
   <data name="Text_29a40861bafe" xml:space="preserve">
     <value>控制台</value>
   </data>
@@ -3354,6 +3363,9 @@
   </data>
   <data name="Text_2e9b5a0c4e6a" xml:space="preserve">
     <value>胜利</value>
+  </data>
+  <data name="Text_2ea732e39fc0" xml:space="preserve">
+    <value>金色之油</value>
   </data>
   <data name="Text_2eaf1f9c10ef" xml:space="preserve">
     <value>正在查找…</value>
@@ -4743,6 +4755,9 @@
   <data name="Text_42ed6e27798d" xml:space="preserve">
     <value>{0} 没有移除</value>
   </data>
+  <data name="Text_42ee7a9b4209" xml:space="preserve">
+    <value>青绿之油</value>
+  </data>
   <data name="Text_42fb4e8ed2a0" xml:space="preserve">
     <value>从游戏下次启动起使用此配置文件。</value>
   </data>
@@ -6008,6 +6023,9 @@
   </data>
   <data name="Text_55ee85f42f97" xml:space="preserve">
     <value>游戏客户端…</value>
+  </data>
+  <data name="Text_55efd773c900" xml:space="preserve">
+    <value>翠绿之油</value>
   </data>
   <data name="Text_55f68b111c40" xml:space="preserve">
     <value>为 LocalExile 提供独立的游戏设置，你平时的游戏保留自己的设置。</value>
@@ -7360,6 +7378,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_68e7e2420b8e" xml:space="preserve">
     <value>账号密码：dev host 用它登录</value>
   </data>
+  <data name="Text_68f198c0aab2" xml:space="preserve">
+    <value>蔚蓝之油</value>
+  </data>
   <data name="Text_68fce9b8e435" xml:space="preserve">
     <value>浅色、深色或跟随 Windows 的外观；配色方案、自定义颜色和阅读偏好。</value>
   </data>
@@ -7413,6 +7434,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_69ae1743c384" xml:space="preserve">
     <value>可获得遗产词缀的物品</value>
+  </data>
+  <data name="Text_69ae84b9ec4f" xml:space="preserve">
+    <value>透明之油</value>
   </data>
   <data name="Text_69e5577bf302" xml:space="preserve">
     <value>密码至少需要 4 个字符</value>
@@ -7605,6 +7629,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_6cd74b463e70" xml:space="preserve">
     <value>允许附魔通货掉落</value>
+  </data>
+  <data name="Text_6cdd82c63bfb" xml:space="preserve">
+    <value>棱彩之油</value>
   </data>
   <data name="Text_6cef8efc5471" xml:space="preserve">
     <value>来自 {0}</value>
@@ -9291,6 +9318,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_86d42618a090" xml:space="preserve">
     <value>或者返回并选择一个新的空文件夹：Waypoint 会安装为 {1} 制作的 LocalExile {0}。</value>
+  </data>
+  <data name="Text_86d4bfd378bb" xml:space="preserve">
+    <value>虹彩之油</value>
   </data>
   <data name="Text_86d6d627ea27" xml:space="preserve">
     <value>映像迷雾：1/N</value>
@@ -11007,6 +11037,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9e802de269e2" xml:space="preserve">
     <value>商城藏身处装饰物需要通过掉落解锁</value>
+  </data>
+  <data name="Text_9e84265af73f" xml:space="preserve">
+    <value>靛蓝之油</value>
   </data>
   <data name="Text_9e86248cf235" xml:space="preserve">
     <value>里程碑</value>
@@ -14883,6 +14916,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d786e7288f9c" xml:space="preserve">
     <value>包括地图和巅峰首领</value>
   </data>
+  <data name="Text_d78e1d20da36" xml:space="preserve">
+    <value>黑色之油</value>
+  </data>
   <data name="Text_d7967cfaaec9" xml:space="preserve">
     <value>选择一个新的或空的文件夹，或你已安装的发行版。你的游戏客户端也会复制到这里。</value>
   </data>
@@ -15403,6 +15439,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_deeb8da20758" xml:space="preserve">
     <value>服务器源码副本支持启动器</value>
+  </data>
+  <data name="Text_df0103fe6b9d" xml:space="preserve">
+    <value>棕褐之油</value>
   </data>
   <data name="Text_df0663641d3e" xml:space="preserve">
     <value>阶梯</value>
@@ -16640,6 +16679,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f0889a88b042" xml:space="preserve">
     <value>{0} 的已保存启用选项；这并不确认模组已在游戏中加载。</value>
+  </data>
+  <data name="Text_f08937f58d2e" xml:space="preserve">
+    <value>紫罗兰之油</value>
   </data>
   <data name="Text_f0911b7e2f8c" xml:space="preserve">
     <value>搜索所选日志</value>
