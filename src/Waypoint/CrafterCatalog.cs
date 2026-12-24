@@ -306,8 +306,12 @@ sealed class CrafterCatalog
                         e.TryGetProperty("rolls", out var rolls) && rolls.ValueKind == JsonValueKind.Array
                             ? [.. rolls.EnumerateArray().Select(ParseRollPool)] : null,
                         e.TryGetProperty("maxQuality", out var maxQuality) ? maxQuality.GetInt32() : 0,
-                        e.TryGetProperty("enchanting", out var uniqueEnchanting) && uniqueEnchanting.ValueKind == JsonValueKind.Array
-                            ? [.. uniqueEnchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting).OfType<CraftEnchanting>()] : null));
+                        // A list of methods (maybe empty) replaces the base's; anything else present is a list with none, not the base's.
+                        e.TryGetProperty("enchanting", out var uniqueEnchanting)
+                            ? uniqueEnchanting.ValueKind == JsonValueKind.Array
+                                ? [.. uniqueEnchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting).OfType<CraftEnchanting>()]
+                                : (IReadOnlyList<CraftEnchanting>)[]
+                            : null));
                     break;
             }
         }
@@ -346,18 +350,20 @@ sealed class CrafterCatalog
         [.. e.GetProperty("values").EnumerateArray().Select(v => v.GetInt32())],
         e.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : []);
 
-    /// <summary>One of a base's (or a unique's) enchanting methods: {"name", "pool", "max"?, "passives"?}.</summary>
-    /// <summary>A method of an "enchanting" list; a row without a name or a pool is skipped.</summary>
+    /// <summary>A method of a base's or a unique's "enchanting" list: {"name", "pool", "max"?, "passives"?}; a row without a name or
+    /// a pool is skipped, and a max below 1 is 1.</summary>
     static CraftEnchanting? Enchanting(JsonElement e) =>
         OptionalString(e, "name") is { } name && OptionalInt(e, "pool") is int poolId
-            ? new(name, poolId, OptionalInt(e, "max") ?? 1, Bool(e, "passives", false))
+            ? new(name, poolId, Math.Max(1, OptionalInt(e, "max") ?? 1), Bool(e, "passives", false))
             : null;
 
     static int? OptionalInt(JsonElement e, string name) =>
         e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;
 
+    /// <summary>A string property; null when it is missing, not a string or blank.</summary>
     static string? OptionalString(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
+            ? value.GetString() : null;
 
     /// <summary>A base's "cluster": {"size", "passives": {"mod", "min", "max"}, "sockets": [{"count", "mod"}],
     /// "themes": [{"value", "name", "tag", "stats": [{"id", "value"}], "pool"}]}.</summary>
@@ -450,7 +456,7 @@ sealed class CrafterCatalog
         if (quality.Tags.Count > 0 && !quality.Tags.Any(t => mod.Tags.Contains(t))) return m;
         var raised = new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] };
         for (int i = 0; i < raised.Values.Count && i < mod.Stats.Count; i++)
-            if (mod.Stats[i].Scalable)
+            if (mod.Stats[i].Scalable && !mod.Stats[i].Id.StartsWith("mod_granted_passive_hash", StringComparison.Ordinal))
                 raised.Values[i] = (int)decimal.Truncate((decimal)raised.Values[i] * (100 + percent) / 100);
         return raised;
     }
@@ -463,7 +469,7 @@ sealed class CrafterCatalog
 
     /// <summary>The enchanting methods of a base, or of a unique on it (the unique's own list when it has one): none for null.</summary>
     public IReadOnlyList<CraftEnchanting> Enchantings(CraftBase? b, CraftUnique? u = null) =>
-        u?.Enchanting ?? b?.Enchanting ?? [];
+        [.. (u?.Enchanting ?? b?.Enchanting ?? []).Where(e => Pools.GetValueOrDefault(e.Pool, []).Count > 0)];
 
     /// <summary>Adds an enchantment by a method. Among the mods from index <paramref name="first"/> on (a unique's own mods before it
     /// stay as they are, with their positions), the item keeps only enchantments of that method's pool; an enchantment of the same
@@ -588,8 +594,10 @@ sealed class CrafterCatalog
     public string? PassiveName(int value) => Passives.GetValueOrDefault(value) is { } passive ? passive.Name : null;
 
     /// <summary>A passive's stat lines, worded as the game words them ("12% increased Fire Damage"), without "Allocates".</summary>
-    public IReadOnlyList<string> PassiveLines(CraftPassive passive) =>
-        [.. ModText.Lines(new CraftMod("", "", 0, 0, 0, [], [], passive.Stats), Description, null)];
+    public IReadOnlyList<string> PassiveLines(CraftPassive passive) => PassiveLines(passive, Description);
+
+    internal static IReadOnlyList<string> PassiveLines(CraftPassive passive, Func<string, StatDescription?> description) =>
+        [.. ModText.Lines(new CraftMod("", "", 0, 0, 0, [], [], passive.Stats), description, null)];
 }
 
 /// <summary>
