@@ -34,6 +34,8 @@ public partial class UniqueCrafterWindow : FormWindow
     CraftUnique? _unique;
     CraftedItem _item = new();
     List<CraftedItem> _saved = CraftedItems.Load(CraftedItems.UniqueFile);
+    // What was wrong with the saved list when it was read, shown once the window is up.
+    readonly string? _loadProblem = CraftedItems.TakeProblem();
     string _mode = "none";
     string? _corruptionId;
     /// <summary>What the list of modifiers was filled for: filling it again would scroll it back to the top.</summary>
@@ -66,6 +68,7 @@ public partial class UniqueCrafterWindow : FormWindow
         Loaded += (_, _) => KeepOnScreen();
         Loaded += async (_, _) => await LoadCatalog();
         L.Current.PropertyChanged += LanguageChanged;
+        if (_loadProblem is { } loadProblem) Loaded += (_, _) => Dialog.Tell(this, DialogKind.Warning, L.Text("Saved list"), loadProblem);
         Theme.Changed += ThemeChanged;
         Closed += (_, _) =>
         {

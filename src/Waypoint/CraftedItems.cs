@@ -58,7 +58,7 @@ sealed class CraftedItem
         @base = Base,
         quality = Quality > 0 ? Quality : (int?)null,
         states = States.Count > 0 ? States : null,
-        gem = new { level = gem.Level, variant = gem.Variant, imbued = string.IsNullOrEmpty(gem.Imbued) ? null : gem.Imbued },
+        gem = new { level = gem.Level, variant = gem.Variant, imbued = string.IsNullOrWhiteSpace(gem.Imbued) ? null : gem.Imbued },
     }, SpecJson) : JsonSerializer.Serialize(new
     {
         @base = Base,
@@ -88,28 +88,61 @@ static class CraftedItems
 
     static string File(string fileName) => Path.Combine(Settings.Home, fileName);
 
-    public static List<CraftedItem> Load(string fileName = DefaultFile)
+    static string? _problem;
+
+    /// <summary>What went wrong with the file the last <see cref="Load"/> read, worded for the player, once: null when it read fine or
+    /// the notice was taken already. A window shows it where its status line is.</summary>
+    public static string? TakeProblem()
     {
-        string file = File(fileName);
+        string? problem = _problem;
+        _problem = null;
+        return problem;
+    }
+
+    public static List<CraftedItem> Load(string fileName = DefaultFile) => LoadFrom(File(fileName), out _problem);
+
+    /// <summary>The items of a file; none when it is missing. A file that cannot be read is not dropped silently: a text file that
+    /// is not a list of items is copied beside it (to <c>.bad</c>, or <c>.bad2</c> and on when one is there: an earlier copy is never
+    /// overwritten) before the next save replaces it, and <paramref name="problem"/> says what happened, also when the copy or the
+    /// reading itself failed.</summary>
+    internal static List<CraftedItem> LoadFrom(string file, out string? problem)
+    {
+        problem = null;
         try { return System.IO.File.Exists(file) ? Sanitized(JsonSerializer.Deserialize<List<CraftedItem>>(System.IO.File.ReadAllText(file), Json)) : []; }
         catch (JsonException)
         {
-            // A file that cannot be read is kept beside the new one, so the next save does not silently destroy it.
-            try { System.IO.File.Copy(file, file + ".bad", overwrite: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            string kept = file + ".bad";
+            for (int n = 2; System.IO.File.Exists(kept); n++) kept = file + ".bad" + n;
+            try
+            {
+                System.IO.File.Copy(file, kept);
+                problem = L.Text("The saved list could not be read, so it starts empty. The unreadable file is kept as {0}.", kept);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                problem = L.Text("The saved list could not be read and a copy of the file could not be kept: the next save replaces it.");
+            }
             return [];
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problem = L.Text("The saved list could not be read ({0}): the next save replaces it.", e.Message);
+            return [];
+        }
     }
 
     /// <summary>A hand-edited file may hold nulls: those entries go, and an item's null lists and texts become empty.</summary>
     internal static List<CraftedItem> Sanitized(List<CraftedItem>? items)
     {
         var kept = (items ?? []).OfType<CraftedItem>().ToList();
+        var keys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in kept)
         {
             item.States = [.. (item.States ?? []).OfType<string>()];
             item.Label ??= "";
             item.Base ??= "";
+            // A hand-edited entry without a key, or with another's, would collide with it when saved or deleted.
+            if (string.IsNullOrWhiteSpace(item.Key) || !keys.Add(item.Key)) keys.Add(item.Key = Guid.NewGuid().ToString("N"));
             item.Mods = [.. (item.Mods ?? []).OfType<CraftedMod>()];
         }
         return kept;

@@ -98,6 +98,87 @@ public class GemCraftingTests
         Assert.Equal(expected, GemCrafting.Matches(Gem(kind, support), filter, "", "Test"));
 
     [Fact]
+    public void A_requirements_row_that_is_no_list_keeps_its_place_so_the_later_levels_do_not_move()
+    {
+        string rows = """
+            {"type":"gem","id":"G1","name":"Leading","requirements":[5,[2,0,0,0],[3,0,0,0]]}
+            {"type":"gem","id":"G2","name":"Middle","requirements":[[1,0,0,0],"x",[3,0,0,0]]}
+            {"type":"gem","id":"G3","name":"Trailing","requirements":[[1,0,0,0],[2,0,0,0],[1,"a",12]]}
+            {"type":"gem","id":"G4","name":"Fraction","requirements":[[1,0,0,0],[2.5,0,0,0],[3,0,0,0]]}
+            """;
+        var catalog = CrafterCatalog.Parse(rows);
+        int[][] Of(string name) => [.. catalog.Gems.Single(g => g.Name == name).Requirements.Select(r => r.ToArray())];
+        Assert.Equal([[], [2, 0, 0, 0], [3, 0, 0, 0]], Of("Leading"));
+        Assert.Equal([[1, 0, 0, 0], [], [3, 0, 0, 0]], Of("Middle"));
+        Assert.Equal([[1, 0, 0, 0], [2, 0, 0, 0], []], Of("Trailing"));
+        Assert.Equal([[1, 0, 0, 0], [], [3, 0, 0, 0]], Of("Fraction"));
+    }
+
+    [Fact]
+    public void An_unreadable_saved_file_is_kept_under_a_name_that_is_free_and_says_so()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "waypoint-gem-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string file = Path.Combine(dir, "gem-crafted-items.json");
+            // Missing: nothing to say.
+            Assert.Empty(CraftedItems.LoadFrom(file, out string? none));
+            Assert.Null(none);
+            File.WriteAllText(file, "[{\"Base\": ");
+            Assert.Empty(CraftedItems.LoadFrom(file, out string? first));
+            Assert.Equal("[{\"Base\": ", File.ReadAllText(file + ".bad"));
+            Assert.Contains(file + ".bad", first);
+            // The next unreadable file does not overwrite the copy of the first.
+            File.WriteAllText(file, "not json");
+            Assert.Empty(CraftedItems.LoadFrom(file, out string? second));
+            Assert.Equal("[{\"Base\": ", File.ReadAllText(file + ".bad"));
+            Assert.Equal("not json", File.ReadAllText(file + ".bad2"));
+            Assert.Contains(file + ".bad2", second);
+            // A readable file reads and says nothing.
+            File.WriteAllText(file, "[{\"Base\":\"G\"}]");
+            Assert.Equal("G", Assert.Single(CraftedItems.LoadFrom(file, out string? fine)).Base);
+            Assert.Null(fine);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_copied_or_read_says_so_instead_of_dropping_it_silently()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "waypoint-gem-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string file = Path.Combine(dir, "gem-crafted-items.json");
+            // A folder where the copy would go: it cannot be made, and the player is told the next save replaces the file.
+            File.WriteAllText(file, "broken");
+            Directory.CreateDirectory(file + ".bad");
+            Assert.Empty(CraftedItems.LoadFrom(file, out string? problem));
+            Assert.Contains("could not be kept", problem);
+            Assert.Equal("broken", File.ReadAllText(file));
+            // Held open by another program: it cannot be read, and the next save would replace it.
+            File.WriteAllText(file, "[]");
+            using var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Assert.Empty(CraftedItems.LoadFrom(file, out string? locked));
+            Assert.Contains("next save replaces it", locked);
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public void A_saved_entry_without_a_key_or_with_a_repeated_one_gets_its_own_and_a_blank_imbue_is_not_sent()
+    {
+        var items = CraftedItems.Sanitized([new CraftedItem { Key = null!, Base = "a" }, new CraftedItem { Key = "k", Base = "b" },
+            new CraftedItem { Key = "k", Base = "c" }, new CraftedItem { Key = "  ", Base = "d" }]);
+        Assert.Equal(4, items.Select(i => i.Key).Distinct().Count());
+        Assert.Equal("k", items[1].Key);
+        Assert.All(items, i => Assert.False(string.IsNullOrWhiteSpace(i.Key)));
+        var blank = new CraftedItem { Base = "G", Gem = new CraftedGem { Level = 5, Imbued = "   " } };
+        Assert.False(JsonDocument.Parse(blank.Spec()).RootElement.GetProperty("gem").TryGetProperty("imbued", out _));
+    }
+
+    [Fact]
     public void A_hand_edited_saved_file_loses_its_null_entries_and_texts()
     {
         var items = CraftedItems.Sanitized([null!, new CraftedItem { Base = null!, Label = null!, States = null!, Mods = null! }]);
@@ -176,8 +257,8 @@ public class GemCraftingTests
         Assert.Equal(7, catalog.Gems.Count);
         var zero = catalog.Gems.Single(g => g.Name == "Zero");
         Assert.Equal((1, 1), (zero.MaxLevel, zero.CorruptedLevel));
-        // A row with a bad element is empty: dropping the element would shift the later columns (Str, Dex, Int).
-        Assert.Equal([[]], zero.Requirements.Select(r => r.ToArray()));
+        // A row with a bad element is empty, and so is one that is no list: dropping either would shift the later columns or levels.
+        Assert.Equal([[], []], zero.Requirements.Select(r => r.ToArray()));
         Assert.Empty(catalog.Gems.Single(g => g.Name == "Broken").Requirements);
     }
 

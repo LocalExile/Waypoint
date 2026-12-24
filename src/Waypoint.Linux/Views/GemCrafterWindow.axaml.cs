@@ -36,6 +36,8 @@ partial class GemCrafterWindow : FormWindow
     CraftGem? _gem;
     CraftedItem _item = new();
     List<CraftedItem> _saved = CraftedItems.Load(CraftedItems.GemFile);
+    // What was wrong with the saved list when it was read, shown once the window is up.
+    readonly string? _loadProblem = CraftedItems.TakeProblem();
     bool _updating;
 
     internal GemCrafterWindow(Shared shared)
@@ -54,6 +56,7 @@ partial class GemCrafterWindow : FormWindow
         }
         Opened += async (_, _) => await LoadCatalog();
         L.Current.PropertyChanged += LanguageChanged;
+        if (_loadProblem is { } loadProblem) Opened += (_, _) => Dialog.Tell(this, DialogKind.Warning, L.Text("Saved list"), loadProblem);
         AppTheme.Changed += ThemeChanged;
         Closed += (_, _) =>
         {
@@ -65,6 +68,7 @@ partial class GemCrafterWindow : FormWindow
 
     void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Dispatcher.UIThread.Post(() =>
     {
+        if (_closed) return;
         _nameOrder = null;
         ShowLanguage();
         ShowGems();
@@ -73,7 +77,7 @@ partial class GemCrafterWindow : FormWindow
         ShowSaved();
     });
 
-    void ThemeChanged() => Dispatcher.UIThread.Post(() => { ShowGems(); ShowImbues(); ShowItem(); ShowSaved(); });
+    void ThemeChanged() => Dispatcher.UIThread.Post(() => { if (_closed) return; ShowGems(); ShowImbues(); ShowItem(); ShowSaved(); });
 
     void ShowLanguage() => ShowGemKinds();
 
@@ -92,6 +96,7 @@ partial class GemCrafterWindow : FormWindow
         catch (Exception e) when (e is IOException or InvalidOperationException or TimeoutException
             or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or KeyNotFoundException)
         {
+            if (_closed) return;
             Loading.Text = L.Text("The item data could not be read: {0}", e.Message);
             Status(Loading.Text, error: true);
             return;
@@ -105,8 +110,8 @@ partial class GemCrafterWindow : FormWindow
             Status(L.Text("This Gateway does not list gems yet: update LocalExile and build the Gateway again."), error: true);
         else
             Status(L.Text("{0} gems. Choose one, set its level and quality, then save it or give it to the character in game.", _catalog.Gems.Count));
-        // The saved gems first, unless the player already chose a gem or a page while the catalog was loading.
-        if (_saved.Count > 0 && _gem is null && GemsPage.IsChecked == true) SavedPage.IsChecked = true;
+        // The saved gems first, unless the player already chose a gem, a page, a kind or a search while the catalog was loading.
+        if (_saved.Count > 0 && _gem is null && GemsPage.IsChecked == true && GemKind.SelectedIndex <= 0 && (GemSearch.Text ?? "").Length == 0) SavedPage.IsChecked = true;
     }
 
     // --- Pages ---
@@ -142,7 +147,7 @@ partial class GemCrafterWindow : FormWindow
         if (!_updating) ShowGems();
     }
 
-    void GemSearchChanged(object? sender, TextChangedEventArgs e) => ShowGems();
+    void GemSearchChanged(object? sender, TextChangedEventArgs e) { if (!_updating) ShowGems(); }
 
     string GemName(CraftGem gem) => gem.Name;
 
@@ -226,18 +231,21 @@ partial class GemCrafterWindow : FormWindow
         if (_catalog is null) { ImbueList.ItemsSource = null; return; }
         ImbueHint.Text = _gem is { Support: true }
             ? L.Text("Only skill gems can be imbued: choose a skill gem on the left to add a support.")
-            : !_catalog.Gems.Any(g => g.Imbues) ? L.Text("This Gateway lists no imbued supports: update LocalExile to imbue a gem.")
+            : !_catalog.Gems.Any(g => g.Imbues && g.Support) ? L.Text("This Gateway lists no imbued supports: update LocalExile to imbue a gem.")
             : L.Text("A skill gem can have one imbued support. It counts as a level 1 support linked only to this gem, and does nothing if it cannot support the skill.");
         string search = (ImbueSearch.Text ?? "").Trim();
         var rows = _gem is { Support: true } ? []
-            : _catalog.Gems.Where(g => g.Imbues && GemCrafting.Matches(g, "all", search, GemName(g)))
+            : _catalog.Gems.Where(g => g.Imbues && g.Support && GemCrafting.Matches(g, "all", search, GemName(g)))
                 .OrderBy(g => g.Name, NameOrder)
                 .Select(g => new GemRow(g, GemName(g), GemDetail(g), GameColour(g.Colour)))
                 .ToList();
+        // The chosen support stays chosen when the list is built again (a language or theme change, a search).
+        string? chosen = (ImbueList.SelectedItem as GemRow)?.Gem.Id;
         ImbueList.ItemsSource = rows;
+        if (chosen is not null) ImbueList.SelectedItem = rows.FirstOrDefault(r => r.Gem.Id == chosen);
     }
 
-    void ImbueSearchChanged(object? sender, TextChangedEventArgs e) => ShowImbues();
+    void ImbueSearchChanged(object? sender, TextChangedEventArgs e) { if (!_updating) ShowImbues(); }
 
     void AddImbueClicked(object? sender, RoutedEventArgs e)
     {
@@ -247,8 +255,9 @@ partial class GemCrafterWindow : FormWindow
     void ImbueDoubleClick(object? sender, TappedEventArgs e)
     {
         // Only on an item: a double-click on the empty area must not add the one selected before.
-        if (ImbueList.SelectedItem is GemRow row && (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is null
-            && (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not null) AddImbue(row.Gem);
+        // The support of the row that was clicked, not the one selected before.
+        if ((e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is null
+            && (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { DataContext: GemRow row }) AddImbue(row.Gem);
     }
 
     void ImbueKeyDown(object? sender, KeyEventArgs e)
@@ -282,6 +291,8 @@ partial class GemCrafterWindow : FormWindow
     /// <summary>Drops an imbued support the catalog does not list as imbuable: it would not show, yet would be sent.</summary>
     void DropStaleImbue()
     {
+        // A blank id (a hand-edited file) is no imbued support: it goes without a notice.
+        if (_item.Gem is { Imbued: not null } blank && string.IsNullOrWhiteSpace(blank.Imbued)) blank.Imbued = null;
         if (_catalog is not null && _item.Gem?.Imbued is { } id && !_catalog.Gems.Any(g => g.Id == id && g.Imbues && g.Support))
         {
             _item.Gem.Imbued = null;
@@ -414,7 +425,10 @@ partial class GemCrafterWindow : FormWindow
     {
         var background = AppTheme.Brush("Shell.Background") is SolidColorBrush b ? b.Color : Colors.White;
         var text = AppTheme.Brush("Shell.Text") is SolidColorBrush t ? t.Color : Colors.White;
-        if (GameColours.TryGetValue((colour, background, text), out var known)) return known;
+        // Only the colours with a fixed shade are told apart; the others take the text colour, so the cache holds one per theme.
+        bool fixedShade = colour is "red" or "green" or "blue" or "white";
+        var key = (fixedShade ? colour : "", background, fixedShade ? default : text);
+        if (GameColours.TryGetValue(key, out var known)) return known;
         Color color = colour switch
         {
             "red" => Color.FromRgb(0xE0, 0x5A, 0x4F),
@@ -424,12 +438,12 @@ partial class GemCrafterWindow : FormWindow
             _ => text,
         };
         var brush = new SolidColorBrush(ThemePalette.Ensure(color, [background], 4.5));
-        return GameColours[(colour, background, text)] = brush;
+        return GameColours[key] = brush;
     }
 
     static IBrush Tint(IBrush brush, byte alpha)
     {
-        var tint = new SolidColorBrush(((SolidColorBrush)brush).Color) { Opacity = alpha / 255d };
+        var tint = new SolidColorBrush(brush is SolidColorBrush solid ? solid.Color : Colors.Gray) { Opacity = alpha / 255d };
         return tint;
     }
 
@@ -504,7 +518,7 @@ partial class GemCrafterWindow : FormWindow
                 {
                     gemName, L.Text("Level {0}", i.Gem?.Level ?? 1), i.Quality > 0 ? L.Text("Quality +{0}%", i.Quality) : "",
                     GemCrafting.IsCorrupted(i) ? L.Text("Corrupted") : "", GemCrafting.HasState(i, "mirrored") ? L.Text("Mirrored") : "",
-                    string.IsNullOrEmpty(i.Gem?.Imbued) ? "" : L.Text("Imbued"),
+                    string.IsNullOrWhiteSpace(i.Gem?.Imbued) || gem?.Support == true ? "" : L.Text("Imbued"),
                     i.Saved.ToLocalTime().ToString("g", L.Current.Culture),
                 }.Where(s => s.Length > 0));
                 return new GemSavedRow(i, name, detail, gem is null ? GameColour("") : GameColour(gem.Colour));
@@ -525,14 +539,19 @@ partial class GemCrafterWindow : FormWindow
         DeleteButton.IsEnabled = (SavedList.SelectedItems?.Count ?? 0) > 0;
     }
 
-    void SavedSearchChanged(object? sender, TextChangedEventArgs e) => ShowSaved();
+    void SavedSearchChanged(object? sender, TextChangedEventArgs e) { if (!_updating) ShowSaved(); }
 
     void SavedChosen(object? sender, SelectionChangedEventArgs e)
     {
         ShowSavedButtons();
         if (_updating || (SavedList.SelectedItems?.Count ?? 0) != 1 || SavedList.SelectedItem is not GemSavedRow row || _catalog is null) return;
         var gem = _catalog.Gems.FirstOrDefault(g => g.Id == row.Item.Base && g.Variant == (row.Item.Gem?.Variant ?? 0));
-        if (gem is null) { Status(L.Text("This Gateway has no gem {0}", row.Item.Base), error: true); return; }
+        if (gem is null)
+        {
+            // A hand-edited entry may name no gem at all.
+            Status(string.IsNullOrWhiteSpace(row.Item.Base) ? L.Text("This saved item names no gem.") : L.Text("This Gateway has no gem {0}", row.Item.Base), error: true);
+            return;
+        }
         OpenGem(gem, row.Item);
     }
 
@@ -544,8 +563,12 @@ partial class GemCrafterWindow : FormWindow
         bool unsaved = _gem is not null && (saved is null || saved.Spec() != _item.Spec() || saved.Label != _item.Label);
         if (unsaved && !Dialog.Ask(this, DialogKind.Warning, L.Text("Reset the crafter"),
             L.Text("Start over with an empty gem? The changes to this one are not saved."), L.Text("Reset"), cancelByDefault: true)) return;
+        if (_closed) return;
+        // The searches and the kind are emptied without a list built for each: the lists are built once below.
+        _updating = true;
         GemSearch.Text = ImbueSearch.Text = SavedSearch.Text = "";
         GemKind.SelectedIndex = 0;
+        _updating = false;
         SavedList.SelectedItems?.Clear();
         _gem = null;
         _item = new CraftedItem();
@@ -594,6 +617,11 @@ partial class GemCrafterWindow : FormWindow
         {
             _saved = before;
             ShowSaved();
+            // The rows that were selected stay selected, so the delete can be tried again.
+            _updating = true;
+            foreach (var row in SavedList.Items.OfType<GemSavedRow>().Where(r => keys.Contains(r.Item.Key))) SavedList.SelectedItems?.Add(row);
+            _updating = false;
+            ShowSavedButtons();
             return;
         }
         if (keys.Contains(_item.Key)) _item.Key = Guid.NewGuid().ToString("N");
@@ -604,12 +632,13 @@ partial class GemCrafterWindow : FormWindow
     void SaveItem(object? sender, RoutedEventArgs e)
     {
         if (_gem is null) return;
+        var (label, savedAt) = (_item.Label, _item.Saved);
         _item.Label = (LabelBox.Text ?? "").Trim();
         _item.Saved = DateTime.UtcNow;
         var before = _saved.ToList();
         int at = _saved.FindIndex(i => i.Key == _item.Key);
         if (at >= 0) _saved[at] = _item.Copy(); else _saved.Add(_item.Copy());
-        if (!Persist()) { _saved = before; return; }
+        if (!Persist()) { _saved = before; (_item.Label, _item.Saved) = (label, savedAt); return; }
         ShowSaved();
         Status(L.Text("Saved {0}", _item.Label.Length > 0 ? _item.Label : _gem.Name));
     }
@@ -634,7 +663,9 @@ partial class GemCrafterWindow : FormWindow
     {
         if (_gem is null) return;
         string command = Command();
-        if (!await ViewTools.Copy(this, command))
+        bool copied = await ViewTools.Copy(this, command);
+        if (_closed) return;
+        if (!copied)
         {
             Status(L.Text("Clipboard busy — try again"), error: true);
             return;
@@ -668,7 +699,7 @@ partial class GemCrafterWindow : FormWindow
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or System.Text.Json.JsonException
             or UnauthorizedAccessException or System.Net.Http.HttpRequestException or TaskCanceledException or InvalidDataException)
         {
-            Status(ex.Message, error: true);
+            if (!_closed) Status(ex.Message, error: true);
         }
         finally
         {
@@ -688,20 +719,26 @@ partial class GemCrafterWindow : FormWindow
                 L.Text("Give item needs the Waypoint Tools mod: it gives the item to the character in game. Install it from the official mods?"),
                 L.Text("Install"), L.Text("Not now")))
         {
-            Status(L.Text("Give item needs the Waypoint Tools mod."), error: true);
+            if (!_closed) Status(L.Text("Give item needs the Waypoint Tools mod."), error: true);
             return;
         }
+        if (_closed) return;
         Status(L.Text("Installing Waypoint Tools …"));
         var browser = _shared.ModBrowser;
         await browser.ReadAsync(ModSource.Official, again: false);
         if (_closed) return;
-        var installed = _shared.Workspace.Latest is { } state ? ModCatalog.Read(state) : [];
-        var item = browser.Items(ModSource.Official, installed).FirstOrDefault(i => i.Listing.Id == WaypointToolsMod.Id);
+        // Read again after each reading: what is installed may have changed while the listing was read.
+        BrowseItem? Listed()
+        {
+            var installed = _shared.Workspace.Latest is { } state ? ModCatalog.Read(state) : [];
+            return browser.Items(ModSource.Official, installed).FirstOrDefault(i => i.Listing.Id == WaypointToolsMod.Id);
+        }
+        var item = Listed();
         if (item is null && browser.Error(ModSource.Official) is null)
         {
             await browser.ReadAsync(ModSource.Official, again: true);
             if (_closed) return;
-            item = browser.Items(ModSource.Official, installed).FirstOrDefault(i => i.Listing.Id == WaypointToolsMod.Id);
+            item = Listed();
         }
         if (item is null)
         {

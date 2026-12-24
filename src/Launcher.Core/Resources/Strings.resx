@@ -3553,6 +3553,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_302110ba3e90" xml:space="preserve">
     <value>Look for a newer Waypoint release on GitHub</value>
   </data>
+  <data name="Text_30470c29a5a6" xml:space="preserve">
+    <value>The saved list could not be read and a copy of the file could not be kept: the next save replaces it.</value>
+  </data>
   <data name="Text_30520e4cdd2c" xml:space="preserve">
     <value>1 in this many strongboxes</value>
   </data>
@@ -4737,6 +4740,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_41ff2410bb48" xml:space="preserve">
     <value>The password needs at least 4 characters.</value>
   </data>
+  <data name="Text_420d33cd93cd" xml:space="preserve">
+    <value>This saved item names no gem.</value>
+  </data>
   <data name="Text_421033396872" xml:space="preserve">
     <value>Import a Path of Building 3.29 build completely offline from a share code or XML file, or click Fetch URL for a sharing link. Preview works anytime; applying updates your character offline after backing up your saves.</value>
   </data>
@@ -5681,6 +5687,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_5010cae2d615" xml:space="preserve">
     <value>Waypoint downloads the new version and restarts; the servers and the game keep running.</value>
+  </data>
+  <data name="Text_502529633ace" xml:space="preserve">
+    <value>The saved list could not be read ({0}): the next save replaces it.</value>
   </data>
   <data name="Text_50270c12c086" xml:space="preserve">
     <value>rare</value>
@@ -11155,6 +11164,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9eee3475c918" xml:space="preserve">
     <value>The jewel drops from monsters like any jewel unique: four random Wildwood charm modifiers, limited to 1. Off: it is encounter-only again, as in the game data.</value>
   </data>
+  <data name="Text_9ef57a5750b4" xml:space="preserve">
+    <value>The saved list could not be read, so it starts empty. The unreadable file is kept as {0}.</value>
+  </data>
   <data name="Text_9ef610d83ca7" xml:space="preserve">
     <value>A stored prefix may replace a suffix (or a suffix a prefix) while the item stays within its prefix and suffix caps.</value>
   </data>
@@ -15535,6 +15547,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_dec1638d773b" xml:space="preserve">
     <value>Recovery: Escape cancels this preview. Ctrl+R resets this window. In the workspace, Ctrl+Alt+R restores default appearance without changing your checkout or saves.</value>
+  </data>
+  <data name="Text_dec639a00135" xml:space="preserve">
+    <value>Saved list</value>
   </data>
   <data name="Text_decaad6d7ea4" xml:space="preserve">
     <value>Waypoint can set up LocalExile {0}, the last version for {1}, in a new folder. This folder stays as it is.</value>

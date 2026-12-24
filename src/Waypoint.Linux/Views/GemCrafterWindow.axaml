@@ -30,9 +30,11 @@
     <!-- The delete button of a saved row shows on the row under the mouse and the selected ones. -->
     <Style Selector="ListBoxItem Button.rowDelete">
       <Setter Property="Opacity" Value="0" />
+      <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
-    <Style Selector="ListBoxItem:pointerover Button.rowDelete, ListBoxItem:selected Button.rowDelete">
+    <Style Selector="ListBoxItem:pointerover Button.rowDelete, ListBoxItem:selected Button.rowDelete, ListBoxItem Button.rowDelete:focus-visible">
       <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
     </Style>
     <Style Selector="RadioButton.tab:checked">
       <Setter Property="Foreground" Value="{DynamicResource Shell.Accent}" />

@@ -3553,6 +3553,9 @@
   <data name="Text_302110ba3e90" xml:space="preserve">
     <value>在 GitHub 上查找较新的 Waypoint 发行版</value>
   </data>
+  <data name="Text_30470c29a5a6" xml:space="preserve">
+    <value>无法读取已保存列表，也无法保留该文件的副本：下次保存将替换它。</value>
+  </data>
   <data name="Text_30520e4cdd2c" xml:space="preserve">
     <value>保险箱掉率 1/N</value>
   </data>
@@ -4737,6 +4740,9 @@
   <data name="Text_41ff2410bb48" xml:space="preserve">
     <value>密码至少需要 4 个字符。</value>
   </data>
+  <data name="Text_420d33cd93cd" xml:space="preserve">
+    <value>此已保存物品没有指定宝石。</value>
+  </data>
   <data name="Text_421033396872" xml:space="preserve">
     <value>可通过分享代码或 XML 文件完全离线导入 Path of Building 3.29 构筑，或点击“获取链接”下载分享链接。预览可随时使用；应用前会自动备份存档并离线更新角色。</value>
   </data>
@@ -5681,6 +5687,9 @@
   </data>
   <data name="Text_5010cae2d615" xml:space="preserve">
     <value>Waypoint 会下载新版本并重启；服务器和游戏会继续运行。</value>
+  </data>
+  <data name="Text_502529633ace" xml:space="preserve">
+    <value>无法读取已保存列表（{0}）：下次保存将替换它。</value>
   </data>
   <data name="Text_50270c12c086" xml:space="preserve">
     <value>稀有</value>
@@ -11155,6 +11164,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9eee3475c918" xml:space="preserve">
     <value>这颗传奇珠宝可像其他传奇珠宝一样由怪物掉落，带有 4 条随机荒林咒语词缀，限定使用 1 颗。关闭后恢复游戏数据中的限定遭遇掉落。</value>
   </data>
+  <data name="Text_9ef57a5750b4" xml:space="preserve">
+    <value>无法读取已保存列表，因此列表为空。无法读取的文件已保留为 {0}。</value>
+  </data>
   <data name="Text_9ef610d83ca7" xml:space="preserve">
     <value>只要不超过物品的前缀和后缀上限，已存储的前缀可替换后缀，后缀也可替换前缀。</value>
   </data>
@@ -15535,6 +15547,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_dec1638d773b" xml:space="preserve">
     <value>恢复：Escape 取消此预览。Ctrl+R 重置此窗口。在工作区中，Ctrl+Alt+R 恢复默认外观，不会更改你的源码副本或存档。</value>
+  </data>
+  <data name="Text_dec639a00135" xml:space="preserve">
+    <value>已保存列表</value>
   </data>
   <data name="Text_decaad6d7ea4" xml:space="preserve">
     <value>Waypoint 可以把 LocalExile {0}（适用于 {1} 的最后版本）安装到新文件夹。此文件夹保持不变。</value>

@@ -210,6 +210,7 @@ sealed class CrafterCatalog
         var qualities = new Dictionary<string, CraftQuality>(StringComparer.Ordinal);
         var passives = new Dictionary<int, CraftPassive>();
         var gems = new List<CraftGem>();
+        var gemKeys = new HashSet<(string Id, int Variant)>();
         foreach (string line in jsonLines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!line.StartsWith('{')) continue;
@@ -284,17 +285,17 @@ sealed class CrafterCatalog
                     // A gem row of the wrong shape is skipped: it must not stop the catalog every crafter reads.
                     // The first row of an (id, variant) stands; a negative variant is the plain one.
                     if (OptionalString(e, "id") is { } gemId && OptionalString(e, "name") is { } gemName
-                        && !gems.Any(g => g.Id == gemId && g.Variant == Math.Max(0, OptionalInt(e, "variant") ?? 0)))
+                        && gemKeys.Add((gemId, Math.Max(0, OptionalInt(e, "variant") ?? 0))))
+                    {
+                        int gemMax = Math.Max(1, OptionalInt(e, "maxLevel") ?? 1);
                         gems.Add(new CraftGem(gemId, Math.Max(0, OptionalInt(e, "variant") ?? 0), gemName, OptionalString(e, "kind") ?? "ordinary",
-                            Bool(e, "support", false), OptionalString(e, "colour") ?? "", Math.Max(1, OptionalInt(e, "maxLevel") ?? 1),
+                            Bool(e, "support", false), OptionalString(e, "colour") ?? "", gemMax,
                             // A corrupted gem reaches at least the uncorrupted maximum.
-                            Math.Max(Math.Max(1, OptionalInt(e, "maxLevel") ?? 1), OptionalInt(e, "corruptedLevel") ?? 1),
+                            Math.Max(gemMax, OptionalInt(e, "corruptedLevel") ?? 1),
                             e.TryGetProperty("requirements", out var gemRequirements) && gemRequirements.ValueKind == JsonValueKind.Array
-                                ? [.. gemRequirements.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Array)
-                                    // A row with a bad element is empty: dropping the element would shift the later columns.
-                                    .Select(r => r.EnumerateArray().All(v => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out _))
-                                        ? r.EnumerateArray().Select(v => v.GetInt32()).ToArray() : [])] : [],
+                                ? [.. gemRequirements.EnumerateArray().Select(RequirementRow)] : [],
                             Bool(e, "imbues", false)));
+                    }
                     break;
                 case "unique":
                     uniques.Add(new CraftUnique(Str(e, "name"), Str(e, "base"), Str(e, "class"), Int(e, "itemLevel"),
@@ -359,6 +360,21 @@ sealed class CrafterCatalog
         OptionalString(e, "name") is { } name && OptionalInt(e, "pool") is int poolId
             ? new(name, poolId, Math.Max(1, OptionalInt(e, "max") ?? 1), Bool(e, "passives", false))
             : null;
+
+    /// <summary>One level's requirements of a gem: its numbers; empty when the row is not a list or any element is not a whole number.
+    /// Every row stays in its place (dropping one would move the later levels), and an element is never dropped (that would shift
+    /// the columns).</summary>
+    static int[] RequirementRow(JsonElement row)
+    {
+        if (row.ValueKind != JsonValueKind.Array) return [];
+        var numbers = new List<int>();
+        foreach (var element in row.EnumerateArray())
+        {
+            if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out int number)) return [];
+            numbers.Add(number);
+        }
+        return [.. numbers];
+    }
 
     static int? OptionalInt(JsonElement e, string name) =>
         e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;

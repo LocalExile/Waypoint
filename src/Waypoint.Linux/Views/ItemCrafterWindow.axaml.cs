@@ -48,6 +48,8 @@ partial class ItemCrafterWindow : FormWindow
     CraftBase? _base;
     CraftedItem _item = new();
     List<CraftedItem> _saved = CraftedItems.Load();
+    // What was wrong with the saved list when it was read, shown once the window is up.
+    readonly string? _loadProblem = CraftedItems.TakeProblem();
     string? _class;
     bool _updating;
     readonly Dictionary<string, ToggleButton> _classButtons = [];
@@ -92,6 +94,7 @@ partial class ItemCrafterWindow : FormWindow
         KeyDown += WindowKeyDown;
         Opened += async (_, _) => await LoadCatalog();
         L.Current.PropertyChanged += LanguageChanged;
+        if (_loadProblem is { } loadProblem) Opened += (_, _) => Dialog.Tell(this, DialogKind.Warning, L.Text("Saved list"), loadProblem);
         AppTheme.Changed += ThemeChanged;
         Closed += (_, _) =>
         {

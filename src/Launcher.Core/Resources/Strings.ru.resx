@@ -3553,6 +3553,9 @@
   <data name="Text_302110ba3e90" xml:space="preserve">
     <value>Искать новый выпуск Waypoint на GitHub</value>
   </data>
+  <data name="Text_30470c29a5a6" xml:space="preserve">
+    <value>Список сохранённых предметов не удалось прочитать, а копию файла сохранить не удалось: следующее сохранение заменит его.</value>
+  </data>
   <data name="Text_30520e4cdd2c" xml:space="preserve">
     <value>1 из N ларцов</value>
   </data>
@@ -4737,6 +4740,9 @@
   <data name="Text_41ff2410bb48" xml:space="preserve">
     <value>В пароле должно быть не меньше 4 символов.</value>
   </data>
+  <data name="Text_420d33cd93cd" xml:space="preserve">
+    <value>В этом сохранённом предмете не указан камень.</value>
+  </data>
   <data name="Text_421033396872" xml:space="preserve">
     <value>Импортируйте билд Path of Building 3.29 полностью офлайн из кода или XML-файла, либо нажмите «Загрузить URL» для ссылки. Предпросмотр работает в любой момент; применение обновляет персонажа офлайн после резервного копирования сохранений.</value>
   </data>
@@ -5681,6 +5687,9 @@
   </data>
   <data name="Text_5010cae2d615" xml:space="preserve">
     <value>Waypoint скачает новую версию и перезапустится; серверы и игра продолжат работать.</value>
+  </data>
+  <data name="Text_502529633ace" xml:space="preserve">
+    <value>Список сохранённых предметов не удалось прочитать ({0}): следующее сохранение заменит его.</value>
   </data>
   <data name="Text_50270c12c086" xml:space="preserve">
     <value>редкий</value>
@@ -11155,6 +11164,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9eee3475c918" xml:space="preserve">
     <value>Самоцвет выпадает из монстров наравне с другими уникальными самоцветами. У него 4 случайных свойства оберегов Диколесья, можно использовать только один. Если выключить, он снова выпадает лишь в заданном игрой событии.</value>
   </data>
+  <data name="Text_9ef57a5750b4" xml:space="preserve">
+    <value>Список сохранённых предметов не удалось прочитать, поэтому он пуст. Нечитаемый файл сохранён как {0}.</value>
+  </data>
   <data name="Text_9ef610d83ca7" xml:space="preserve">
     <value>Сохранённый префикс может заменить суффикс и наоборот, если не превышены пределы префиксов и суффиксов предмета.</value>
   </data>
@@ -15535,6 +15547,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_dec1638d773b" xml:space="preserve">
     <value>Возврат: Escape отменяет предпросмотр. Ctrl+R сбрасывает параметры в этом окне. В рабочем окне Ctrl+Alt+R возвращает стандартное оформление, не меняя репозиторий и сохранения.</value>
+  </data>
+  <data name="Text_dec639a00135" xml:space="preserve">
+    <value>Сохранённые предметы</value>
   </data>
   <data name="Text_decaad6d7ea4" xml:space="preserve">
     <value>Waypoint может установить LocalExile {0}, последнюю версию для {1}, в новую папку. Эта папка останется как есть.</value>
