@@ -427,7 +427,7 @@ public class CrafterCatalogTests
         {"type":"desc","stats":["fire_stat"],"variants":[{"when":["#"],"text":"{0}% increased Fire Damage","handlers":[]}]}
         {"type":"passive","value":6,"name":"Twin Terrors","oils":["Clear","Azure","Black"],"stats":[{"id":"fire_stat","value":12}]}
         {"type":"passive","value":7,"name":"Fast Lane","oils":["Clear"],"stats":[{"id":"fire_stat","value":5}]}
-        {"type":"base","id":"Metadata/Items/Flasks/Flask1","name":"Diamond Flask","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Instilling Orb","pool":5},{"name":"Enkindling Orb","pool":6},{"name":"Oils","pool":7,"max":4,"passives":true}]}
+        {"type":"base","id":"Metadata/Items/Flasks/Flask1","name":"Diamond Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Instilling Orb","pool":5},{"name":"Enkindling Orb","pool":6},{"name":"Oils","pool":7,"max":4,"passives":true}]}
         {"type":"unique","name":"Cowl","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[{"name":"Oils","pool":6,"max":2}]}
         {"type":"unique","name":"Plain","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[]}
         {"type":"unique","name":"Bare","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[]}
@@ -525,6 +525,61 @@ public class CrafterCatalogTests
         (mods[0], mods[1]) = (mods[1], mods[0]);
         catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
         Assert.Equal([("GrantedPassive", 8), ("GrantedPassive2", 7)], mods.Select(m => (m.Id, m.Values[0])));
+    }
+
+    [Fact]
+    public void Enchant_outcomes_list_one_row_per_passive_or_pool_mod_and_the_search_filters_them()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var display = new CrafterLanguage(catalog);
+        var methods = catalog.Enchantings(flask);
+        Assert.Equal(["IncreasedLife6"], display.EnchantOutcomes(methods[0], "").Select(o => o.Mod.Id));
+        Assert.Equal(["ReducedMana1", "IncreasedLife7"], display.EnchantOutcomes(methods[1], "").Select(o => o.Mod.Id));
+        Assert.Equal(["IncreasedLife7"], display.EnchantOutcomes(methods[1], "virile").Select(o => o.Mod.Id));
+        var passives = display.EnchantOutcomes(methods[2], "");
+        Assert.Equal(catalog.Passives.Count, passives.Count);
+        Assert.Equal([6], display.EnchantOutcomes(methods[2], "twin").Select(o => o.Passive!.Value));
+        Assert.Equal(passives.Count, display.EnchantOutcomes(methods[2], "clear").Count + display.EnchantOutcomes(methods[2], "").Count(o => !o.Passive!.Oils.Contains("Clear")));
+        Assert.Empty(display.EnchantOutcomes(methods[2], "no such passive"));
+        Assert.NotEqual(CrafterLanguage.EnchantHint(3, 1), CrafterLanguage.EnchantHint(3, 4));
+    }
+
+    [Fact]
+    public void A_passive_enchantment_is_found_by_its_pool_and_is_never_raised_by_a_quality_type()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var methods = catalog.Enchantings(flask);
+        Assert.Equal(6, catalog.PassiveOf(methods, Enchant("GrantedPassive", 6))!.Value);
+        Assert.Null(catalog.PassiveOf(methods, Enchant("GrantedPassive", 999)));
+        Assert.Null(catalog.PassiveOf(methods, Enchant("IncreasedLife6", 6)));
+        var quality = new CraftQuality("Resist", "Resist", "", [], ["enchant"]);
+        var passive = Enchant("GrantedPassive", 6);
+        Assert.Equal([6], CrafterCatalog.Raised(passive, catalog.Mods["GrantedPassive"], quality, 20).Values);
+    }
+
+    [Fact]
+    public void An_older_catalog_without_enchanting_has_no_methods_and_a_method_with_an_empty_pool_is_not_offered()
+    {
+        var catalog = CrafterCatalog.Parse(Lines);
+        Assert.All(catalog.Bases, b => Assert.Empty(catalog.Enchantings(b)));
+        Assert.Empty(catalog.KeptEnchantments(catalog.Bases[0], [Enchant("GrantedPassive", 6)]));
+        var bad = Enchanted();
+        var flask = bad.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        Assert.DoesNotContain(bad.Enchantings(flask), m => bad.Pools.GetValueOrDefault(m.Pool, []).Count == 0);
+    }
+
+    [Fact]
+    public void Kept_enchantments_of_a_passives_method_never_exceed_its_pool()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var oils = catalog.Enchantings(flask)[2];
+        Assert.Equal(4, catalog.EffectiveMax(oils));
+        Assert.Equal(1, catalog.EffectiveMax(new CraftEnchanting("Empty", 99, 0)));
+        var six = Enumerable.Range(1, 6).Select(v => Enchant("GrantedPassive", v)).ToList();
+        Assert.Empty(catalog.KeptEnchantments(flask, six));
     }
 
     [Fact]

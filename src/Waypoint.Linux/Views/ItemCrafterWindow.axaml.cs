@@ -354,15 +354,17 @@ partial class ItemCrafterWindow : FormWindow
         // What the new base can have, with the theme a new item of it starts with.
         var start = _catalog.NewMods(b);
         var kept = _item.Mods.Where(m => m.Section == "explicit" && b.Pools.Keys.Any(k => _catalog.Pool(b, k, start).Any(p => p.Id == m.Id)))
-            .Concat(_catalog.KeptEnchantments(b, _item.Mods)).ToList();
+            // An enchantment the base starts with is not kept a second time.
+            .Concat(_catalog.KeptEnchantments(b, _item.Mods).Where(k => !start.Any(s => s.Section == "enchant" && s.Id == k.Id))).ToList();
         _base = b;
         _item.Base = b.Id;
         _item.Mods = [.. start, .. kept];
         if (!_catalog.QualitiesOf(b).Any(q => q.Id == _item.QualityType)) _item.QualityType = null;
         if (!b.Quality && _item.QualityType is null) _item.Quality = 0;
         if (b.Sockets == 0) _item.Sockets = null;
-        ShowItem();
+        // The kinds first: showing the item lists the mods of the selected kind, which the old base's would stale.
         ShowModKinds();
+        ShowItem();
     }
 
     CraftedMod NewMod(CraftMod mod, string section) => CrafterCatalog.NewMod(_base, mod, section);
@@ -370,7 +372,7 @@ partial class ItemCrafterWindow : FormWindow
     // --- The modifiers to add ---
 
     /// <summary>A kind in the picker: a pool of the base, the list its mods go into, and which of them.</summary>
-    sealed record ModKindChoice(string Label, string Pool, string Section, Func<CraftMod, bool> Filter, string Source = "", int PoolId = -1, CraftEnchanting? Method = null)
+    sealed record ModKindChoice(string Label, string Pool, string Section, Func<CraftMod, bool> Filter, string Source = "", CraftEnchanting? Method = null)
     {
         public override string ToString() => Label;
     }
@@ -397,8 +399,8 @@ partial class ItemCrafterWindow : FormWindow
         // What a new item of the base has in its enchant list (a cluster jewel's passives), to put one back.
         if (_base?.Enchants.Count > 0) kinds.Add(new(L.Text("Enchantments"), BaseEnchants, "enchant", _ => true));
         // One kind per enchanting method (Instilling Orb, Enkindling Orb …): a single enchantment on the item at a time.
-        foreach (var method in _base?.Enchanting ?? Array.Empty<CraftEnchanting>())
-            kinds.Add(new(method.DisplayName, EnchantingPool, "enchant", _ => true, "", method.Pool, method));
+        foreach (var method in _catalog.Enchantings(_base))
+            kinds.Add(new(method.DisplayName, EnchantingPool, "enchant", _ => true, "", method));
         kinds.Add(new(L.Text("Corruption implicits"), "corrupted", "implicit", _ => true));
         kinds.Add(new(L.Text("Eldritch implicits"), "eldritch", "implicit", _ => true));
         foreach (var source in _catalog.Sources)
@@ -418,11 +420,14 @@ partial class ItemCrafterWindow : FormWindow
         if (_catalog is null || ModList is null || !ModsView.IsVisible) return;
         if (_base is null)
         {
+            _enchantShown = null;
             ModList.ItemsSource = null;
             ModHint.Text = L.Text("Choose a base first: what can roll depends on it.");
             return;
         }
         if (ModKind.SelectedItem is not ModKindChoice kind) return;
+        // An enchanting method's outcomes have no tiers, item level or legacy mods to filter.
+        BestTiers.IsEnabled = AnyLevel.IsEnabled = ShowLegacy.IsEnabled = kind.Method is null;
         string search = (ModSearch.Text ?? "").Trim();
         if (kind.Method is { } method) { ShowEnchanting(method, search); return; }
         _enchantShown = null;
@@ -461,7 +466,7 @@ partial class ItemCrafterWindow : FormWindow
                 string detail = string.Join(" · ", new[] { name, L.Text("item level {0}", mod.Level), mod.Id }.Where(s => s.Length > 0));
                 string section = kind.Section.Length > 0 ? kind.Section : mod.DefaultSection;
                 rows.Add(new ModRow(mod, poolId, section, tier > 0 ? $"T{tier}" : "·", tier > 0 ? L.Text("Tier {0} of {1}", tier, tiers.Count) : "",
-                    text, detail, mod.Level <= level ? 1 : .5) { Method = kind.Method });
+                    text, detail, mod.Level <= level ? 1 : .5));
             }
             if (rows.Count > 1500) break;
         }

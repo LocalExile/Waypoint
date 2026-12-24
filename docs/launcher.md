@@ -1657,7 +1657,7 @@ write and gives it to the character in game.
   shows its tier (T1 the best),
   its range as the game words it, its affix name and the item level it needs; **Best tier only** keeps the best tier for
   the item level of each group, **Above item level** also lists those that need more. Double-click, Enter or **+** adds one.
-  A base that can be enchanted has a kind per method the catalog names (Instilling Orb, Oils, Tempering Orb, Harvest …).
+  A base that can be enchanted has a kind per method the catalog names (Instilling Orb, Anointment (Oils), Tempering Orb, Harvest …).
   An item has the enchantments of one method, one of them unless the catalog says more (`max`): a new one replaces the
   oldest, or another method's. Oils on an amulet list the passives, with what each grants and its three oils.
 - The item (middle): rarity, item level, quality, sockets as `/sockets` takes them (shown as coloured, linked circles;

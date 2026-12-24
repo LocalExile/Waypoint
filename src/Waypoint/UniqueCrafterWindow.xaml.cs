@@ -15,7 +15,6 @@ sealed record UniqueRow(CraftUnique Unique, PackIconKind Icon, string Name, stri
 /// <summary>A corruption implicit that can be added to the selected unique.</summary>
 sealed record CorruptionRow(CraftMod Mod, string Text, string Detail, double Opacity);
 
-
 /// <summary>A saved unique on the left.</summary>
 sealed record UniqueSavedRow(CraftedItem Item, PackIconKind Icon, string Name, string Detail, Brush Brush);
 
