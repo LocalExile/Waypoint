@@ -421,24 +421,39 @@ sealed class CrafterCatalog
 
     /// <summary>The mod with the values a quality type raises it to: each scalable value times (100 + percent)%, rounded toward
     /// zero. Returns m itself when the quality is null, percent is 0, or the type does not raise this mod.</summary>
-    public static CraftedMod Raised(CraftedMod m, CraftMod mod, CraftQuality? quality, int percent)
+    public static CraftedMod Raised(CraftedMod m, CraftMod mod, CraftQuality? quality, int percent) =>
+        quality is null || percent == 0 || !Raises(m.Section, mod, quality)
+            ? m : new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. RaisedValues(m.Values, mod, percent)] };
+
+    /// <summary>Whether the quality type raises a mod of this section: the section is one it raises (a prefix or a suffix by
+    /// the mod's generation), the mod is scalable, and the type's tags, when it has some, are the mod's.</summary>
+    public static bool Raises(string section, CraftMod mod, CraftQuality quality)
     {
-        if (quality is null || percent == 0 || mod.Unscalable) return m;
-        string? kind = m.Section switch
+        if (mod.Unscalable) return false;
+        string? kind = section switch
         {
             "implicit" => "implicit",
             "enchant" => "enchant",
             "explicit" => mod.Generation == 1 ? "prefix" : mod.Generation == 2 ? "suffix" : "explicit",
             _ => null,
         };
-        if (kind is null || !quality.Raises.Contains(kind)) return m;
-        if (quality.Tags.Count > 0 && !quality.Tags.Any(t => mod.Tags.Contains(t))) return m;
-        var raised = new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] };
-        for (int i = 0; i < raised.Values.Count && i < mod.Stats.Count; i++)
-            if (mod.Stats[i].Scalable && !mod.Stats[i].Id.StartsWith("mod_granted_passive_hash", StringComparison.Ordinal))
-                raised.Values[i] = (int)decimal.Truncate((decimal)raised.Values[i] * (100 + percent) / 100);
+        return kind is not null && quality.Raises.Contains(kind)
+            && (quality.Tags.Count == 0 || quality.Tags.Any(t => mod.Tags.Contains(t)));
+    }
+
+    /// <summary>The values with each scalable one times (100 + percent)%, rounded toward zero; a passive's hash is never scaled.</summary>
+    public static int[] RaisedValues(IReadOnlyList<int> values, CraftMod mod, int percent)
+    {
+        var raised = new int[values.Count];
+        for (int i = 0; i < raised.Length; i++)
+            raised[i] = i < mod.Stats.Count && mod.Stats[i].Scalable && !mod.Stats[i].Id.StartsWith("mod_granted_passive_hash", StringComparison.Ordinal)
+                ? (int)decimal.Truncate((decimal)values[i] * (100 + percent) / 100) : values[i];
         return raised;
     }
+
+    /// <summary>Whether the mod is an enchantment from the pool of a passives method, whether or not the catalog knows its passive.</summary>
+    public bool IsPassiveEnchant(IReadOnlyList<CraftEnchanting> methods, CraftedMod m) =>
+        m.Section == "enchant" && methods.Any(e => e.Passives && Pools.GetValueOrDefault(e.Pool, []).Any(p => p.Id == m.Id));
 
     /// <summary>The passive a passive enchantment of these methods grants (its value is the passive's), or null: not a passive of a
     /// passives method, or a value the catalog has no passive for.</summary>

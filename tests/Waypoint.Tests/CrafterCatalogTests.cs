@@ -356,6 +356,32 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_game_copys_quality_stands_whatever_comes_before_or_after_it()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        // The quality line before the item level, and a plain "Quality: 0" after it, change nothing.
+        var read = ItemImport.Read("Item Class: Rings\nRarity: Rare\nSol Hold\nIron Ring\n--------\nQuality (Resistance Modifiers): +20% (augmented)\nItem Level: 84\nQuality: 0\n--------\n+120 to maximum Life", catalog);
+        Assert.Equal(("Resist", 20, 84), (read.Item.QualityType, read.Item.Quality, read.Item.ItemLevel));
+        Assert.Equal([100], read.Item.Mods.Single().Values);
+        // A game copy has no PoB catalyst lines: they are not read there.
+        var game = ItemImport.Read("Item Class: Rings\nRarity: Rare\nSol Hold\nIron Ring\n--------\nItem Level: 84\nQuality (Resistance Modifiers): +20% (augmented)\nCatalyst: Resistance\nCatalystQuality: 5\n--------\n+120 to maximum Life", catalog);
+        Assert.Equal(20, game.Item.Quality);
+    }
+
+    [Fact]
+    public void An_import_without_an_item_level_keeps_the_default_and_a_passive_past_the_max_is_not_read()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        var none = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nImplicits: 0\n{enchant}Allocates Twin Terrors\n+107 to maximum Life", catalog);
+        Assert.Equal(new CraftedItem().ItemLevel, none.Item.ItemLevel);
+        Assert.Equal(["PassiveHash1"], none.Item.Mods.Where(m => m.Section == "enchant").Select(m => m.Id));
+        // The amulet's passives method takes two: a third "Allocates" line is not read, and a repeated passive is not doubled.
+        var many = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nImplicits: 0\n{enchant}Allocates Twin Terrors\n{enchant}Allocates Twin Terrors\n{enchant}Allocates Twin Terrors\n+107 to maximum Life", catalog);
+        Assert.Single(many.Item.Mods, m => m.Section == "enchant");
+        Assert.Equal(2, many.Unmatched.Count);
+    }
+
+    [Fact]
     public void A_game_copy_reads_enchantments_and_leaves_out_the_ones_nothing_words()
     {
         var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
@@ -752,6 +778,9 @@ public class CrafterCatalogTests
         var methods = catalog.Enchantings(flask);
         Assert.Equal(6, catalog.PassiveOf(methods, Enchant("GrantedPassive", 6))!.Value);
         Assert.Null(catalog.PassiveOf(methods, Enchant("GrantedPassive", 999)));
+        // A passive the catalog does not know is still a passive enchantment: it shows its line, not a slider.
+        Assert.True(catalog.IsPassiveEnchant(methods, Enchant("GrantedPassive", 999)));
+        Assert.False(catalog.IsPassiveEnchant(methods, Enchant("IncreasedLife6", 6)));
         Assert.Null(catalog.PassiveOf(methods, Enchant("IncreasedLife6", 6)));
         var quality = new CraftQuality("Resist", "Resist", "", [], ["enchant"]);
         var passive = Enchant("GrantedPassive", 6);
