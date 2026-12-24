@@ -173,14 +173,16 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
     /// <summary>A passive's row in a passives method's list: "Allocates {name}" (the pool's mod, with the passive's value) and its stat lines.</summary>
     public IReadOnlyList<string> PassiveRowLines(CraftMod pool, CraftPassive passive) => [.. Lines(pool, [passive.Value]), .. PassiveLines(passive)];
 
-    readonly Dictionary<CraftEnchanting, List<(EnchantOutcome Row, string[] Keys)>> _outcomes = [];
+    readonly Dictionary<(CraftEnchanting, string), List<(EnchantOutcome Row, string[] Keys)>> _outcomes = [];
 
     /// <summary>A method's outcomes as its lists show them, the search kept: one per passive of a passives method (by name, its
     /// stat lines and its oils), else one per mod of its pool as the game words it. The rows are built once per method and
     /// language; a search only filters them.</summary>
     public IReadOnlyList<EnchantOutcome> EnchantOutcomes(CraftEnchanting method, string search)
     {
-        if (!_outcomes.TryGetValue(method, out var all)) _outcomes[method] = all = BuildOutcomes(method);
+        // The names are sorted and worded in the interface language, so a change of it builds the rows again.
+        var key = (method, L.Current.Culture.Name);
+        if (!_outcomes.TryGetValue(key, out var all)) _outcomes[key] = all = BuildOutcomes(method);
         return [.. all.Where(a => search.Length == 0 || a.Keys.Any(k => Contains(k, search))).Select(a => a.Row)];
     }
 
@@ -191,11 +193,13 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
         if (pool.Count == 0) return rows;
         if (method.Passives)
         {
-            foreach (var passive in catalog.Passives.Values.OrderBy(p => p.Name, StringComparer.Create(L.Current.Culture, false)))
+            foreach (var passive in catalog.Passives.Values.OrderBy(p => p.Name, StringComparer.Create(L.Current.Culture, true)))
             {
                 string text = string.Join("\n", PassiveRowLines(pool[0], passive));
                 string oils = PassiveOils(passive);
-                rows.Add((new EnchantOutcome(pool[0], passive, text, oils), [text, passive.Name, oils, .. passive.Oils]));
+                // The English wording of the stat lines is searched too when this language has its own descriptions.
+                var english = HasDescriptions ? catalog.PassiveLines(passive) : [];
+                rows.Add((new EnchantOutcome(pool[0], passive, text, oils), [text, passive.Name, oils, .. passive.Oils, .. english]));
             }
             return rows;
         }

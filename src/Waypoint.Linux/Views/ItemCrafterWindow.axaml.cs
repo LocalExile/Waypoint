@@ -22,7 +22,11 @@ sealed record BaseRow(CraftBase Base, MaterialIconKind Icon, string Name, string
 /// <param name="Method">The enchanting method the row adds by, for an enchantment row; null for the other rows.</param>
 /// <param name="Passive">The passive a passives method's row adds (its value is the enchantment's).</param>
 sealed record ModRow(CraftMod Mod, int Pool, string Section, string TierText, string TierHint, string Text, string Detail, double Opacity,
-    CraftEnchanting? Method = null, CraftPassive? Passive = null);
+    CraftEnchanting? Method = null, CraftPassive? Passive = null)
+{
+    /// <summary>An enchantment row has no tier to show.</summary>
+    public bool HasTier => TierText.Length > 0;
+}
 
 /// <summary>A saved item on the left.</summary>
 sealed record SavedRow(CraftedItem Item, MaterialIconKind Icon, string Name, string Detail, IBrush Brush);
@@ -355,7 +359,7 @@ partial class ItemCrafterWindow : FormWindow
         var start = _catalog.NewMods(b);
         var kept = _item.Mods.Where(m => m.Section == "explicit" && b.Pools.Keys.Any(k => _catalog.Pool(b, k, start).Any(p => p.Id == m.Id)))
             // An enchantment the base starts with is not kept a second time.
-            .Concat(_catalog.KeptEnchantments(b, _item.Mods).Where(k => !start.Any(s => s.Section == "enchant" && s.Id == k.Id))).ToList();
+            .Concat(_catalog.KeptEnchantments(b, _item.Mods, start).Where(k => !start.Any(s => s.Section == "enchant" && s.Id == k.Id))).ToList();
         _base = b;
         _item.Base = b.Id;
         _item.Mods = [.. start, .. kept];
@@ -372,7 +376,7 @@ partial class ItemCrafterWindow : FormWindow
     // --- The modifiers to add ---
 
     /// <summary>A kind in the picker: a pool of the base, the list its mods go into, and which of them.</summary>
-    sealed record ModKindChoice(string Label, string Pool, string Section, Func<CraftMod, bool> Filter, string Source = "", CraftEnchanting? Method = null)
+    sealed record ModKindChoice(string Label, string Pool, string Section, Func<CraftMod, bool> Filter, string Source = "", CraftEnchanting? Method = null, string Key = "")
     {
         public override string ToString() => Label;
     }
@@ -380,38 +384,32 @@ partial class ItemCrafterWindow : FormWindow
     /// <summary>The kind that lists the base's own enchantments: not one of its pools.</summary>
     const string BaseEnchants = "enchants";
 
-    /// <summary>The kind of one of the base's enchanting methods: its pool's outcomes, whose pool id is the kind's.</summary>
-    const string EnchantingPool = "enchanting";
-
     void ShowModKinds()
     {
         if (_catalog is null) return;
-        int selected = ModKind.SelectedIndex;
-        var previous = ModKind.SelectedItem as ModKindChoice;
+        string? chosen = (ModKind.SelectedItem as ModKindChoice)?.Key;
         var kinds = new List<ModKindChoice>
         {
-            new(L.Text("Prefixes"), "pool", "explicit", m => m.Prefix),
-            new(L.Text("Suffixes"), "pool", "explicit", m => m.Suffix),
-            new(L.Text("Crafted (bench)"), "crafted", "explicit", _ => true),
+            new(L.Text("Prefixes"), "pool", "explicit", m => m.Prefix, Key: "prefix"),
+            new(L.Text("Suffixes"), "pool", "explicit", m => m.Suffix, Key: "suffix"),
+            new(L.Text("Crafted (bench)"), "crafted", "explicit", _ => true, Key: "crafted"),
         };
         foreach (string influence in Influences)
             if (_base?.Pools.ContainsKey(influence) == true)
-                kinds.Add(new(L.Text("{0} modifiers", StateName(influence)), influence, "explicit", _ => true));
+                kinds.Add(new(L.Text("{0} modifiers", StateName(influence)), influence, "explicit", _ => true, Key: "influence:" + influence));
         // What a new item of the base has in its enchant list (a cluster jewel's passives), to put one back.
-        if (_base?.Enchants.Count > 0) kinds.Add(new(L.Text("Enchantments"), BaseEnchants, "enchant", _ => true));
+        if (_base?.Enchants.Count > 0) kinds.Add(new(L.Text("Enchantments"), BaseEnchants, "enchant", _ => true, Key: "enchants"));
         // One kind per enchanting method (Instilling Orb, Enkindling Orb …): a single enchantment on the item at a time.
         foreach (var method in _catalog.Enchantings(_base))
-            kinds.Add(new(method.DisplayName, EnchantingPool, "enchant", _ => true, "", method));
-        kinds.Add(new(L.Text("Corruption implicits"), "corrupted", "implicit", _ => true));
-        kinds.Add(new(L.Text("Eldritch implicits"), "eldritch", "implicit", _ => true));
+            kinds.Add(new(method.DisplayName, "enchanting", "enchant", _ => true, "", method, "method:" + method.Pool + ":" + method.Name));
+        kinds.Add(new(L.Text("Corruption implicits"), "corrupted", "implicit", _ => true, Key: "corrupted"));
+        kinds.Add(new(L.Text("Eldritch implicits"), "eldritch", "implicit", _ => true, Key: "eldritch"));
         foreach (var source in _catalog.Sources)
-            kinds.Add(new(L.Text(source.Name), "", "", _ => true, source.Id));
-        kinds.Add(new(L.Text("Any modifier (no rules)"), "", "", _ => true));
+            kinds.Add(new(L.Text(source.Name), "", "", _ => true, source.Id, Key: "source:" + source.Id));
+        kinds.Add(new(L.Text("Any modifier (no rules)"), "", "", _ => true, Key: "any"));
         ModKind.ItemsSource = kinds;
-        // The same kind again when the new list has it (after a change of base the position would be a different kind).
-        int again = previous is null ? -1 : kinds.FindIndex(k => k.Label == previous.Label && k.Pool == previous.Pool && k.Section == previous.Section
-            && k.Source == previous.Source && k.Method == previous.Method);
-        ModKind.SelectedIndex = again >= 0 ? again : selected >= 0 && selected < kinds.Count ? selected : 0;
+        // The kind that was chosen stays (by what it is, not by its place or its translated label); a base without it goes to the first.
+        ModKind.SelectedIndex = Math.Max(0, kinds.FindIndex(k => k.Key == chosen));
         ShowMods();
     }
 
@@ -425,6 +423,7 @@ partial class ItemCrafterWindow : FormWindow
         if (_base is null)
         {
             _enchantShown = null;
+            BestTiers.IsEnabled = AnyLevel.IsEnabled = ShowLegacy.IsEnabled = true;
             ModList.ItemsSource = null;
             ModHint.Text = L.Text("Choose a base first: what can roll depends on it.");
             return;
@@ -809,8 +808,10 @@ partial class ItemCrafterWindow : FormWindow
 
         // The tiers of its group in the pool it came from, when there are several.
         int pool = PoolOf(mod, m.Section);
-        var passive = catalog.PassiveOf(catalog.Enchantings(_base), m);
-        var tiers = pool >= 0 && passive is null ? catalog.Tiers(pool, mod) : [];
+        var methods = catalog.Enchantings(_base);
+        bool passiveEnchant = catalog.IsPassiveEnchant(methods, m);
+        var passive = passiveEnchant ? catalog.PassiveOf(methods, m) : null;
+        var tiers = pool >= 0 && !passiveEnchant ? catalog.Tiers(pool, mod) : [];
         if (tiers.Count > 1)
         {
             var tierBox = new ComboBox { Margin = new Thickness(0, 0, 8, 0), MinWidth = 64, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
@@ -859,7 +860,7 @@ partial class ItemCrafterWindow : FormWindow
         if (clash) sliders.Children.Add(new TextBlock { Text = L.Text("Another modifier of the same group is on the item: the game would not roll both."), Foreground = AppTheme.Brush("Shell.Warning"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap });
         // A passive enchantment has no slider and no tier: its stat lines, in secondary text, are all it shows.
         // (A passive the catalog does not know shows its line only: a slider of its value would change nothing.)
-        if (passive is not null || catalog.IsPassiveEnchant(catalog.Enchantings(_base), m))
+        if (passiveEnchant)
         {
             foreach (string line in passive is null ? [] : _display!.PassiveLines(passive))
                 sliders.Children.Add(new TextBlock { Text = line, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 6, 0), Foreground = AppTheme.Brush("Shell.TextSecondary") });

@@ -109,18 +109,22 @@ static class ItemImport
         // A CatalystQuality line read before its Catalyst line: its value and line, applied when the catalyst comes.
         (int Value, int Line)? earlyCatalystQuality = null;
         int? qualityLine = null;
+        // The line of the Catalyst, whose note shows the quality a later CatalystQuality line sets.
+        int? catalystLine = null;
         var qualities = catalog.QualitiesOf(b);
 
         // A line the crafter takes as it is: a state, the item level, quality, sockets, PoB's modifier Ids.
         bool Take(int i, string line)
         {
-            if (GameQuality.Match(line) is { Success: true } gameQuality)
+            if (game && GameQuality.Match(line) is { Success: true } gameQuality)
             {
-                if (qualities.FirstOrDefault(q => string.Equals(q.Name, gameQuality.Groups[1].Value, StringComparison.OrdinalIgnoreCase)) is { } named)
+                if (quality is null && qualities.FirstOrDefault(q => string.Equals(q.Name, gameQuality.Groups[1].Value, StringComparison.OrdinalIgnoreCase)) is { } named)
                 {
                     quality = named;
                     item.QualityType = named.Id;
                     catalystQuality = item.Quality = Math.Clamp(Int(gameQuality.Groups[2].Value), 0, 30);
+                    // A plain Quality line before it is replaced by this one.
+                    if (qualityLine is { } plainLine) Note(plainLine, ImportStatus.Skipped);
                     Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
                 }
                 else Note(i, ImportStatus.Skipped);
@@ -157,12 +161,15 @@ static class ItemImport
                     }
                     return true;
                 case "Catalyst" when !game:
-                    if (qualities.FirstOrDefault(q => string.Equals(q.Item, value + " Catalyst", StringComparison.OrdinalIgnoreCase)) is { } catalyst)
+                    // An item has one quality type: a second Catalyst line does not change the first's.
+                    if (quality is not null) Note(i, ImportStatus.Skipped);
+                    else if (qualities.FirstOrDefault(q => string.Equals(q.Item, value + " Catalyst", StringComparison.OrdinalIgnoreCase)) is { } catalyst)
                     {
                         quality = catalyst;
                         item.QualityType = catalyst.Id;
                         // PoB takes 20 for a catalyst without a CatalystQuality line, which it writes after this one (or before it).
                         // A game copy's own quality line (or a second Catalyst line) stands: the catalyst only gives it a type.
+                        catalystLine = i;
                         if (catalystQuality is null) catalystQuality = item.Quality = earlyCatalystQuality?.Value ?? 20;
                         // A plain Quality line before it is replaced by the catalyst's.
                         if (qualityLine is { } plain) Note(plain, ImportStatus.Skipped);
@@ -183,6 +190,7 @@ static class ItemImport
                     {
                         catalystQuality = item.Quality = Math.Clamp(Int(value), 0, 30);
                         Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                        if (catalystLine is { } catalyst) Note(catalyst, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
                     }
                     return true;
                 case "Sockets":
@@ -333,12 +341,27 @@ static class ItemImport
             var taken = new HashSet<int>();
             foreach (var line in enchantLines.ToList())
             {
-                if (n >= limit) break;
                 if (Allocates.Match(line.Text.Trim()) is not { Success: true } allocates) continue;
                 string passiveName = allocates.Groups[1].Value.Trim();
-                if (passiveName.Length == 0) continue;
-                if (catalog.Passives.Values.FirstOrDefault(p => string.Equals(p.Name, passiveName, StringComparison.OrdinalIgnoreCase)) is not { } passive) continue;
-                if (!taken.Add(passive.Value)) continue;
+                // A line that is not taken says why, instead of being tried as another enchantment.
+                if (catalog.Passives.Values.FirstOrDefault(p => string.Equals(p.Name, passiveName, StringComparison.OrdinalIgnoreCase)) is not { } passive)
+                {
+                    enchantLines.Remove(line);
+                    Note(line.Number, ImportStatus.Unmatched, L.Text("This Gateway has no passive {0}", passiveName));
+                    continue;
+                }
+                if (!taken.Add(passive.Value))
+                {
+                    enchantLines.Remove(line);
+                    Note(line.Number, ImportStatus.Unmatched, L.Text("The item already has this enchantment"));
+                    continue;
+                }
+                if (n >= limit)
+                {
+                    enchantLines.Remove(line);
+                    Note(line.Number, ImportStatus.Unmatched, L.Text("The item cannot have more enchantments"));
+                    continue;
+                }
                 var pooled = passivePool[n++];
                 imported.Add(new CraftedMod { Id = pooled.Id, Section = "enchant", Values = [passive.Value] });
                 enchantLines.Remove(line);
@@ -370,28 +393,64 @@ static class ItemImport
         // explicit or an implicit), and not beside passives: an item has the enchantments of one method. Of several such methods
         // the one that words most lines is taken, the first on a tie, and no more are kept than its Max.
         CraftEnchanting? chosen = null;
-        if (imported.Count == 0)
+        var otherMethods = catalog.Enchantings(b).Where(e => !e.Passives).ToList();
+        if (imported.Count == 0 && enchantLines.Count > 0)
         {
-            int most = 0;
-            foreach (var method in catalog.Enchantings(b).Where(e => !e.Passives))
+            // The method that words the most lines it can take (no more than its Max), then the fewest values outside the ranges,
+            // then the nearest values; the first on a tie.
+            (int Taken, int Outside, double Distance)? bestScore = null;
+            foreach (var method in otherMethods)
             {
                 var trialPool = catalog.Pools.GetValueOrDefault(method.Pool, []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
                 var trial = new List<CraftedMod>();
-                Match(catalog, enchantLines, "enchant", trial, (_, _, _) => { }, (mod, _) => 0, Raise("enchant"), mod => trialPool.Contains(mod.Id));
-                if (trial.Count > most) (chosen, most) = (method, trial.Count);
+                var scores = new List<(bool Outside, double Distance)>();
+                Match(catalog, enchantLines, "enchant", trial, (_, _, _) => { }, (mod, _) => 0, Raise("enchant"), mod => trialPool.Contains(mod.Id), scores);
+                var counted = scores.Take(catalog.EffectiveMax(method)).ToList();
+                var score = (Taken: counted.Count, Outside: counted.Count(s => s.Outside), Distance: counted.Sum(s => s.Distance));
+                if (score.Taken == 0) continue;
+                if (bestScore is not { } best || score.Taken > best.Taken
+                    || (score.Taken == best.Taken && (score.Outside < best.Outside || (score.Outside == best.Outside && score.Distance < best.Distance))))
+                    (chosen, bestScore) = (method, score);
             }
         }
         var enchantPool = (chosen is null ? [] : catalog.Pools.GetValueOrDefault(chosen.Pool, [])).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
         int enchantMax = chosen is null ? 0 : catalog.EffectiveMax(chosen);
+        // The mods the item takes (the first of each kind, up to the method's Max) and those it does not, with the reason.
+        var taking = new List<CraftedMod>();
+        var refused = new Dictionary<CraftedMod, string>();
+        var notTaken = new List<(int Number, string Text)>();
         Match(catalog, enchantLines, "enchant", imported,
             (number, status, text) =>
             {
-                if (chosen is not null && status == ImportStatus.Mod && imported.Count > enchantMax)
-                    Note(number, ImportStatus.Unmatched, L.Text("The item cannot have more enchantments"));
+                if (status == ImportStatus.Unmatched) { notTaken.Add((number, text)); return; }
+                if (chosen is null || status != ImportStatus.Mod || imported.Count == 0) { Note(number, status, text); return; }
+                // Match adds the mod before it notes its lines: the one just added is the last.
+                var added = imported[^1];
+                if (!taking.Contains(added) && !refused.ContainsKey(added))
+                {
+                    if (taking.Any(t => catalog.SameEnchantment(t, added, chosen))) refused[added] = L.Text("The item already has this enchantment");
+                    else if (taking.Count >= enchantMax) refused[added] = L.Text("The item cannot have more enchantments");
+                    else taking.Add(added);
+                }
+                if (refused.TryGetValue(added, out string? reason)) Note(number, ImportStatus.Unmatched, reason);
                 else Note(number, status, text);
             },
             (mod, _) => 0, Raise("enchant"), mod => enchantPool.Contains(mod.Id));
-        if (chosen is not null && imported.Count > enchantMax) imported.RemoveRange(enchantMax, imported.Count - enchantMax);
+        imported.RemoveAll(refused.ContainsKey);
+        // A line no pool of the chosen method words: it may be one another method words, which an item cannot have beside it.
+        if (notTaken.Count > 0)
+        {
+            var wordedElsewhere = new HashSet<int>();
+            var numbers = notTaken.Select(n => n.Number).ToHashSet();
+            foreach (var method in otherMethods.Where(m => m != chosen))
+            {
+                var elsewhere = catalog.Pools.GetValueOrDefault(method.Pool, []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+                Match(catalog, [.. enchantLines.Where(l => numbers.Contains(l.Number))], "enchant", [], (number, status, _) =>
+                    { if (status == ImportStatus.Mod) wordedElsewhere.Add(number); }, (mod, _) => 0, Raise("enchant"), mod => elsewhere.Contains(mod.Id));
+            }
+            foreach (var (number, unmatched) in notTaken)
+                Note(number, ImportStatus.Unmatched, wordedElsewhere.Contains(number) ? L.Text("An item has the enchantments of one method only") : unmatched);
+        }
         foreach (var m in mods) ids.Remove(m.Id);
         // Ids PoB gave whose lines were not found (a mod the game shows no line for): rolled where PoB rolled them.
         foreach (var (id, (range, line)) in ids)
@@ -532,7 +591,7 @@ static class ItemImport
     /// whole numbers), and then come after the mods that give the line within theirs.
     /// </summary>
     static void Match(CrafterCatalog catalog, List<ModLine> lines, string section, List<CraftedMod> into, Action<int, ImportStatus, string> note,
-        Func<CraftMod, ModLine, int> rank, Func<CraftMod, int[], int[]>? raise, Func<CraftMod, bool>? allowed = null)
+        Func<CraftMod, ModLine, int> rank, Func<CraftMod, int[], int[]>? raise, Func<CraftMod, bool>? allowed = null, List<(bool Outside, double Distance)>? scores = null)
     {
         var index = IndexOf(catalog);
         int i = 0;
@@ -568,6 +627,7 @@ static class ItemImport
             }
             var best = found.MinBy(f => (f.Distance, f.Outside, f.Rank, -f.Count))!;
             into.Add(new CraftedMod { Id = best.Mod.Id, Section = section, Values = [.. best.Values] });
+            scores?.Add((best.Outside, best.Distance));
             for (int k = 0; k < best.Count; k++) note(lines[i + k].Number, ImportStatus.Mod, Describe(best.Mod, best.Outside));
             i += best.Count;
         }

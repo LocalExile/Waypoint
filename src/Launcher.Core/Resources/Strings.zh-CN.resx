@@ -4368,6 +4368,9 @@
   <data name="Text_3c04f76896c5" xml:space="preserve">
     <value>词缀：{0}</value>
   </data>
+  <data name="Text_3c18433328a4" xml:space="preserve">
+    <value>物品只能有一种方式的附魔</value>
+  </data>
   <data name="Text_3c1e7be1b5a0" xml:space="preserve">
     <value>密码（至少 4 个字符；启动器不会保存）</value>
   </data>
@@ -10641,9 +10644,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9814c443a469" xml:space="preserve">
     <value>退出时会先停止此源码副本的服务，再关闭 Waypoint。如果游戏处于打开状态，你可以取消，或让一切保持运行。</value>
   </data>
-  <data name="Text_98193821d64c" xml:space="preserve">
-    <value>附魔方式</value>
-  </data>
   <data name="Text_98210ede903e" xml:space="preserve">
     <value>安装 Node.js（LocalExile 的设置指南使用 Node 24），然后点击“再次检查”：Waypoint 会重新读取 PATH，无需重启。</value>
   </data>
@@ -11851,9 +11851,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a8871e029144" xml:space="preserve">
     <value>每件外观都有特定来源，例如赛勒斯的外观来自赛勒斯，赛季外观来自对应玩法，其余来自特定地图地形。用 /cosmetics where &lt;name&gt; 查询。每次击杀的几率为 1/X，0 表示永不掉落。</value>
   </data>
-  <data name="Text_a88a044b4d1f" xml:space="preserve">
-    <value>附魔</value>
-  </data>
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>包含此文本的行（不区分大小写）</value>
   </data>
@@ -12485,6 +12482,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_b2366092d10e" xml:space="preserve">
     <value>此 LocalExile 文件夹的游戏客户端：正在使用哪个版本，以及如何换成另一个</value>
+  </data>
+  <data name="Text_b23737568522" xml:space="preserve">
+    <value>此 Gateway 没有被动技能 {0}</value>
   </data>
   <data name="Text_b239a87356cd" xml:space="preserve">
     <value>{0} 个源码副本与上游 HEAD 一致。请在下方选择一个，或“浏览”其他位置。</value>
@@ -14780,6 +14780,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d3f1ddb5e543" xml:space="preserve">
     <value>此几率包含在双节点几率内。例如 0.15 和 0.001 对应双节点 14.9%、三节点 0.1%。</value>
+  </data>
+  <data name="Text_d404cfc9b600" xml:space="preserve">
+    <value>物品已经有这个附魔</value>
   </data>
   <data name="Text_d40afb35e5e4" xml:space="preserve">
     <value>属于此联盟自身的模块组。停用前会先询问。</value>
