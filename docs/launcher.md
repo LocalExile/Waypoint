@@ -1689,8 +1689,8 @@ write and gives it to the character in game.
   The base's own enchantments go on as on a new item, each with what the item's lines say: a cluster jewel's passive
   count ("Adds 10 Passive Skills"), its socket count and its theme ("Added Small Passive Skills grant: …"), whose
   notables are then found among that theme's affixes. Enchantments are read too: a passive's "Allocates" line takes the passive, and
-  the other enchantments are matched to the base's enchanting pools first (the game's "(enchant)" lines and PoB's {enchant}); a line
-  no modifier words is left out. A catalyst's quality is read as the item's quality type (PoB's Catalyst and CatalystQuality, the
+  the other enchantments are matched only to the pools of one of the base's other enchanting methods (the one that words most lines,
+  at most its Max; none beside passives; the game's "(enchant)" lines and PoB's {enchant}); a line no modifier words is left out. A catalyst's quality is read as the item's quality type (PoB's Catalyst and CatalystQuality, the
   game's "Quality (…): +20%"), and a game copy's raised values are matched back to their rolls. Uniques are refused: the
   crafter makes normal, magic and rare items. `ItemImport.cs`, `ItemImportWindow`.
 - **Give item** gives the item to the character in game, into the main inventory, through the Waypoint Tools mod

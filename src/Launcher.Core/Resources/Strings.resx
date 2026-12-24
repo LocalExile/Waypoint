@@ -362,6 +362,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0543defbc095" xml:space="preserve">
     <value>this build from source</value>
   </data>
+  <data name="Text_0558f49d893e" xml:space="preserve">
+    <value>The item cannot have more enchantments</value>
+  </data>
   <data name="Text_056aedb91f2f" xml:space="preserve">
     <value>On when you log in</value>
   </data>
@@ -1367,9 +1370,6 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_131dac929d6e" xml:space="preserve">
     <value>Applying the reviewed change in one SQLite transaction. Credentials are not logged.</value>
   </data>
-  <data name="Text_133f94844291" xml:space="preserve">
-    <value>Crimson</value>
-  </data>
   <data name="Text_1348e93e812c" xml:space="preserve">
     <value>Some mode links cannot be previewed reliably. Show hidden definitions to inspect them.</value>
   </data>
@@ -1385,11 +1385,11 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_1379508dcb5b" xml:space="preserve">
     <value>Switch puzzle</value>
   </data>
-  <data name="Text_138115c1bfde" xml:space="preserve">
-    <value>Vaal corruption: pick one corruption implicit under Add modifiers, kind Corruption implicits; hidden modifiers are kept.</value>
-  </data>
   <data name="Text_137c715de8b9" xml:space="preserve">
     <value>How many of those sellers are crafters (hobby, skilled, expert, mirror-tier) against content farmers. 100: as tuned (about 6 in 10 are crafters); 200: twice as many crafters; 0: farmers only.</value>
+  </data>
+  <data name="Text_138115c1bfde" xml:space="preserve">
+    <value>Vaal corruption: pick one corruption implicit under Add modifiers, kind Corruption implicits; hidden modifiers are kept.</value>
   </data>
   <data name="Text_13aa2f3dfce2" xml:space="preserve">
     <value>Restore the Crucible league with weapon and shield passive trees, league drops, Geodes, Remnants, the Forge of the Titans combining bench and furnaces, and an optional LECE plugin for the native Forge interface.</value>
@@ -3511,9 +3511,6 @@ Change location above to choose somewhere else.</value>
   <data name="Text_300f88d55953" xml:space="preserve">
     <value>Only applies to a full exit, including Exit Waypoint in the tray menu. Hiding to tray keeps services running. If the game is open, you can cancel or leave everything running.</value>
   </data>
-  <data name="Text_30152252234e" xml:space="preserve">
-    <value>Golden</value>
-  </data>
   <data name="Text_3016539813b7" xml:space="preserve">
     <value>Camp</value>
   </data>
@@ -3570,9 +3567,6 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_31341f705321" xml:space="preserve">
     <value>Orb of the Twin-Soul drop chance: 1 in</value>
-  </data>
-  <data name="Text_3140d22d8cb3" xml:space="preserve">
-    <value>Azure</value>
   </data>
   <data name="Text_314b16a3d271" xml:space="preserve">
     <value>Client messages</value>
@@ -4602,11 +4596,11 @@ This checkout has modified tracked files.</value>
   <data name="Text_406a373b9a40" xml:space="preserve">
     <value>Cannot run LECE with a linked Client folder. Make a copy of the game client or turn LECE off in Settings.</value>
   </data>
-  <data name="Text_4092b64d35c1" xml:space="preserve">
-    <value>Choose a unique first: its base decides which modifiers can be added.</value>
-  </data>
   <data name="Text_408cd73d260b" xml:space="preserve">
     <value>One per line: a name, a colon, then stats (Stats.dat Ids) with their values, separated by commas. A pair gets one at random; changing a line changes the pairs that already carry that name.</value>
+  </data>
+  <data name="Text_4092b64d35c1" xml:space="preserve">
+    <value>Choose a unique first: its base decides which modifiers can be added.</value>
   </data>
   <data name="Text_40bb50da160c" xml:space="preserve">
     <value>Move down</value>
@@ -6086,9 +6080,6 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_569ca49f4aaf" xml:space="preserve">
     <value>Install</value>
-  </data>
-  <data name="Text_56a317a45f18" xml:space="preserve">
-    <value>Oils</value>
   </data>
   <data name="Text_56bcf6a60f5b" xml:space="preserve">
     <value>Ailments on enemies</value>
@@ -8115,9 +8106,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_745d0c6d27f1" xml:space="preserve">
     <value>Djinn's Caches beside the Astral Chain once its wardens are dead. A map's map_mirage_additional_chain_caches adds more.</value>
-  </data>
-  <data name="Text_7464e26f3870" xml:space="preserve">
-    <value>Sepia</value>
   </data>
   <data name="Text_74783034b6e6" xml:space="preserve">
     <value>Replace (roll in range)</value>
@@ -11215,9 +11203,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a0b30cecbd04" xml:space="preserve">
     <value>Open map viewer</value>
   </data>
-  <data name="Text_a0b43df06f52" xml:space="preserve">
-    <value>Silver</value>
-  </data>
   <data name="Text_a0c0082323d1" xml:space="preserve">
     <value>Pull requests ({0})</value>
   </data>
@@ -11259,9 +11244,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a16e8affb48c" xml:space="preserve">
     <value>Never auto-remove hidden Unique items</value>
-  </data>
-  <data name="Text_a171eaefa2b7" xml:space="preserve">
-    <value>Opalescent</value>
   </data>
   <data name="Text_a180b3e8038e" xml:space="preserve">
     <value>Create a character in LocalExile first, then click Reload.</value>
@@ -13814,9 +13796,6 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_c6cafc353a87" xml:space="preserve">
     <value>Picked at random in this range for each empowered modifier.</value>
-  </data>
-  <data name="Text_c6cfe6e4f129" xml:space="preserve">
-    <value>Black</value>
   </data>
   <data name="Text_c6d5a902b1fb" xml:space="preserve">
     <value>Remove repository</value>

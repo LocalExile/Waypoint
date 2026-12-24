@@ -357,11 +357,32 @@ static class ItemImport
             : Pool("crafted").Contains(mod.Id) ? 3
             : Influences.Any(i => Pool(i).Contains(mod.Id)) ? 4
             : mod.Generation is 1 or 2 ? 5 : 6) + Hint(mod, line), Raise("explicit"));
-        // The other enchantment lines are matched among the pools of the base's methods only (never as an explicit or an implicit),
-        // and not beside passives: an item has the enchantments of one method.
-        var enchantPool = (b.Enchanting ?? []).Where(e => imported.Count == 0 || e.Passives).SelectMany(e => catalog.Pools.GetValueOrDefault(e.Pool, []))
-            .Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
-        Match(catalog, enchantLines, "enchant", imported, Note, (mod, _) => 0, Raise("enchant"), mod => enchantPool.Contains(mod.Id));
+        // The other enchantment lines are matched among the pools of one of the base's methods that is not passives (never as an
+        // explicit or an implicit), and not beside passives: an item has the enchantments of one method. Of several such methods
+        // the one that words most lines is taken, the first on a tie, and no more are kept than its Max.
+        CraftEnchanting? chosen = null;
+        if (imported.Count == 0)
+        {
+            int most = 0;
+            foreach (var method in (b.Enchanting ?? []).Where(e => !e.Passives))
+            {
+                var trialPool = catalog.Pools.GetValueOrDefault(method.Pool, []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+                var trial = new List<CraftedMod>();
+                Match(catalog, enchantLines, "enchant", trial, (_, _, _) => { }, (mod, _) => 0, Raise("enchant"), mod => trialPool.Contains(mod.Id));
+                if (trial.Count > most) (chosen, most) = (method, trial.Count);
+            }
+        }
+        var enchantPool = (chosen is null ? [] : catalog.Pools.GetValueOrDefault(chosen.Pool, [])).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        int enchantMax = chosen is null ? 0 : catalog.EffectiveMax(chosen);
+        Match(catalog, enchantLines, "enchant", imported,
+            (number, status, text) =>
+            {
+                if (chosen is not null && status == ImportStatus.Mod && imported.Count > enchantMax)
+                    Note(number, ImportStatus.Unmatched, L.Text("The item cannot have more enchantments"));
+                else Note(number, status, text);
+            },
+            (mod, _) => 0, Raise("enchant"), mod => enchantPool.Contains(mod.Id));
+        if (chosen is not null && imported.Count > enchantMax) imported.RemoveRange(enchantMax, imported.Count - enchantMax);
         foreach (var m in mods) ids.Remove(m.Id);
         // Ids PoB gave whose lines were not found (a mod the game shows no line for): rolled where PoB rolled them.
         foreach (var (id, (range, line)) in ids)

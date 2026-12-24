@@ -206,9 +206,9 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
     }
 
     /// <summary>The hint under an enchanting method's list: a method that takes one at a time replaces it.</summary>
-    public static string EnchantHint(int shown, CraftEnchanting method) => method.Max <= 1
+    public static string EnchantHint(int shown, int max) => max <= 1
         ? L.Text("{0} shown. The item can have one at a time; another replaces it.", shown)
-        : L.Text("{0} shown. The item can have {1} at once; another replaces the oldest.", shown, method.Max);
+        : L.Text("{0} shown. The item can have {1} at once; another replaces the oldest.", shown, max);
 
     static bool Contains(string source, string query) => source.Contains(query, StringComparison.OrdinalIgnoreCase);
 
