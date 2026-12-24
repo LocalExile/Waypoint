@@ -436,6 +436,10 @@ sealed class CrafterCatalog
         return raised;
     }
 
+    /// <summary>Whether the mod is an enchantment from the pool of a passives method, whether or not the catalog knows its passive.</summary>
+    public bool IsPassiveEnchant(IReadOnlyList<CraftEnchanting> methods, CraftedMod m) =>
+        m.Section == "enchant" && methods.Any(e => e.Passives && Pools.GetValueOrDefault(e.Pool, []).Any(p => p.Id == m.Id));
+
     /// <summary>The passive a passive enchantment of these methods grants (its value is the passive's), or null: not a passive of a
     /// passives method, or a value the catalog has no passive for.</summary>
     public CraftPassive? PassiveOf(IReadOnlyList<CraftEnchanting> methods, CraftedMod m) =>

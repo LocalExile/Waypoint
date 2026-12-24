@@ -177,6 +177,7 @@ partial class UniqueCrafterWindow : FormWindow
     void OpenUnique(CraftUnique unique, CraftedItem? saved)
     {
         _unique = unique;
+        EnchantSearch.Text = "";
         if (saved is null)
         {
             _mode = "none";
@@ -488,7 +489,7 @@ partial class UniqueCrafterWindow : FormWindow
                 _enchantMethodNames = methodNames;
             }
             EnchantMethodBox.IsVisible = methods.Count > 1;
-            if (!methods.Contains(_enchantMethod!)) _enchantMethod = methods.FirstOrDefault();
+            if (_enchantMethod is null || !methods.Contains(_enchantMethod)) _enchantMethod = methods.FirstOrDefault();
             EnchantMethodBox.SelectedItem = _enchantMethod;
             ShowEnchant();
             QualitySlider.Maximum = Math.Max(30, _unique?.MaxQuality ?? 0);
@@ -783,9 +784,11 @@ partial class UniqueCrafterWindow : FormWindow
             sliders.Children.Add(picker);
         }
         // A passive enchantment has no slider and no tier: its stat lines, in secondary text, are all it shows.
-        if (_catalog is not null && _catalog.PassiveOf(_catalog.Enchantings(UniqueBase, _unique), m) is { } enchantPassive)
+        // (A passive the catalog does not know shows its line only: a slider of its value would change nothing.)
+        var enchantPassive = _catalog?.PassiveOf(_catalog.Enchantings(UniqueBase, _unique), m);
+        if (enchantPassive is not null || _catalog?.IsPassiveEnchant(_catalog.Enchantings(UniqueBase, _unique), m) == true)
         {
-            foreach (string line in _display!.PassiveLines(enchantPassive))
+            foreach (string line in enchantPassive is null ? [] : _display!.PassiveLines(enchantPassive))
                 sliders.Children.Add(new TextBlock { Text = line, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 6, 0), Foreground = AppTheme.Brush("Shell.TextSecondary") });
             return card;
         }
@@ -1058,12 +1061,14 @@ partial class UniqueCrafterWindow : FormWindow
         bool unsaved = _unique is not null && (saved is null || saved.Spec() != _item.Spec() || saved.Label != _item.Label);
         if (unsaved && !Dialog.Ask(this, DialogKind.Warning, L.Text("Reset the crafter"),
             L.Text("Start over with an empty item? The changes to this one are not saved."), L.Text("Reset"), cancelByDefault: true)) return;
-        UniqueSearch.Text = CorruptionSearch.Text = SavedSearch.Text = EnchantSearch.Text = "";
+        UniqueSearch.Text = CorruptionSearch.Text = SavedSearch.Text = "";
         SavedList.UnselectAll();
         _updating = true;
         UniqueList.SelectedItem = null;
         _updating = false;
         _unique = null;
+        // After the unique is gone: clearing it first would list the old unique's outcomes once more.
+        EnchantSearch.Text = "";
         _mode = "none";
         _corruptionId = null;
         _item = new CraftedItem();

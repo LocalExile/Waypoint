@@ -10554,6 +10554,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9814c443a469" xml:space="preserve">
     <value>При выходе Waypoint сначала остановит службы этой рабочей копии. Если игра открыта, можно отменить выход или оставить всё работающим.</value>
   </data>
+  <data name="Text_98193821d64c" xml:space="preserve">
+    <value>Способ зачарования</value>
+  </data>
   <data name="Text_98210ede903e" xml:space="preserve">
     <value>Установите Node.js (руководство по настройке LocalExile использует Node 24) и нажмите «Проверить снова»: Waypoint заново читает PATH, так что перезапуск не нужен.</value>
   </data>
@@ -11749,9 +11752,6 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a86bfd7816e2" xml:space="preserve">
     <value>Скрипт LocalExile live.ps1</value>
   </data>
-  <data name="Text_a88a044b4d1f" xml:space="preserve">
-    <value>ЗАЧАРОВАНИЕ</value>
-  </data>
   <data name="Text_a86f4ca76f13" xml:space="preserve">
     <value>Уникальные предметы лиг, включая храм Вмешательства, глубины Бездны, владык Разлома, Спуск, Предков и Предательство.</value>
   </data>
@@ -11760,6 +11760,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a8871e029144" xml:space="preserve">
     <value>У каждого украшения свой источник. Вещи Сируса даёт Сирус, вещи лиги — события этой лиги, остальные зависят от окружения карты. Узнать источник можно через /cosmetics where &lt;name&gt;. Шанс за убийство равен 1/X, при 0 предмет не выпадает.</value>
+  </data>
+  <data name="Text_a88a044b4d1f" xml:space="preserve">
+    <value>ЗАЧАРОВАНИЕ</value>
   </data>
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>Строки с этим текстом (без учёта регистра)</value>

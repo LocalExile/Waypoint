@@ -834,9 +834,10 @@ public partial class ItemCrafterWindow : FormWindow
         body.Children.Add(sliders);
         if (clash) sliders.Children.Add(new TextBlock { Text = L.Text("Another modifier of the same group is on the item: the game would not roll both."), Foreground = Theme.Brush("Shell.Warning"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap });
         // A passive enchantment has no slider and no tier: its stat lines, in secondary text, are all it shows.
-        if (passive is not null)
+        // (A passive the catalog does not know shows its line only: a slider of its value would change nothing.)
+        if (passive is not null || catalog.IsPassiveEnchant(catalog.Enchantings(_base), m))
         {
-            foreach (string line in _display!.PassiveLines(passive))
+            foreach (string line in passive is null ? [] : _display!.PassiveLines(passive))
                 sliders.Children.Add(new TextBlock { Text = line, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 6, 0), Foreground = Theme.Brush("Shell.TextSecondary") });
             return card;
         }

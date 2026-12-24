@@ -553,6 +553,9 @@ public class CrafterCatalogTests
         var methods = catalog.Enchantings(flask);
         Assert.Equal(6, catalog.PassiveOf(methods, Enchant("GrantedPassive", 6))!.Value);
         Assert.Null(catalog.PassiveOf(methods, Enchant("GrantedPassive", 999)));
+        // A passive the catalog does not know is still a passive enchantment: it shows its line, not a slider.
+        Assert.True(catalog.IsPassiveEnchant(methods, Enchant("GrantedPassive", 999)));
+        Assert.False(catalog.IsPassiveEnchant(methods, Enchant("IncreasedLife6", 6)));
         Assert.Null(catalog.PassiveOf(methods, Enchant("IncreasedLife6", 6)));
         var quality = new CraftQuality("Resist", "Resist", "", [], ["enchant"]);
         var passive = Enchant("GrantedPassive", 6);
