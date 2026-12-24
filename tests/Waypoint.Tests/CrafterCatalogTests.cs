@@ -820,6 +820,9 @@ public class CrafterCatalogTests
         Assert.Equal(0, catalog.EffectiveMax(new CraftEnchanting("Ghost", 99, 3, true)));
         Assert.Equal(1, catalog.EffectiveMax(catalog.Enchantings(odd)[0]));
         Assert.Equal(5, catalog.EffectiveMax(catalog.Enchantings(odd)[1]));
+        // A plain method cannot have more enchantments than its pool has kinds (one of a group replaces another).
+        Assert.Equal(2, catalog.EffectiveMax(new CraftEnchanting("Wide", 6, 9)));
+        Assert.Equal(1, catalog.EffectiveMax(new CraftEnchanting("Narrow", 5, 9)));
         var mods = new List<CraftedMod>();
         catalog.AddEnchantment(mods, new CraftEnchanting("Ghost", 99, 3, true), Enchant("GrantedPassive", 6));
         Assert.Empty(mods);
