@@ -492,10 +492,15 @@ sealed class CrafterCatalog
         }
     }
 
-    /// <summary>How many enchantments an item can have by a method: its Max, for a passive method no more than the pool has mods
-    /// (none when the pool is empty).</summary>
-    public int EffectiveMax(CraftEnchanting method) =>
-        method.Passives ? Math.Min(method.Max, Pools.GetValueOrDefault(method.Pool, []).Count) : Math.Max(1, method.Max);
+    /// <summary>How many enchantments an item can have by a method: its Max, but no more than the pool has kinds to take (a passive
+    /// method: mods; another: modifier groups, as one of a group replaces the other), none when the pool is empty.</summary>
+    public int EffectiveMax(CraftEnchanting method)
+    {
+        var pool = Pools.GetValueOrDefault(method.Pool, []);
+        if (pool.Count == 0) return method.Passives ? 0 : 1;
+        int kinds = method.Passives ? pool.Count : pool.Select(m => m is { Families.Count: > 0 } or { Stats.Count: > 0 } ? m.Group : m.Id).Distinct().Count();
+        return Math.Max(1, Math.Min(method.Max, kinds));
+    }
 
     /// <summary>Renumbers a passive method's enchantments (from index <paramref name="first"/> on) so the i-th has the pool's i-th mod:
     /// after one is removed or the order changes, there is no gap in the numbering.</summary>
