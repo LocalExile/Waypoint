@@ -103,6 +103,7 @@ static class CraftedItems
         {
             item.States = [.. (item.States ?? []).OfType<string>()];
             item.Label ??= "";
+            item.Base ??= "";
             item.Mods = [.. (item.Mods ?? []).OfType<CraftedMod>()];
         }
         return kept;

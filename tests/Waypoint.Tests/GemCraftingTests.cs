@@ -100,7 +100,8 @@ public class GemCraftingTests
         Assert.Equal(7, catalog.Gems.Count);
         var zero = catalog.Gems.Single(g => g.Name == "Zero");
         Assert.Equal((1, 1), (zero.MaxLevel, zero.CorruptedLevel));
-        Assert.Equal([[1]], zero.Requirements.Select(r => r.ToArray()));
+        // A row with a bad element is empty: dropping the element would shift the later columns (Str, Dex, Int).
+        Assert.Equal([[]], zero.Requirements.Select(r => r.ToArray()));
         Assert.Empty(catalog.Gems.Single(g => g.Name == "Broken").Requirements);
     }
 

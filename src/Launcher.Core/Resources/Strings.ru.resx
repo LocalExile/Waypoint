@@ -27,11 +27,11 @@
   <data name="Text_005cb5071483" xml:space="preserve">
     <value>Серверы готовы</value>
   </data>
-  <data name="Text_006e3d3ca5ff" xml:space="preserve">
-    <value>Сколько предметов команда /scon fill_stash кладёт в ячейку специальной секции (валюта, фрагменты, сущности и т. п.) в пределах её вместимости.</value>
-  </data>
   <data name="Text_006a804b4df6" xml:space="preserve">
     <value>Закреплённая поддержка: {0}</value>
+  </data>
+  <data name="Text_006e3d3ca5ff" xml:space="preserve">
+    <value>Сколько предметов команда /scon fill_stash кладёт в ячейку специальной секции (валюта, фрагменты, сущности и т. п.) в пределах её вместимости.</value>
   </data>
   <data name="Text_008773e93e28" xml:space="preserve">
     <value>{0} · лимит запросов исчерпан (сброс в {1:t})</value>
@@ -450,7 +450,7 @@
     <value>Сначала выберите аккаунт.</value>
   </data>
   <data name="Text_0674d3beb6a4" xml:space="preserve">
-    <value>Этот Gateway не знает масляных поддержек: обновите LocalExile, чтобы вставлять поддержки в камни.</value>
+    <value>Этот Gateway не знает закреплённых поддержек: обновите LocalExile, чтобы закреплять поддержки в камнях.</value>
   </data>
   <data name="Text_067bb2bccc7d" xml:space="preserve">
     <value>Автоматически подбирает в текущей области и отправляет в подходящие секции тайника сферы, свитки, фрагменты, скарабеев, сущности, ископаемые, резонаторы, масла, катализаторы, осколки, камни Разлома, сферы Делириума, гадальные карты, инкубаторы и ключи от хранилищ. Выброшенные вами вещи и всё, что не поместилось, остаются на земле. Переключение через /qol autostash [on|off].</value>
@@ -779,14 +779,14 @@
   <data name="Text_0b18588ea170" xml:space="preserve">
     <value>Ранг вехи реликвии</value>
   </data>
+  <data name="Text_0b1921463d11" xml:space="preserve">
+    <value>Камни умений</value>
+  </data>
   <data name="Text_0b274793beb7" xml:space="preserve">
     <value>Наёмники</value>
   </data>
   <data name="Text_0b30665a755d" xml:space="preserve">
     <value>Шанс выпадения сферы настройки суффикса — 1 из</value>
-  </data>
-  <data name="Text_0b1921463d11" xml:space="preserve">
-    <value>Камни умений</value>
   </data>
   <data name="Text_0b41f142bb40" xml:space="preserve">
     <value>Необязательный максимальный уровень области или монстра для обычного выпадения, включительно. Значение 0 снимает ограничение.</value>
@@ -1094,11 +1094,11 @@
   <data name="Text_0eb8e31b1382" xml:space="preserve">
     <value>Редкие монстры, шанс 1 из</value>
   </data>
-  <data name="Text_0edbeac24e36" xml:space="preserve">
-    <value>Включить частицы .ao</value>
-  </data>
   <data name="Text_0eb8e9311c70" xml:space="preserve">
     <value>Убрать закреплённую поддержку</value>
+  </data>
+  <data name="Text_0edbeac24e36" xml:space="preserve">
+    <value>Включить частицы .ao</value>
   </data>
   <data name="Text_0ee67faf52dd" xml:space="preserve">
     <value>Показаны только точки из комнат; реальные появления могут отличаться. Случайно размещённые монстры не показаны.</value>
@@ -5313,11 +5313,11 @@
   <data name="Text_4ac7c0534db1" xml:space="preserve">
     <value>Раскалывающая сфера</value>
   </data>
-  <data name="Text_4ae48be410cc" xml:space="preserve">
-    <value>Открывать браузер командой /letrade</value>
-  </data>
   <data name="Text_4acf982b71f1" xml:space="preserve">
     <value>Ваал</value>
+  </data>
+  <data name="Text_4ae48be410cc" xml:space="preserve">
+    <value>Открывать браузер командой /letrade</value>
   </data>
   <data name="Text_4afea6a9cacf" xml:space="preserve">
     <value>Запустить мастер настройки…</value>
@@ -6015,11 +6015,11 @@
   <data name="Text_5543a365d0d7" xml:space="preserve">
     <value>Отдельно для каждого персонажа</value>
   </data>
-  <data name="Text_5544c63e1a9a" xml:space="preserve">
-    <value>Этот шлюз пока не содержит камней: обновите LocalExile и соберите шлюз заново.</value>
-  </data>
   <data name="Text_5544a2a16435" xml:space="preserve">
     <value>Серый</value>
+  </data>
+  <data name="Text_5544c63e1a9a" xml:space="preserve">
+    <value>Этот Gateway пока не содержит камней: обновите LocalExile и соберите Gateway заново.</value>
   </data>
   <data name="Text_555bbeab2a7c" xml:space="preserve">
     <value>Папку резервных копий {0} нельзя использовать ({1}), поэтому пока копии сохраняются в {2}.</value>
@@ -9118,6 +9118,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_82a9ea7be0f3" xml:space="preserve">
     <value>Сердце Рощи из версии 3.13. В редких случаях в Священной роще на карте вместо урожаев ждёт Ошаби.</value>
   </data>
+  <data name="Text_82b896e143f4" xml:space="preserve">
+    <value>Закреплённая поддержка не предлагается этим Gateway: она убрана с предмета.</value>
+  </data>
   <data name="Text_82b8c45a6503" xml:space="preserve">
     <value>dev host остановлен</value>
   </data>
@@ -9964,11 +9967,11 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_8f0d1b30eba5" xml:space="preserve">
     <value>Питомец</value>
   </data>
-  <data name="Text_8f1c509888ed" xml:space="preserve">
-    <value>При каждой его гибели в Лабиринте.</value>
-  </data>
   <data name="Text_8f19bace1980" xml:space="preserve">
     <value>Камень ваал</value>
+  </data>
+  <data name="Text_8f1c509888ed" xml:space="preserve">
+    <value>При каждой его гибели в Лабиринте.</value>
   </data>
   <data name="Text_8f1ebfba27b1" xml:space="preserve">
     <value>В этой папке сохранено {0:0.#} ГБ незавершённой загрузки.</value>
@@ -10581,11 +10584,11 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_975513c93515" xml:space="preserve">
     <value>При любом объединении, в том числе автоматическом и через чат, требовать от клиента Loot Tools идентификаторы предметов, видимых по фильтру.</value>
   </data>
-  <data name="Text_97700e715cf0" xml:space="preserve">
-    <value>Вес выпадения линз переклассификации</value>
-  </data>
   <data name="Text_976169d7fc1d" xml:space="preserve">
     <value>ЗАКРЕПЛЁННАЯ ПОДДЕРЖКА</value>
+  </data>
+  <data name="Text_97700e715cf0" xml:space="preserve">
+    <value>Вес выпадения линз переклассификации</value>
   </data>
   <data name="Text_9773db12d339" xml:space="preserve">
     <value>Незакоммиченных изменений: {0}</value>
@@ -11845,11 +11848,11 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>Строки с этим текстом (без учёта регистра)</value>
   </data>
-  <data name="Text_a8a40cf61ad3" xml:space="preserve">
-    <value>При ударе по редкому или уникальному врагу</value>
-  </data>
   <data name="Text_a8a2c14a3f0a" xml:space="preserve">
     <value>Поиск поддержек</value>
+  </data>
+  <data name="Text_a8a40cf61ad3" xml:space="preserve">
+    <value>При ударе по редкому или уникальному врагу</value>
   </data>
   <data name="Text_a8aefbf4fc38" xml:space="preserve">
     <value>Без ограничений — любое свойство с его весом на любом снаряжении, где оно действует</value>
@@ -12188,7 +12191,7 @@ Waypoint сначала создаст резервную копию. Экипи
     <value>Статуи времени</value>
   </data>
   <data name="Text_adbd597648b9" xml:space="preserve">
-    <value>В этом шлюзе нет камня {0}</value>
+    <value>В этом Gateway нет камня {0}</value>
   </data>
   <data name="Text_adc68e774dc4" xml:space="preserve">
     <value>Внешнее управление ИИ (MCP)</value>
@@ -17613,6 +17616,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_fc6ff3c71d52" xml:space="preserve">
     <value>Множитель количества золота, выпадающего за убийство.</value>
   </data>
+  <data name="Text_fc71112d04e0" xml:space="preserve">
+    <value>Закрепить эту поддержку на камне</value>
+  </data>
   <data name="Text_fc7c0d2e8577" xml:space="preserve">
     <value>Также самоцветы из сундуков и ларцов</value>
   </data>
@@ -17627,9 +17633,6 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fca89a80e6d5" xml:space="preserve">
     <value>Шанс обычных самоцветов (0,002 = 0,2%)</value>
-  </data>
-  <data name="Text_fc71112d04e0" xml:space="preserve">
-    <value>Закрепить эту поддержку на камне</value>
   </data>
   <data name="Text_fca91d59bc5a" xml:space="preserve">
     <value>Для начала выберите репозиторий.</value>

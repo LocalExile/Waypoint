@@ -262,13 +262,19 @@ public partial class GemCrafterWindow : FormWindow
         ShowItem();
     }
 
+    bool _giving;
+
     /// <summary>Drops an imbued support the catalog does not list as imbuable: it would not show, yet would be sent.</summary>
     void DropStaleImbue()
     {
-        if (_catalog is not null && _item.Gem?.Imbued is { } id && !_catalog.Gems.Any(g => g.Id == id && g.Imbues && g.Support)) _item.Gem.Imbued = null;
+        if (_catalog is not null && _item.Gem?.Imbued is { } id && !_catalog.Gems.Any(g => g.Id == id && g.Imbues && g.Support))
+        {
+            _item.Gem.Imbued = null;
+            Status(L.Text("The imbued support is not offered by this Gateway: it was removed from the item."));
+        }
     }
 
-    CraftGem? ImbuedGem() => _item.Gem?.Imbued is { } id && _catalog is not null ? _catalog.Gems.FirstOrDefault(g => g.Id == id) : null;
+    CraftGem? ImbuedGem() => _item.Gem?.Imbued is { } id && _catalog is not null ? _catalog.Gems.FirstOrDefault(g => g.Id == id && g.Imbues && g.Support) : null;
 
     // --- Editing ---
 
@@ -338,7 +344,8 @@ public partial class GemCrafterWindow : FormWindow
             DropStaleImbue();
             bool has = _gem is not null && _catalog is not null && _item.Gem is not null;
             Editor.IsEnabled = has;
-            SaveButton.IsEnabled = GiveButton.IsEnabled = CopyButton.IsEnabled = has;
+            SaveButton.IsEnabled = CopyButton.IsEnabled = has;
+            GiveButton.IsEnabled = has && !_giving;
             if (!has || _gem is null)
             {
                 GemTitle.Text = L.Text("Choose a gem on the left");
@@ -609,8 +616,9 @@ public partial class GemCrafterWindow : FormWindow
 
     async void GiveItem(object sender, RoutedEventArgs e)
     {
-        if (_gem is null) return;
+        if (_gem is null || _giving) return;
         string name = _gem.Name;
+        _giving = true;
         GiveButton.IsEnabled = false;
         Status(L.Text("Giving {0} …", name));
         try
@@ -630,7 +638,11 @@ public partial class GemCrafterWindow : FormWindow
         {
             Status(ex.Message, error: true);
         }
-        finally { GiveButton.IsEnabled = _gem is not null; }
+        finally
+        {
+            _giving = false;
+            GiveButton.IsEnabled = _gem is not null && _catalog is not null && _item.Gem is not null;
+        }
     }
 
     async Task OfferWaypointTools(string root)

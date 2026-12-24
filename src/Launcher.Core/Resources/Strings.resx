@@ -27,11 +27,11 @@
   <data name="Text_005cb5071483" xml:space="preserve">
     <value>Servers ready</value>
   </data>
-  <data name="Text_006e3d3ca5ff" xml:space="preserve">
-    <value>How many of each item /scon fill_stash puts in a slot of a special tab (currency, fragments, essences and the like), up to the slot's own limit.</value>
-  </data>
   <data name="Text_006a804b4df6" xml:space="preserve">
     <value>Imbued support: {0}</value>
+  </data>
+  <data name="Text_006e3d3ca5ff" xml:space="preserve">
+    <value>How many of each item /scon fill_stash puts in a slot of a special tab (currency, fragments, essences and the like), up to the slot's own limit.</value>
   </data>
   <data name="Text_008773e93e28" xml:space="preserve">
     <value>{0} · rate limit reached (resets at {1:t})</value>
@@ -779,14 +779,14 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0b18588ea170" xml:space="preserve">
     <value>Heirloom milestone rank</value>
   </data>
+  <data name="Text_0b1921463d11" xml:space="preserve">
+    <value>Skill gems</value>
+  </data>
   <data name="Text_0b274793beb7" xml:space="preserve">
     <value>mercenaries</value>
   </data>
   <data name="Text_0b30665a755d" xml:space="preserve">
     <value>Suffix Tuning Orb drop chance: 1 in</value>
-  </data>
-  <data name="Text_0b1921463d11" xml:space="preserve">
-    <value>Skill gems</value>
   </data>
   <data name="Text_0b41f142bb40" xml:space="preserve">
     <value>Optional inclusive maximum area or monster level for natural drops; 0 imposes no upper bound.</value>
@@ -1094,11 +1094,11 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0eb8e31b1382" xml:space="preserve">
     <value>Rare monsters: 1 in</value>
   </data>
-  <data name="Text_0edbeac24e36" xml:space="preserve">
-    <value>Enable .ao particle effects</value>
-  </data>
   <data name="Text_0eb8e9311c70" xml:space="preserve">
     <value>Remove the imbued support</value>
+  </data>
+  <data name="Text_0edbeac24e36" xml:space="preserve">
+    <value>Enable .ao particle effects</value>
   </data>
   <data name="Text_0ee67faf52dd" xml:space="preserve">
     <value>Authored anchors only; actual spawns may differ. Scattered monsters are not shown.</value>
@@ -5313,11 +5313,11 @@ This checkout has modified tracked files.</value>
   <data name="Text_4ac7c0534db1" xml:space="preserve">
     <value>Fracturing Orb</value>
   </data>
-  <data name="Text_4ae48be410cc" xml:space="preserve">
-    <value>/letrade opens the browser</value>
-  </data>
   <data name="Text_4acf982b71f1" xml:space="preserve">
     <value>Vaal</value>
+  </data>
+  <data name="Text_4ae48be410cc" xml:space="preserve">
+    <value>/letrade opens the browser</value>
   </data>
   <data name="Text_4afea6a9cacf" xml:space="preserve">
     <value>Run setup guide…</value>
@@ -6015,11 +6015,11 @@ This checkout has modified tracked files.</value>
   <data name="Text_5543a365d0d7" xml:space="preserve">
     <value>Each character</value>
   </data>
-  <data name="Text_5544c63e1a9a" xml:space="preserve">
-    <value>This Gateway does not list gems yet: update LocalExile and build the Gateway again.</value>
-  </data>
   <data name="Text_5544a2a16435" xml:space="preserve">
     <value>Grey / 灰色</value>
+  </data>
+  <data name="Text_5544c63e1a9a" xml:space="preserve">
+    <value>This Gateway does not list gems yet: update LocalExile and build the Gateway again.</value>
   </data>
   <data name="Text_555bbeab2a7c" xml:space="preserve">
     <value>The backups folder {0} can't be used ({1}), so backups go to {2} for now.</value>
@@ -9118,6 +9118,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_82a9ea7be0f3" xml:space="preserve">
     <value>The 3.13 Heart of the Grove: on rare occasions a map's Sacred Grove holds Oshabi's encounter instead of crops.</value>
   </data>
+  <data name="Text_82b896e143f4" xml:space="preserve">
+    <value>The imbued support is not offered by this Gateway: it was removed from the item.</value>
+  </data>
   <data name="Text_82b8c45a6503" xml:space="preserve">
     <value>dev host stopped</value>
   </data>
@@ -9964,11 +9967,11 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8f0d1b30eba5" xml:space="preserve">
     <value>Pet</value>
   </data>
-  <data name="Text_8f1c509888ed" xml:space="preserve">
-    <value>Each time he dies in the Labyrinth.</value>
-  </data>
   <data name="Text_8f19bace1980" xml:space="preserve">
     <value>Vaal gem</value>
+  </data>
+  <data name="Text_8f1c509888ed" xml:space="preserve">
+    <value>Each time he dies in the Labyrinth.</value>
   </data>
   <data name="Text_8f1ebfba27b1" xml:space="preserve">
     <value>{0:0.#} GB of an unfinished download is kept in this folder.</value>
@@ -10581,11 +10584,11 @@ Dependencies: {3}
   <data name="Text_975513c93515" xml:space="preserve">
     <value>Require filter-visible IDs from the Loot Tools client for every merge, including automatic merges and chat commands.</value>
   </data>
-  <data name="Text_97700e715cf0" xml:space="preserve">
-    <value>Regrading Lens drop weight</value>
-  </data>
   <data name="Text_976169d7fc1d" xml:space="preserve">
     <value>IMBUED SUPPORT</value>
+  </data>
+  <data name="Text_97700e715cf0" xml:space="preserve">
+    <value>Regrading Lens drop weight</value>
   </data>
   <data name="Text_9773db12d339" xml:space="preserve">
     <value>{0} uncommitted change(s)</value>
@@ -11845,11 +11848,11 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>Lines containing this text (case ignored)</value>
   </data>
-  <data name="Text_a8a40cf61ad3" xml:space="preserve">
-    <value>On Hitting a Rare or Unique</value>
-  </data>
   <data name="Text_a8a2c14a3f0a" xml:space="preserve">
     <value>Search supports</value>
+  </data>
+  <data name="Text_a8a40cf61ad3" xml:space="preserve">
+    <value>On Hitting a Rare or Unique</value>
   </data>
   <data name="Text_a8aefbf4fc38" xml:space="preserve">
     <value>NoLimit: any modifier on any equipment where it does something, by its own weight</value>
@@ -17613,6 +17616,9 @@ Mods at backup: </value>
   <data name="Text_fc6ff3c71d52" xml:space="preserve">
     <value>How many times as much gold every kill drops.</value>
   </data>
+  <data name="Text_fc71112d04e0" xml:space="preserve">
+    <value>Imbue this support on the gem</value>
+  </data>
   <data name="Text_fc7c0d2e8577" xml:space="preserve">
     <value>Also roll on Jewels from chests and strongboxes</value>
   </data>
@@ -17627,9 +17633,6 @@ Mods at backup: </value>
   </data>
   <data name="Text_fca89a80e6d5" xml:space="preserve">
     <value>Normal Jewel chance (0.002 = 0.2%)</value>
-  </data>
-  <data name="Text_fc71112d04e0" xml:space="preserve">
-    <value>Imbue this support on the gem</value>
   </data>
   <data name="Text_fca91d59bc5a" xml:space="preserve">
     <value>Choose your checkout to get started.</value>

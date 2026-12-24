@@ -288,7 +288,9 @@ sealed class CrafterCatalog
                             Math.Max(1, OptionalInt(e, "corruptedLevel") ?? OptionalInt(e, "maxLevel") ?? 1),
                             e.TryGetProperty("requirements", out var gemRequirements) && gemRequirements.ValueKind == JsonValueKind.Array
                                 ? [.. gemRequirements.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Array)
-                                    .Select(r => r.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out _)).Select(v => v.GetInt32()).ToArray())] : [],
+                                    // A row with a bad element is empty: dropping the element would shift the later columns.
+                                    .Select(r => r.EnumerateArray().All(v => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out _))
+                                        ? r.EnumerateArray().Select(v => v.GetInt32()).ToArray() : [])] : [],
                             Bool(e, "imbues", false)));
                     break;
                 case "unique":

@@ -27,11 +27,11 @@
   <data name="Text_005cb5071483" xml:space="preserve">
     <value>服务器已就绪</value>
   </data>
-  <data name="Text_006e3d3ca5ff" xml:space="preserve">
-    <value>/scon fill_stash 在通货、碎片、精华等专用仓库页中为每个栏位放入的物品数量，不超过栏位上限。</value>
-  </data>
   <data name="Text_006a804b4df6" xml:space="preserve">
     <value>镶嵌辅助：{0}</value>
+  </data>
+  <data name="Text_006e3d3ca5ff" xml:space="preserve">
+    <value>/scon fill_stash 在通货、碎片、精华等专用仓库页中为每个栏位放入的物品数量，不超过栏位上限。</value>
   </data>
   <data name="Text_008773e93e28" xml:space="preserve">
     <value>{0} · 已达到速率限制（{1:t} 重置）</value>
@@ -450,7 +450,7 @@
     <value>请先选择一个账号。</value>
   </data>
   <data name="Text_0674d3beb6a4" xml:space="preserve">
-    <value>此 Gateway 没有可灌注的辅助宝石：请更新 LocalExile 以灌注宝石。</value>
+    <value>此 Gateway 没有可镶嵌的辅助宝石：请更新 LocalExile 以镶嵌宝石。</value>
   </data>
   <data name="Text_067bb2bccc7d" xml:space="preserve">
     <value>自动拾取当前区域掉落的通货类物品并存入对应仓库页，包括各类宝珠、卷轴、碎片、圣甲虫、精华、化石、共振器、油、催化剂、裂片、裂隙石、迷雾玉、命运卡、孕育石和宝库钥匙。你主动丢弃的物品和放不下的物品留在地面。也可用 /qol autostash [on|off] 切换。</value>
@@ -779,14 +779,14 @@
   <data name="Text_0b18588ea170" xml:space="preserve">
     <value>传家宝里程碑阶数</value>
   </data>
+  <data name="Text_0b1921463d11" xml:space="preserve">
+    <value>技能宝石</value>
+  </data>
   <data name="Text_0b274793beb7" xml:space="preserve">
     <value>佣兵</value>
   </data>
   <data name="Text_0b30665a755d" xml:space="preserve">
     <value>后缀调谐石掉落几率：1/N</value>
-  </data>
-  <data name="Text_0b1921463d11" xml:space="preserve">
-    <value>技能宝石</value>
   </data>
   <data name="Text_0b41f142bb40" xml:space="preserve">
     <value>限制自然掉落的最高区域或怪物等级，包含该等级。设为 0 时无上限。</value>
@@ -1094,11 +1094,11 @@
   <data name="Text_0eb8e31b1382" xml:space="preserve">
     <value>稀有怪物掉落几率（1/N）</value>
   </data>
-  <data name="Text_0edbeac24e36" xml:space="preserve">
-    <value>启用 .ao 粒子效果</value>
-  </data>
   <data name="Text_0eb8e9311c70" xml:space="preserve">
     <value>移除镶嵌的辅助</value>
+  </data>
+  <data name="Text_0edbeac24e36" xml:space="preserve">
+    <value>启用 .ao 粒子效果</value>
   </data>
   <data name="Text_0ee67faf52dd" xml:space="preserve">
     <value>仅显示房间预设锚点；实际生成可能不同。不显示随机散布的怪物。</value>
@@ -3975,7 +3975,7 @@
     <value>无情迷宫</value>
   </data>
   <data name="Text_36c503bba5ea" xml:space="preserve">
-    <value>高于 {0}% 的品质只存在于已腐化的宝石上</value>
+    <value>高于 {0}% 的品质只存在于已污染的宝石上</value>
   </data>
   <data name="Text_36cc574e08cb" xml:space="preserve">
     <value>超级首领</value>
@@ -5313,11 +5313,11 @@
   <data name="Text_4ac7c0534db1" xml:space="preserve">
     <value>破裂石</value>
   </data>
-  <data name="Text_4ae48be410cc" xml:space="preserve">
-    <value>用 /letrade 打开浏览器</value>
-  </data>
   <data name="Text_4acf982b71f1" xml:space="preserve">
     <value>瓦尔</value>
+  </data>
+  <data name="Text_4ae48be410cc" xml:space="preserve">
+    <value>用 /letrade 打开浏览器</value>
   </data>
   <data name="Text_4afea6a9cacf" xml:space="preserve">
     <value>运行安装向导…</value>
@@ -6015,11 +6015,11 @@
   <data name="Text_5543a365d0d7" xml:space="preserve">
     <value>每个角色独立</value>
   </data>
-  <data name="Text_5544c63e1a9a" xml:space="preserve">
-    <value>此网关尚未列出宝石：请更新 LocalExile 并重新构建网关。</value>
-  </data>
   <data name="Text_5544a2a16435" xml:space="preserve">
     <value>灰色</value>
+  </data>
+  <data name="Text_5544c63e1a9a" xml:space="preserve">
+    <value>此 Gateway 尚未列出宝石：请更新 LocalExile 并重新构建 Gateway。</value>
   </data>
   <data name="Text_555bbeab2a7c" xml:space="preserve">
     <value>无法使用备份文件夹 {0}（{1}），暂时将备份保存到 {2}。</value>
@@ -9118,6 +9118,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_82a9ea7be0f3" xml:space="preserve">
     <value>复现 3.13 的庄园之心。有极低概率在地图的神圣庄园内遇到欧莎比，取代常规作物。</value>
   </data>
+  <data name="Text_82b896e143f4" xml:space="preserve">
+    <value>此 Gateway 不提供该镶嵌辅助：已从物品上移除。</value>
+  </data>
   <data name="Text_82b8c45a6503" xml:space="preserve">
     <value>dev host 已停止</value>
   </data>
@@ -9964,11 +9967,11 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8f0d1b30eba5" xml:space="preserve">
     <value>宠物</value>
   </data>
-  <data name="Text_8f1c509888ed" xml:space="preserve">
-    <value>每次在迷宫中击杀他时判定。</value>
-  </data>
   <data name="Text_8f19bace1980" xml:space="preserve">
     <value>瓦尔宝石</value>
+  </data>
+  <data name="Text_8f1c509888ed" xml:space="preserve">
+    <value>每次在迷宫中击杀他时判定。</value>
   </data>
   <data name="Text_8f1ebfba27b1" xml:space="preserve">
     <value>此文件夹中保留了 {0:0.#} GB 未完成的下载。</value>
@@ -10581,11 +10584,11 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_975513c93515" xml:space="preserve">
     <value>每次合并均要求拾取工具客户端提供过滤器可见的物品 ID，包括自动合并和聊天命令触发的合并。</value>
   </data>
-  <data name="Text_97700e715cf0" xml:space="preserve">
-    <value>精炼透镜掉落权重</value>
-  </data>
   <data name="Text_976169d7fc1d" xml:space="preserve">
     <value>镶嵌辅助</value>
+  </data>
+  <data name="Text_97700e715cf0" xml:space="preserve">
+    <value>精炼透镜掉落权重</value>
   </data>
   <data name="Text_9773db12d339" xml:space="preserve">
     <value>{0} 处未提交的更改</value>
@@ -11845,11 +11848,11 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>包含此文本的行（不区分大小写）</value>
   </data>
-  <data name="Text_a8a40cf61ad3" xml:space="preserve">
-    <value>击中稀有或传奇敌人时</value>
-  </data>
   <data name="Text_a8a2c14a3f0a" xml:space="preserve">
     <value>搜索辅助</value>
+  </data>
+  <data name="Text_a8a40cf61ad3" xml:space="preserve">
+    <value>击中稀有或传奇敌人时</value>
   </data>
   <data name="Text_a8aefbf4fc38" xml:space="preserve">
     <value>无限制模式按词缀自身权重选择，可用于该词缀能生效的任意装备</value>
@@ -12188,7 +12191,7 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
     <value>时间雕像</value>
   </data>
   <data name="Text_adbd597648b9" xml:space="preserve">
-    <value>此网关中没有宝石 {0}</value>
+    <value>此 Gateway 中没有宝石 {0}</value>
   </data>
   <data name="Text_adc68e774dc4" xml:space="preserve">
     <value>外部 AI 控制（MCP）</value>
@@ -17613,6 +17616,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_fc6ff3c71d52" xml:space="preserve">
     <value>调整每次击杀掉落的金币数量倍率。</value>
   </data>
+  <data name="Text_fc71112d04e0" xml:space="preserve">
+    <value>将此辅助镶嵌到宝石上</value>
+  </data>
   <data name="Text_fc7c0d2e8577" xml:space="preserve">
     <value>也适用于宝箱和保险箱中的珠宝</value>
   </data>
@@ -17627,9 +17633,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fca89a80e6d5" xml:space="preserve">
     <value>普通珠宝几率（0.002 = 0.2%）</value>
-  </data>
-  <data name="Text_fc71112d04e0" xml:space="preserve">
-    <value>将此辅助镶嵌到宝石上</value>
   </data>
   <data name="Text_fca91d59bc5a" xml:space="preserve">
     <value>选择你的源码副本以开始。</value>
