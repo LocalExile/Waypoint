@@ -398,6 +398,9 @@
   <data name="Text_05bf5b37b1f4" xml:space="preserve">
     <value>自定义仓库归类规则</value>
   </data>
+  <data name="Text_05c070cb9f6f" xml:space="preserve">
+    <value>此传奇物品没有可添加的附魔方式或腐化隐性词缀。</value>
+  </data>
   <data name="Text_05d24ec2ceeb" xml:space="preserve">
     <value>按顺序判定，前一次成功才判定下一次，最后一个几率重复使用。例如 100,30,10,1 表示首次必定成功，第二次 30%，第三次 10%，第四次及以后每次 1%。</value>
   </data>

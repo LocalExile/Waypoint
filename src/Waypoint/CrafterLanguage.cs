@@ -145,8 +145,7 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
     public IReadOnlyList<string> Lines(CraftMod mod, IReadOnlyList<int>? values = null) => ModText.Lines(mod, Description, values, catalog.PassiveName);
 
     /// <summary>A passive's stat lines, worded as the game words them, without "Allocates".</summary>
-    public IReadOnlyList<string> PassiveLines(CraftPassive passive) =>
-        [.. ModText.Lines(new CraftMod("", "", 0, 0, 0, [], [], passive.Stats), Description, null)];
+    public IReadOnlyList<string> PassiveLines(CraftPassive passive) => CrafterCatalog.PassiveLines(passive, Description);
 
     /// <summary>A passive's oils as the crafter lists them: "Clear Oil + Azure Oil + Black Oil".</summary>
     public string PassiveOils(CraftPassive passive) => string.Join(" + ", passive.Oils.Select(OilName));
@@ -174,33 +173,41 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
     /// <summary>A passive's row in a passives method's list: "Allocates {name}" (the pool's mod, with the passive's value) and its stat lines.</summary>
     public IReadOnlyList<string> PassiveRowLines(CraftMod pool, CraftPassive passive) => [.. Lines(pool, [passive.Value]), .. PassiveLines(passive)];
 
+    readonly Dictionary<CraftEnchanting, List<(EnchantOutcome Row, string[] Keys)>> _outcomes = [];
+
     /// <summary>A method's outcomes as its lists show them, the search kept: one per passive of a passives method (by name, its
-    /// stat lines and its oils), else one per mod of its pool as the game words it.</summary>
+    /// stat lines and its oils), else one per mod of its pool as the game words it. The rows are built once per method and
+    /// language; a search only filters them.</summary>
     public IReadOnlyList<EnchantOutcome> EnchantOutcomes(CraftEnchanting method, string search)
     {
+        if (!_outcomes.TryGetValue(method, out var all)) _outcomes[method] = all = BuildOutcomes(method);
+        return [.. all.Where(a => search.Length == 0 || a.Keys.Any(k => Contains(k, search))).Select(a => a.Row)];
+    }
+
+    List<(EnchantOutcome Row, string[] Keys)> BuildOutcomes(CraftEnchanting method)
+    {
         var pool = catalog.Pools.GetValueOrDefault(method.Pool, []);
-        var rows = new List<EnchantOutcome>();
+        var rows = new List<(EnchantOutcome, string[])>();
         if (pool.Count == 0) return rows;
         if (method.Passives)
         {
-            foreach (var passive in catalog.Passives.Values.OrderBy(p => p.Name, StringComparer.CurrentCulture))
+            foreach (var passive in catalog.Passives.Values.OrderBy(p => p.Name, StringComparer.Create(L.Current.Culture, false)))
             {
                 string text = string.Join("\n", PassiveRowLines(pool[0], passive));
                 string oils = PassiveOils(passive);
-                if (search.Length > 0 && !Contains(text, search) && !Contains(passive.Name, search) && !Contains(oils, search)
-                    && !passive.Oils.Any(o => Contains(o, search))) continue;
-                rows.Add(new EnchantOutcome(pool[0], passive, text, oils));
+                rows.Add((new EnchantOutcome(pool[0], passive, text, oils), [text, passive.Name, oils, .. passive.Oils]));
             }
             return rows;
         }
         foreach (var mod in pool)
         {
             var lines = Lines(mod);
-            string text = lines.Count > 0 ? string.Join(" ", lines) : mod.Id;
+            string text = lines.Count > 0 ? string.Join("\n", lines) : mod.Id;
             string name = ModName(mod);
-            if (search.Length > 0 && !Contains(text, search) && !Contains(mod.Id, search) && !Contains(name, search)
-                && !Contains(mod.Name, search) && !mod.Tags.Any(t => Contains(t, search))) continue;
-            rows.Add(new EnchantOutcome(mod, null, text, string.Join(" · ", new[] { name, mod.Id }.Where(s => s.Length > 0))));
+            // The English wording is searched too when this language has its own descriptions.
+            var english = HasDescriptions ? catalog.Lines(mod) : [];
+            rows.Add((new EnchantOutcome(mod, null, text, string.Join(" · ", new[] { name, mod.Id }.Where(s => s.Length > 0))),
+                [text, mod.Id, name, mod.Name, .. mod.Tags, .. english]));
         }
         return rows;
     }

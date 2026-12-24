@@ -398,6 +398,9 @@
   <data name="Text_05bf5b37b1f4" xml:space="preserve">
     <value>Свои правила распределения по вкладкам тайника</value>
   </data>
+  <data name="Text_05c070cb9f6f" xml:space="preserve">
+    <value>У этого уникального предмета нет ни метода зачарования, ни осквернённых свойств, которые можно добавить.</value>
+  </data>
   <data name="Text_05d24ec2ceeb" xml:space="preserve">
     <value>Шансы применяются по порядку, каждый следующий только после успеха. Последний повторяется. При 100,30,10,1 первое искажение гарантировано, второе имеет шанс 30%, третье 10%, четвёртое и далее по 1%.</value>
   </data>
@@ -15402,7 +15405,7 @@ Waypoint сначала создаст резервную копию сохра�
     <value>репозиторий сервера поддерживает Waypoint</value>
   </data>
   <data name="Text_df0103fe6b9d" xml:space="preserve">
-    <value>Сепиевое масло</value>
+    <value>Масло сепии</value>
   </data>
   <data name="Text_df0663641d3e" xml:space="preserve">
     <value>Лестница</value>

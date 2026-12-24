@@ -57,8 +57,8 @@ static class ItemImport
     // The game's plain Ctrl+C marks a line's kind after it.
     static readonly Regex Marker = new(@"\s+\((implicit|crafted|enchant|fractured|scourge)\)$", RegexOptions.Compiled);
     // The game's plain Ctrl+C shows a quality type's line: "Quality (Resistance Modifiers): +20% (augmented)".
-    static readonly Regex GameQuality = new(@"^(Quality \([^)]*\)):\s*\+?(\d+)%", RegexOptions.Compiled);
-    static readonly Regex Allocates = new(@"^Allocates (.+)$", RegexOptions.Compiled);
+    static readonly Regex GameQuality = new(@"^(Quality \([^)]*\)):\s*\+?(\d+)%", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    static readonly Regex Allocates = new(@"^Allocates (.+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     static readonly string[] Influences = ["shaper", "elder", "crusader", "redeemer", "hunter", "warlord"];
     static readonly string[] Instructions = ["Right click", "Place into", "Note:", "Travel to", "Can only"];
@@ -108,6 +108,7 @@ static class ItemImport
         int? catalystQuality = null;
         // A CatalystQuality line read before its Catalyst line: its value and line, applied when the catalyst comes.
         (int Value, int Line)? earlyCatalystQuality = null;
+        int? qualityLine = null;
         var qualities = catalog.QualitiesOf(b);
 
         // A line the crafter takes as it is: a state, the item level, quality, sockets, PoB's modifier Ids.
@@ -151,22 +152,27 @@ static class ItemImport
                     else
                     {
                         item.Quality = Math.Clamp(Int(value), 0, 30);
+                        qualityLine = i;
                         Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
                     }
                     return true;
-                case "Catalyst":
+                case "Catalyst" when !game:
                     if (qualities.FirstOrDefault(q => string.Equals(q.Item, value + " Catalyst", StringComparison.OrdinalIgnoreCase)) is { } catalyst)
                     {
                         quality = catalyst;
                         item.QualityType = catalyst.Id;
                         // PoB takes 20 for a catalyst without a CatalystQuality line, which it writes after this one (or before it).
-                        catalystQuality = item.Quality = earlyCatalystQuality?.Value ?? 20;
+                        // A game copy's own quality line (or a second Catalyst line) stands: the catalyst only gives it a type.
+                        if (catalystQuality is null) catalystQuality = item.Quality = earlyCatalystQuality?.Value ?? 20;
+                        // A plain Quality line before it is replaced by the catalyst's.
+                        if (qualityLine is { } plain) Note(plain, ImportStatus.Skipped);
                         Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
                         if (earlyCatalystQuality is { } early) Note(early.Line, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                        earlyCatalystQuality = null;
                     }
                     else Note(i, ImportStatus.Skipped);
                     return true;
-                case "CatalystQuality":
+                case "CatalystQuality" when !game:
                     // Before its catalyst line the value waits for it; with none by the end it stays skipped.
                     if (quality is null)
                     {
@@ -311,8 +317,14 @@ static class ItemImport
         Func<CraftMod, int[], int[]>? Raise(string section)
         {
             if (!plain || quality is null || item.Quality == 0) return null;
-            return (mod, values) => CrafterCatalog.Raised(new CraftedMod { Id = mod.Id, Section = section, Values = [.. values] }, mod,
-                quality, item.Quality).Values.ToArray();
+            return (mod, values) =>
+            {
+                if (mod.Unscalable) return values;
+                // An unscalable mod is never raised: no copy is made for it. Raised returns its argument when nothing is raised.
+                var asRolled = new CraftedMod { Id = mod.Id, Section = section, Values = [.. values] };
+                var raised = CrafterCatalog.Raised(asRolled, mod, quality, item.Quality);
+                return ReferenceEquals(raised, asRolled) ? values : [.. raised.Values];
+            };
         }
 
         // A passive's enchantment: "Allocates" and the passive's name. The base's passives method's pool mod takes the n-th such
@@ -322,7 +334,7 @@ static class ItemImport
         if (passiveMethod is not null)
         {
             var passivePool = catalog.Pools.GetValueOrDefault(passiveMethod.Pool, []);
-            int limit = Math.Min(passivePool.Count, Math.Max(1, passiveMethod.Max)), n = 0;
+            int limit = catalog.EffectiveMax(passiveMethod), n = 0;
             var taken = new HashSet<int>();
             foreach (var line in enchantLines.ToList())
             {
@@ -435,7 +447,7 @@ static class ItemImport
 
     static string NoItem => L.Text("This is not an item: copy one with Ctrl+C in Path of Building or in the game.");
 
-    static int Int(string value) => Number.Match(value) is { Success: true } m && int.TryParse(m.Value.TrimStart('+'), out int n) ? n : 0;
+    static int Int(string value) => Number.Match(value) is { Success: true } m && int.TryParse(m.Value.TrimStart('+'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : 0;
 
     static string Describe(CraftMod mod, bool outside) =>
         string.Join(" · ", new[] { mod.Name, mod.Id, outside ? L.Text("values outside its tier") : "" }.Where(s => s.Length > 0));

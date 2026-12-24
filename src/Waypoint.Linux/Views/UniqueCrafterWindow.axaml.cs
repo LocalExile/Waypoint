@@ -43,6 +43,7 @@ partial class UniqueCrafterWindow : FormWindow
     string? _corruptionId;
     /// <summary>What the list of modifiers was filled for: filling it again would scroll it back to the top.</summary>
     (CrafterLanguage? Display, CraftUnique? Unique, UniqueKind Kind, string Search, int Level)? _modsShown;
+    int _modsCount;
     bool _updating;
     readonly Dictionary<string, ToggleButton> _modeButtons = [];
 
@@ -238,7 +239,7 @@ partial class UniqueCrafterWindow : FormWindow
         if (!_updating) ShowMods();
     }
 
-    void ModSearchChanged(object? sender, TextChangedEventArgs e) => ShowMods();
+    void ModSearchChanged(object? sender, TextChangedEventArgs e) { if (_unique is not null) ShowMods(); }
 
     IReadOnlyList<(CraftMod Mod, string Text, string Detail)> CorruptionMods()
     {
@@ -277,21 +278,25 @@ partial class UniqueCrafterWindow : FormWindow
         {
             _modsShown = null;
             ModList.ItemsSource = null;
-            ModsHint.Text = _unique is null ? L.Text("Choose a unique first: its base decides which modifiers can be added.") : "";
+            ModsHint.Text = _unique is null ? L.Text("Choose a unique first: its base decides which modifiers can be added.")
+                : ModKind.Items.Count == 0 ? L.Text("This unique has no enchanting method and no corruption implicit to add.") : "";
             return;
         }
         string search = (ModSearch.Text ?? "").Trim();
-        var rows = KindRows(kind, search);
-        var shown = ((CrafterLanguage?)_display, (CraftUnique?)_unique, kind, search, _item.ItemLevel);
+        // Only a corruption implicit's row depends on the item level (it is dimmed above it): an enchanting method's does not.
+        var shown = ((CrafterLanguage?)_display, (CraftUnique?)_unique, kind, search, kind.Method is null ? _item.ItemLevel : 0);
         if (_modsShown is not { } last || !shown.Equals(last))
         {
             _modsShown = shown;
+            var rows = KindRows(kind, search);
+            _modsCount = rows.Count;
             ModList.ItemsSource = rows;
         }
-        ModsHint.Text = kind.Method is { } method ? (rows.Count == 0 ? L.Text("Nothing matches.") : CrafterLanguage.EnchantHint(rows.Count, _catalog!.EffectiveMax(method)))
+        int count = _modsCount;
+        ModsHint.Text = kind.Method is { } method ? (count == 0 ? L.Text("Nothing matches.") : CrafterLanguage.EnchantHint(count, _catalog!.EffectiveMax(method)))
             : _mode != "vaal" ? L.Text("Choose Vaal corruption above before picking a corruption implicit. Volatile Vaal Orb does not use a chosen corruption implicit.")
-            : rows.Count == 0 ? L.Text("Nothing matches.")
-            : L.Text("{0} corruption implicits shown. Choose one with +, double-click or Enter; choosing another replaces it.", rows.Count);
+            : count == 0 ? L.Text("Nothing matches.")
+            : L.Text("{0} corruption implicits shown. Choose one with +, double-click or Enter; choosing another replaces it.", count);
     }
 
     void AddModClicked(object? sender, RoutedEventArgs e)

@@ -398,6 +398,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_05bf5b37b1f4" xml:space="preserve">
     <value>Custom Stash Affinity Routes</value>
   </data>
+  <data name="Text_05c070cb9f6f" xml:space="preserve">
+    <value>This unique has no enchanting method and no corruption implicit to add.</value>
+  </data>
   <data name="Text_05d24ec2ceeb" xml:space="preserve">
     <value>The first twist rolls at the first percent, the second at the next only if the first came, and so on; the last percent repeats. 100,30,10,1: always one, 30% a second, 10% a third, 1% a fourth, 1% each after that.</value>
   </data>
