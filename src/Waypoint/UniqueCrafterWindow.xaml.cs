@@ -171,7 +171,7 @@ public partial class UniqueCrafterWindow : FormWindow
     void OpenUnique(CraftUnique unique, CraftedItem? saved)
     {
         _unique = unique;
-        EnchantSearch.Text = "";
+        ClearEnchantSearch();
         if (saved is null)
         {
             _mode = "none";
@@ -502,7 +502,7 @@ public partial class UniqueCrafterWindow : FormWindow
     void ShowEnchant()
     {
         if (EnchantList is null) return;
-        if (_display is null || _enchantMethod is null)
+        if (_unique is null || _display is null || _enchantMethod is null)
         {
             EnchantList.ItemsSource = null;
             EnchantHint.Text = "";
@@ -524,7 +524,18 @@ public partial class UniqueCrafterWindow : FormWindow
         ShowEnchant();
     }
 
-    void EnchantSearchChanged(object sender, TextChangedEventArgs e) => ShowEnchant();
+    void EnchantSearchChanged(object sender, TextChangedEventArgs e) { if (!_updating) ShowEnchant(); }
+
+    /// <summary>Empties the enchantment search without listing the outcomes of the unique being left or opened: the caller shows the item
+    /// next, which lists them once.</summary>
+    void ClearEnchantSearch()
+    {
+        bool was = _updating;
+        _updating = true;
+        EnchantSearch.Text = "";
+        _updating = was;
+        _enchantShown = null;
+    }
 
     void AddEnchantClicked(object sender, RoutedEventArgs e)
     {
@@ -1064,8 +1075,7 @@ public partial class UniqueCrafterWindow : FormWindow
         UniqueList.SelectedItem = null;
         _updating = false;
         _unique = null;
-        // After the unique is gone: clearing it first would list the old unique's outcomes once more.
-        EnchantSearch.Text = "";
+        ClearEnchantSearch();
         _mode = "none";
         _corruptionId = null;
         _item = new CraftedItem();

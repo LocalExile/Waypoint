@@ -511,6 +511,74 @@ public class CrafterCatalogTests
         Assert.Equal("explicit", mods[0].Section);
     }
 
+    // A second flask whose methods have an empty pool (99), a pool of one mod with a Max of 9 and a Max above its pool of five.
+    const string Odd = """
+        {"type":"base","id":"Metadata/Items/Flasks/Flask2","name":"Odd Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Ghost","pool":99,"max":3,"passives":true},{"name":"One","pool":5,"max":9,"passives":true},{"name":"Many","pool":7,"max":9,"passives":true}]}
+        """;
+
+    [Fact]
+    public void A_passives_method_has_no_room_without_a_pool_and_never_more_than_its_pool_holds()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + Odd);
+        var odd = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask2");
+        Assert.Equal(["One", "Many"], catalog.Enchantings(odd).Select(m => m.Name));
+        Assert.Equal(0, catalog.EffectiveMax(new CraftEnchanting("Ghost", 99, 3, true)));
+        Assert.Equal(1, catalog.EffectiveMax(catalog.Enchantings(odd)[0]));
+        Assert.Equal(5, catalog.EffectiveMax(catalog.Enchantings(odd)[1]));
+        var mods = new List<CraftedMod>();
+        catalog.AddEnchantment(mods, new CraftEnchanting("Ghost", 99, 3, true), Enchant("GrantedPassive", 6));
+        Assert.Empty(mods);
+        foreach (int value in new[] { 6, 7, 8 }) catalog.AddEnchantment(mods, catalog.Enchantings(odd)[0], Enchant("GrantedPassive", value));
+        Assert.Equal([("GrantedPassive", 8)], mods.Select(m => (m.Id, m.Values[0])));
+    }
+
+    [Fact]
+    public void A_passive_past_the_pool_is_dropped_by_renumbering_instead_of_keeping_an_id_that_collides()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var mods = Enumerable.Range(1, 6).Select(v => Enchant("GrantedPassive5", v)).ToList();
+        catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
+        Assert.Equal(["GrantedPassive", "GrantedPassive2", "GrantedPassive3", "GrantedPassive4", "GrantedPassive5"], mods.Select(m => m.Id));
+        Assert.Equal([1, 2, 3, 4, 5], mods.Select(m => m.Values[0]));
+    }
+
+    [Fact]
+    public void Quality_never_scales_a_stat_that_carries_a_passive_number()
+    {
+        var quality = new CraftQuality("Resist", "Resist", "", [], ["enchant"]);
+        foreach (string id in new[] { "mod_granted_passive_hash", "local_weapon_passive_tree_granted_passive_hash", "unique_jewel_grants_notable_hash_part_1", "unique_jewel_grants_notable_hash_part_2" })
+        {
+            var mod = new CraftMod("Hashed", "", 8, 1, 1, [], [], [new CraftStat(id, 1, 99), new CraftStat("fire_stat", 1, 50)]);
+            var item = new CraftedMod { Id = "Hashed", Section = "enchant", Values = [70, 10] };
+            Assert.Equal([70, 12], CrafterCatalog.Raised(item, mod, quality, 20).Values);
+        }
+    }
+
+    [Fact]
+    public void An_enchantment_the_new_base_starts_with_counts_against_the_max_of_the_kept_ones()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var kept = new List<CraftedMod> { Enchant("GrantedPassive", 6), Enchant("GrantedPassive2", 7), Enchant("GrantedPassive3", 8) };
+        // Fits alone (three of four), and with one the base starts with of another id (four of four) …
+        Assert.Equal(3, catalog.KeptEnchantments(flask, kept).Count);
+        Assert.Equal(3, catalog.KeptEnchantments(flask, kept, [Enchant("GrantedPassive4", 9)]).Count);
+        // … but not beside two (five of four); one it starts with that the item has too is not counted twice.
+        Assert.Empty(catalog.KeptEnchantments(flask, kept, [Enchant("GrantedPassive4", 9), Enchant("GrantedPassive5", 9)]));
+        Assert.Equal(3, catalog.KeptEnchantments(flask, kept, [Enchant("GrantedPassive", 6), Enchant("GrantedPassive4", 9)]).Count);
+    }
+
+    [Fact]
+    public void The_oils_of_a_passive_are_trimmed_and_blank_ones_are_skipped_and_a_names_padding_is_trimmed()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + """
+            {"type":"passive","value":31,"name":"  Padded  ","oils":["Clear","  ","","  Azure "],"stats":[]}
+            """);
+        Assert.Equal("Padded", catalog.Passives[31].Name);
+        Assert.Equal(["Clear", "Azure"], catalog.Passives[31].Oils);
+    }
+
     [Fact]
     public void Removing_or_moving_a_passive_leaves_no_gap_in_the_numbering()
     {
@@ -580,7 +648,9 @@ public class CrafterCatalogTests
         var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
         var oils = catalog.Enchantings(flask)[2];
         Assert.Equal(4, catalog.EffectiveMax(oils));
-        Assert.Equal(1, catalog.EffectiveMax(new CraftEnchanting("Empty", 99, 0)));
+        // A passives method with no pool has no room at all; a plain method always takes one.
+        Assert.Equal(0, catalog.EffectiveMax(new CraftEnchanting("Empty", 99, 4, true)));
+        Assert.Equal(1, catalog.EffectiveMax(new CraftEnchanting("Plain", 99, 0)));
         var six = Enumerable.Range(1, 6).Select(v => Enchant("GrantedPassive", v)).ToList();
         Assert.Empty(catalog.KeptEnchantments(flask, six));
     }

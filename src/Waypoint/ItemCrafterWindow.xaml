@@ -129,7 +129,7 @@
                                                 Tag="{Binding}" ToolTip="{l:Loc 'Add to the item'}" AutomationProperties.Name="{l:Loc 'Add to the item'}" VerticalAlignment="Center">
                                             <md:PackIcon Kind="Plus" Width="18" Height="18" />
                                         </Button>
-                                        <Border DockPanel.Dock="Left" Style="{StaticResource Crafter.Tag}" MinWidth="28" ToolTip="{Binding TierHint}">
+                                        <Border DockPanel.Dock="Left" Style="{StaticResource Crafter.Tag}" MinWidth="28" Visibility="{Binding TierVisibility}" ToolTip="{Binding TierHint}">
                                             <TextBlock Text="{Binding TierText}" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" TextWrapping="NoWrap" />
                                         </Border>
                                         <StackPanel>
