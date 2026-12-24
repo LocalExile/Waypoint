@@ -154,7 +154,7 @@
         <DockPanel>
           <icons:MaterialIcon x:Name="GemIcon" Kind="Diamond" Width="40" Height="40" Margin="0,0,12,0" VerticalAlignment="Center" Foreground="{DynamicResource Shell.Accent}" />
           <StackPanel VerticalAlignment="Center">
-            <TextBlock x:Name="GemTitle" Text="{l:Loc 'Choose a gem on the left'}" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock x:Name="GemTitle" TextWrapping="Wrap" Text="{l:Loc 'Choose a gem on the left'}" FontSize="18" FontWeight="SemiBold" />
             <TextBlock x:Name="GemSummary" Classes="secondary" />
           </StackPanel>
         </DockPanel>

@@ -9,15 +9,11 @@ static class GemCrafting
     public const int Quality = 20;
     public const int CorruptedQuality = 23;
 
-    /// <summary>The kinds the list filters by, in the order the filter shows them.</summary>
-    public static readonly (string Filter, string Kind)[] Filters =
-    [
-        ("all", ""), ("skill", "skill"), ("support", "support"), ("transfigured", "transfigured"), ("vaal", "vaal"),
-        ("awakened", "awakened"), ("exceptional", "exceptional"), ("trarthan", "trarthan"),
-    ];
-
     /// <summary>Whether the item is corrupted, however the state is cased in a saved file.</summary>
-    public static bool IsCorrupted(CraftedItem item) => item.States.Any(s => string.Equals(s, "corrupted", StringComparison.OrdinalIgnoreCase));
+    public static bool IsCorrupted(CraftedItem item) => HasState(item, "corrupted");
+
+    /// <summary>Whether the item has the state, however it is cased in a saved file.</summary>
+    public static bool HasState(CraftedItem item, string state) => item.States.Any(s => string.Equals(s, state, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>A Vaal gem is always corrupted: it cannot be made uncorrupted.</summary>
     public static bool AlwaysCorrupted(CraftGem gem) => gem.Kind == "vaal";
@@ -31,7 +27,7 @@ static class GemCrafting
     public static void Fit(CraftGem gem, CraftedItem item)
     {
         var crafted = item.Gem ??= new CraftedGem();
-        crafted.Level = Math.Clamp(crafted.Level, 1, Math.Max(1, gem.CorruptedLevel));
+        crafted.Level = Math.Clamp(crafted.Level, 1, Math.Max(Math.Max(1, gem.MaxLevel), gem.CorruptedLevel));
         item.Quality = Math.Clamp(item.Quality, 0, CorruptedQuality);
         if (MustBeCorrupted(gem, crafted.Level, item.Quality) && !IsCorrupted(item)) item.States.Add("corrupted");
         if (gem.Support) crafted.Imbued = null;
@@ -62,7 +58,7 @@ static class GemCrafting
         "vaal" => gem.Kind == "vaal",
         "awakened" => gem.Kind == "awakened",
         "exceptional" => gem.Kind == "exceptional",
-        "trarthan" => gem.Kind == "trarthan" || gem.Name.EndsWith(" of Trarthus", StringComparison.Ordinal),
+        "trarthan" => gem.Kind == "trarthan" || gem.Name.EndsWith(" of Trarthus", StringComparison.OrdinalIgnoreCase),
         _ => true,
     };
 }

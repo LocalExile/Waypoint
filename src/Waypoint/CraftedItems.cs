@@ -58,7 +58,7 @@ sealed class CraftedItem
         @base = Base,
         quality = Quality > 0 ? Quality : (int?)null,
         states = States.Count > 0 ? States : null,
-        gem = new { level = gem.Level, variant = gem.Variant, imbued = gem.Imbued },
+        gem = new { level = gem.Level, variant = gem.Variant, imbued = string.IsNullOrEmpty(gem.Imbued) ? null : gem.Imbued },
     }, SpecJson) : JsonSerializer.Serialize(new
     {
         @base = Base,

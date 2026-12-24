@@ -59,6 +59,33 @@ public class GemCraftingTests
     }
 
     [Fact]
+    public void A_corrupted_level_below_the_maximum_is_raised_to_it_and_a_repeated_id_and_variant_is_skipped()
+    {
+        var catalog = CrafterCatalog.Parse("""
+            {"type":"gem","id":"G1","variant":0,"name":"One","maxLevel":20,"corruptedLevel":5}
+            {"type":"gem","id":"G1","variant":0,"name":"One again","maxLevel":20,"corruptedLevel":21}
+            {"type":"gem","id":"G1","variant":-3,"name":"Negative","maxLevel":20,"corruptedLevel":21}
+            {"type":"gem","id":"  ","name":"Blank"}
+            {"type":"gem","id":"G2","variant":1,"name":"Two","maxLevel":20,"corruptedLevel":21}
+            """);
+        Assert.Equal(["One", "Two"], catalog.Gems.Select(g => g.Name));
+        Assert.Equal(20, catalog.Gems[0].CorruptedLevel);
+        var item = new CraftedItem { Gem = new CraftedGem { Level = 30 } };
+        GemCrafting.Fit(new CraftGem("G", 0, "G", "ordinary", false, "blue", 20, 5, [], false), item);
+        Assert.Equal(20, item.Gem!.Level);
+    }
+
+    [Fact]
+    public void A_blank_imbue_is_not_sent_and_the_trarthus_name_and_states_match_in_any_case()
+    {
+        var item = new CraftedItem { Base = "G", Gem = new CraftedGem { Level = 5, Imbued = "" } };
+        Assert.False(JsonDocument.Parse(item.Spec()).RootElement.GetProperty("gem").TryGetProperty("imbued", out _));
+        var trarthan = new CraftGem("G", 0, "Spark OF TRARTHUS", "ordinary", false, "blue", 20, 21, [], false);
+        Assert.True(GemCrafting.Matches(trarthan, "trarthan", "", "Spark"));
+        Assert.True(GemCrafting.HasState(new CraftedItem { States = ["Mirrored"] }, "mirrored"));
+    }
+
+    [Fact]
     public void Fit_corrupts_above_the_uncorrupted_limits_and_clamps()
     {
         var item = new CraftedItem { Quality = 40, Gem = new CraftedGem { Level = 99, Imbued = "Support" } };

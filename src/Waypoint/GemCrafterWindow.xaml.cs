@@ -239,7 +239,9 @@ public partial class GemCrafterWindow : FormWindow
 
     void ImbueDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ImbueList.SelectedItem is GemRow row && !ClickedButton.Is(e.OriginalSource)) AddImbue(row.Gem);
+        // Only on an item: a double-click on the empty area must not add the one selected before.
+        if (ImbueList.SelectedItem is GemRow row && !ClickedButton.Is(e.OriginalSource)
+            && e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(ImbueList, source) is ListBoxItem) AddImbue(row.Gem);
     }
 
     void ImbueKeyDown(object sender, KeyEventArgs e)
@@ -281,7 +283,7 @@ public partial class GemCrafterWindow : FormWindow
     void LevelChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_updating || _gem is null || _item.Gem is null) return;
-        _item.Gem.Level = (int)LevelSlider.Value;
+        _item.Gem.Level = (int)Math.Round(LevelSlider.Value);
         GemCrafting.Fit(_gem, _item);
         ShowItem();
     }
@@ -289,7 +291,7 @@ public partial class GemCrafterWindow : FormWindow
     void QualityChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_updating || _gem is null) return;
-        _item.Quality = (int)QualitySlider.Value;
+        _item.Quality = (int)Math.Round(QualitySlider.Value);
         GemCrafting.Fit(_gem, _item);
         ShowItem();
     }
@@ -324,8 +326,8 @@ public partial class GemCrafterWindow : FormWindow
     void MirroredClicked(object sender, RoutedEventArgs e)
     {
         if (_updating) return;
-        if (MirroredCheck.IsChecked == true) { if (!_item.States.Contains("mirrored")) _item.States.Add("mirrored"); }
-        else _item.States.Remove("mirrored");
+        if (MirroredCheck.IsChecked == true) { if (!GemCrafting.HasState(_item, "mirrored")) _item.States.Add("mirrored"); }
+        else _item.States.RemoveAll(s => string.Equals(s, "mirrored", StringComparison.OrdinalIgnoreCase));
         ShowItem();
     }
 
@@ -372,13 +374,14 @@ public partial class GemCrafterWindow : FormWindow
                 : L.Text("Quality above {0}% only exists on corrupted gems", GemCrafting.Quality);
             CorruptedCheck.IsChecked = GemCrafting.IsCorrupted(_item);
             CorruptedCheck.IsEnabled = has && _gem is not null && !GemCrafting.AlwaysCorrupted(_gem);
-            MirroredCheck.IsChecked = _item.States.Contains("mirrored");
+            MirroredCheck.IsChecked = GemCrafting.HasState(_item, "mirrored");
             MirroredCheck.IsEnabled = has;
             bool skill = _gem is { Support: false };
             ImbuedPanel.Visibility = skill ? Visibility.Visible : Visibility.Collapsed;
-            if (ImbuedGem() is { } support) ImbuedText.Text = L.Text("{0} (imbued)", support.Name);
+            var imbued = ImbuedGem();
+            if (imbued is { } support) ImbuedText.Text = L.Text("{0} (imbued)", support.Name);
             else ImbuedText.Text = L.Text("None: add one on the left under Imbued support");
-            RemoveImbueButton.Visibility = ImbuedGem() is null ? Visibility.Collapsed : Visibility.Visible;
+            RemoveImbueButton.Visibility = imbued is null ? Visibility.Collapsed : Visibility.Visible;
             LabelBox.Text = _item.Label;
         }
         finally { _updating = false; }
@@ -448,7 +451,7 @@ public partial class GemCrafterWindow : FormWindow
         if (ImbuedGem() is { } support) Line(L.Text("Imbued support: {0}", support.Name));
 
         var marks = new List<(string, Brush)>();
-        if (_item.States.Contains("mirrored")) marks.Add((L.Text("Mirrored"), Theme.Brush("Shell.Text")));
+        if (GemCrafting.HasState(_item, "mirrored")) marks.Add((L.Text("Mirrored"), Theme.Brush("Shell.Text")));
         if (GemCrafting.IsCorrupted(_item)) marks.Add((L.Text("Corrupted"), GameColour("red")));
         if (marks.Count > 0)
         {
@@ -536,7 +539,7 @@ public partial class GemCrafterWindow : FormWindow
         copy.Label = copy.Label.Length > 0 ? L.Text("{0} (copy)", copy.Label) : "";
         copy.Saved = DateTime.UtcNow;
         _saved.Add(copy);
-        Persist();
+        if (!Persist()) { _saved.Remove(copy); return; }
         ShowSaved();
     }
 
@@ -560,10 +563,11 @@ public partial class GemCrafterWindow : FormWindow
         string question = rows.Count == 1 ? L.Text("Delete {0} from the saved items?", rows[0].Name) : L.Text("Delete {0} saved items?", rows.Count);
         if (!Dialog.Ask(this, DialogKind.Warning, L.Text("Delete saved item"), question, L.Text("Delete"), cancelByDefault: true)) return;
         var keys = rows.Select(r => r.Item.Key).ToHashSet(StringComparer.Ordinal);
+        var before = _saved.ToList();
         _saved.RemoveAll(i => keys.Contains(i.Key));
         if (!Persist())
         {
-            _saved = CraftedItems.Load(CraftedItems.GemFile);
+            _saved = before;
             ShowSaved();
             return;
         }
@@ -577,9 +581,10 @@ public partial class GemCrafterWindow : FormWindow
         if (_gem is null) return;
         _item.Label = LabelBox.Text.Trim();
         _item.Saved = DateTime.UtcNow;
+        var before = _saved.ToList();
         int at = _saved.FindIndex(i => i.Key == _item.Key);
         if (at >= 0) _saved[at] = _item.Copy(); else _saved.Add(_item.Copy());
-        if (!Persist()) return;
+        if (!Persist()) { _saved = before; return; }
         ShowSaved();
         Status(L.Text("Saved {0}", _item.Label.Length > 0 ? _item.Label : _gem.Name));
     }

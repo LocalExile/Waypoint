@@ -282,10 +282,13 @@ sealed class CrafterCatalog
                     break;
                 case "gem":
                     // A gem row of the wrong shape is skipped: it must not stop the catalog every crafter reads.
-                    if (OptionalString(e, "id") is { } gemId && OptionalString(e, "name") is { } gemName)
-                        gems.Add(new CraftGem(gemId, OptionalInt(e, "variant") ?? 0, gemName, OptionalString(e, "kind") ?? "ordinary",
+                    // The first row of an (id, variant) stands; a negative variant is the plain one.
+                    if (OptionalString(e, "id") is { } gemId && OptionalString(e, "name") is { } gemName
+                        && !gems.Any(g => g.Id == gemId && g.Variant == Math.Max(0, OptionalInt(e, "variant") ?? 0)))
+                        gems.Add(new CraftGem(gemId, Math.Max(0, OptionalInt(e, "variant") ?? 0), gemName, OptionalString(e, "kind") ?? "ordinary",
                             Bool(e, "support", false), OptionalString(e, "colour") ?? "", Math.Max(1, OptionalInt(e, "maxLevel") ?? 1),
-                            Math.Max(1, OptionalInt(e, "corruptedLevel") ?? OptionalInt(e, "maxLevel") ?? 1),
+                            // A corrupted gem reaches at least the uncorrupted maximum.
+                            Math.Max(Math.Max(1, OptionalInt(e, "maxLevel") ?? 1), OptionalInt(e, "corruptedLevel") ?? 1),
                             e.TryGetProperty("requirements", out var gemRequirements) && gemRequirements.ValueKind == JsonValueKind.Array
                                 ? [.. gemRequirements.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Array)
                                     // A row with a bad element is empty: dropping the element would shift the later columns.

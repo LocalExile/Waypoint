@@ -144,13 +144,13 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <TextBlock x:Name="SavedEmpty" Style="{StaticResource Shell.Secondary}" TextAlignment="Center" VerticalAlignment="Center"
+                            <TextBlock x:Name="SavedEmpty" TextWrapping="Wrap" Style="{StaticResource Shell.Secondary}" TextAlignment="Center" VerticalAlignment="Center"
                                        HorizontalAlignment="Center" MaxWidth="240" IsHitTestVisible="False"
                                        Text="{l:Loc 'No saved gems yet. Make one and press Save.'}" />
                         </Grid>
                     </DockPanel>
 
-                    <TextBlock x:Name="Loading" Style="{StaticResource Shell.Secondary}" TextAlignment="Center" VerticalAlignment="Center"
+                    <TextBlock x:Name="Loading" TextWrapping="Wrap" Style="{StaticResource Shell.Secondary}" TextAlignment="Center" VerticalAlignment="Center"
                                HorizontalAlignment="Center" MaxWidth="260" Background="{DynamicResource Shell.Panel}" />
                 </Grid>
             </DockPanel>
@@ -162,7 +162,7 @@
                 <DockPanel>
                     <md:PackIcon x:Name="GemIcon" Kind="Diamond" Width="40" Height="40" Margin="0,0,12,0" VerticalAlignment="Center" Foreground="{DynamicResource Shell.Accent}" />
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="GemTitle" Text="{l:Loc 'Choose a gem on the left'}" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock x:Name="GemTitle" TextWrapping="Wrap" Text="{l:Loc 'Choose a gem on the left'}" FontSize="18" FontWeight="SemiBold" />
                         <TextBlock x:Name="GemSummary" Style="{StaticResource Shell.Secondary}" />
                     </StackPanel>
                 </DockPanel>
