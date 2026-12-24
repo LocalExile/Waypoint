@@ -110,7 +110,7 @@
                             </WrapPanel>
                         </DockPanel>
                         <TextBox x:Name="SavedSearch" DockPanel.Dock="Top" Margin="0,0,0,6" md:HintAssist.Hint="{l:Loc 'Search saved gems'}"
-                                 md:TextFieldAssist.HasLeadingIcon="True" md:TextFieldAssist.LeadingIcon="Magnify" TextChanged="SavedSearchChanged" />
+                                 md:TextFieldAssist.HasLeadingIcon="True" md:TextFieldAssist.LeadingIcon="Magnify" md:TextFieldAssist.HasClearButton="True" TextChanged="SavedSearchChanged" />
                         <Grid>
                             <ListBox x:Name="SavedList" HorizontalContentAlignment="Stretch" SelectionChanged="SavedChosen" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      SelectionMode="Extended" KeyDown="SavedListKeyDown">
@@ -198,7 +198,7 @@
                     <CheckBox x:Name="MirroredCheck" Content="{l:Loc 'Mirrored'}" Margin="0,0,16,4" Click="MirroredClicked" />
                 </WrapPanel>
 
-                <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'IMBUED SUPPORT'}" />
+                <TextBlock x:Name="ImbuedHeading" Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'IMBUED SUPPORT'}" />
                 <DockPanel x:Name="ImbuedPanel">
                     <Button x:Name="RemoveImbueButton" DockPanel.Dock="Right" Style="{StaticResource Shell.IconButton}" Width="28" Height="28" Click="RemoveImbueClicked"
                             ToolTip="{l:Loc 'Remove the imbued support'}" AutomationProperties.Name="{l:Loc 'Remove the imbued support'}" VerticalAlignment="Center">

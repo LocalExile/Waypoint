@@ -92,11 +92,17 @@ static class CraftedItems
     {
         string file = File(fileName);
         try { return System.IO.File.Exists(file) ? Sanitized(JsonSerializer.Deserialize<List<CraftedItem>>(System.IO.File.ReadAllText(file), Json)) : []; }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
+        catch (JsonException)
+        {
+            // A file that cannot be read is kept beside the new one, so the next save does not silently destroy it.
+            try { System.IO.File.Copy(file, file + ".bad", overwrite: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
     /// <summary>A hand-edited file may hold nulls: those entries go, and an item's null lists and texts become empty.</summary>
-    static List<CraftedItem> Sanitized(List<CraftedItem>? items)
+    internal static List<CraftedItem> Sanitized(List<CraftedItem>? items)
     {
         var kept = (items ?? []).OfType<CraftedItem>().ToList();
         foreach (var item in kept)

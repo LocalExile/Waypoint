@@ -50,6 +50,9 @@ static class GemCrafting
         return name.Contains(search, StringComparison.OrdinalIgnoreCase) || gem.Name.Contains(search, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Whether the gem is a Trarthan one: its kind says so, or its name does (an older Gateway names it only so).</summary>
+    public static bool IsTrarthan(CraftGem gem) => gem.Kind == "trarthan" || gem.Name.EndsWith(" of Trarthus", StringComparison.OrdinalIgnoreCase);
+
     static bool InFilter(CraftGem gem, string filter) => filter switch
     {
         "skill" => gem.Kind == "ordinary" && !gem.Support,
@@ -58,7 +61,7 @@ static class GemCrafting
         "vaal" => gem.Kind == "vaal",
         "awakened" => gem.Kind == "awakened",
         "exceptional" => gem.Kind == "exceptional",
-        "trarthan" => gem.Kind == "trarthan" || gem.Name.EndsWith(" of Trarthus", StringComparison.OrdinalIgnoreCase),
+        "trarthan" => IsTrarthan(gem),
         _ => true,
     };
 }

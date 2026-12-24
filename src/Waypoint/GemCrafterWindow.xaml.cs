@@ -60,14 +60,13 @@ public partial class GemCrafterWindow : FormWindow
     void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Dispatcher.BeginInvoke(() =>
     {
         ShowLanguage();
-        ShowGemKinds();
         ShowGems();
         ShowImbues();
         ShowItem();
         ShowSaved();
     });
 
-    void ThemeChanged() => Dispatcher.BeginInvoke(() => { ShowItem(); ShowSaved(); });
+    void ThemeChanged() => Dispatcher.BeginInvoke(() => { ShowGems(); ShowImbues(); ShowItem(); ShowSaved(); });
 
     void ShowLanguage() => ShowGemKinds();
 
@@ -163,6 +162,7 @@ public partial class GemCrafterWindow : FormWindow
 
     string KindLabel(CraftGem gem) => gem.Kind switch
     {
+        "ordinary" when GemCrafting.IsTrarthan(gem) => L.Text("Trarthan gem"),
         "ordinary" => gem.Support ? L.Text("Support gem") : L.Text("Skill gem"),
         "transfigured" => L.Text("Transfigured gem"),
         "vaal" => L.Text("Vaal gem"),
@@ -377,7 +377,7 @@ public partial class GemCrafterWindow : FormWindow
             MirroredCheck.IsChecked = GemCrafting.HasState(_item, "mirrored");
             MirroredCheck.IsEnabled = has;
             bool skill = _gem is { Support: false };
-            ImbuedPanel.Visibility = skill ? Visibility.Visible : Visibility.Collapsed;
+            ImbuedPanel.Visibility = ImbuedHeading.Visibility = skill ? Visibility.Visible : Visibility.Collapsed;
             var imbued = ImbuedGem();
             if (imbued is { } support) ImbuedText.Text = L.Text("{0} (imbued)", support.Name);
             else ImbuedText.Text = L.Text("None: add one on the left under Imbued support");
@@ -399,7 +399,7 @@ public partial class GemCrafterWindow : FormWindow
             "green" => Color.FromRgb(0x5F, 0xBF, 0x5F),
             "blue" => Color.FromRgb(0x5F, 0x8F, 0xE0),
             "white" => Color.FromRgb(0xD8, 0xD8, 0xD8),
-            _ => ((SolidColorBrush)Theme.Brush("Shell.Text")).Color,
+            _ => Theme.Brush("Shell.Text") is SolidColorBrush text ? text.Color : Colors.White,
         };
         var brush = new SolidColorBrush(ThemePalette.Ensure(color, [background], 4.5));
         brush.Freeze();
@@ -408,7 +408,7 @@ public partial class GemCrafterWindow : FormWindow
 
     static Brush Tint(Brush brush, byte alpha)
     {
-        var tint = new SolidColorBrush(((SolidColorBrush)brush).Color) { Opacity = alpha / 255d };
+        var tint = new SolidColorBrush(brush is SolidColorBrush solid ? solid.Color : Colors.Gray) { Opacity = alpha / 255d };
         tint.Freeze();
         return tint;
     }
@@ -521,6 +521,7 @@ public partial class GemCrafterWindow : FormWindow
         if (unsaved && !Dialog.Ask(this, DialogKind.Warning, L.Text("Reset the crafter"),
             L.Text("Start over with an empty gem? The changes to this one are not saved."), L.Text("Reset"), cancelByDefault: true)) return;
         GemSearch.Text = ImbueSearch.Text = SavedSearch.Text = "";
+        GemKind.SelectedIndex = 0;
         SavedList.UnselectAll();
         _gem = null;
         _item = new CraftedItem();

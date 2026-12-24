@@ -58,6 +58,30 @@ public class GemCraftingTests
         Assert.False(spec.TryGetProperty("gem", out _));
     }
 
+    [Theory]
+    [InlineData("skill", "ordinary", false, true)]
+    [InlineData("skill", "ordinary", true, false)]
+    [InlineData("support", "ordinary", true, true)]
+    [InlineData("transfigured", "transfigured", false, true)]
+    [InlineData("vaal", "vaal", false, true)]
+    [InlineData("awakened", "awakened", true, true)]
+    [InlineData("exceptional", "exceptional", true, true)]
+    [InlineData("trarthan", "trarthan", false, true)]
+    [InlineData("trarthan", "ordinary", false, false)]
+    [InlineData("all", "anything", false, true)]
+    public void The_list_filters_match_a_gem_by_kind(string filter, string kind, bool support, bool expected) =>
+        Assert.Equal(expected, GemCrafting.Matches(Gem(kind, support), filter, "", "Test"));
+
+    [Fact]
+    public void A_hand_edited_saved_file_loses_its_null_entries_and_texts()
+    {
+        var items = CraftedItems.Sanitized([null!, new CraftedItem { Base = null!, Label = null!, States = null!, Mods = null! }]);
+        var item = Assert.Single(items);
+        Assert.Equal(("", ""), (item.Base, item.Label));
+        Assert.Empty(item.States);
+        Assert.Empty(item.Mods);
+    }
+
     [Fact]
     public void A_corrupted_level_below_the_maximum_is_raised_to_it_and_a_repeated_id_and_variant_is_skipped()
     {

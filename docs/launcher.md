@@ -1783,9 +1783,14 @@ the same Waypoint Tools mod as the other crafters. A Gateway without `gem` lines
   to uncorrupt it, which brings the level and quality back to the limits; a Vaal gem stays corrupted.
 - **Mirrored** is a state the gem can carry.
 - **Imbued support** (left): a skill gem takes one support, which counts as a level 1 support linked only to that gem and
-  does nothing if it cannot support the skill. Supports that can be imbued are listed there; a support gem has none.
+  does nothing if it cannot support the skill. Supports that can be imbued are listed there; a support gem has none. A
+  Gateway whose catalog marks no support as imbuable says so there. A saved gem whose imbued support the Gateway no longer
+  lists as imbuable loses it when opened, and the status line says so.
 - **Save** keeps the gem in the saved gems file (`gem-crafted-items.json`, beside the unique crafter's file);
-  **Give item** and **Copy** send it as `/item_give` with a `gem` object (level, variant, imbued support).
+  **Give item** and **Copy** send it as `/item_give` with a `gem` object (level, variant, imbued support). The **Saved**
+  tab lists the saved gems with a search; a saved gem can be opened, duplicated and deleted. A saved-gems file that cannot be
+  read is kept as `gem-crafted-items.json.bad` before a new one is written. **Reset** starts over with an empty crafter and
+  asks first when the gem has unsaved changes.
 
 ### Tools: the Path of Building importer
 

@@ -185,7 +185,7 @@
           <CheckBox x:Name="MirroredCheck" Content="{l:Loc 'Mirrored'}" IsCheckedChanged="MirroredClicked" />
         </WrapPanel>
 
-        <TextBlock Classes="crafterHeading" Text="{l:Loc 'IMBUED SUPPORT'}" />
+        <TextBlock x:Name="ImbuedHeading" Classes="crafterHeading" Text="{l:Loc 'IMBUED SUPPORT'}" />
         <DockPanel x:Name="ImbuedPanel">
           <Button x:Name="RemoveImbueButton" DockPanel.Dock="Right" Classes="icon" Width="28" Height="28" Click="RemoveImbueClicked"
                   ToolTip.Tip="{l:Loc 'Remove the imbued support'}" AutomationProperties.Name="{l:Loc 'Remove the imbued support'}" VerticalAlignment="Center">
