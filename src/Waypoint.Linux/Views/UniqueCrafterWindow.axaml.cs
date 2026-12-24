@@ -288,7 +288,7 @@ partial class UniqueCrafterWindow : FormWindow
             _modsShown = shown;
             ModList.ItemsSource = rows;
         }
-        ModsHint.Text = kind.Method is { } method ? (rows.Count == 0 ? L.Text("Nothing matches.") : CrafterLanguage.EnchantHint(rows.Count, method))
+        ModsHint.Text = kind.Method is { } method ? (rows.Count == 0 ? L.Text("Nothing matches.") : CrafterLanguage.EnchantHint(rows.Count, _catalog!.EffectiveMax(method)))
             : _mode != "vaal" ? L.Text("Choose Vaal corruption above before picking a corruption implicit. Volatile Vaal Orb does not use a chosen corruption implicit.")
             : rows.Count == 0 ? L.Text("Nothing matches.")
             : L.Text("{0} corruption implicits shown. Choose one with +, double-click or Enter; choosing another replaces it.", rows.Count);
@@ -645,7 +645,11 @@ partial class UniqueCrafterWindow : FormWindow
         {
             var remove = IconButton(MaterialIconKind.Close, L.Text("Remove"), () =>
             {
-                if (m.Section == "enchant") _item.Mods.Remove(m);
+                if (m.Section == "enchant")
+                {
+                    _item.Mods.Remove(m);
+                    _catalog?.RenumberEnchantments(_item.Mods, _catalog.Enchantings(UniqueBase, _unique), _unique?.Mods.Count ?? 0);
+                }
                 else RemoveChosenCorruption();
                 ShowItem();
             });

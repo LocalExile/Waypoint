@@ -603,6 +603,32 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void Enchantment_lines_of_two_methods_or_past_a_methods_max_keep_one_method_and_its_max()
+    {
+        var catalog = Enchanted();
+        var read = ItemImport.Read("""
+            Rarity: MAGIC
+            Diamond Flask
+            Implicits: 0
+            {enchant}+90 to maximum Life
+            {enchant}+105 to maximum Life
+            """, catalog);
+        // Robust is of Instilling Orb, Virile of Enkindling Orb: the first line's method is kept, the other line is not read.
+        Assert.Equal([("IncreasedLife6", "enchant")], read.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Single(read.Unmatched);
+        // A passive item's other enchantment lines are not read beside its passives.
+        var beside = ItemImport.Read("""
+            Rarity: MAGIC
+            Diamond Flask
+            Implicits: 0
+            {enchant}Allocates Twin Terrors
+            {enchant}Allocates 999 (enchant)
+            """, catalog);
+        Assert.Equal([("GrantedPassive", "enchant")], beside.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Single(beside.Unmatched);
+    }
+
+    [Fact]
     public void A_unique_with_its_own_enchanting_methods_replaces_the_bases_and_one_with_none_has_none()
     {
         var catalog = Enchanted();
@@ -660,6 +686,22 @@ public class CrafterCatalogTests
         catalog.AddEnchantment(mods, enkindling, Enchant("IncreasedLife7", 1));
         Assert.Equal(["IncreasedLife6", "IncreasedLife7"], mods.Select(m => m.Id));
         Assert.Equal("explicit", mods[0].Section);
+    }
+
+    [Fact]
+    public void Removing_or_moving_a_passive_leaves_no_gap_in_the_numbering()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var oils = catalog.Enchantings(flask)[2];
+        var mods = new List<CraftedMod>();
+        foreach (int value in new[] { 6, 7, 8 }) catalog.AddEnchantment(mods, oils, Enchant("GrantedPassive", value));
+        mods.RemoveAt(0);
+        catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
+        Assert.Equal([("GrantedPassive", 7), ("GrantedPassive2", 8)], mods.Select(m => (m.Id, m.Values[0])));
+        (mods[0], mods[1]) = (mods[1], mods[0]);
+        catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
+        Assert.Equal([("GrantedPassive", 8), ("GrantedPassive2", 7)], mods.Select(m => (m.Id, m.Values[0])));
     }
 
     [Fact]

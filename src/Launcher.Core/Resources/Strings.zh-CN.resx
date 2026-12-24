@@ -365,6 +365,9 @@
   <data name="Text_0543defbc095" xml:space="preserve">
     <value>当前源码构建版本</value>
   </data>
+  <data name="Text_0558f49d893e" xml:space="preserve">
+    <value>物品不能有更多附魔</value>
+  </data>
   <data name="Text_056aedb91f2f" xml:space="preserve">
     <value>登录时开启</value>
   </data>
@@ -1388,9 +1391,6 @@
   <data name="Text_131dac929d6e" xml:space="preserve">
     <value>正在通过单个 SQLite 事务应用已确认的更改。凭据不会记录到日志中。</value>
   </data>
-  <data name="Text_133f94844291" xml:space="preserve">
-    <value>绯红</value>
-  </data>
   <data name="Text_1348e93e812c" xml:space="preserve">
     <value>某些模式关联无法可靠预览。请显示隐藏的定义以进行检查。</value>
   </data>
@@ -1406,11 +1406,11 @@
   <data name="Text_1379508dcb5b" xml:space="preserve">
     <value>开关谜题</value>
   </data>
-  <data name="Text_138115c1bfde" xml:space="preserve">
-    <value>瓦尔污染：在“添加词缀”中、类型为“已污染固定词缀”的列表里选一个已污染固定词缀；隐藏词缀保留。</value>
-  </data>
   <data name="Text_137c715de8b9" xml:space="preserve">
     <value>调整这些卖家中工匠（业余、熟练、专家、镜级）相对专职刷取者的数量。100 为默认（约每 10 人中 6 名工匠），200 为工匠翻倍，0 则只有刷取者。</value>
+  </data>
+  <data name="Text_138115c1bfde" xml:space="preserve">
+    <value>瓦尔污染：在“添加词缀”中、类型为“已污染固定词缀”的列表里选一个已污染固定词缀；隐藏词缀保留。</value>
   </data>
   <data name="Text_13aa2f3dfce2" xml:space="preserve">
     <value>恢复熔火冥狱赛季，包括武器和盾牌天赋树、赛季掉落、精晶、遗迹、泰坦熔炉的合成台和熔炉，以及可选的 LECE 原生熔炉界面插件。</value>
@@ -3538,9 +3538,6 @@
   <data name="Text_300f88d55953" xml:space="preserve">
     <value>仅适用于完全退出，包括托盘菜单中的“退出 Waypoint”。隐藏到托盘时服务会保持运行。如果游戏处于打开状态，你可以取消，或让一切保持运行。</value>
   </data>
-  <data name="Text_30152252234e" xml:space="preserve">
-    <value>金色</value>
-  </data>
   <data name="Text_3016539813b7" xml:space="preserve">
     <value>营地</value>
   </data>
@@ -3597,9 +3594,6 @@
   </data>
   <data name="Text_31341f705321" xml:space="preserve">
     <value>双魂石掉落几率：1/N</value>
-  </data>
-  <data name="Text_3140d22d8cb3" xml:space="preserve">
-    <value>天蓝</value>
   </data>
   <data name="Text_314b16a3d271" xml:space="preserve">
     <value>客户端消息</value>
@@ -4641,11 +4635,11 @@
   <data name="Text_406a373b9a40" xml:space="preserve">
     <value>无法在链接的 Client 文件夹中运行 LECE。请制作游戏客户端的本地副本，或在“设置”中关闭 LECE。</value>
   </data>
-  <data name="Text_4092b64d35c1" xml:space="preserve">
-    <value>请先选择一件传奇物品：其基础类型决定可以添加哪些词缀。</value>
-  </data>
   <data name="Text_408cd73d260b" xml:space="preserve">
     <value>每行填写名称、冒号以及用逗号分隔的属性（Stats.dat ID）和数值。每套随机获得一种共鸣，修改后同名共鸣的现有套装也会更新。</value>
+  </data>
+  <data name="Text_4092b64d35c1" xml:space="preserve">
+    <value>请先选择一件传奇物品：其基础类型决定可以添加哪些词缀。</value>
   </data>
   <data name="Text_40bb50da160c" xml:space="preserve">
     <value>下移</value>
@@ -6137,9 +6131,6 @@
   </data>
   <data name="Text_569ca49f4aaf" xml:space="preserve">
     <value>安装</value>
-  </data>
-  <data name="Text_56a317a45f18" xml:space="preserve">
-    <value>圣油</value>
   </data>
   <data name="Text_56bcf6a60f5b" xml:space="preserve">
     <value>对敌人施加异常状态</value>
@@ -8181,9 +8172,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_745d0c6d27f1" xml:space="preserve">
     <value>消灭守卫后，星界锁链旁出现的巨灵宝箱数量。地图属性 map_mirage_additional_chain_caches 会增加宝箱数量。</value>
-  </data>
-  <data name="Text_7464e26f3870" xml:space="preserve">
-    <value>乌贼墨</value>
   </data>
   <data name="Text_74783034b6e6" xml:space="preserve">
     <value>重置（在范围内随机）</value>
@@ -11302,9 +11290,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a0b30cecbd04" xml:space="preserve">
     <value>打开地图查看器</value>
   </data>
-  <data name="Text_a0b43df06f52" xml:space="preserve">
-    <value>银色</value>
-  </data>
   <data name="Text_a0c0082323d1" xml:space="preserve">
     <value>拉取请求（{0}）</value>
   </data>
@@ -11346,9 +11331,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a16e8affb48c" xml:space="preserve">
     <value>始终保留隐藏的传奇物品</value>
-  </data>
-  <data name="Text_a171eaefa2b7" xml:space="preserve">
-    <value>乳白</value>
   </data>
   <data name="Text_a180b3e8038e" xml:space="preserve">
     <value>请先在 LocalExile 中创建角色，然后点击“重新加载”。</value>
@@ -13922,9 +13904,6 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_c6cafc353a87" xml:space="preserve">
     <value>每条强化词缀在此范围内随机取值。</value>
-  </data>
-  <data name="Text_c6cfe6e4f129" xml:space="preserve">
-    <value>漆黑</value>
   </data>
   <data name="Text_c6d5a902b1fb" xml:space="preserve">
     <value>移除仓库</value>

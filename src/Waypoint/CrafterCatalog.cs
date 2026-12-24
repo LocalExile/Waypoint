@@ -475,7 +475,7 @@ sealed class CrafterCatalog
         first = Math.Clamp(first, 0, mods.Count);
         var inPool = pool.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
         var added = Mods.GetValueOrDefault(mod.Id);
-        int max = Math.Max(1, method.Passives ? Math.Min(method.Max, pool.Count) : method.Max);
+        int max = EffectiveMax(method);
         var own = mods.Skip(first).Where(m => m.Section == "enchant").ToList();
         var keep = own.Where(m => inPool.Contains(m.Id) && !SameKind(m, mod, method, added)).ToList();
         while (keep.Count >= max) keep.RemoveAt(0);
@@ -490,12 +490,33 @@ sealed class CrafterCatalog
         }
     }
 
+    /// <summary>How many enchantments an item can have by a method: its Max, for a passive method no more than the pool has mods.</summary>
+    public int EffectiveMax(CraftEnchanting method) =>
+        Math.Max(1, method.Passives ? Math.Min(method.Max, Pools.GetValueOrDefault(method.Pool, []).Count) : method.Max);
+
+    /// <summary>Renumbers a passive method's enchantments (from index <paramref name="first"/> on) so the i-th has the pool's i-th mod:
+    /// after one is removed or the order changes, there is no gap in the numbering.</summary>
+    public void RenumberEnchantments(List<CraftedMod> mods, IEnumerable<CraftEnchanting> methods, int first = 0)
+    {
+        first = Math.Clamp(first, 0, mods.Count);
+        foreach (var method in methods.Where(e => e.Passives))
+        {
+            var pool = Pools.GetValueOrDefault(method.Pool, []);
+            var ids = pool.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+            int i = 0;
+            foreach (var enchant in mods.Skip(first).Where(m => m.Section == "enchant" && ids.Contains(m.Id)))
+                if (i < pool.Count) enchant.Id = pool[i++].Id;
+        }
+    }
+
     /// <summary>Whether an enchantment is the same as the one being added: a passive of the same value, else the same group.</summary>
     bool SameKind(CraftedMod existing, CraftedMod added, CraftEnchanting method, CraftMod? addedMod)
     {
         if (method.Passives) return existing.Values.Count > 0 && added.Values.Count > 0 && existing.Values[0] == added.Values[0];
-        var group = Mods.GetValueOrDefault(existing.Id)?.Group;
-        return !string.IsNullOrEmpty(group) && addedMod is not null ? group == addedMod.Group : existing.Id == added.Id;
+        var current = Mods.GetValueOrDefault(existing.Id);
+        // A mod with no family and no stat has no group to share: it is the same only as itself.
+        bool grouped = current is { Families.Count: > 0 } or { Stats.Count: > 0 };
+        return grouped && addedMod is not null ? current!.Group == addedMod.Group : existing.Id == added.Id;
     }
 
     /// <summary>The enchantments of a base's methods (and of a unique's) an item keeps when it changes to them: those of a pool
@@ -507,7 +528,7 @@ sealed class CrafterCatalog
         foreach (var method in Enchantings(b, u))
         {
             var ids = Pools.GetValueOrDefault(method.Pool, []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
-            if (enchants.All(e => ids.Contains(e.Id)) && enchants.Count <= Math.Max(1, method.Max)) return enchants;
+            if (enchants.All(e => ids.Contains(e.Id)) && enchants.Count <= EffectiveMax(method)) return enchants;
         }
         return [];
     }

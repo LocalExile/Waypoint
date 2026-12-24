@@ -461,7 +461,7 @@ public partial class ItemCrafterWindow : FormWindow
         var rows = _display!.EnchantOutcomes(method, search)
             .Select(o => new ModRow(o.Mod, method.Pool, "enchant", "", "", o.Text, o.Detail, o.Opacity, method, o.Passive)).ToList();
         ModList.ItemsSource = rows;
-        ModHint.Text = rows.Count == 0 ? L.Text("Nothing matches.") : CrafterLanguage.EnchantHint(rows.Count, method);
+        ModHint.Text = rows.Count == 0 ? L.Text("Nothing matches.") : CrafterLanguage.EnchantHint(rows.Count, _catalog!.EffectiveMax(method));
     }
 
     void AddModClicked(object sender, RoutedEventArgs e)
@@ -768,11 +768,12 @@ public partial class ItemCrafterWindow : FormWindow
             if (at < 0 || at == to) return;
             _item.Mods.RemoveAt(at);
             _item.Mods.Insert(to, m);
+            catalog.RenumberEnchantments(_item.Mods, catalog.Enchantings(_base));
             ShowItem();
         }
         buttons.Children.Add(IconButton(PackIconKind.ChevronUp, L.Text("Move up"), () => Move(-1)));
         buttons.Children.Add(IconButton(PackIconKind.ChevronDown, L.Text("Move down"), () => Move(1)));
-        buttons.Children.Add(IconButton(PackIconKind.Close, L.Text("Remove"), () => { _item.Mods.Remove(m); ShowItem(); }));
+        buttons.Children.Add(IconButton(PackIconKind.Close, L.Text("Remove"), () => { _item.Mods.Remove(m); catalog.RenumberEnchantments(_item.Mods, catalog.Enchantings(_base)); ShowItem(); }));
 
         var kind = new Border { Style = (Style)FindResource("Crafter.Tag"), Child = new TextBlock { Text = KindOf(mod, m), FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap } };
         DockPanel.SetDock(kind, Dock.Left);
