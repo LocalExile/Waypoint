@@ -172,7 +172,7 @@ public partial class UniqueCrafterWindow : FormWindow
     void OpenUnique(CraftUnique unique, CraftedItem? saved)
     {
         _unique = unique;
-        ModSearch.Text = "";
+        ClearModSearch();
         if (saved is null)
         {
             _mode = "none";
@@ -234,7 +234,18 @@ public partial class UniqueCrafterWindow : FormWindow
         if (!_updating) ShowMods();
     }
 
-    void ModSearchChanged(object sender, TextChangedEventArgs e) { if (_unique is not null) ShowMods(); }
+    void ModSearchChanged(object sender, TextChangedEventArgs e) { if (!_updating && _unique is not null) ShowMods(); }
+
+    /// <summary>Empties the search without listing rows: the caller shows the item next, which lists them once with the new unique's
+    /// kinds (listing them now would mix the new unique with the old kind and item level).</summary>
+    void ClearModSearch()
+    {
+        bool was = _updating;
+        _updating = true;
+        ModSearch.Text = "";
+        _updating = was;
+        _modsShown = null;
+    }
 
     IReadOnlyList<(CraftMod Mod, string Text, string Detail)> CorruptionMods()
     {
@@ -283,8 +294,8 @@ public partial class UniqueCrafterWindow : FormWindow
         var shown = ((CrafterLanguage?)_display, (CraftUnique?)_unique, kind, search, kind.Method is null ? _item.ItemLevel : 0);
         if (_modsShown is not { } last || !shown.Equals(last))
         {
-            _modsShown = shown;
             var rows = KindRows(kind, search);
+            _modsShown = shown;
             _modsCount = rows.Count;
             ModList.ItemsSource = rows;
         }
@@ -1065,8 +1076,10 @@ public partial class UniqueCrafterWindow : FormWindow
         UniqueList.SelectedItem = null;
         _updating = false;
         _unique = null;
-        // After the unique is gone: clearing it first would list the old unique's rows once more.
-        ModSearch.Text = "";
+        // After the unique is gone: clearing it first would list the old unique's rows once more. Rows of the page that is
+        // not shown are dropped too, so they are not there when it is next opened.
+        ClearModSearch();
+        ModList.ItemsSource = null;
         _mode = "none";
         _corruptionId = null;
         _item = new CraftedItem();

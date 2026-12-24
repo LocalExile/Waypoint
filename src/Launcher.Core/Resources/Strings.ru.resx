@@ -4329,6 +4329,9 @@
   <data name="Text_3c04f76896c5" xml:space="preserve">
     <value>Моды: {0}</value>
   </data>
+  <data name="Text_3c18433328a4" xml:space="preserve">
+    <value>У предмета могут быть зачарования только одного способа</value>
+  </data>
   <data name="Text_3c1e7be1b5a0" xml:space="preserve">
     <value>Пароль (не менее 4 символов; Waypoint его не сохраняет)</value>
   </data>
@@ -10557,9 +10560,6 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9814c443a469" xml:space="preserve">
     <value>При выходе Waypoint сначала остановит службы этой рабочей копии. Если игра открыта, можно отменить выход или оставить всё работающим.</value>
   </data>
-  <data name="Text_98193821d64c" xml:space="preserve">
-    <value>Способ зачарования</value>
-  </data>
   <data name="Text_98210ede903e" xml:space="preserve">
     <value>Установите Node.js (руководство по настройке LocalExile использует Node 24) и нажмите «Проверить снова»: Waypoint заново читает PATH, так что перезапуск не нужен.</value>
   </data>
@@ -11758,9 +11758,6 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a8871e029144" xml:space="preserve">
     <value>У каждого украшения свой источник. Вещи Сируса даёт Сирус, вещи лиги — события этой лиги, остальные зависят от окружения карты. Узнать источник можно через /cosmetics where &lt;name&gt;. Шанс за убийство равен 1/X, при 0 предмет не выпадает.</value>
   </data>
-  <data name="Text_a88a044b4d1f" xml:space="preserve">
-    <value>ЗАЧАРОВАНИЕ</value>
-  </data>
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>Строки с этим текстом (без учёта регистра)</value>
   </data>
@@ -12377,6 +12374,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_b2366092d10e" xml:space="preserve">
     <value>Клиенты игры этой папки LocalExile: какая версия используется и как перейти на другую</value>
+  </data>
+  <data name="Text_b23737568522" xml:space="preserve">
+    <value>В этом Gateway нет пассивного умения {0}</value>
   </data>
   <data name="Text_b239a87356cd" xml:space="preserve">
     <value>Репозиториев с HEAD LocalExile: {0}. Выберите один ниже или укажите другую папку.</value>
@@ -14657,6 +14657,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_d3f1ddb5e543" xml:space="preserve">
     <value>Входит в шанс двух узлов. Например, 0,15 и 0,001 дают 14,9% на два узла и 0,1% на три.</value>
+  </data>
+  <data name="Text_d404cfc9b600" xml:space="preserve">
+    <value>У предмета уже есть это зачарование</value>
   </data>
   <data name="Text_d40afb35e5e4" xml:space="preserve">
     <value>Входит в собственный набор этой лиги. Перед отключением будет запрошено подтверждение.</value>

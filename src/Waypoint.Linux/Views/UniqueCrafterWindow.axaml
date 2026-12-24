@@ -107,9 +107,9 @@
 
           <!-- Modifiers to add: one kind at a time (an enchanting method, or the corruption implicits), searched, one list. -->
           <DockPanel x:Name="ModsView" IsVisible="False">
-            <ComboBox x:Name="ModKind" DockPanel.Dock="Top" Margin="0,0,0,6" HorizontalAlignment="Stretch" SelectionChanged="ModKindChanged"
+            <ComboBox x:Name="ModKind" DockPanel.Dock="Top" Margin="0,0,0,6" HorizontalAlignment="Stretch" SelectionChanged="ModKindChanged" AutomationProperties.Name="{l:Loc 'Kind'}"
                       PlaceholderText="{l:Loc 'Kind'}" />
-            <TextBox x:Name="ModSearch" DockPanel.Dock="Top" Margin="0,0,0,6" PlaceholderText="{l:Loc 'Search modifiers'}" TextChanged="ModSearchChanged">
+            <TextBox x:Name="ModSearch" Classes="clearButton" DockPanel.Dock="Top" Margin="0,0,0,6" PlaceholderText="{l:Loc 'Search modifiers'}" TextChanged="ModSearchChanged">
               <TextBox.InnerLeftContent><icons:MaterialIcon Kind="Magnify" Width="18" Height="18" Margin="8,0,0,0" /></TextBox.InnerLeftContent>
             </TextBox>
             <TextBlock x:Name="ModsHint" DockPanel.Dock="Top" Classes="secondary" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,4" />
