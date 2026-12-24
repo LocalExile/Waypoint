@@ -1694,8 +1694,9 @@ write and gives it to the character in game.
   line that is left out says why in the import list: a repeat of an enchantment the item already has, one past the method's Max or
   the pool, a passive the Gateway does not have, a line of another method (an item has the enchantments of one method), or a line
   no modifier words. A catalyst's quality is read as the item's quality type (PoB's Catalyst and CatalystQuality; the first Catalyst
-  line stands, a later one is skipped; the game's "Quality (…): +20%" replaces an earlier plain Quality line), and a game copy's
-  raised values are matched back to their rolls. Uniques are refused: the
+  line stands, a later one is skipped; the game's "Quality (…): +20%" replaces an earlier plain Quality line), and the
+  raised values of a plain game copy (Ctrl+C, with no headers and no ranges) are matched back to their rolls: the detailed copy
+  (Ctrl+Alt+C) shows the rolls themselves, which are not raised again. Uniques are refused: the
   crafter makes normal, magic and rare items. `ItemImport.cs`, `ItemImportWindow`.
 - **Give item** gives the item to the character in game, into the main inventory, through the Waypoint Tools mod
   (LocalExile-Mods' `waypoint-tools`, `WaypointToolsMod.cs`), the same on a source copy and a release; it needs no other
