@@ -178,6 +178,7 @@ partial class UniqueCrafterWindow : FormWindow
     void OpenUnique(CraftUnique unique, CraftedItem? saved)
     {
         _unique = unique;
+        ModSearch.Text = "";
         if (saved is null)
         {
             _mode = "none";
@@ -273,7 +274,8 @@ partial class UniqueCrafterWindow : FormWindow
     /// since filling it again would scroll it back to the top. The hint is always up to date.</summary>
     void ShowMods()
     {
-        if (ModList is null) return;
+        // Nothing to fill while another page is shown; choosing this page fills it (PageChanged).
+        if (ModList is null || !ModsView.IsVisible) return;
         if (_catalog is null || _display is null || _unique is null || ModKind.SelectedItem is not UniqueKind kind)
         {
             _modsShown = null;
@@ -783,9 +785,11 @@ partial class UniqueCrafterWindow : FormWindow
             sliders.Children.Add(picker);
         }
         // A passive enchantment has no slider and no tier: its stat lines, in secondary text, are all it shows.
-        if (_catalog is not null && _catalog.PassiveOf(_catalog.Enchantings(UniqueBase, _unique), m) is { } enchantPassive)
+        // (A passive the catalog does not know shows its line only: a slider of its value would change nothing.)
+        var enchantPassive = _catalog?.PassiveOf(_catalog.Enchantings(UniqueBase, _unique), m);
+        if (enchantPassive is not null || _catalog?.IsPassiveEnchant(_catalog.Enchantings(UniqueBase, _unique), m) == true)
         {
-            foreach (string line in _display!.PassiveLines(enchantPassive))
+            foreach (string line in enchantPassive is null ? [] : _display!.PassiveLines(enchantPassive))
                 sliders.Children.Add(new TextBlock { Text = line, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 6, 0), Foreground = AppTheme.Brush("Shell.TextSecondary") });
             return card;
         }
@@ -1058,12 +1062,14 @@ partial class UniqueCrafterWindow : FormWindow
         bool unsaved = _unique is not null && (saved is null || saved.Spec() != _item.Spec() || saved.Label != _item.Label);
         if (unsaved && !Dialog.Ask(this, DialogKind.Warning, L.Text("Reset the crafter"),
             L.Text("Start over with an empty item? The changes to this one are not saved."), L.Text("Reset"), cancelByDefault: true)) return;
-        UniqueSearch.Text = ModSearch.Text = SavedSearch.Text = "";
+        UniqueSearch.Text = SavedSearch.Text = "";
         SavedList.UnselectAll();
         _updating = true;
         UniqueList.SelectedItem = null;
         _updating = false;
         _unique = null;
+        // After the unique is gone: clearing it first would list the old unique's rows once more.
+        ModSearch.Text = "";
         _mode = "none";
         _corruptionId = null;
         _item = new CraftedItem();

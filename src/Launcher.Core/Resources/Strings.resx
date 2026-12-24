@@ -10641,6 +10641,9 @@ Dependencies: {3}
   <data name="Text_9814c443a469" xml:space="preserve">
     <value>Exit stops this checkout’s services before closing Waypoint. If the game is open, you can cancel or leave everything running.</value>
   </data>
+  <data name="Text_98193821d64c" xml:space="preserve">
+    <value>Enchantment method</value>
+  </data>
   <data name="Text_98210ede903e" xml:space="preserve">
     <value>Install Node.js (the LocalExile setup guide uses Node 24), then Check again: Waypoint reads the PATH again, so it need not restart.</value>
   </data>
@@ -11847,6 +11850,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a8871e029144" xml:space="preserve">
     <value>Each cosmetic drops from one source that fits it: Sirus's from Sirus, a league's from its content, the rest from a map tileset. /cosmetics where &lt;name&gt; tells you where. Chances are 1 in X per kill; 0: never.</value>
+  </data>
+  <data name="Text_a88a044b4d1f" xml:space="preserve">
+    <value>ENCHANTMENT</value>
   </data>
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>Lines containing this text (case ignored)</value>

@@ -317,20 +317,15 @@ static class ItemImport
         Func<CraftMod, int[], int[]>? Raise(string section)
         {
             if (!plain || quality is null || item.Quality == 0) return null;
-            return (mod, values) =>
-            {
-                if (mod.Unscalable) return values;
-                // An unscalable mod is never raised: no copy is made for it. Raised returns its argument when nothing is raised.
-                var asRolled = new CraftedMod { Id = mod.Id, Section = section, Values = [.. values] };
-                var raised = CrafterCatalog.Raised(asRolled, mod, quality, item.Quality);
-                return ReferenceEquals(raised, asRolled) ? values : [.. raised.Values];
-            };
+            // Called for every value tried in Solve: a mod the quality does not raise costs nothing, and one it does gets one array.
+            return (mod, values) => CrafterCatalog.Raises(section, mod, quality) ? CrafterCatalog.RaisedValues(values, mod, item.Quality) : values;
         }
 
         // A passive's enchantment: "Allocates" and the passive's name. The base's passives method's pool mod takes the n-th such
         // line, with the passive's value; no more than the method's Max, and a passive once. A base without such a method takes none.
         var imported = new List<CraftedMod>();
-        var passiveMethod = (b.Enchanting ?? []).FirstOrDefault(e => e.Passives);
+        // The first passives method that has a pool (a base has one in practice; one with an empty pool is not offered anywhere).
+        var passiveMethod = catalog.Enchantings(b).FirstOrDefault(e => e.Passives);
         if (passiveMethod is not null)
         {
             var passivePool = catalog.Pools.GetValueOrDefault(passiveMethod.Pool, []);
@@ -340,7 +335,9 @@ static class ItemImport
             {
                 if (n >= limit) break;
                 if (Allocates.Match(line.Text.Trim()) is not { Success: true } allocates) continue;
-                if (catalog.Passives.Values.FirstOrDefault(p => string.Equals(p.Name, allocates.Groups[1].Value.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } passive) continue;
+                string passiveName = allocates.Groups[1].Value.Trim();
+                if (passiveName.Length == 0) continue;
+                if (catalog.Passives.Values.FirstOrDefault(p => string.Equals(p.Name, passiveName, StringComparison.OrdinalIgnoreCase)) is not { } passive) continue;
                 if (!taken.Add(passive.Value)) continue;
                 var pooled = passivePool[n++];
                 imported.Add(new CraftedMod { Id = pooled.Id, Section = "enchant", Values = [passive.Value] });
@@ -376,7 +373,7 @@ static class ItemImport
         if (imported.Count == 0)
         {
             int most = 0;
-            foreach (var method in (b.Enchanting ?? []).Where(e => !e.Passives))
+            foreach (var method in catalog.Enchantings(b).Where(e => !e.Passives))
             {
                 var trialPool = catalog.Pools.GetValueOrDefault(method.Pool, []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
                 var trial = new List<CraftedMod>();
