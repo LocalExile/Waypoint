@@ -512,6 +512,22 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void Removing_or_moving_a_passive_leaves_no_gap_in_the_numbering()
+    {
+        var catalog = Enchanted();
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        var oils = catalog.Enchantings(flask)[2];
+        var mods = new List<CraftedMod>();
+        foreach (int value in new[] { 6, 7, 8 }) catalog.AddEnchantment(mods, oils, Enchant("GrantedPassive", value));
+        mods.RemoveAt(0);
+        catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
+        Assert.Equal([("GrantedPassive", 7), ("GrantedPassive2", 8)], mods.Select(m => (m.Id, m.Values[0])));
+        (mods[0], mods[1]) = (mods[1], mods[0]);
+        catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
+        Assert.Equal([("GrantedPassive", 8), ("GrantedPassive2", 7)], mods.Select(m => (m.Id, m.Values[0])));
+    }
+
+    [Fact]
     public void A_passive_is_not_doubled_and_at_most_four_are_kept_renumbered_with_the_oldest_gone()
     {
         var catalog = Enchanted();

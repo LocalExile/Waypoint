@@ -1367,9 +1367,6 @@
   <data name="Text_131dac929d6e" xml:space="preserve">
     <value>正在通过单个 SQLite 事务应用已确认的更改。凭据不会记录到日志中。</value>
   </data>
-  <data name="Text_133f94844291" xml:space="preserve">
-    <value>绯红</value>
-  </data>
   <data name="Text_1348e93e812c" xml:space="preserve">
     <value>某些模式关联无法可靠预览。请显示隐藏的定义以进行检查。</value>
   </data>
@@ -3505,9 +3502,6 @@
   <data name="Text_300f88d55953" xml:space="preserve">
     <value>仅适用于完全退出，包括托盘菜单中的“退出 Waypoint”。隐藏到托盘时服务会保持运行。如果游戏处于打开状态，你可以取消，或让一切保持运行。</value>
   </data>
-  <data name="Text_30152252234e" xml:space="preserve">
-    <value>金色</value>
-  </data>
   <data name="Text_3016539813b7" xml:space="preserve">
     <value>营地</value>
   </data>
@@ -3564,9 +3558,6 @@
   </data>
   <data name="Text_31341f705321" xml:space="preserve">
     <value>双魂石掉落几率：1/N</value>
-  </data>
-  <data name="Text_3140d22d8cb3" xml:space="preserve">
-    <value>天蓝</value>
   </data>
   <data name="Text_314b16a3d271" xml:space="preserve">
     <value>客户端消息</value>
@@ -6084,9 +6075,6 @@
   <data name="Text_569ca49f4aaf" xml:space="preserve">
     <value>安装</value>
   </data>
-  <data name="Text_56a317a45f18" xml:space="preserve">
-    <value>圣油</value>
-  </data>
   <data name="Text_56bcf6a60f5b" xml:space="preserve">
     <value>对敌人施加异常状态</value>
   </data>
@@ -8112,9 +8100,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_745d0c6d27f1" xml:space="preserve">
     <value>消灭守卫后，星界锁链旁出现的巨灵宝箱数量。地图属性 map_mirage_additional_chain_caches 会增加宝箱数量。</value>
-  </data>
-  <data name="Text_7464e26f3870" xml:space="preserve">
-    <value>乌贼墨</value>
   </data>
   <data name="Text_74783034b6e6" xml:space="preserve">
     <value>重置（在范围内随机）</value>
@@ -11221,9 +11206,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a0b30cecbd04" xml:space="preserve">
     <value>打开地图查看器</value>
   </data>
-  <data name="Text_a0b43df06f52" xml:space="preserve">
-    <value>银色</value>
-  </data>
   <data name="Text_a0c0082323d1" xml:space="preserve">
     <value>拉取请求（{0}）</value>
   </data>
@@ -11265,9 +11247,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a16e8affb48c" xml:space="preserve">
     <value>始终保留隐藏的传奇物品</value>
-  </data>
-  <data name="Text_a171eaefa2b7" xml:space="preserve">
-    <value>乳白</value>
   </data>
   <data name="Text_a180b3e8038e" xml:space="preserve">
     <value>请先在 LocalExile 中创建角色，然后点击“重新加载”。</value>
@@ -13829,9 +13808,6 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_c6cafc353a87" xml:space="preserve">
     <value>每条强化词缀在此范围内随机取值。</value>
-  </data>
-  <data name="Text_c6cfe6e4f129" xml:space="preserve">
-    <value>漆黑</value>
   </data>
   <data name="Text_c6d5a902b1fb" xml:space="preserve">
     <value>移除仓库</value>

@@ -483,7 +483,8 @@ partial class UniqueCrafterWindow : FormWindow
             // The names are translated, so a change of language rebuilds the list although the methods are the same.
             if (_enchantMethodNames is null || !_enchantMethodNames.SequenceEqual(methodNames) || !EnchantMethodBox.Items.OfType<CraftEnchanting>().SequenceEqual(methods))
             {
-                EnchantMethodBox.ItemsSource = methods;
+                // A copy: the same list object would not make the box read the translated names again.
+                EnchantMethodBox.ItemsSource = methods.ToList();
                 _enchantMethodNames = methodNames;
             }
             EnchantMethodBox.IsVisible = methods.Count > 1;
@@ -519,7 +520,7 @@ partial class UniqueCrafterWindow : FormWindow
         _enchantShown = (_display, _enchantMethod, search);
         var rows = _display.EnchantOutcomes(_enchantMethod, search);
         EnchantList.ItemsSource = rows;
-        EnchantHint.Text = rows.Count == 0 ? L.Text("Nothing matches.") : CrafterLanguage.EnchantHint(rows.Count, _enchantMethod);
+        EnchantHint.Text = rows.Count == 0 ? L.Text("Nothing matches.") : CrafterLanguage.EnchantHint(rows.Count, _catalog!.EffectiveMax(_enchantMethod));
     }
 
     void EnchantMethodChanged(object? sender, SelectionChangedEventArgs e)
@@ -649,7 +650,11 @@ partial class UniqueCrafterWindow : FormWindow
         {
             var remove = IconButton(MaterialIconKind.Close, L.Text("Remove"), () =>
             {
-                if (m.Section == "enchant") _item.Mods.Remove(m);
+                if (m.Section == "enchant")
+                {
+                    _item.Mods.Remove(m);
+                    _catalog?.RenumberEnchantments(_item.Mods, _catalog.Enchantings(UniqueBase, _unique), _unique?.Mods.Count ?? 0);
+                }
                 else RemoveChosenCorruption();
                 ShowItem();
             });
