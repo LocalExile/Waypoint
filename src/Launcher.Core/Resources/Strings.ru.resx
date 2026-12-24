@@ -16782,6 +16782,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_f04798d81ed9" xml:space="preserve">
     <value>Эффект призраков</value>
   </data>
+  <data name="Text_f05bfe8033dd" xml:space="preserve">
+    <value>Закреплено</value>
+  </data>
   <data name="Text_f0676e23d7fe" xml:space="preserve">
     <value>Укажите off для отключения, character для ауры или эффекта из ячейки эффекта персонажа либо ключ или название ауры (например, crucible). Список в игре — /aura list.</value>
   </data>

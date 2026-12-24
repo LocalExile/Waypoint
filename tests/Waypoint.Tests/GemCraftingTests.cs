@@ -51,6 +51,31 @@ public class GemCraftingTests
     }
 
     [Fact]
+    public void A_gem_spec_carries_its_variant_and_imbue_and_leaves_out_a_zero_quality_and_no_states()
+    {
+        var item = new CraftedItem { Base = "B", Quality = 0, Gem = new CraftedGem { Level = 5, Variant = 2, Imbued = "Support" } };
+        var spec = JsonDocument.Parse(item.Spec()).RootElement;
+        var gem = spec.GetProperty("gem");
+        Assert.Equal((5, 2, "Support"), (gem.GetProperty("level").GetInt32(), gem.GetProperty("variant").GetInt32(), gem.GetProperty("imbued").GetString()));
+        Assert.False(spec.TryGetProperty("quality", out _));
+        Assert.False(spec.TryGetProperty("states", out _));
+    }
+
+    [Fact]
+    public void Fit_keeps_a_vaal_gem_corrupted_without_doubling_the_state_and_makes_a_missing_gem()
+    {
+        var vaal = new CraftedItem { Quality = 10, States = ["corrupted"], Gem = new CraftedGem { Level = 3 } };
+        GemCrafting.Fit(Gem("vaal"), vaal);
+        Assert.Single(vaal.States);
+        var none = new CraftedItem { Quality = 10 };
+        GemCrafting.Fit(Gem("vaal"), none);
+        Assert.NotNull(none.Gem);
+        Assert.Contains("corrupted", none.States);
+        GemCrafting.Uncorrupt(Gem("vaal"), none);
+        Assert.Contains("corrupted", none.States);
+    }
+
+    [Fact]
     public void A_normal_item_spec_has_no_gem_field()
     {
         var spec = JsonDocument.Parse(new CraftedItem { Unique = "Test Unique", Base = "B", Rarity = "unique" }.Spec()).RootElement;

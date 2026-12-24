@@ -16782,6 +16782,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f04798d81ed9" xml:space="preserve">
     <value>幽魂使用的特效</value>
   </data>
+  <data name="Text_f05bfe8033dd" xml:space="preserve">
+    <value>已镶嵌</value>
+  </data>
   <data name="Text_f0676e23d7fe" xml:space="preserve">
     <value>输入 off 关闭，输入 character 跟随角色特效栏中的全身光环或角色特效，也可输入光环键名或名称（如 crucible），在游戏中用 /aura list 查看。</value>
   </data>
