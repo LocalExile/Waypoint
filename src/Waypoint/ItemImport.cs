@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -111,6 +112,7 @@ static class ItemImport
         int? qualityLine = null;
         // The line of the Catalyst, whose note shows the quality a later CatalystQuality line sets.
         int? catalystLine = null;
+        int? catalystQualityLine = null;
         var qualities = catalog.QualitiesOf(b);
 
         // A line the crafter takes as it is: a state, the item level, quality, sockets, PoB's modifier Ids.
@@ -168,7 +170,7 @@ static class ItemImport
                         quality = catalyst;
                         item.QualityType = catalyst.Id;
                         // PoB takes 20 for a catalyst without a CatalystQuality line, which it writes after this one (or before it).
-                        // A game copy's own quality line (or a second Catalyst line) stands: the catalyst only gives it a type.
+                        // A game copy's own quality line stands: the catalyst only gives it a type.
                         catalystLine = i;
                         if (catalystQuality is null) catalystQuality = item.Quality = earlyCatalystQuality?.Value ?? 20;
                         // A plain Quality line before it is replaced by the catalyst's.
@@ -188,6 +190,9 @@ static class ItemImport
                     }
                     else
                     {
+                        // A second CatalystQuality line replaces the first: the first no longer gives the quality.
+                        if (catalystQualityLine is { } superseded) Note(superseded, ImportStatus.Skipped);
+                        catalystQualityLine = i;
                         catalystQuality = item.Quality = Math.Clamp(Int(value), 0, 30);
                         Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
                         if (catalystLine is { } catalyst) Note(catalyst, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
@@ -391,7 +396,8 @@ static class ItemImport
             : mod.Generation is 1 or 2 ? 5 : 6) + Hint(mod, line), Raise("explicit"));
         // The other enchantment lines are matched among the pools of one of the base's methods that is not passives (never as an
         // explicit or an implicit), and not beside passives: an item has the enchantments of one method. Of several such methods
-        // the one that words most lines is taken, the first on a tie, and no more are kept than its Max.
+        // the one that words most lines (counting each kind once) is taken, then the fewest values outside the ranges, then the
+        // nearest values, the first on a tie; and no more are kept than its Max.
         CraftEnchanting? chosen = null;
         var otherMethods = catalog.Enchantings(b).Where(e => !e.Passives).ToList();
         if (imported.Count == 0 && enchantLines.Count > 0)
@@ -405,7 +411,15 @@ static class ItemImport
                 var trial = new List<CraftedMod>();
                 var scores = new List<(bool Outside, double Distance)>();
                 Match(catalog, enchantLines, "enchant", trial, (_, _, _) => { }, (mod, _) => 0, Raise("enchant"), mod => trialPool.Contains(mod.Id), scores);
-                var counted = scores.Take(catalog.EffectiveMax(method)).ToList();
+                // The item takes the first of each kind (as the import below does): a repeated or same-group enchantment is not one more.
+                var accepted = new List<CraftedMod>();
+                var counted = new List<(bool Outside, double Distance)>();
+                for (int k = 0; k < trial.Count && counted.Count < catalog.EffectiveMax(method); k++)
+                {
+                    if (accepted.Any(t => catalog.SameEnchantment(t, trial[k], method))) continue;
+                    accepted.Add(trial[k]);
+                    counted.Add(scores[k]);
+                }
                 var score = (Taken: counted.Count, Outside: counted.Count(s => s.Outside), Distance: counted.Sum(s => s.Distance));
                 if (score.Taken == 0) continue;
                 if (bestScore is not { } best || score.Taken > best.Taken
@@ -503,7 +517,11 @@ static class ItemImport
 
     static string NoItem => L.Text("This is not an item: copy one with Ctrl+C in Path of Building or in the game.");
 
-    static int Int(string value) => Number.Match(value) is { Success: true } m && int.TryParse(m.Value.TrimStart('+'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : 0;
+    /// <summary>The first whole number in the text, clamped to the int range (a number too big for an int is int.MaxValue, or
+    /// int.MinValue when negative, not 0); 0 for none or a decimal one.</summary>
+    static int Int(string value) => Number.Match(value) is { Success: true } m
+        && BigInteger.TryParse(m.Value.TrimStart('+'), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+        ? (int)BigInteger.Clamp(n, int.MinValue, int.MaxValue) : 0;
 
     static string Describe(CraftMod mod, bool outside) =>
         string.Join(" · ", new[] { mod.Name, mod.Id, outside ? L.Text("values outside its tier") : "" }.Where(s => s.Length > 0));
@@ -643,16 +661,17 @@ static class ItemImport
         for (int pass = 0; pass < 2 && best > 0; pass++)
             for (int s = 0; s < values.Length && best > 0; s++)
             {
-                int lo = Math.Min(mod.Stats[s].Min, mod.Stats[s].Max) - wider, hi = Math.Max(mod.Stats[s].Min, mod.Stats[s].Max) + wider;
-                int step = Math.Max(1, (hi - lo) / 500);
+                // In long: the range and the steps of values near the int limits do not wrap.
+                long lo = (long)Math.Min(mod.Stats[s].Min, mod.Stats[s].Max) - wider, hi = (long)Math.Max(mod.Stats[s].Min, mod.Stats[s].Max) + wider;
+                long step = Math.Max(1, (hi - lo) / 500);
                 for (; ; step = Math.Max(1, step / 10))
                 {
                     int keep = values[s];
-                    for (int v = Math.Max(lo, keep - step * 500); v <= Math.Min(hi, keep + step * 500); v += step)
+                    for (long v = Math.Max(lo, keep - step * 500); v <= Math.Min(hi, keep + step * 500); v += step)
                     {
-                        values[s] = v;
+                        values[s] = (int)Math.Clamp(v, int.MinValue, int.MaxValue);
                         double d = Distance(catalog, mod, values, lines, raise);
-                        if (d < best) { best = d; keep = v; }
+                        if (d < best) { best = d; keep = values[s]; }
                     }
                     values[s] = keep;
                     if (step == 1) break;
