@@ -436,6 +436,11 @@ public class CrafterCatalogTests
         Assert.Equal(ImportStatus.Skipped, first.Status);
         Assert.Equal(ImportStatus.Used, twice.Lines.Last(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
         Assert.Equal("Quality 15", twice.Lines.Single(l => l.Text == "Catalyst: Resistance").Note);
+        // The value may wait before its catalyst line: a later CatalystQuality still replaces it.
+        var early = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalystQuality: 10\nCatalyst: Resistance\nCatalystQuality: 15\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal(15, early.Item.Quality);
+        Assert.Equal(ImportStatus.Skipped, early.Lines.First(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
+        Assert.Equal(ImportStatus.Used, early.Lines.Last(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
         var huge = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: 99999999999\nImplicits: 0\n+107 to maximum Life", catalog);
         Assert.Equal(30, huge.Item.Quality);
         var negative = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: -99999999999\nImplicits: 0\n+107 to maximum Life", catalog);
