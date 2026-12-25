@@ -214,7 +214,7 @@ partial class UniqueCrafterWindow : FormWindow
 
     // --- Corruption implicits ---
 
-    void CorruptionSearchChanged(object? sender, TextChangedEventArgs e) => ShowCorruption();
+    void CorruptionSearchChanged(object? sender, TextChangedEventArgs e) { if (!_updating) ShowCorruption(); }
 
     IReadOnlyList<(CraftMod Mod, string Text, string Detail)> CorruptionMods()
     {
@@ -796,8 +796,9 @@ partial class UniqueCrafterWindow : FormWindow
         }
         // A passive enchantment has no slider and no tier: its stat lines, in secondary text, are all it shows.
         // (A passive the catalog does not know shows its line only: a slider of its value would change nothing.)
-        var enchantPassive = _catalog?.PassiveOf(_catalog.Enchantings(UniqueBase, _unique), m);
-        if (enchantPassive is not null || _catalog?.IsPassiveEnchant(_catalog.Enchantings(UniqueBase, _unique), m) == true)
+        var enchantMethods = _catalog?.Enchantings(UniqueBase, _unique);
+        var enchantPassive = enchantMethods is null ? null : _catalog!.PassiveOf(enchantMethods, m);
+        if (enchantPassive is not null || (enchantMethods is not null && _catalog!.IsPassiveEnchant(enchantMethods, m)))
         {
             foreach (string line in enchantPassive is null ? [] : _display!.PassiveLines(enchantPassive))
                 sliders.Children.Add(new TextBlock { Text = line, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 6, 0), Foreground = AppTheme.Brush("Shell.TextSecondary") });
@@ -1072,7 +1073,10 @@ partial class UniqueCrafterWindow : FormWindow
         bool unsaved = _unique is not null && (saved is null || saved.Spec() != _item.Spec() || saved.Label != _item.Label);
         if (unsaved && !Dialog.Ask(this, DialogKind.Warning, L.Text("Reset the crafter"),
             L.Text("Start over with an empty item? The changes to this one are not saved."), L.Text("Reset"), cancelByDefault: true)) return;
+        // The corruption list is built once, below, for the reset item: its search changing must not build it for the old unique.
+        _updating = true;
         UniqueSearch.Text = CorruptionSearch.Text = SavedSearch.Text = "";
+        _updating = false;
         SavedList.UnselectAll();
         _updating = true;
         UniqueList.SelectedItem = null;

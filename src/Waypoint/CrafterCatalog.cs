@@ -267,7 +267,7 @@ sealed class CrafterCatalog
                             e.TryGetProperty("stats", out var passiveStats) && passiveStats.ValueKind == JsonValueKind.Array
                                 ? [.. passiveStats.EnumerateArray().Where(s => s.ValueKind == JsonValueKind.Object
                                     && OptionalString(s, "id") is not null && OptionalInt(s, "value") is not null)
-                                    .Select(s => new CraftStat(Str(s, "id"), Int(s, "value"), Int(s, "value")))] : []);
+                                    .Select(s => new CraftStat(OptionalString(s, "id")!, Int(s, "value"), Int(s, "value")))] : []);
                     break;
                 case "word":
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));
@@ -460,7 +460,7 @@ sealed class CrafterCatalog
     /// stay as they are, with their positions), the item keeps only enchantments of that method's pool; an enchantment of the same
     /// kind (a passive of the same value, else the same modifier group) is replaced; then the oldest go while the method's Max is
     /// reached. A passive's enchantments are renumbered so the i-th has the pool's i-th mod. Other mods stay as they are. A method
-    /// with an empty pool adds nothing.</summary>
+    /// with an empty pool, or with no room (<see cref="EffectiveMax"/> is 0), adds nothing.</summary>
     public void AddEnchantment(List<CraftedMod> mods, CraftEnchanting method, CraftedMod mod, int first = 0)
     {
         var pool = Pools.GetValueOrDefault(method.Pool, []);
@@ -469,25 +469,33 @@ sealed class CrafterCatalog
         var inPool = pool.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
         var added = Mods.GetValueOrDefault(mod.Id);
         int max = EffectiveMax(method);
+        if (max == 0) return;
         var own = mods.Skip(first).Where(m => m.Section == "enchant").ToList();
         var keep = own.Where(m => inPool.Contains(m.Id) && !SameKind(m, mod, method, added)).ToList();
         while (keep.Count >= max) keep.RemoveAt(0);
         var drop = own.Except(keep).ToHashSet();
         mods.RemoveAll(drop.Contains);
         mods.Add(new CraftedMod { Id = mod.Id, Section = "enchant", Values = [.. mod.Values] });
-        if (method.Passives) NumberPassives(mods, first, pool, inPool, []);
+        if (method.Passives) NumberPassives(mods, first, pool, inPool, [], []);
     }
 
     /// <summary>Gives the enchantments of one passives pool (from index <paramref name="first"/> on, not yet claimed by another
     /// method) the pool's mods in order. One past the pool's size has no mod to take, so it goes: its own id would collide with a
-    /// numbered one.</summary>
-    static void NumberPassives(List<CraftedMod> mods, int first, IReadOnlyList<CraftMod> pool, HashSet<string> ids, HashSet<CraftedMod> claimed)
+    /// numbered one. <paramref name="used"/> holds the pool mods another method's numbering has already given out (methods with
+    /// overlapping pools): they are not given twice, so the pool is counted without them.</summary>
+    static void NumberPassives(List<CraftedMod> mods, int first, IReadOnlyList<CraftMod> pool, HashSet<string> ids, HashSet<CraftedMod> claimed,
+        HashSet<string> used)
     {
         var enchants = mods.Skip(first).Where(m => m.Section == "enchant" && ids.Contains(m.Id) && !claimed.Contains(m)).ToList();
+        var free = pool.Where(m => !used.Contains(m.Id)).ToList();
         for (int i = 0; i < enchants.Count; i++)
         {
             claimed.Add(enchants[i]);
-            if (i < pool.Count) enchants[i].Id = pool[i].Id;
+            if (i < free.Count)
+            {
+                enchants[i].Id = free[i].Id;
+                used.Add(free[i].Id);
+            }
             else mods.Remove(enchants[i]);
         }
     }
@@ -497,9 +505,9 @@ sealed class CrafterCatalog
     public int EffectiveMax(CraftEnchanting method)
     {
         var pool = Pools.GetValueOrDefault(method.Pool, []);
-        if (pool.Count == 0) return method.Passives ? 0 : 1;
+        if (pool.Count == 0) return 0;
         int kinds = method.Passives ? pool.Count : pool.Select(m => m is { Families.Count: > 0 } or { Stats.Count: > 0 } ? m.Group : m.Id).Distinct().Count();
-        return Math.Max(1, Math.Min(method.Max, kinds));
+        return Math.Max(0, Math.Min(method.Max, kinds));
     }
 
     /// <summary>Renumbers a passive method's enchantments (from index <paramref name="first"/> on) so the i-th has the pool's i-th mod:
@@ -509,10 +517,11 @@ sealed class CrafterCatalog
         first = Math.Clamp(first, 0, mods.Count);
         // An enchantment is numbered by the first method whose pool has it, so two methods with overlapping pools do not rewrite it twice.
         var claimed = new HashSet<CraftedMod>();
+        var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var method in methods.Where(e => e.Passives))
         {
             var pool = Pools.GetValueOrDefault(method.Pool, []);
-            NumberPassives(mods, first, pool, pool.Select(m => m.Id).ToHashSet(StringComparer.Ordinal), claimed);
+            NumberPassives(mods, first, pool, pool.Select(m => m.Id).ToHashSet(StringComparer.Ordinal), claimed, used);
         }
     }
 

@@ -536,6 +536,33 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void Two_passive_methods_with_overlapping_pools_never_number_two_enchantments_with_the_same_mod()
+    {
+        const string overlapping = """
+            {"type":"pool","id":8,"mods":["GrantedPassive","GrantedPassive2"]}
+            {"type":"pool","id":9,"mods":["GrantedPassive2","GrantedPassive3"]}
+            {"type":"base","id":"Metadata/Items/Flasks/Flask3","name":"Overlap Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"One","pool":8,"max":2,"passives":true},{"name":"Two","pool":9,"max":2,"passives":true}]}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + overlapping);
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask3");
+        // A, B (the first method's) and C (only the second's pool has it, after B): before, C was numbered B again.
+        var mods = new List<CraftedMod> { Enchant("GrantedPassive", 1), Enchant("GrantedPassive2", 2), Enchant("GrantedPassive3", 3) };
+        catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
+        Assert.Equal(["GrantedPassive", "GrantedPassive2", "GrantedPassive3"], mods.Select(m => m.Id));
+        Assert.Equal(mods.Count, mods.Select(m => m.Id).Distinct().Count());
+        Assert.Equal([1, 2, 3], mods.Select(m => m.Values[0]));
+    }
+
+    [Fact]
+    public void A_passives_stat_id_is_stored_trimmed()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + """
+            {"type":"passive","value":41,"name":"Padded","oils":[],"stats":[{"id":"  fire_stat ","value":3}]}
+            """);
+        Assert.Equal("fire_stat", Assert.Single(catalog.Passives[41].Stats).Id);
+    }
+
+    [Fact]
     public void A_passive_past_the_pool_is_dropped_by_renumbering_instead_of_keeping_an_id_that_collides()
     {
         var catalog = Enchanted();
@@ -653,7 +680,15 @@ public class CrafterCatalogTests
         Assert.Equal(4, catalog.EffectiveMax(oils));
         // A passives method with no pool has no room at all; a plain method always takes one.
         Assert.Equal(0, catalog.EffectiveMax(new CraftEnchanting("Empty", 99, 4, true)));
-        Assert.Equal(1, catalog.EffectiveMax(new CraftEnchanting("Plain", 99, 0)));
+        Assert.Equal(0, catalog.EffectiveMax(new CraftEnchanting("Plain", 99, 0)));
+        Assert.Equal(0, catalog.EffectiveMax(new CraftEnchanting("PlainEmpty", 99)));
+        // A Max of 0 (or less) leaves no room even when the pool has mods, and adding by it adds nothing.
+        Assert.Equal(0, catalog.EffectiveMax(new CraftEnchanting("NoRoom", 7, 0, true)));
+        Assert.Equal(0, catalog.EffectiveMax(new CraftEnchanting("NoRoomPlain", 6, -3)));
+        var mods = new List<CraftedMod>();
+        catalog.AddEnchantment(mods, new CraftEnchanting("NoRoom", 7, 0, true), Enchant("GrantedPassive", 6));
+        catalog.AddEnchantment(mods, new CraftEnchanting("NoRoomPlain", 6, -3), Enchant("ReducedMana1", 1));
+        Assert.Empty(mods);
         var six = Enumerable.Range(1, 6).Select(v => Enchant("GrantedPassive", v)).ToList();
         Assert.Empty(catalog.KeptEnchantments(flask, six));
     }
