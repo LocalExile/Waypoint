@@ -133,6 +133,8 @@ static class CraftedItems
         for (int n = 1; ; n++)
         {
             string kept = n == 1 ? file + ".bad" : file + ".bad" + n;
+            // A folder of that name is taken too: the next name.
+            if (System.IO.Directory.Exists(kept)) continue;
             if (!System.IO.File.Exists(kept))
             {
                 try
@@ -143,9 +145,30 @@ static class CraftedItems
                 }
                 catch (IOException) when (System.IO.File.Exists(kept)) { /* another window took the name just now: look at it below */ }
             }
-            try { if (System.IO.File.ReadAllBytes(kept).AsSpan().SequenceEqual(bytes)) return kept; }
-            catch (IOException) when (System.IO.Directory.Exists(kept) is false) { /* being written by another window: take the next name */ }
+            if (HoldsBytes(kept, bytes)) return kept;
         }
+    }
+
+    /// <summary>Whether a kept copy holds these bytes. A copy another window has just created may still be filling, so one that is
+    /// shorter is looked at again for a moment before it counts as different.</summary>
+    static bool HoldsBytes(string kept, byte[] bytes)
+    {
+        for (int attempt = 0; attempt < 10; attempt++)
+        {
+            try
+            {
+                // Shared with a writer: the other window may still have it open.
+                using var stream = new FileStream(kept, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var held = new byte[stream.Length];
+                stream.ReadExactly(held);
+                if (held.AsSpan().SequenceEqual(bytes)) return true;
+                if (held.Length >= bytes.Length) return false;
+            }
+            catch (IOException) { /* in use just now: look again */ }
+            catch (UnauthorizedAccessException) { return false; }
+            Thread.Sleep(20);
+        }
+        return false;
     }
 
     /// <summary>A hand-edited file may hold nulls: those entries go, and an item's null lists and texts become empty.</summary>

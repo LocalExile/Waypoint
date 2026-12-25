@@ -144,19 +144,13 @@ public class GemCraftingTests
     }
 
     [Fact]
-    public void A_file_that_cannot_be_copied_or_read_says_so_instead_of_dropping_it_silently()
+    public void A_file_that_cannot_be_read_says_so_instead_of_dropping_it_silently()
     {
         string dir = Path.Combine(Path.GetTempPath(), "waypoint-gem-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
         {
             string file = Path.Combine(dir, "gem-crafted-items.json");
-            // A folder where the copy would go: it cannot be made, and the player is told the next save replaces the file.
-            File.WriteAllText(file, "broken");
-            Directory.CreateDirectory(file + ".bad");
-            Assert.Empty(CraftedItems.LoadFrom(file, out string? problem));
-            Assert.Contains("could not be kept", problem);
-            Assert.Equal("broken", File.ReadAllText(file));
             // Held open by another program: it cannot be read, and the next save would replace it.
             File.WriteAllText(file, "[]");
             using var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -212,6 +206,36 @@ public class GemCraftingTests
             CraftedItems.LoadFrom(file, out string? back);
             Assert.Contains(file + ".bad", back);
             Assert.False(File.Exists(file + ".bad3"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_copy_another_window_is_still_writing_or_a_folder_of_the_copys_name_does_not_make_a_second_copy_or_fail()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "waypoint-gem-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string file = Path.Combine(dir, "gem-crafted-items.json");
+            File.WriteAllText(file, "{");
+            // Another window has created .bad and has not written to it yet; it fills while this one looks.
+            using (var other = new FileStream(file + ".bad", FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            {
+                var fill = new Thread(() => { Thread.Sleep(60); other.Write("{"u8); other.Flush(); });
+                fill.Start();
+                CraftedItems.LoadFrom(file, out string? problem);
+                fill.Join();
+                Assert.Contains(file + ".bad", problem);
+            }
+            Assert.False(File.Exists(file + ".bad2"));
+            // A folder named like the first copy: the copy goes to the next name.
+            string other2 = Path.Combine(dir, "unique.json");
+            File.WriteAllText(other2, "[");
+            Directory.CreateDirectory(other2 + ".bad");
+            CraftedItems.LoadFrom(other2, out string? moved);
+            Assert.Equal("[", File.ReadAllText(other2 + ".bad2"));
+            Assert.Contains(other2 + ".bad2", moved);
         }
         finally { Directory.Delete(dir, true); }
     }

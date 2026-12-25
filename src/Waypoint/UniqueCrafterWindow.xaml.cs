@@ -42,6 +42,8 @@ public partial class UniqueCrafterWindow : FormWindow
     (CrafterLanguage? Display, CraftUnique? Unique, UniqueKind Kind, string Search, int Level)? _modsShown;
     int _modsCount;
     bool _updating;
+    bool _closed;
+    bool _started;
     readonly Dictionary<string, ToggleButton> _modeButtons = [];
 
     static readonly (string Mode, string Label)[] Modes = [("none", "None"), ("vaal", "Vaal corruption"), ("volatile", "Volatile Vaal Orb")];
@@ -67,12 +69,19 @@ public partial class UniqueCrafterWindow : FormWindow
         MinHeight = Math.Min(MinHeight, SystemParameters.WorkArea.Height);
         KeyDown += WindowKeyDown;
         Loaded += (_, _) => KeepOnScreen();
-        Loaded += async (_, _) => await LoadCatalog();
+        // The saved-list notice is shown once the catalog has loaded, not beside it (two things at once on the window's first show).
+        Loaded += async (_, _) =>
+        {
+            if (_started) return;
+            _started = true;
+            await LoadCatalog();
+            if (!_closed && _loadProblem is { } loadProblem) Dialog.Tell(this, DialogKind.Warning, L.Text("Saved list"), loadProblem);
+        };
         L.Current.PropertyChanged += LanguageChanged;
-        if (_loadProblem is { } loadProblem) Loaded += (_, _) => Dialog.Tell(this, DialogKind.Warning, L.Text("Saved list"), loadProblem);
         Theme.Changed += ThemeChanged;
         Closed += (_, _) =>
         {
+            _closed = true;
             L.Current.PropertyChanged -= LanguageChanged;
             Theme.Changed -= ThemeChanged;
         };

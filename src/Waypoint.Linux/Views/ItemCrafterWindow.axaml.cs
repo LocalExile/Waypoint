@@ -52,6 +52,8 @@ partial class ItemCrafterWindow : FormWindow
     readonly string? _loadProblem;
     string? _class;
     bool _updating;
+    bool _closed;
+    bool _started;
     readonly Dictionary<string, ToggleButton> _classButtons = [];
     readonly Dictionary<string, ToggleButton> _stateButtons = [];
     readonly Dictionary<string, RadioButton> _rarityButtons = [];
@@ -93,12 +95,19 @@ partial class ItemCrafterWindow : FormWindow
             MinHeight = Math.Min(MinHeight, screen.WorkingArea.Height / screen.Scaling);
         }
         KeyDown += WindowKeyDown;
-        Opened += async (_, _) => await LoadCatalog();
+        // The saved-list notice is shown once the catalog has loaded, not beside it (two things at once on the window's first show).
+        Opened += async (_, _) =>
+        {
+            if (_started) return;
+            _started = true;
+            await LoadCatalog();
+            if (!_closed && _loadProblem is { } loadProblem) Dialog.Tell(this, DialogKind.Warning, L.Text("Saved list"), loadProblem);
+        };
         L.Current.PropertyChanged += LanguageChanged;
-        if (_loadProblem is { } loadProblem) Opened += (_, _) => Dialog.Tell(this, DialogKind.Warning, L.Text("Saved list"), loadProblem);
         AppTheme.Changed += ThemeChanged;
         Closed += (_, _) =>
         {
+            _closed = true;
             L.Current.PropertyChanged -= LanguageChanged;
             AppTheme.Changed -= ThemeChanged;
         };
