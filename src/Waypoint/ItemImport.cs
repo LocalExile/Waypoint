@@ -176,7 +176,11 @@ static class ItemImport
                         // A plain Quality line before it is replaced by the catalyst's.
                         if (qualityLine is { } plain) Note(plain, ImportStatus.Skipped);
                         Note(i, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
-                        if (earlyCatalystQuality is { } early) Note(early.Line, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                        if (earlyCatalystQuality is { } early)
+                        {
+                            Note(early.Line, ImportStatus.Used, L.Text("Quality {0}", item.Quality));
+                            catalystQualityLine = early.Line;
+                        }
                         earlyCatalystQuality = null;
                     }
                     else Note(i, ImportStatus.Skipped);
