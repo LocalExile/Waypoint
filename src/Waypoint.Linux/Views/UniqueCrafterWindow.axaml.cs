@@ -1074,9 +1074,11 @@ partial class UniqueCrafterWindow : FormWindow
         if (unsaved && !Dialog.Ask(this, DialogKind.Warning, L.Text("Reset the crafter"),
             L.Text("Start over with an empty item? The changes to this one are not saved."), L.Text("Reset"), cancelByDefault: true)) return;
         // The corruption list is built once, below, for the reset item: its search changing must not build it for the old unique.
+        // (Own guard, first: the other searches' handlers may end with _updating cleared.)
         _updating = true;
-        UniqueSearch.Text = CorruptionSearch.Text = SavedSearch.Text = "";
+        CorruptionSearch.Text = "";
         _updating = false;
+        UniqueSearch.Text = SavedSearch.Text = "";
         SavedList.UnselectAll();
         _updating = true;
         UniqueList.SelectedItem = null;
