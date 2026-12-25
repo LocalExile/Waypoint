@@ -793,8 +793,9 @@ public partial class UniqueCrafterWindow : FormWindow
         }
         // A passive enchantment has no slider and no tier: its stat lines, in secondary text, are all it shows.
         // (A passive the catalog does not know shows its line only: a slider of its value would change nothing.)
-        var enchantPassive = _catalog?.PassiveOf(_catalog.Enchantings(UniqueBase, _unique), m);
-        if (enchantPassive is not null || _catalog?.IsPassiveEnchant(_catalog.Enchantings(UniqueBase, _unique), m) == true)
+        var enchantMethods = _catalog?.Enchantings(UniqueBase, _unique);
+        var enchantPassive = enchantMethods is null ? null : _catalog!.PassiveOf(enchantMethods, m);
+        if (enchantPassive is not null || (enchantMethods is not null && _catalog!.IsPassiveEnchant(enchantMethods, m)))
         {
             foreach (string line in enchantPassive is null ? [] : _display!.PassiveLines(enchantPassive))
                 sliders.Children.Add(new TextBlock { Text = line, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 6, 0), Foreground = Theme.Brush("Shell.TextSecondary") });
