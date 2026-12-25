@@ -35,6 +35,8 @@ public partial class ModsTab : UserControl
     readonly Dictionary<string, bool> _versionExpanded = new(StringComparer.Ordinal);
     IReadOnlyList<ModCommand> _pageCommands = [];
     int _pageGeneration;
+    int _readmeGeneration;
+    (int, int) _readmeLoadKey = (-1, -1);
     int _browseGeneration;
     ModSettingsForm? _form;
     SettingsEditor? _settingsEditor;
@@ -70,10 +72,18 @@ public partial class ModsTab : UserControl
             _busy = running;
             Render();
         });
-        L.Current.PropertyChanged += (_, _) =>
+        L.Current.PropertyChanged += (_, e) =>
         {
-            FillSources();
-            Render();
+            if (e.PropertyName != nameof(L.Language)) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                FillSources();
+                _readmeGeneration++;
+                _pageReadme = "";
+                Render();
+                if (PageOpen && (_pageItem is not null || _pageEntry is not null))
+                    _ = LoadReadmeAsync(_pageItem, _pageEntry);
+            });
         };
         IsVisibleChanged += async (_, e) =>
         {
@@ -1213,11 +1223,16 @@ public partial class ModsTab : UserControl
     async Task LoadReadmeAsync(BrowseItem? item, ModEntry? entry)
     {
         int generation = _pageGeneration;
+        int readmeGeneration = _readmeGeneration;
+        // Render() and a language switch can both ask for the same generation; load once per snapshot.
+        var key = (generation, readmeGeneration);
+        if (_readmeLoadKey == key) return;
+        _readmeLoadKey = key;
         string text = await _browser.ReadmeAsync(item, entry);
-        // The player may have opened another mod while it was read.
-        if (generation != _pageGeneration || text.Length == 0) return;
+        // The player may have opened another mod or switched language while it was read.
+        if (generation != _pageGeneration || readmeGeneration != _readmeGeneration) return;
         _pageReadme = text;
-        ShowOverview(text);
+        ShowOverview(text.Length > 0 ? text : PageDescription.Text);
     }
 
     async Task LoadChangelogAsync(BrowseItem? item, ModEntry? entry)
