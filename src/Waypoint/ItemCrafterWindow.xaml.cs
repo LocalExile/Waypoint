@@ -39,9 +39,9 @@ public partial class ItemCrafterWindow : FormWindow
     CrafterLanguage? _display;
     CraftBase? _base;
     CraftedItem _item = new();
-    List<CraftedItem> _saved = CraftedItems.Load();
+    List<CraftedItem> _saved;
     // What was wrong with the saved list when it was read, shown once the window is up.
-    readonly string? _loadProblem = CraftedItems.TakeProblem();
+    readonly string? _loadProblem;
     string? _class;
     bool _updating;
     readonly Dictionary<string, ToggleButton> _classButtons = [];
@@ -58,6 +58,7 @@ public partial class ItemCrafterWindow : FormWindow
         Standalone = true;
         // The sliders' ranges raise ValueChanged while the window is still being built.
         _updating = true;
+        _saved = CraftedItems.Load(CraftedItems.DefaultFile, out _loadProblem);
         InitializeComponent();
         _updating = false;
         foreach (string rarity in Rarities)
@@ -1229,10 +1230,11 @@ public partial class ItemCrafterWindow : FormWindow
         string question = rows.Count == 1 ? L.Text("Delete {0} from the saved items?", rows[0].Name) : L.Text("Delete {0} saved items?", rows.Count);
         if (!Dialog.Ask(this, DialogKind.Warning, L.Text("Delete saved item"), question, L.Text("Delete"), cancelByDefault: true)) return;
         var keys = rows.Select(r => r.Item.Key).ToHashSet(StringComparer.Ordinal);
+        var before = _saved.ToList();
         _saved.RemoveAll(i => keys.Contains(i.Key));
         if (!Persist())
         {
-            _saved = CraftedItems.Load();
+            _saved = before;
             ShowSaved();
             return;
         }

@@ -33,9 +33,9 @@ public partial class UniqueCrafterWindow : FormWindow
     CrafterLanguage? _display;
     CraftUnique? _unique;
     CraftedItem _item = new();
-    List<CraftedItem> _saved = CraftedItems.Load(CraftedItems.UniqueFile);
+    List<CraftedItem> _saved;
     // What was wrong with the saved list when it was read, shown once the window is up.
-    readonly string? _loadProblem = CraftedItems.TakeProblem();
+    readonly string? _loadProblem;
     string _mode = "none";
     string? _corruptionId;
     /// <summary>What the list of modifiers was filled for: filling it again would scroll it back to the top.</summary>
@@ -51,6 +51,7 @@ public partial class UniqueCrafterWindow : FormWindow
         _shared = shared;
         Standalone = true;
         _updating = true;
+        _saved = CraftedItems.Load(CraftedItems.UniqueFile, out _loadProblem);
         InitializeComponent();
         _updating = false;
         foreach (var (mode, _) in Modes)
@@ -1125,10 +1126,11 @@ public partial class UniqueCrafterWindow : FormWindow
         string question = rows.Count == 1 ? L.Text("Delete {0} from the saved items?", rows[0].Name) : L.Text("Delete {0} saved items?", rows.Count);
         if (!Dialog.Ask(this, DialogKind.Warning, L.Text("Delete saved item"), question, L.Text("Delete"), cancelByDefault: true)) return;
         var keys = rows.Select(r => r.Item.Key).ToHashSet(StringComparer.Ordinal);
+        var before = _saved.ToList();
         _saved.RemoveAll(i => keys.Contains(i.Key));
         if (!Persist())
         {
-            _saved = CraftedItems.Load(CraftedItems.UniqueFile);
+            _saved = before;
             ShowSaved();
             return;
         }

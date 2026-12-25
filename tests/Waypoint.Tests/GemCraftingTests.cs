@@ -189,6 +189,59 @@ public class GemCraftingTests
     }
 
     [Fact]
+    public void A_saved_file_holding_null_is_kept_like_any_unreadable_one_and_the_same_file_is_kept_once()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "waypoint-gem-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string file = Path.Combine(dir, "gem-crafted-items.json");
+            File.WriteAllText(file, "null");
+            Assert.Empty(CraftedItems.LoadFrom(file, out string? problem));
+            Assert.Contains(file + ".bad", problem);
+            Assert.Equal("null", File.ReadAllText(file + ".bad"));
+            // Opened again without a save in between: the same bytes are not copied once more.
+            Assert.Empty(CraftedItems.LoadFrom(file, out string? again));
+            Assert.Contains(file + ".bad", again);
+            Assert.False(File.Exists(file + ".bad2"));
+            // Different content still gets its own name.
+            File.WriteAllText(file, "{");
+            CraftedItems.LoadFrom(file, out _);
+            Assert.Equal("{", File.ReadAllText(file + ".bad2"));
+            File.WriteAllText(file, "null");
+            CraftedItems.LoadFrom(file, out string? back);
+            Assert.Contains(file + ".bad", back);
+            Assert.False(File.Exists(file + ".bad3"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_hand_edited_item_loses_null_states_and_mods_inside_its_lists()
+    {
+        var item = Assert.Single(CraftedItems.Sanitized([new CraftedItem
+        {
+            Key = "k", Base = "G", States = ["Mirrored", null!], Mods = [null!, new CraftedMod { Id = "M", Section = "explicit", Values = [1] }],
+        }]));
+        Assert.Equal(["Mirrored"], item.States);
+        Assert.Equal("M", Assert.Single(item.Mods).Id);
+    }
+
+    [Fact]
+    public void A_blank_gem_name_is_skipped_and_a_negative_variant_is_the_plain_one_so_the_first_of_the_two_stands()
+    {
+        var catalog = CrafterCatalog.Parse("""
+            {"type":"gem","id":"G1","variant":-1,"name":"Negative first","maxLevel":20,"corruptedLevel":21}
+            {"type":"gem","id":"G1","variant":0,"name":"Real","maxLevel":20,"corruptedLevel":21}
+            {"type":"gem","id":"G2","variant":0,"name":"   ","maxLevel":20,"corruptedLevel":21}
+            {"type":"gem","id":"G3","variant":0,"name":"","maxLevel":20,"corruptedLevel":21}
+            """);
+        // A negative variant is variant 0: the first row of that (id, variant) stands, whichever way it is written; blank names are skipped.
+        Assert.Equal(["Negative first"], catalog.Gems.Select(g => g.Name));
+        Assert.Equal(0, Assert.Single(catalog.Gems).Variant);
+    }
+
+    [Fact]
     public void A_corrupted_level_below_the_maximum_is_raised_to_it_and_a_repeated_id_and_variant_is_skipped()
     {
         var catalog = CrafterCatalog.Parse("""

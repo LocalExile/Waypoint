@@ -88,34 +88,27 @@ static class CraftedItems
 
     static string File(string fileName) => Path.Combine(Settings.Home, fileName);
 
-    static string? _problem;
-
-    /// <summary>What went wrong with the file the last <see cref="Load"/> read, worded for the player, once: null when it read fine or
-    /// the notice was taken already. A window shows it where its status line is.</summary>
-    public static string? TakeProblem()
-    {
-        string? problem = _problem;
-        _problem = null;
-        return problem;
-    }
-
-    public static List<CraftedItem> Load(string fileName = DefaultFile) => LoadFrom(File(fileName), out _problem);
+    /// <summary>The saved items of a file, with <paramref name="problem"/> saying what went wrong with it (worded for the player; a
+    /// window tells them in a dialog when it opens), or null when it read fine. See <see cref="LoadFrom"/>.</summary>
+    public static List<CraftedItem> Load(string fileName, out string? problem) => LoadFrom(File(fileName), out problem);
 
     /// <summary>The items of a file; none when it is missing. A file that cannot be read is not dropped silently: a text file that
-    /// is not a list of items is copied beside it (to <c>.bad</c>, or <c>.bad2</c> and on when one is there: an earlier copy is never
-    /// overwritten) before the next save replaces it, and <paramref name="problem"/> says what happened, also when the copy or the
-    /// reading itself failed.</summary>
+    /// is not a list of items (a JSON <c>null</c> is not one either) is copied beside it (to <c>.bad</c>, or <c>.bad2</c> and on when
+    /// one is there: an earlier copy is never overwritten, and a copy with the same content is not made again) before the next save
+    /// replaces it, and <paramref name="problem"/> says what happened, also when the copy or the reading itself failed.</summary>
     internal static List<CraftedItem> LoadFrom(string file, out string? problem)
     {
         problem = null;
-        try { return System.IO.File.Exists(file) ? Sanitized(JsonSerializer.Deserialize<List<CraftedItem>>(System.IO.File.ReadAllText(file), Json)) : []; }
+        try
+        {
+            if (!System.IO.File.Exists(file)) return [];
+            return Sanitized(JsonSerializer.Deserialize<List<CraftedItem>>(System.IO.File.ReadAllText(file), Json) ?? throw new JsonException("null"));
+        }
         catch (JsonException)
         {
-            string kept = file + ".bad";
-            for (int n = 2; System.IO.File.Exists(kept); n++) kept = file + ".bad" + n;
             try
             {
-                System.IO.File.Copy(file, kept);
+                string kept = KeepCopy(file);
                 problem = L.Text("The saved list could not be read, so it starts empty. The unreadable file is kept as {0}.", kept);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -128,6 +121,30 @@ static class CraftedItems
         {
             problem = L.Text("The saved list could not be read ({0}): the next save replaces it.", e.Message);
             return [];
+        }
+    }
+
+    /// <summary>Copies the file to the first free <c>.bad</c>, <c>.bad2</c> … name, or returns the one that already holds the same
+    /// bytes (opening the crafter again without saving makes no more copies). The copy is created exclusively, so two windows opening
+    /// at once never write into one name.</summary>
+    static string KeepCopy(string file)
+    {
+        byte[] bytes = System.IO.File.ReadAllBytes(file);
+        for (int n = 1; ; n++)
+        {
+            string kept = n == 1 ? file + ".bad" : file + ".bad" + n;
+            if (!System.IO.File.Exists(kept))
+            {
+                try
+                {
+                    using var copy = new FileStream(kept, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                    copy.Write(bytes);
+                    return kept;
+                }
+                catch (IOException) when (System.IO.File.Exists(kept)) { /* another window took the name just now: look at it below */ }
+            }
+            try { if (System.IO.File.ReadAllBytes(kept).AsSpan().SequenceEqual(bytes)) return kept; }
+            catch (IOException) when (System.IO.Directory.Exists(kept) is false) { /* being written by another window: take the next name */ }
         }
     }
 

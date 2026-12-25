@@ -1794,8 +1794,8 @@ the same Waypoint Tools mod as the other crafters. A Gateway without `gem` lines
 - **Save** keeps the gem in the saved gems file (`gem-crafted-items.json`, beside the unique crafter's file);
   **Give item** and **Copy** send it as `/item_give` with a `gem` object (level, variant, imbued support). The **Saved**
   tab lists the saved gems with a search; a saved gem can be opened, duplicated and deleted. A saved file of any of the three
-  crafters (items, uniques, gems) that is not a readable list is kept beside it as `<name>.bad` (`.bad2`, `.bad3` … when one is
-  already there: an earlier copy is never overwritten) before a new one is written, and the crafter's window says so when it
+  crafters (items, uniques, gems) that is not a readable list (a file holding only `null` is not one) is kept beside it as `<name>.bad` (`.bad2`, `.bad3` … when one is
+  already there: an earlier copy is never overwritten, and a file with the same content is not copied twice) before a new one is written, and the crafter's window says so when it
   opens; when the copy cannot be made, or the file cannot be read at all, it says that the next save replaces the file. An entry
   without a key, or with another's, gets its own. **Reset** starts over with an empty crafter and
   asks first when the gem has unsaved changes.

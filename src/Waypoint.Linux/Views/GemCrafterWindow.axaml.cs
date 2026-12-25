@@ -35,9 +35,9 @@ partial class GemCrafterWindow : FormWindow
     CrafterCatalog? _catalog;
     CraftGem? _gem;
     CraftedItem _item = new();
-    List<CraftedItem> _saved = CraftedItems.Load(CraftedItems.GemFile);
+    List<CraftedItem> _saved;
     // What was wrong with the saved list when it was read, shown once the window is up.
-    readonly string? _loadProblem = CraftedItems.TakeProblem();
+    readonly string? _loadProblem;
     bool _updating;
 
     internal GemCrafterWindow(Shared shared)
@@ -45,6 +45,7 @@ partial class GemCrafterWindow : FormWindow
         _shared = shared;
         ShowInTaskbar = true;
         _updating = true;
+        _saved = CraftedItems.Load(CraftedItems.GemFile, out _loadProblem);
         InitializeComponent();
         _updating = false;
         ShowLanguage();
@@ -54,9 +55,15 @@ partial class GemCrafterWindow : FormWindow
             MinWidth = Math.Min(MinWidth, screen.WorkingArea.Width / screen.Scaling);
             MinHeight = Math.Min(MinHeight, screen.WorkingArea.Height / screen.Scaling);
         }
-        Opened += async (_, _) => await LoadCatalog();
+        // The saved-list notice is shown once the catalog has loaded, not beside it (two things at once on the window's first show).
+        Opened += async (_, _) =>
+        {
+            if (_started) return;
+            _started = true;
+            await LoadCatalog();
+            if (!_closed && _loadProblem is { } loadProblem) Dialog.Tell(this, DialogKind.Warning, L.Text("Saved list"), loadProblem);
+        };
         L.Current.PropertyChanged += LanguageChanged;
-        if (_loadProblem is { } loadProblem) Opened += (_, _) => Dialog.Tell(this, DialogKind.Warning, L.Text("Saved list"), loadProblem);
         AppTheme.Changed += ThemeChanged;
         Closed += (_, _) =>
         {
@@ -240,9 +247,10 @@ partial class GemCrafterWindow : FormWindow
                 .Select(g => new GemRow(g, GemName(g), GemDetail(g), GameColour(g.Colour)))
                 .ToList();
         // The chosen support stays chosen when the list is built again (a language or theme change, a search).
-        string? chosen = (ImbueList.SelectedItem as GemRow)?.Gem.Id;
+        // By id and variant: two variants of one support are two rows.
+        var chosen = (ImbueList.SelectedItem as GemRow)?.Gem is { } was ? (was.Id, was.Variant) : ((string, int)?)null;
         ImbueList.ItemsSource = rows;
-        if (chosen is not null) ImbueList.SelectedItem = rows.FirstOrDefault(r => r.Gem.Id == chosen);
+        if (chosen is { } key) ImbueList.SelectedItem = rows.FirstOrDefault(r => (r.Gem.Id, r.Gem.Variant) == key);
     }
 
     void ImbueSearchChanged(object? sender, TextChangedEventArgs e) { if (!_updating) ShowImbues(); }
@@ -287,6 +295,7 @@ partial class GemCrafterWindow : FormWindow
     /// <summary>The gem names in the interface language's order; made once per language, not per keystroke.</summary>
     StringComparer NameOrder => _nameOrder ??= StringComparer.Create(L.Current.Culture, true);
     bool _closed;
+    bool _started;
 
     /// <summary>Drops an imbued support the catalog does not list as imbuable: it would not show, yet would be sent.</summary>
     void DropStaleImbue()
@@ -610,6 +619,7 @@ partial class GemCrafterWindow : FormWindow
         if (rows.Count == 0) return;
         string question = rows.Count == 1 ? L.Text("Delete {0} from the saved items?", rows[0].Name) : L.Text("Delete {0} saved items?", rows.Count);
         if (!Dialog.Ask(this, DialogKind.Warning, L.Text("Delete saved item"), question, L.Text("Delete"), cancelByDefault: true)) return;
+        if (_closed) return;
         var keys = rows.Select(r => r.Item.Key).ToHashSet(StringComparer.Ordinal);
         var before = _saved.ToList();
         _saved.RemoveAll(i => keys.Contains(i.Key));
@@ -618,7 +628,9 @@ partial class GemCrafterWindow : FormWindow
             _saved = before;
             ShowSaved();
             // The rows that were selected stay selected, so the delete can be tried again.
+            // ShowSaved selected the item on screen again: the selection is what it was before, not that one and these.
             _updating = true;
+            SavedList.SelectedItems?.Clear();
             foreach (var row in SavedList.Items.OfType<GemSavedRow>().Where(r => keys.Contains(r.Item.Key))) SavedList.SelectedItems?.Add(row);
             _updating = false;
             ShowSavedButtons();
@@ -753,10 +765,16 @@ partial class GemCrafterWindow : FormWindow
             return;
         }
         if (item.NeedsBuild && ModBrowser.CannotInstallSource(_shared.Workspace.Latest) is { } reason) { Status(reason, error: true); return; }
-        if (item.Incompatible && !Dialog.Ask(this, DialogKind.Warning, item.Title, ModBrowser.IncompatibleQuestion(), L.Text("Install"), L.Text("Cancel")))
+        if (item.Incompatible)
         {
-            Status(L.Text("Give item needs the Waypoint Tools mod."), error: true);
-            return;
+            bool install = Dialog.Ask(this, DialogKind.Warning, item.Title, ModBrowser.IncompatibleQuestion(), L.Text("Install"), L.Text("Cancel"));
+            // The window may have been closed while the question was open: nothing is shown or installed then.
+            if (_closed) return;
+            if (!install)
+            {
+                Status(L.Text("Give item needs the Waypoint Tools mod."), error: true);
+                return;
+            }
         }
         var result = await browser.InstallAsync(item);
         if (_closed) return;
