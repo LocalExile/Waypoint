@@ -715,9 +715,16 @@ public static class AccountStore
             mainTables = TableNames(db, "main");
             colCache = null;
         }
-        return mainTables.Contains("meta")
-            && HasColumn(db, "main", "meta", "key", colCache)
-            && Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported'") is not null;
+        if (!mainTables.Contains("meta") || !HasColumn(db, "main", "meta", "key", colCache) || !HasColumn(db, "main", "meta", "value", colCache))
+            return false;
+        try
+        {
+            return Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported' AND typeof(value)='text' LIMIT 1") is not null;
+        }
+        catch (SqliteException ex) when (ex.Message.Contains("no such collation", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
     }
 
     internal sealed record SchemaInfo(
@@ -802,24 +809,40 @@ public static class AccountStore
             {
                 var metaKeys = new HashSet<string>(StringComparer.Ordinal);
                 bool hasImported = false;
-                if (tables["main"].Contains("meta") && HasColumn(db, "main", "meta", "key", colCache))
+                bool hasRelationalSaves = false;
+                if (tables["main"].Contains("meta")
+                    && HasColumn(db, "main", "meta", "key", colCache)
+                    && HasColumn(db, "main", "meta", "value", colCache))
                 {
-                    using var cmd = db.CreateCommand();
-                    cmd.CommandText = "SELECT key, CASE WHEN key = 'accounts_imported' THEN 1 ELSE 0 END FROM main.meta";
-                    using var r = cmd.ExecuteReader();
-                    while (r.Read())
+                    try
                     {
-                        if (!r.IsDBNull(0) && r.GetValue(0) is string key)
+                        using var cmd = db.CreateCommand();
+                        cmd.CommandText = "SELECT key, value, "
+                            + "CASE WHEN key = 'accounts_imported' AND typeof(value) = 'text' THEN 1 ELSE 0 END, "
+                            + "CASE WHEN key = 'relational_saves' AND typeof(value) = 'text' THEN 1 ELSE 0 END "
+                            + "FROM main.meta";
+                        using var r = cmd.ExecuteReader();
+                        while (r.Read())
                         {
-                            metaKeys.Add(key);
-                            if (!r.IsDBNull(1) && r.GetInt32(1) == 1) hasImported = true;
+                            if (!r.IsDBNull(0) && r.GetValue(0) is string key)
+                            {
+                                if (!r.IsDBNull(1) && r.GetValue(1) is string) metaKeys.Add(key);
+                                if (!r.IsDBNull(2) && r.GetInt32(2) == 1) hasImported = true;
+                                if (!r.IsDBNull(3) && r.GetInt32(3) == 1) hasRelationalSaves = true;
+                            }
                         }
                     }
+                    catch (SqliteException ex) when (ex.Message.Contains("no such collation", StringComparison.OrdinalIgnoreCase))
+                    {
+                        metaKeys.Clear();
+                        hasImported = false;
+                        hasRelationalSaves = false;
+                    }
                 }
-                bool hasLegacyRows = RelationalLegacyTables.Any(t =>
+                bool hasLegacyRows = !hasRelationalSaves && RelationalLegacyTables.Any(t =>
                     tables["main"].Contains(t) && Scalar(db, $"SELECT 1 FROM main.{Ident(t)} LIMIT 1") is not null);
                 accountsImported = hasImported;
-                compatible &= hasImported && (metaKeys.Contains("relational_saves") || !hasLegacyRows);
+                compatible &= metaKeys.Contains("accounts_imported") && (hasRelationalSaves || !hasLegacyRows);
             }
             return (compatible, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, relCoreSchemas, IsRelational: true, relLayout, authCompatible, accountsImported));
         }
@@ -901,9 +924,20 @@ public static class AccountStore
                 tables["auth"].Where(t => t != "updates_verified").ToHashSet(StringComparer.Ordinal).SetEquals(["accounts", "updates"])
                 && KnownShape(TableColumns(db, "auth", "updates", colCache), "updates", UpdatesCols)))
             && !hasTv[authSchemaName]);
-        bool imported = tables["main"].Contains("meta")
+        bool imported = false;
+        if (tables["main"].Contains("meta")
             && HasColumn(db, "main", "meta", "key", colCache)
-            && Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported'") is not null;
+            && HasColumn(db, "main", "meta", "value", colCache))
+        {
+            try
+            {
+                imported = Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported' AND typeof(value)='text' LIMIT 1") is not null;
+            }
+            catch (SqliteException ex) when (ex.Message.Contains("no such collation", StringComparison.OrdinalIgnoreCase))
+            {
+                imported = false;
+            }
+        }
         if (checkImport) ok &= imported;
         return (ok, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, coreSchemas, IsRelational: false, null, authOk, imported));
     }
@@ -1526,7 +1560,7 @@ public static class AccountStore
             newAcct["PasswordSalt"] = hashes!.Value.Salt;
             newAcct["PasswordHash"] = hashes.Value.Hash;
             newAcct["ClientDigestHash"] = hashes.Value.ClientDigest;
-            Execute(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", newId), ("$n", newName!), ("$a", Encode(newAcct)));
+            InsertOne(db, "INSERT OR ABORT INTO accounts VALUES($id,$n,$a)", ("$id", newId), ("$n", newName!), ("$a", Encode(newAcct)));
             if (includeCharacters)
             {
                 foreach (var ch in account.Characters)
@@ -1537,13 +1571,13 @@ public static class AccountStore
                     newChar["Id"] = charId;
                     newChar["AccountId"] = newId;
                     newChar["Name"] = charName;
-                    Execute(db, "INSERT INTO account_characters VALUES($id,$aid,$n,$c,$d)",
+                    InsertOne(db, "INSERT OR ABORT INTO account_characters VALUES($id,$aid,$n,$c,$d)",
                         ("$id", charId), ("$aid", newId), ("$n", charName), ("$c", ch.CreatedUtc), ("$d", Encode(newChar)));
                     if (ch.RawSaveJson is not null)
                     {
                         var prog = (JsonObject)ch.Progress.DeepClone();
                         if (prog.ContainsKey("VitalsOwner")) prog["VitalsOwner"] = null;
-                        Execute(db, "INSERT INTO characters VALUES($n,$s)", ("$n", charName), ("$s", Encode(prog)));
+                        InsertOne(db, "INSERT OR ABORT INTO characters VALUES($n,$s)", ("$n", charName), ("$s", Encode(prog)));
                     }
                 }
             }
@@ -1561,14 +1595,14 @@ public static class AccountStore
             {
                 string oldKey = row["account"]?.ToString() ?? "";
                 string dest = StashTarget(oldKey, oldName, newName!);
-                if (cloning) Execute(db, "INSERT INTO stashes VALUES($a,$s)", ("$a", dest), ("$s", row["save"] ?? DBNull.Value));
+                if (cloning) InsertOne(db, "INSERT OR ABORT INTO stashes VALUES($a,$s)", ("$a", dest), ("$s", row["save"] ?? DBNull.Value));
                 else Execute(db, "UPDATE stashes SET account=$d WHERE account=$o", ("$d", dest), ("$o", oldKey));
             }
             foreach (var row in account.Tabs)
             {
                 string oldKey = row["account"]?.ToString() ?? "";
                 string dest = StashTarget(oldKey, oldName, newName!);
-                if (cloning) Execute(db, "INSERT INTO stash_tabs VALUES($a,$t,$i)", ("$a", dest), ("$t", row["tab"] ?? DBNull.Value), ("$i", row["items"] ?? DBNull.Value));
+                if (cloning) InsertOne(db, "INSERT OR ABORT INTO stash_tabs VALUES($a,$t,$i)", ("$a", dest), ("$t", row["tab"] ?? DBNull.Value), ("$i", row["items"] ?? DBNull.Value));
                 else Execute(db, "UPDATE stash_tabs SET account=$d WHERE account=$o AND tab=$t", ("$d", dest), ("$o", oldKey), ("$t", row["tab"] ?? DBNull.Value));
             }
         }
@@ -1667,7 +1701,7 @@ public static class AccountStore
             newAcct["PasswordSalt"] = hashes!.Value.Salt;
             newAcct["PasswordHash"] = hashes.Value.Hash;
             newAcct["ClientDigestHash"] = hashes.Value.ClientDigest;
-            Execute(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", newId), ("$n", newName!), ("$a", Encode(newAcct)));
+            InsertOne(db, "INSERT OR ABORT INTO accounts VALUES($id,$n,$a)", ("$id", newId), ("$n", newName!), ("$a", Encode(newAcct)));
 
             if (includeCharacters)
             {
@@ -1797,12 +1831,15 @@ public static class AccountStore
         string sqlCols = string.Join(",", cols.Select(Ident));
         string sqlParams = string.Join(",", Enumerable.Range(0, cols.Count).Select(i => "$p" + i.ToString(CultureInfo.InvariantCulture)));
         using var cmd = db.CreateCommand();
-        cmd.CommandText = $"INSERT INTO {Ident(table)}({sqlCols}) VALUES({sqlParams})";
+        cmd.CommandText = $"INSERT OR ABORT INTO {Ident(table)}({sqlCols}) VALUES({sqlParams})";
         for (int i = 0; i < values.Count; i++)
             cmd.Parameters.AddWithValue("$p" + i.ToString(CultureInfo.InvariantCulture), values[i] ?? DBNull.Value);
-        cmd.ExecuteNonQuery();
+        Require(cmd.ExecuteNonQuery() == 1, "Could not copy account data without conflict.");
         return Convert.ToInt64(Scalar(db, "SELECT last_insert_rowid()") ?? 0L, CultureInfo.InvariantCulture);
     }
+
+    static void InsertOne(SqliteConnection db, string sql, params (string Name, object Value)[] parameters) =>
+        Require(ExecuteCount(db, sql, parameters) == 1, "Could not copy account data without conflict.");
 
     static List<Dictionary<string, object?>> ReadRows(SqliteConnection db, string sql, params (string Name, object Value)[] parameters)
     {

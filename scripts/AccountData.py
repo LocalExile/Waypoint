@@ -428,8 +428,14 @@ def can_register_accounts(db, accounts, writable, schema_info=None):
             return True
         main_tables = table_names(db, "main")
         col_cache = None
-    return ("meta" in main_tables and has_column(db, "main", "meta", "key", col_cache)
-            and bool(db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported'").fetchone()))
+    if "meta" not in main_tables or not has_column(db, "main", "meta", "key", col_cache) or not has_column(db, "main", "meta", "value", col_cache):
+        return False
+    try:
+        return bool(db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported' AND typeof(value)='text' LIMIT 1").fetchone())
+    except sqlite3.OperationalError as err:
+        if "no such collation" in str(err).lower():
+            return False
+        raise
 
 
 def _inspect_schema(db, check_import=True):
@@ -486,19 +492,35 @@ def _inspect_schema(db, check_import=True):
         if check_import:
             meta_keys = set()
             accounts_imported = False
-            if "meta" in tables["main"] and has_column(db, "main", "meta", "key", col_cache):
-                for key, is_imported in db.execute(
-                    "SELECT key, CASE WHEN key = 'accounts_imported' THEN 1 ELSE 0 END FROM main.meta"
-                ):
-                    if isinstance(key, str):
-                        meta_keys.add(key)
-                        if is_imported == 1:
-                            accounts_imported = True
-            has_legacy_rows = any(
+            relational_saves = False
+            if ("meta" in tables["main"]
+                    and has_column(db, "main", "meta", "key", col_cache)
+                    and has_column(db, "main", "meta", "value", col_cache)):
+                try:
+                    for key, val, is_imported, is_rel in db.execute(
+                        "SELECT key, value, "
+                        "CASE WHEN key = 'accounts_imported' AND typeof(value) = 'text' THEN 1 ELSE 0 END, "
+                        "CASE WHEN key = 'relational_saves' AND typeof(value) = 'text' THEN 1 ELSE 0 END "
+                        "FROM main.meta"
+                    ):
+                        if isinstance(key, str):
+                            if isinstance(val, str):
+                                meta_keys.add(key)
+                            if is_imported == 1:
+                                accounts_imported = True
+                            if is_rel == 1:
+                                relational_saves = True
+                except sqlite3.OperationalError as err:
+                    if "no such collation" not in str(err).lower():
+                        raise
+                    meta_keys.clear()
+                    accounts_imported = False
+                    relational_saves = False
+            has_legacy_rows = (not relational_saves) and any(
                 table in tables["main"] and db.execute('SELECT 1 FROM main."' + table + '" LIMIT 1').fetchone() is not None
                 for table in RELATIONAL_LEGACY_TABLES
             )
-            compatible &= accounts_imported and ("relational_saves" in meta_keys or not has_legacy_rows)
+            compatible &= ("accounts_imported" in meta_keys) and (relational_saves or not has_legacy_rows)
         info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
                     "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache,
                     "core_schemas": core_schemas, "is_relational": True, "rel_layout": rel_layout,
@@ -555,8 +577,16 @@ def _inspect_schema(db, check_import=True):
         ))
         and not has_tv[auth_schema]
     )
-    imported = bool("meta" in tables["main"] and has_column(db, "main", "meta", "key", col_cache)
-                    and db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported'").fetchone())
+    imported = False
+    if ("meta" in tables["main"]
+            and has_column(db, "main", "meta", "key", col_cache)
+            and has_column(db, "main", "meta", "value", col_cache)):
+        try:
+            imported = bool(db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported' AND typeof(value)='text' LIMIT 1").fetchone())
+        except sqlite3.OperationalError as err:
+            if "no such collation" not in str(err).lower():
+                raise
+            imported = False
     if check_import:
         compatible &= imported
     info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
@@ -830,13 +860,19 @@ def encode(value):
     return json.dumps(value, ensure_ascii=True, separators=(",", ":"))
 
 
+def insert_one(db, sql, params):
+    cur = db.execute(sql, params)
+    require(cur.rowcount == 1, "Could not copy account data without conflict.")
+    return cur.lastrowid
+
+
 def clone_child_rows(db, table, fk_col, old_id, new_id, surrogate_pk=None, col_cache=None):
     cols = [r[1] for r in table_columns(db, "main", table, col_cache) if r[1] != surrogate_pk]
     sql_cols = ",".join(ident(c) for c in cols)
     qs = ",".join("?" for _ in cols)
     for crow in db.execute("SELECT * FROM " + ident(table) + " WHERE " + ident(fk_col) + "=?", (old_id,)):
         vals = [new_id if c == fk_col else crow[c] for c in cols]
-        db.execute("INSERT INTO " + ident(table) + "(" + sql_cols + ") VALUES(" + qs + ")", vals)
+        insert_one(db, "INSERT OR ABORT INTO " + ident(table) + "(" + sql_cols + ") VALUES(" + qs + ")", vals)
 
 
 def clone_items(db, tables, owner_col, old_owner_id, new_owner_id, item_children, col_cache=None):
@@ -867,8 +903,7 @@ def clone_items(db, tables, owner_col, old_owner_id, new_owner_id, item_children
                     values.append(id_map[parent] if parent is not None else None)
                 else:
                     values.append(row[c])
-            cur = db.execute('INSERT INTO items(' + cols_sql + ') VALUES(' + qs + ')', values)
-            id_map[row["id"]] = cur.lastrowid
+            id_map[row["id"]] = insert_one(db, 'INSERT OR ABORT INTO items(' + cols_sql + ') VALUES(' + qs + ')', values)
             progressed = True
         require(progressed, "Saved item parent links contain a cycle or missing parent.")
         remaining = next_remaining
@@ -941,7 +976,7 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
     if cloning:
         new_id = str(uuid.uuid4())
         data = dict(a["data"], Id=new_id, Name=name, CreatedUtc=now, **hashes)
-        db.execute("INSERT INTO accounts VALUES(?,?,?)", (new_id, name, encode(data)))
+        insert_one(db, "INSERT OR ABORT INTO accounts VALUES(?,?,?)", (new_id, name, encode(data)))
         if include_characters:
             ac_cols = [r[1] for r in table_columns(db, "main", "account_characters", col_cache)]
             ac_sql = ",".join(ident(c) for c in ac_cols)
@@ -952,7 +987,7 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
             for ch in a["characters"]:
                 char_id, char_name = str(uuid.uuid4()), mapping[ch["id"]]
                 ac_vals = [char_id if c == "id" else new_id if c == "account_id" else char_name if c == "name" else ch[c] for c in ac_cols]
-                db.execute('INSERT INTO account_characters(' + ac_sql + ') VALUES(' + ac_qs + ')', ac_vals)
+                insert_one(db, 'INSERT OR ABORT INTO account_characters(' + ac_sql + ') VALUES(' + ac_qs + ')', ac_vals)
                 if ch["save_id"] is not None:
                     save = ch["save"]
                     cs_vals = [
@@ -961,7 +996,7 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
                         else save[c]
                         for c in cs_cols
                     ]
-                    new_save_id = db.execute('INSERT INTO character_saves(' + cs_sql + ') VALUES(' + cs_qs + ')', cs_vals).lastrowid
+                    new_save_id = insert_one(db, 'INSERT OR ABORT INTO character_saves(' + cs_sql + ') VALUES(' + cs_qs + ')', cs_vals)
                     for child_table, fk_col, surrogate_pk in layout["char_children"]:
                         clone_child_rows(db, child_table, fk_col, ch["save_id"], new_save_id, surrogate_pk, col_cache)
                     clone_items(db, tables, "character", ch["save_id"], new_save_id, layout["item_children"], col_cache)
@@ -972,7 +1007,7 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
             for stash in a["stashes"]:
                 dest = stash_target(stash["account"], old, name)
                 ss_vals = [dest if c == "account" else stash[c] for c in ss_cols]
-                new_stash_id = db.execute('INSERT INTO stash_saves(' + ss_sql + ') VALUES(' + ss_qs + ')', ss_vals).lastrowid
+                new_stash_id = insert_one(db, 'INSERT OR ABORT INTO stash_saves(' + ss_sql + ') VALUES(' + ss_qs + ')', ss_vals)
                 for child_table, fk_col, surrogate_pk in layout["stash_children"]:
                     clone_child_rows(db, child_table, fk_col, stash["id"], new_stash_id, surrogate_pk, col_cache)
                 clone_items(db, tables, "stash", stash["id"], new_stash_id, layout["item_children"], col_cache)
@@ -982,7 +1017,7 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
                 v_qs = ",".join("?" for _ in vcols)
                 for vrow in db.execute("SELECT * FROM " + ident(table) + " WHERE account=? COLLATE NOCASE", (old,)):
                     vvals = [name if c == "account" else vrow[c] for c in vcols]
-                    db.execute("INSERT INTO " + ident(table) + "(" + v_sql + ") VALUES(" + v_qs + ")", vvals)
+                    insert_one(db, "INSERT OR ABORT INTO " + ident(table) + "(" + v_sql + ") VALUES(" + v_qs + ")", vvals)
     else:
         db.execute("UPDATE accounts SET name=?,account=? WHERE id=?", (name, encode(dict(a["data"], Name=name)), a["id"]))
         for stash in a["stashes"]:
@@ -1062,17 +1097,17 @@ def change(db, accounts, request, root, schema_info=None):
         if cloning:
             new_id = str(uuid.uuid4())
             data = dict(a["data"], Id=new_id, Name=name, CreatedUtc=now, **hashes)
-            db.execute("INSERT INTO accounts VALUES(?,?,?)", (new_id, name, encode(data)))
+            insert_one(db, "INSERT OR ABORT INTO accounts VALUES(?,?,?)", (new_id, name, encode(data)))
             if include_characters:
                 for ch in a["characters"]:
                     char_id, char_name = str(uuid.uuid4()), mapping[ch["id"]]
                     data = dict(ch["data"], Id=char_id, AccountId=new_id, Name=char_name)
-                    db.execute("INSERT INTO account_characters VALUES(?,?,?,?,?)", (char_id, new_id, char_name, ch["created_utc"], encode(data)))
+                    insert_one(db, "INSERT OR ABORT INTO account_characters VALUES(?,?,?,?,?)", (char_id, new_id, char_name, ch["created_utc"], encode(data)))
                     if ch["save"] is not None:
                         progress = dict(ch["progress"])
                         if "VitalsOwner" in progress:
                             progress["VitalsOwner"] = None
-                        db.execute("INSERT INTO characters VALUES(?,?)", (char_name, encode(progress)))
+                        insert_one(db, "INSERT OR ABORT INTO characters VALUES(?,?)", (char_name, encode(progress)))
         else:
             db.execute("UPDATE accounts SET name=?,account=? WHERE id=?", (name, encode(dict(a["data"], Name=name)), a["id"]))
         for table, rows, columns in (("stashes", a["stashes"], ("account", "save")), ("stash_tabs", a["tabs"], ("account", "tab", "items"))):
@@ -1082,7 +1117,7 @@ def change(db, accounts, request, root, schema_info=None):
                 dest = stash_target(row["account"], old, name)
                 if cloning:
                     values = [dest] + [row[c] for c in columns[1:]]
-                    db.execute('INSERT INTO "' + table + '" VALUES(' + ','.join('?' for _ in values) + ')', values)
+                    insert_one(db, 'INSERT OR ABORT INTO "' + table + '" VALUES(' + ','.join('?' for _ in values) + ')', values)
                 elif table == "stashes":
                     db.execute("UPDATE stashes SET account=? WHERE account=?", (dest, row["account"]))
                 else:

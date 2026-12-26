@@ -1385,7 +1385,8 @@ public class AccountStoreTests : IDisposable
         Assert.False(view.Writable);
         Assert.True(view.CanRegister);
         var alpha = view.Accounts.Single(a => a.Id == acctId);
-        Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("Duplicate", acctId, alpha.Revision, Name: "CopyPkDesc", Password: "new-password", IncludeCharacters: true, IncludeStash: true, CharacterNames: new() { [charId] = "CopiedPkDesc" }), auth));
+        var pkDescErr = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("Duplicate", acctId, alpha.Revision, Name: "CopyPkDesc", Password: "new-password", IncludeCharacters: true, IncludeStash: true, CharacterNames: new() { [charId] = "CopiedPkDesc" }), auth));
+        Assert.Contains("Account changes are disabled", pkDescErr.Message);
         using (var db = OpenRaw(chars))
         {
             Assert.Equal(7L, Convert.ToInt64(Scalar(db, "SELECT id FROM custom_pk_desc")));
@@ -1440,12 +1441,14 @@ public class AccountStoreTests : IDisposable
                 Exec(db, "PRAGMA foreign_keys=OFF; DROP TABLE items;" +
                     "CREATE TABLE items(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,character INTEGER REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,CHECK((character IS NULL)<>(stash IS NULL)));" +
                     "INSERT INTO items VALUES(101,101,NULL,1,'placed',NULL,0,100),(102,NULL,101,0,'placed',NULL,0,200),(7,NULL,7,0,'placed',NULL,0,999);");
+            Assert.Empty(ReadRowsRaw(db, "PRAGMA foreign_key_check"));
         }
         var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
         Assert.False(view.Writable);
         Assert.True(view.CanRegister);
         var alpha = view.Accounts.Single(a => a.Id == alphaId);
-        Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("Duplicate", alphaId, alpha.Revision, Name: "CopyCorePk", Password: "new-password", IncludeCharacters: true, IncludeStash: true, CharacterNames: new() { [charId] = "CopiedCorePk" }), auth));
+        var corePkErr = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("Duplicate", alphaId, alpha.Revision, Name: "CopyCorePk", Password: "new-password", IncludeCharacters: true, IncludeStash: true, CharacterNames: new() { [charId] = "CopiedCorePk" }), auth));
+        Assert.Contains("Account changes are disabled", corePkErr.Message);
         using (var db = OpenRaw(chars))
         {
             if (table == "stash_saves")
@@ -1461,6 +1464,69 @@ public class AccountStoreTests : IDisposable
             {
                 Assert.Equal(999L, Convert.ToInt64(Scalar(db, "SELECT type FROM items WHERE id=7")));
             }
+        }
+    }
+
+    static List<string> ReadRowsRaw(SqliteConnection db, string sql)
+    {
+        var list = new List<string>();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = sql;
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(r.GetString(0));
+        return list;
+    }
+
+    [Theory]
+    [InlineData("IGNORE")]
+    [InlineData("REPLACE")]
+    public void Relational_clone_aborts_on_unique_ignore_and_replace_conflicts(string policy)
+    {
+        string root = Path.Combine(_temp, "rel-clone-conflict-" + policy);
+        Directory.CreateDirectory(root);
+        WriteSourcePasswordContract(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string alphaId = Guid.NewGuid().ToString("D");
+        string betaId = Guid.NewGuid().ToString("D");
+        string charId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            foreach (var (aid, aname) in new[] { (alphaId, "Alpha"), (betaId, "Beta") })
+            {
+                Exec(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", aid), ("$n", aname), ("$a", JsonSerializer.Serialize(new
+                {
+                    Id = aid, Name = aname, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+                })));
+            }
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, RelationalCharactersDdl +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                "PRAGMA foreign_keys=OFF; DROP TABLE stash_saves;" +
+                $"CREATE TABLE stash_saves(id INTEGER PRIMARY KEY,account TEXT NOT NULL UNIQUE COLLATE NOCASE,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0,UNIQUE(gold) ON CONFLICT {policy}) STRICT;" +
+                "INSERT INTO stash_saves VALUES(7,'Beta',0,1,77),(101,'Alpha',0,1,88);" +
+                "INSERT INTO stash_tab_headers VALUES(101,0,'AlphaTab',0);" +
+                "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(102,NULL,101,0,'placed',NULL,0,200);");
+            Exec(db, "INSERT INTO account_characters VALUES($id,$aid,'Hero',3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL)",
+                ("$id", charId), ("$aid", alphaId));
+        }
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.True(view.Writable);
+        var alpha = view.Accounts.Single(a => a.Id == alphaId);
+        var conflictErr = Assert.Throws<SqliteException>(() => AccountStore.Run(chars, root, new("Duplicate", alphaId, alpha.Revision, Name: "CopyConflict", Password: "new-password", IncludeCharacters: false, IncludeStash: true), auth));
+        Assert.Contains("UNIQUE constraint failed", conflictErr.Message);
+        using (var db = OpenRaw(auth))
+            Assert.Equal(2L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM accounts")));
+        using (var db = OpenRaw(chars))
+        {
+            Assert.Equal(2L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM stash_saves")));
+            Assert.Equal(77L, Convert.ToInt64(Scalar(db, "SELECT gold FROM stash_saves WHERE id=7")));
+            Assert.Equal(88L, Convert.ToInt64(Scalar(db, "SELECT gold FROM stash_saves WHERE id=101")));
+            Assert.Equal(0L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM stash_tab_headers WHERE stash=7")));
+            Assert.Equal(0L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM items WHERE stash=7")));
         }
     }
 
@@ -1485,12 +1551,102 @@ public class AccountStoreTests : IDisposable
             Exec(db, RelationalCharactersDdl +
                 "DROP TABLE meta;" +
                 "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE NOCASE,value TEXT NOT NULL) STRICT;" +
-                "INSERT INTO meta VALUES('ACCOUNTS_IMPORTED','fixture'),('relational_saves','1');" +
-                "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;");
+                "INSERT INTO meta VALUES('ACCOUNTS_IMPORTED','fixture'),('relational_saves','1');");
         }
         var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
         Assert.False(view.Writable);
         Assert.True(view.CanRegister);
+    }
+
+    [Theory]
+    [InlineData("DROP TABLE meta; CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE NOCASE,value TEXT) STRICT; INSERT INTO meta VALUES('ACCOUNTS_IMPORTED',NULL),('relational_saves','1');")]
+    [InlineData("DROP TABLE meta; CREATE TABLE meta(key TEXT PRIMARY KEY) STRICT; INSERT INTO meta VALUES('accounts_imported'),('relational_saves');")]
+    public void Relational_meta_nocase_null_or_missing_value_disables_write_and_register(string metaSql)
+    {
+        string root = Path.Combine(_temp, "rel-meta-bad-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+            Exec(db, RelationalCharactersDdl + metaSql);
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(view.Writable);
+        Assert.False(view.CanRegister);
+        var err = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("Rename", acctId, view.Accounts[0].Revision, Name: "Gamma"), auth));
+        Assert.Contains("Account changes are disabled", err.Message);
+    }
+
+    [Fact]
+    public void Relational_meta_unavailable_custom_collation_preserves_read_only_browsing()
+    {
+        string root = Path.Combine(_temp, "rel-meta-custom-col");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            db.CreateCollation("CUSTOM_MISSING", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
+            Exec(db, RelationalCharactersDdl +
+                "DROP TABLE meta;" +
+                "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING,value TEXT NOT NULL) STRICT;" +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');");
+        }
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(view.Writable);
+        Assert.False(view.CanRegister);
+        Assert.Single(view.Accounts);
+    }
+
+    [Fact]
+    public void Relational_meta_nocase_relational_saves_with_legacy_rows()
+    {
+        string root = Path.Combine(_temp, "rel-meta-rel-saves");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, RelationalCharactersDdl +
+                "INSERT INTO characters VALUES('LegacyHero','{}');" +
+                "DROP TABLE meta;" +
+                "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE NOCASE,value TEXT) STRICT;" +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('RELATIONAL_SAVES','1');");
+        }
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.True(view.Writable);
+        Assert.True(view.CanRegister);
+        using (var db = OpenRaw(chars))
+            Exec(db, "UPDATE meta SET value=NULL WHERE key='RELATIONAL_SAVES'");
+        var viewNull = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(viewNull.Writable);
+        Assert.True(viewNull.CanRegister);
     }
 
     [Theory]

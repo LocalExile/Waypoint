@@ -1231,7 +1231,7 @@ class RelationalLayoutTests(unittest.TestCase):
         self.assertFalse(view["Writable"])
         self.assertTrue(view["CanRegister"])
         alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
-        with self.assertRaises(data.AccountError):
+        with self.assertRaisesRegex(data.AccountError, "Account changes are disabled"):
             self.run_request({
                 "Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": alpha["Revision"],
                 "Name": "CopyPkDesc", "Password": "new-password", "IncludeCharacters": True, "IncludeStash": True,
@@ -1241,70 +1241,111 @@ class RelationalLayoutTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT id, save, payload FROM custom_pk_desc").fetchall(), [(7, save_id, "keep-me")])
 
     def test_relational_core_pk_index_surrogate_tables_marked_read_only(self):
-        cases = (
-            (
-                "stash_saves",
-                "DROP TABLE stash_saves;"
-                "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,account TEXT NOT NULL UNIQUE COLLATE NOCASE,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0);",
-                "INSERT INTO stash_saves VALUES(7,'Beta',0,1,77);",
-                "SELECT id, account, gold FROM stash_saves WHERE account='Beta'",
-                [(7, "Beta", 77)],
-            ),
-            (
-                "character_saves",
-                "DROP TABLE character_saves;"
-                "CREATE TABLE character_saves(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,name TEXT NOT NULL COLLATE NOCASE,deleted_utc TEXT,has_inventories INTEGER NOT NULL DEFAULT 1,vitals_character TEXT,vitals_session TEXT,vitals_retired INTEGER,future_col TEXT);"
-                "CREATE UNIQUE INDEX character_saves_name ON character_saves(name) WHERE deleted_utc IS NULL;",
-                "INSERT INTO character_saves(id,name,deleted_utc,has_inventories) VALUES(7,'BetaHero',NULL,1);",
-                "SELECT id, name FROM character_saves WHERE name='BetaHero'",
-                [(7, "BetaHero")],
-            ),
-            (
-                "items",
-                "DROP TABLE items;"
-                "CREATE TABLE items(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,character INTEGER REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,CHECK((character IS NULL)<>(stash IS NULL)));",
-                "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(7,NULL,(SELECT id FROM stash_saves WHERE account='Beta'),0,'placed',NULL,0,999);",
-                "SELECT id, type FROM items WHERE id=7",
-                [(7, 999)],
-            ),
-        )
-        for table, remake_sql, beta_seed_sql, check_sql, expected in cases:
+        for table in ("stash_saves", "character_saves", "items"):
             with self.subTest(table=table):
                 with tempfile.TemporaryDirectory(prefix=f"waypoint-core-pk-{table}-") as tmp:
                     c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
-                    c_copy.write_bytes(self.characters.read_bytes())
-                    a_copy.write_bytes(self.auth.read_bytes())
+                    alpha_id, beta_id, char_id = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+                    with connect(a_copy) as db:
+                        db.executescript(AUTH_SCHEMA)
+                        for aid, aname in ((alpha_id, "Alpha"), (beta_id, "Beta")):
+                            rec = {"Id": aid, "Name": aname, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}
+                            db.execute("INSERT INTO accounts VALUES(?,?,?)", (aid, aname, json.dumps(rec)))
                     with connect(c_copy) as db:
-                        db.execute("PRAGMA foreign_keys=OFF")
-                        rows = db.execute(f'SELECT * FROM "{table}"').fetchall()
-                        db.executescript(remake_sql)
+                        db.executescript(
+                            RELATIONAL_CHARACTERS_SCHEMA
+                            + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                        )
+                        db.execute(
+                            "INSERT INTO account_characters VALUES(?,?,?,3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL)",
+                            (char_id, alpha_id, "Hero"),
+                        )
+                        db.execute("INSERT INTO character_saves(id,name,deleted_utc,has_inventories) VALUES(101,'Hero',NULL,1)")
+                        db.execute("INSERT INTO stash_saves(id,account,last_tab,next_item_id,gold) VALUES(101,'Alpha',0,1,10),(7,'Beta',0,1,77)")
+                        db.execute("INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(101,101,NULL,1,'placed',NULL,0,100),(102,NULL,101,0,'placed',NULL,0,200)")
                         if table == "stash_saves":
-                            db.execute(beta_seed_sql)
-                            for r in rows:
-                                if r[1] != "Beta":
-                                    db.execute("INSERT INTO stash_saves(id,account,last_tab,next_item_id,gold) VALUES(?,?,?,?,?)", (100 + r[0], r[1], r[2], r[3], r[4]))
+                            db.execute("PRAGMA foreign_keys=OFF")
+                            db.executescript(
+                                "DROP TABLE stash_saves;"
+                                "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,account TEXT NOT NULL UNIQUE COLLATE NOCASE,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0);"
+                                "INSERT INTO stash_saves VALUES(101,'Alpha',0,1,10),(7,'Beta',0,1,77);"
+                            )
                         elif table == "character_saves":
-                            db.execute(beta_seed_sql)
-                            for r in rows:
-                                db.execute("INSERT INTO character_saves VALUES(?,?,?,?,?,?,?,?)", (100 + r[0],) + r[1:])
+                            db.execute("PRAGMA foreign_keys=OFF")
+                            db.executescript(
+                                "DROP TABLE character_saves;"
+                                "CREATE TABLE character_saves(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,name TEXT NOT NULL COLLATE NOCASE,deleted_utc TEXT,has_inventories INTEGER NOT NULL DEFAULT 1,vitals_character TEXT,vitals_session TEXT,vitals_retired INTEGER,future_col TEXT);"
+                                "CREATE UNIQUE INDEX character_saves_name ON character_saves(name) WHERE deleted_utc IS NULL;"
+                                "INSERT INTO character_saves(id,name,deleted_utc,has_inventories) VALUES(101,'Hero',NULL,1),(7,'BetaHero',NULL,1);"
+                            )
                         else:
-                            if not db.execute("SELECT 1 FROM stash_saves WHERE account='Beta'").fetchone():
-                                db.execute("INSERT INTO stash_saves(account,last_tab,next_item_id,gold) VALUES('Beta',0,1,77)")
-                            db.execute(beta_seed_sql)
-                            for r in rows:
-                                db.execute("INSERT INTO items VALUES(?,?,?,?,?,?,?,?)", (100 + r[0],) + r[1:])
+                            db.execute("PRAGMA foreign_keys=OFF")
+                            db.executescript(
+                                "DROP TABLE items;"
+                                "CREATE TABLE items(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,character INTEGER REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,CHECK((character IS NULL)<>(stash IS NULL)));"
+                                "INSERT INTO items VALUES(101,101,NULL,1,'placed',NULL,0,100),(102,NULL,101,0,'placed',NULL,0,200),(7,NULL,7,0,'placed',NULL,0,999);"
+                            )
+                        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [], f"fixture FK violations in {table}")
                     view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
                     self.assertFalse(view["Writable"], table)
                     self.assertTrue(view["CanRegister"], table)
-                    alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
-                    with self.assertRaises(data.AccountError):
+                    alpha = next(a for a in view["Accounts"] if a["Id"] == alpha_id)
+                    with self.assertRaisesRegex(data.AccountError, "Account changes are disabled"):
                         data.run(c_copy, self.root, {
-                            "Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": alpha["Revision"],
+                            "Action": "Duplicate", "AccountId": alpha_id, "ExpectedRevision": alpha["Revision"],
                             "Name": "CopyCorePk", "Password": "new-password", "IncludeCharacters": True, "IncludeStash": True,
-                            "CharacterNames": {self.char: "CopiedCorePk"},
+                            "CharacterNames": {char_id: "CopiedCorePk"},
                         }, a_copy)
                     with connect(c_copy) as db:
-                        self.assertEqual(db.execute(check_sql).fetchall(), expected)
+                        if table == "stash_saves":
+                            self.assertEqual(db.execute("SELECT id, account, gold FROM stash_saves WHERE id=7").fetchall(), [(7, "Beta", 77)])
+                        elif table == "character_saves":
+                            self.assertEqual(db.execute("SELECT id, name FROM character_saves WHERE id=7").fetchall(), [(7, "BetaHero")])
+                        else:
+                            self.assertEqual(db.execute("SELECT id, type FROM items WHERE id=7").fetchall(), [(7, 999)])
+
+    def test_relational_clone_aborts_on_unique_ignore_and_replace_conflicts(self):
+        for policy in ("IGNORE", "REPLACE"):
+            with self.subTest(policy=policy):
+                with tempfile.TemporaryDirectory(prefix=f"waypoint-clone-conflict-{policy.lower()}-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    alpha_id, beta_id, char_id = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+                    with connect(a_copy) as db:
+                        db.executescript(AUTH_SCHEMA)
+                        for aid, aname in ((alpha_id, "Alpha"), (beta_id, "Beta")):
+                            rec = {"Id": aid, "Name": aname, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}
+                            db.execute("INSERT INTO accounts VALUES(?,?,?)", (aid, aname, json.dumps(rec)))
+                    with connect(c_copy) as db:
+                        db.execute("PRAGMA foreign_keys=OFF")
+                        db.executescript(
+                            RELATIONAL_CHARACTERS_SCHEMA
+                            + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                            + "DROP TABLE stash_saves;"
+                            + f"CREATE TABLE stash_saves(id INTEGER PRIMARY KEY,account TEXT NOT NULL UNIQUE COLLATE NOCASE,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0,UNIQUE(gold) ON CONFLICT {policy}) STRICT;"
+                            + "INSERT INTO stash_saves VALUES(7,'Beta',0,1,77),(101,'Alpha',0,1,88);"
+                            + "INSERT INTO stash_tab_headers VALUES(101,0,'AlphaTab',0);"
+                            + "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(102,NULL,101,0,'placed',NULL,0,200);"
+                        )
+                        # Put the same gold on both rows via a trigger/bypass isn't possible with UNIQUE;
+                        # test the clone's self-collision by duplicating Alpha (gold=88 collides with Alpha's gold=88!).
+                        db.execute(
+                            "INSERT INTO account_characters VALUES(?,?,?,3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL)",
+                            (char_id, alpha_id, "Hero"),
+                        )
+                    view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+                    self.assertTrue(view["Writable"])
+                    alpha = next(a for a in view["Accounts"] if a["Id"] == alpha_id)
+                    with self.assertRaisesRegex(sqlite3.IntegrityError, "UNIQUE constraint failed"):
+                        data.run(c_copy, self.root, {
+                            "Action": "Duplicate", "AccountId": alpha_id, "ExpectedRevision": alpha["Revision"],
+                            "Name": "CopyConflict", "Password": "new-password", "IncludeCharacters": False, "IncludeStash": True,
+                        }, a_copy)
+                    with connect(a_copy) as db:
+                        self.assertEqual(db.execute("SELECT count(*) FROM accounts").fetchone()[0], 2)
+                    with connect(c_copy) as db:
+                        self.assertEqual(db.execute("SELECT id, account, gold FROM stash_saves ORDER BY id").fetchall(), [(7, "Beta", 77), (101, "Alpha", 88)])
+                        self.assertEqual(db.execute("SELECT count(*) FROM stash_tab_headers WHERE stash=7").fetchone()[0], 0)
+                        self.assertEqual(db.execute("SELECT count(*) FROM items WHERE stash=7").fetchone()[0], 0)
 
     def test_relational_meta_nocase_accounts_imported_preserves_collation(self):
         with connect(self.characters) as db:
@@ -1312,11 +1353,56 @@ class RelationalLayoutTests(unittest.TestCase):
                 "DROP TABLE meta;"
                 "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE NOCASE, value TEXT NOT NULL) STRICT;"
                 "INSERT INTO meta VALUES('ACCOUNTS_IMPORTED','fixture'),('relational_saves','1');"
-                "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;"
             )
         view = self.run_request({"Action": "List"})
         self.assertFalse(view["Writable"])
         self.assertTrue(view["CanRegister"])
+
+    def test_relational_meta_nocase_null_or_missing_value_disables_write_and_register(self):
+        for ddl in (
+            "DROP TABLE meta; CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE NOCASE, value TEXT) STRICT; INSERT INTO meta VALUES('ACCOUNTS_IMPORTED', NULL),('relational_saves','1');",
+            "DROP TABLE meta; CREATE TABLE meta(key TEXT PRIMARY KEY) STRICT; INSERT INTO meta VALUES('accounts_imported'),('relational_saves');",
+        ):
+            with self.subTest(ddl=ddl):
+                with connect(self.characters) as db:
+                    db.executescript(ddl)
+                view = self.run_request({"Action": "List"})
+                self.assertFalse(view["Writable"])
+                self.assertFalse(view["CanRegister"])
+                alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+                with self.assertRaisesRegex(data.AccountError, "Account changes are disabled"):
+                    self.run_request({"Action": "Rename", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Gamma"})
+
+    def test_relational_meta_unavailable_custom_collation_preserves_read_only_browsing(self):
+        with connect(self.characters) as db:
+            db.create_collation("CUSTOM_MISSING", lambda a, b: (a > b) - (a < b))
+            db.executescript(
+                "DROP TABLE meta;"
+                "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING, value TEXT NOT NULL) STRICT;"
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+            )
+        # Reopen without registering CUSTOM_MISSING: browsing must succeed read-only.
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertFalse(view["CanRegister"])
+        self.assertEqual(len(view["Accounts"]), 2)
+
+    def test_relational_meta_nocase_relational_saves_with_legacy_rows(self):
+        with connect(self.characters) as db:
+            db.executescript(
+                "INSERT INTO characters VALUES('LegacyHero','{}');"
+                "DROP TABLE meta;"
+                "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE NOCASE, value TEXT) STRICT;"
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('RELATIONAL_SAVES','1');"
+            )
+        view = self.run_request({"Action": "List"})
+        self.assertTrue(view["Writable"], view["Notice"])
+        self.assertTrue(view["CanRegister"])
+        with connect(self.characters) as db:
+            db.execute("UPDATE meta SET value=NULL WHERE key='RELATIONAL_SAVES'")
+        view_null = self.run_request({"Action": "List"})
+        self.assertFalse(view_null["Writable"])
+        self.assertTrue(view_null["CanRegister"])
 
     def test_relational_auth_incoming_fk_marks_layout_and_can_register_false(self):
         with connect(self.auth) as db:
