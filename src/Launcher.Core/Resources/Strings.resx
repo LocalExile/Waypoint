@@ -150,6 +150,9 @@
   <data name="Text_dcee6bcc22dc" xml:space="preserve">
     <value>This removes this account, all of its characters and progress, and its personal, account-specific guild, and merchant stashes (including listings, earnings and sale history) in every league. Shared guild storage and other accounts are unchanged.</value>
   </data>
+  <data name="Text_eba54e89baf5" xml:space="preserve">
+    <value>This account name is reserved for shared server storage.</value>
+  </data>
   <data name="Text_020375d0e5c4" xml:space="preserve">
     <value>Save to game</value>
   </data>

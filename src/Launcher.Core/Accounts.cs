@@ -24,6 +24,29 @@ public sealed record AccountDataRequest(string Action, string AccountId, string 
 public static class AccountTools
 {
     public static bool ValidName(string name, int maximum = 32) => Regex.IsMatch(name, @"\A[A-Za-z0-9_-]{3," + maximum + @"}\z");
+    public static bool IsReservedName(string name)
+    {
+        string trimmed = name.TrimEnd(' ');
+        if (string.Equals(trimmed, "__guilds__", StringComparison.OrdinalIgnoreCase)
+            || (trimmed.StartsWith("__guilds__ (", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(')')))
+            return true;
+        if (trimmed.StartsWith("guild-hideout:", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("league:", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (trimmed.StartsWith("guild:g:", StringComparison.OrdinalIgnoreCase))
+        {
+            string rest = trimmed["guild:g:".Length..];
+            if (rest.Length > 0 && rest.All(ch => ch is >= '0' and <= '9'))
+                return true;
+            if (rest.EndsWith(')'))
+            {
+                int sp = rest.IndexOf(" (", StringComparison.Ordinal);
+                if (sp > 0 && rest[..sp].All(ch => ch is >= '0' and <= '9'))
+                    return true;
+            }
+        }
+        return false;
+    }
     public static Dictionary<string, string> ProposeCharacterNames(PlayerAccount source, string newAccount, IEnumerable<string> taken)
     {
         var used = new HashSet<string>(taken, StringComparer.OrdinalIgnoreCase);

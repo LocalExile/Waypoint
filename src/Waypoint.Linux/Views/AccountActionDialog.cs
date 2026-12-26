@@ -123,6 +123,7 @@ sealed class AccountActionDialog : FormWindow
             if (typed != source!.Name) { Fail("The account name must match exactly. Nothing has been deleted.", name); return; }
         }
         else if (action != "Password" && !AccountTools.ValidName(typed)) { Fail("Enter a valid account name: 3–32 letters, digits, underscores or hyphens.", name); return; }
+        else if (action != "Password" && AccountTools.IsReservedName(typed)) { Fail("This account name is reserved for shared server storage.", name); return; }
         if (action is "Create" or "Duplicate" or "Password")
         {
             if (secret.Length < 4) { Fail("The password must have at least 4 characters.", password); return; }

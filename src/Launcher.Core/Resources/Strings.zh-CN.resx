@@ -150,6 +150,9 @@
   <data name="Text_dcee6bcc22dc" xml:space="preserve">
     <value>此操作会删除此账号、其所有角色和进度，以及其在所有联盟中的个人、账号专属公会和商人仓库（包括上架物品、收益和销售记录）。共享公会仓库和其他账号不受影响。</value>
   </data>
+  <data name="Text_eba54e89baf5" xml:space="preserve">
+    <value>此账号名已保留给服务器共享存储。</value>
+  </data>
   <data name="Text_020375d0e5c4" xml:space="preserve">
     <value>保存到游戏</value>
   </data>
