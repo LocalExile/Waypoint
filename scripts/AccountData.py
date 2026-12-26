@@ -854,7 +854,11 @@ def run(path, root, request, auth=None):
             db.execute("COMMIT")
             return result
         except BaseException:
-            db.execute("ROLLBACK")
+            try:
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
             raise
 
 

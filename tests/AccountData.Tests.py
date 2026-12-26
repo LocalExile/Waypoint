@@ -216,6 +216,91 @@ class AccountDataTests(unittest.TestCase):
             data.change = original
         self.assertEqual(before, self.logical())
 
+    def test_rollback_guard_preserves_primary_error_on_auto_rollback_and_rollback_failure(self):
+        # 1. Real SQLite ON CONFLICT ROLLBACK ends the transaction before the IntegrityError returns.
+        with connect(self.path) as db:
+            db.execute("CREATE TABLE rollback_probe(id INTEGER PRIMARY KEY ON CONFLICT ROLLBACK)")
+            db.execute("INSERT INTO rollback_probe VALUES(1)")
+        original_snapshot = data.snapshot
+        def trigger_auto_rollback(db):
+            try:
+                db.execute("INSERT INTO rollback_probe VALUES(1)")
+            finally:
+                self.assertFalse(db.in_transaction)
+        data.snapshot = trigger_auto_rollback
+        try:
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "UNIQUE constraint failed"):
+                data.run(self.path, self.root, {"Action": "Rename"})
+        finally:
+            data.snapshot = original_snapshot
+            with connect(self.path) as db:
+                db.execute("DROP TABLE rollback_probe")
+
+        # 2. Explicit prior rollback leaves in_transaction False; primary error propagates unmasked.
+        def auto_rolled_back(db):
+            db.execute("ROLLBACK")
+            self.assertFalse(db.in_transaction)
+            raise data.AccountError("primary auto-rollback error")
+        data.snapshot = auto_rolled_back
+        try:
+            with self.assertRaisesRegex(data.AccountError, "primary auto-rollback error"):
+                self.query()
+        finally:
+            data.snapshot = original_snapshot
+
+        # 3. Closed connection inside the transaction does not mask the primary error with ProgrammingError.
+        def closed_db(db):
+            db.close()
+            raise data.AccountError("primary closed-db error")
+        data.snapshot = closed_db
+        try:
+            with self.assertRaisesRegex(data.AccountError, "primary closed-db error"):
+                self.query()
+        finally:
+            data.snapshot = original_snapshot
+
+        # 4. Failing ROLLBACK while in_transaction is True does not mask the primary error.
+        original_open = data.open_saves
+        rollback_attempted = False
+        class FailingRollbackConnection:
+            def __init__(self, inner):
+                self._inner = inner
+            def __getattr__(self, name):
+                return getattr(self._inner, name)
+            @property
+            def row_factory(self):
+                return self._inner.row_factory
+            @row_factory.setter
+            def row_factory(self, value):
+                self._inner.row_factory = value
+            @property
+            def in_transaction(self):
+                return self._inner.in_transaction
+            def execute(self, sql, *args):
+                nonlocal rollback_attempted
+                if sql == "ROLLBACK":
+                    rollback_attempted = True
+                    raise sqlite3.OperationalError("simulated rollback failure")
+                return self._inner.execute(sql, *args)
+            def close(self):
+                self._inner.close()
+
+        def open_failing_rollback(path, auth=None, write=False):
+            return FailingRollbackConnection(original_open(path, auth, write))
+
+        def fail_primary(db):
+            raise data.AccountError("primary failure before rollback")
+
+        data.open_saves = open_failing_rollback
+        data.snapshot = fail_primary
+        try:
+            with self.assertRaisesRegex(data.AccountError, "primary failure before rollback"):
+                self.query()
+            self.assertTrue(rollback_attempted)
+        finally:
+            data.open_saves = original_open
+            data.snapshot = original_snapshot
+
     def test_sql_names_are_parameters(self):
         before = self.logical()
         with self.assertRaises(data.AccountError):
