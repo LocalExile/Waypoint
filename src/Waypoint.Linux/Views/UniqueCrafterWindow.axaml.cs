@@ -1075,9 +1075,10 @@ partial class UniqueCrafterWindow : FormWindow
             L.Text("Start over with an empty item? The changes to this one are not saved."), L.Text("Reset"), cancelByDefault: true)) return;
         // The corruption list is built once, below, for the reset item: its search changing must not build it for the old unique.
         // (Own guard, first: the other searches' handlers may end with _updating cleared.)
+        bool wasUpdating = _updating;
         _updating = true;
-        CorruptionSearch.Text = "";
-        _updating = false;
+        try { CorruptionSearch.Text = ""; }
+        finally { _updating = wasUpdating; }
         UniqueSearch.Text = SavedSearch.Text = "";
         SavedList.UnselectAll();
         _updating = true;
