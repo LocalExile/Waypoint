@@ -16,7 +16,7 @@ beside running servers ([launcher.md](launcher.md)); this page is about the offl
 5. Leave **Automatic backups** (the Backups section) enabled for recovery. A required backup failure stops the change.
 
 **Create account** uses LocalExile's existing local registration service, including the first-account setup path.
-Account names accept 3–32 ASCII letters, digits, underscores or hyphens. Passwords require at least four characters;
+Account names accept 3–32 ASCII letters, digits, underscores or hyphens, except `__guilds__` (case-insensitive), which is reserved for shared server storage. Passwords require at least four characters;
 Waypoint does not retain them in preferences, command arguments, request files or operation transcripts.
 
 **Duplicate…** defaults to **Full copy**: a new login, characters, progress, personal, account-specific guild, and merchant stashes

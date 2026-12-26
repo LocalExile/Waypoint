@@ -36,17 +36,21 @@ public static class AccountTools
         if (trimmed.StartsWith("guild:g:", StringComparison.OrdinalIgnoreCase))
         {
             string rest = trimmed["guild:g:".Length..];
-            if (rest.Length > 0 && rest.All(ch => ch is >= '0' and <= '9'))
+            if (IsCanonicalGuildId(rest))
                 return true;
             if (rest.EndsWith(')'))
             {
                 int sp = rest.IndexOf(" (", StringComparison.Ordinal);
-                if (sp > 0 && rest[..sp].All(ch => ch is >= '0' and <= '9'))
+                if (sp > 0 && IsCanonicalGuildId(rest[..sp]))
                     return true;
             }
         }
         return false;
     }
+
+    static bool IsCanonicalGuildId(string text) =>
+        text == "0"
+        || (text.Length > 0 && text[0] != '0' && ulong.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _));
     public static Dictionary<string, string> ProposeCharacterNames(PlayerAccount source, string newAccount, IEnumerable<string> taken)
     {
         var used = new HashSet<string>(taken, StringComparer.OrdinalIgnoreCase);
