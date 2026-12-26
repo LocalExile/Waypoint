@@ -361,11 +361,67 @@ class AccountDataTests(unittest.TestCase):
             db.execute("UPDATE characters SET save = 123")
         with self.assertRaisesRegex(data.AccountError, "not an object"):
             self.query()
-        # With INTEGER affinity (no TEXT coercion), numeric 123 is rejected as non-text.
+        # In non-STRICT SQLite, ANY has NUMERIC affinity (no TEXT coercion), so numeric 123 stays non-text.
         with connect(self.path) as db:
             db.executescript("DROP TABLE characters; CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE, save ANY); INSERT INTO characters VALUES('OriginalHero', 123);")
         with self.assertRaisesRegex(data.AccountError, "not text"):
             self.query()
+
+    def test_archive_replace_conflict_and_cascading_fk_preserve_live_saves(self):
+        # Two characters sharing the same deleted_utc under UNIQUE(deleted_utc) ON CONFLICT REPLACE.
+        char2 = str(uuid.uuid4())
+        with connect(self.path) as db:
+            c2 = {"Id": char2, "AccountId": self.account, "Name": "SecondHero", "Class": 3, "Level": 10,
+                  "League": "Standard", "AreaId": "1_1_1", "CreatedUtc": "2026-01-01T00:00:00Z", "LastPlayedUtc": "2026-02-01T00:00:00Z", "HardcoreDeath": None}
+            db.execute("INSERT INTO account_characters VALUES(?,?,?,?,?)", (char2, self.account, "SecondHero", c2["CreatedUtc"], json.dumps(c2)))
+            db.execute("INSERT INTO characters VALUES(?,?)", ("SecondHero", "{}"))
+            db.executescript("""
+                DROP TABLE deleted_characters;
+                CREATE TABLE deleted_characters(name TEXT, deleted_utc TEXT, save TEXT, UNIQUE(deleted_utc) ON CONFLICT REPLACE);
+            """)
+        real_dt = data.dt.datetime
+        class FrozenDatetime(real_dt):
+            @classmethod
+            def now(cls, tz=None):
+                return real_dt(2026, 6, 1, 0, 0, 0, tzinfo=tz)
+        data.dt.datetime = FrozenDatetime
+        try:
+            self.assertTrue(self.query()["Writable"])
+            before = self.logical()
+            with self.assertRaisesRegex(data.AccountError, "Could not archive character progress"):
+                self.change("Delete", Name="Alpha")
+            self.assertEqual(before, self.logical())
+        finally:
+            data.dt.datetime = real_dt
+
+        # Cascading FK on deleted_characters marks the layout read-only and blocks Delete.
+        with connect(self.path) as db:
+            db.executescript("""
+                DROP TABLE deleted_characters;
+                CREATE TABLE deleted_characters(name TEXT REFERENCES characters(name) ON DELETE CASCADE, deleted_utc TEXT, save TEXT);
+            """)
+        before = self.logical()
+        self.assertFalse(self.query()["Writable"])
+        with self.assertRaises(data.AccountError):
+            self.change("Delete", Name="Alpha")
+        self.assertEqual(before, self.logical())
+
+    def test_non_text_account_character_and_stash_owner_rejected(self):
+        cases = (
+            ("UPDATE accounts SET account = X'010203' WHERE id = '" + self.account + "'", "accounts"),
+            ("UPDATE account_characters SET character = X'010203' WHERE id = '" + self.char + "'", "account_characters"),
+            ("UPDATE stashes SET account = X'010203' WHERE account = 'Alpha'", "stashes"),
+            ("UPDATE stash_tabs SET account = X'010203' WHERE account = 'Alpha'", "stash_tabs"),
+        )
+        for sql, label in cases:
+            with self.subTest(table=label):
+                with tempfile.TemporaryDirectory(prefix="waypoint-nontext-") as tmp:
+                    copy_path = Path(tmp) / "saves.db"
+                    copy_path.write_bytes(self.path.read_bytes())
+                    with connect(copy_path) as db:
+                        db.execute(sql)
+                    with self.assertRaisesRegex(data.AccountError, "not text"):
+                        data.run(copy_path, self.root, {"Action": "List"})
 
     def test_symlink_database_is_rejected(self):
         alias = self.root / "alias.db"
@@ -931,6 +987,34 @@ class RelationalLayoutTests(unittest.TestCase):
             db.execute("CREATE VIEW accounts AS SELECT '' AS id, '' AS name, '{}' AS account WHERE 0")
         with self.assertRaisesRegex(data.AccountError, "layout is not supported"):
             self.run_request({"Action": "List"})
+
+    def test_relational_meta_null_or_blob_keys_do_not_crash(self):
+        # Recreate meta non-STRICT so NULL/BLOB keys can exist in a real SQLite table.
+        with connect(self.characters) as db:
+            db.executescript("DROP TABLE meta; CREATE TABLE meta(key, value); INSERT INTO meta VALUES(NULL, 'x'), (X'6163636F756E74735F696D706F72746564', 'y');")
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertFalse(view["CanRegister"])
+        self.assertEqual(len(view["Accounts"]), 2)
+
+    def test_relational_optional_tables_missing_queried_columns_raise_account_error(self):
+        cases = (
+            ("character_ascendancies", "CREATE TABLE character_ascendancies(save INTEGER PRIMARY KEY, other TEXT) STRICT"),
+            ("items", "CREATE TABLE items(id INTEGER PRIMARY KEY, other TEXT) STRICT"),
+            ("stash_saves", "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY, other TEXT) STRICT"),
+            ("stash_tab_headers", "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL, other TEXT) STRICT"),
+        )
+        for table, bad_ddl in cases:
+            with self.subTest(table=table):
+                with tempfile.TemporaryDirectory(prefix="waypoint-rel-cols-") as tmp:
+                    c_copy = Path(tmp) / "characters.db"
+                    a_copy = Path(tmp) / "auth.db"
+                    c_copy.write_bytes(self.characters.read_bytes())
+                    a_copy.write_bytes(self.auth.read_bytes())
+                    with connect(c_copy) as db:
+                        db.executescript(f'DROP TABLE "{table}"; {bad_ddl};')
+                    with self.assertRaisesRegex(data.AccountError, "layout is not supported"):
+                        data.run(c_copy, self.root, {"Action": "List"}, a_copy)
 
     def test_relational_village_tables_list_duplicate_rename_delete_and_collisions(self):
         village_ddl = '''
