@@ -621,17 +621,18 @@ partial class GemCrafterWindow : FormWindow
         if (!Dialog.Ask(this, DialogKind.Warning, L.Text("Delete saved item"), question, L.Text("Delete"), cancelByDefault: true)) return;
         if (_closed) return;
         var keys = rows.Select(r => r.Item.Key).ToHashSet(StringComparer.Ordinal);
+        var selected = SavedList.SelectedItems?.OfType<GemSavedRow>().Select(r => r.Item.Key).ToHashSet(StringComparer.Ordinal) ?? [];
         var before = _saved.ToList();
         _saved.RemoveAll(i => keys.Contains(i.Key));
         if (!Persist())
         {
             _saved = before;
             ShowSaved();
-            // The rows that were selected stay selected, so the delete can be tried again.
-            // ShowSaved selected the item on screen again: the selection is what it was before, not that one and these.
+            // The rows that were selected stay selected (a row's own trash button deletes one of them, or one that was not), so the
+            // delete can be tried again. ShowSaved selected the item on screen again: the selection is what it was before.
             _updating = true;
             SavedList.SelectedItems?.Clear();
-            foreach (var row in SavedList.Items.OfType<GemSavedRow>().Where(r => keys.Contains(r.Item.Key))) SavedList.SelectedItems?.Add(row);
+            foreach (var row in SavedList.Items.OfType<GemSavedRow>().Where(r => selected.Contains(r.Item.Key))) SavedList.SelectedItems?.Add(row);
             _updating = false;
             ShowSavedButtons();
             return;

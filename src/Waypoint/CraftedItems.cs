@@ -143,7 +143,11 @@ static class CraftedItems
                     copy.Write(bytes);
                     return kept;
                 }
-                catch (IOException) when (System.IO.File.Exists(kept)) { /* another window took the name just now: look at it below */ }
+                catch (IOException) when (System.IO.File.Exists(kept) || System.IO.Directory.Exists(kept))
+                {
+                    // Another window took the name just now: look at it below (a folder that appeared in between is not a copy).
+                    if (System.IO.Directory.Exists(kept)) continue;
+                }
             }
             if (HoldsBytes(kept, bytes)) return kept;
         }
@@ -159,6 +163,8 @@ static class CraftedItems
             {
                 // Shared with a writer: the other window may still have it open.
                 using var stream = new FileStream(kept, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                // A longer file is not these bytes: it is not read, so an unrelated big file of that name costs nothing.
+                if (stream.Length > bytes.Length) return false;
                 var held = new byte[stream.Length];
                 stream.ReadExactly(held);
                 if (held.AsSpan().SequenceEqual(bytes)) return true;

@@ -222,7 +222,7 @@ public class GemCraftingTests
             // Another window has created .bad and has not written to it yet; it fills while this one looks.
             using (var other = new FileStream(file + ".bad", FileMode.CreateNew, FileAccess.Write, FileShare.Read))
             {
-                var fill = new Thread(() => { Thread.Sleep(60); other.Write("{"u8); other.Flush(); });
+                var fill = new Thread(() => { Thread.Sleep(25); other.Write("{"u8); other.Flush(); });
                 fill.Start();
                 CraftedItems.LoadFrom(file, out string? problem);
                 fill.Join();
@@ -236,6 +236,24 @@ public class GemCraftingTests
             CraftedItems.LoadFrom(other2, out string? moved);
             Assert.Equal("[", File.ReadAllText(other2 + ".bad2"));
             Assert.Contains(other2 + ".bad2", moved);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void An_unrelated_longer_file_of_the_copys_name_is_not_read_and_the_copy_goes_to_the_next_name()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "waypoint-gem-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string file = Path.Combine(dir, "gem-crafted-items.json");
+            File.WriteAllText(file, "{");
+            File.WriteAllBytes(file + ".bad", new byte[1_000_000]);
+            CraftedItems.LoadFrom(file, out string? problem);
+            Assert.Equal("{", File.ReadAllText(file + ".bad2"));
+            Assert.Contains(file + ".bad2", problem);
+            Assert.Equal(1_000_000, new FileInfo(file + ".bad").Length);
         }
         finally { Directory.Delete(dir, true); }
     }
