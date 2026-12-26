@@ -381,6 +381,9 @@ def inspect_schema(db, check_import=True):
     compatible &= all(known_updates_verified(db, schema, tables[schema]) for schema in schemas)
     for schema, expected_tables in layout.items():
         for table, expected in expected_tables.items():
+            if table not in tables[schema]:
+                compatible = False
+                continue
             info = table_columns(db, schema, table)
             if table in ("accounts", "account_characters", "characters"):
                 require(set(expected) <= {r[1] for r in info}, "The account storage layout is not supported.")

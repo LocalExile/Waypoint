@@ -460,6 +460,81 @@ public class AccountStoreTests : IDisposable
         Assert.Contains("layout is not supported", error.Message);
     }
 
+    [Theory]
+    [InlineData("account_characters")]
+    [InlineData("characters")]
+    public void Misplaced_main_table_in_auth_allows_read_only_inspection(string table)
+    {
+        string root = Path.Combine(_temp, "misplaced-" + table);
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        string charId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, SplitJsonCharactersDdl + "INSERT INTO meta VALUES('accounts_imported','fixture');");
+            Exec(db, "INSERT INTO account_characters VALUES($id,$aid,'Hero','2026-01-01T00:00:00Z',$c)",
+                ("$id", charId), ("$aid", acctId), ("$c", JsonSerializer.Serialize(new
+                {
+                    Id = charId, AccountId = acctId, Name = "Hero", Class = 3, Level = 12, League = "Standard",
+                    AreaId = "1_1_1", CreatedUtc = "2026-01-01T00:00:00Z", LastPlayedUtc = "2026-01-02T00:00:00Z",
+                })));
+            Exec(db, "INSERT INTO characters VALUES('Hero','{}')");
+        }
+
+        string ddl;
+        List<object?[]> rows = [];
+        using (var db = OpenRaw(chars))
+        {
+            ddl = Scalar(db, "SELECT sql FROM sqlite_master WHERE type='table' AND name=$t", ("$t", table))!.ToString()!;
+            using (var cmd = db.CreateCommand())
+            {
+                cmd.CommandText = $"SELECT * FROM \"{table}\"";
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                {
+                    var vals = new object?[r.FieldCount];
+                    r.GetValues(vals);
+                    rows.Add(vals);
+                }
+            }
+            Exec(db, $"DROP TABLE \"{table}\"");
+        }
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, ddl);
+            foreach (var row in rows)
+            {
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = $"INSERT INTO \"{table}\" VALUES({string.Join(",", Enumerable.Range(0, row.Length).Select(i => $"$p{i}"))})";
+                for (int i = 0; i < row.Length; i++) cmd.Parameters.AddWithValue($"$p{i}", row[i] ?? DBNull.Value);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        byte[] beforeChars = File.ReadAllBytes(chars);
+        byte[] beforeAuth = File.ReadAllBytes(auth);
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(view.Writable);
+        Assert.False(view.CanRegister);
+        var alpha = Assert.Single(view.Accounts);
+        Assert.Equal("Hero", Assert.Single(alpha.Characters).Name);
+        Assert.True(alpha.Characters[0].HasProgress);
+        Assert.Throws<AccountStoreException>(() =>
+            AccountStore.Run(chars, root, new("Rename", acctId, alpha.Revision, Name: "Blocked"), auth));
+        Assert.Equal(beforeChars, File.ReadAllBytes(chars));
+        Assert.Equal(beforeAuth, File.ReadAllBytes(auth));
+    }
+
     [Fact]
     public void Split_json_layout_accepts_only_the_known_updates_verified_table()
     {

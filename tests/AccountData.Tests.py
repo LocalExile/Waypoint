@@ -499,6 +499,48 @@ class SplitLayoutTests(unittest.TestCase):
         with self.assertRaisesRegex(data.AccountError, "not supported"):
             self.run_request({"Action": "List"})
 
+    def test_misplaced_main_table_in_auth_allows_read_only_inspection(self):
+        for table in ("account_characters", "characters"):
+            with self.subTest(table=table):
+                with connect(self.characters) as db:
+                    ddl = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+                    rows = db.execute('SELECT * FROM "' + table + '"').fetchall()
+                    db.execute('DROP TABLE "' + table + '"')
+                with connect(self.auth) as db:
+                    db.execute(ddl)
+                    if rows:
+                        placeholders = ",".join("?" for _ in rows[0])
+                        db.executemany('INSERT INTO "' + table + '" VALUES(' + placeholders + ')', rows)
+                try:
+                    before = (self.characters.read_bytes(), self.auth.read_bytes())
+                    view = self.run_request({"Action": "List"})
+                    self.assertFalse(view["Writable"])
+                    self.assertFalse(view["CanRegister"])
+                    alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+                    self.assertEqual([c["Name"] for c in alpha["Characters"]], ["Hero"])
+                    self.assertTrue(alpha["Characters"][0]["HasProgress"])
+                    with self.assertRaises(data.AccountError):
+                        self.run_request({"Action": "Rename", "AccountId": self.account,
+                                          "ExpectedRevision": alpha["Revision"], "Name": "Blocked"})
+                    self.assertEqual(before, (self.characters.read_bytes(), self.auth.read_bytes()))
+                finally:
+                    with connect(self.auth) as db:
+                        db.execute('DROP TABLE "' + table + '"')
+                    with connect(self.characters) as db:
+                        db.execute(ddl)
+                        if rows:
+                            placeholders = ",".join("?" for _ in rows[0])
+                            db.executemany('INSERT INTO "' + table + '" VALUES(' + placeholders + ')', rows)
+
+    def test_missing_optional_main_table_keeps_read_only_inspection(self):
+        with connect(self.characters) as db:
+            db.execute("DROP TABLE account_friends")
+        before = (self.characters.read_bytes(), self.auth.read_bytes())
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertTrue(view["CanRegister"])
+        self.assertEqual(before, (self.characters.read_bytes(), self.auth.read_bytes()))
+
 
 RELATIONAL_CHARACTERS_SCHEMA = UPDATES + '''
     CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,class INTEGER NOT NULL,level INTEGER NOT NULL,league TEXT NOT NULL,area_id TEXT NOT NULL,created_utc TEXT NOT NULL,last_played_utc TEXT NOT NULL,last_town TEXT,portrait INTEGER NOT NULL DEFAULT 0,portrait_frame INTEGER NOT NULL DEFAULT 0,hardcore_death_league TEXT,hardcore_death_utc TEXT,hardcore_death_permanent INTEGER) STRICT;
