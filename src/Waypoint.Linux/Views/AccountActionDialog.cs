@@ -120,7 +120,8 @@ sealed class AccountActionDialog : FormWindow
         string typed = name.Text ?? "", secret = password.Text ?? "";
         if (action == "Delete")
         {
-            if (typed != source!.Name) { Fail("The account name must match exactly. Nothing has been deleted.", name); return; }
+            if (source!.Name.Length == 0) { Fail("Empty account names cannot be deleted. Rename the account first.", name); return; }
+            if (typed != source.Name) { Fail("The account name must match exactly. Nothing has been deleted.", name); return; }
         }
         else if (action != "Password" && !AccountTools.ValidName(typed)) { Fail("Enter a valid account name: 3–32 letters, digits, underscores or hyphens.", name); return; }
         else if (action != "Password" && AccountTools.IsReservedName(typed)) { Fail("This account name is reserved for shared server storage.", name); return; }

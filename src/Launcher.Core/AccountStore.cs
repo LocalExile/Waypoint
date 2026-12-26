@@ -310,9 +310,14 @@ public static class AccountStore
         return ("", key);
     }
 
-    static bool IsCanonicalGuildId(string text) =>
-        text == "0"
-        || (text.Length > 0 && text[0] != '0' && ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _));
+    static bool IsCanonicalGuildId(string text)
+    {
+        if (text.Length is < 1 or > 20) return false;
+        foreach (char ch in text)
+            if (ch is < '0' or > '9') return false;
+        if (text.Length > 1 && text[0] == '0') return false;
+        return ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _);
+    }
 
     static bool IsReservedServerStashKey(string key)
     {
@@ -336,6 +341,12 @@ public static class AccountStore
         }
         return false;
     }
+
+    static bool IsReservedAccountName(string name) =>
+        IsReservedServerStashKey(name)
+        || IsReservedServerStashKey("guild:" + name)
+        || IsReservedServerStashKey(name + " (x)")
+        || IsReservedServerStashKey("guild:" + name + " (x)");
 
     static string StashTargetResolved(string key, string oldName, string newName, bool isLiteral)
     {
@@ -2022,7 +2033,7 @@ public static class AccountStore
         var validLengths = byName.Keys.Select(k => k.Length).ToHashSet();
         var mainTableSql = schemaInfo.TableSql.GetValueOrDefault("main") ?? [];
         foreach (var a in accounts)
-            if (IsReservedServerStashKey(a.Name) || IsReservedServerStashKey("guild:" + a.Name)) writable = false;
+            if (IsReservedAccountName(a.Name)) writable = false;
         var stashOwners = new Dictionary<string, string?>(StringComparer.Ordinal);
         var tabOwners = new Dictionary<string, string?>(StringComparer.Ordinal);
         var badTabKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -2289,7 +2300,7 @@ public static class AccountStore
         var validLengths = byName.Keys.Select(k => k.Length).ToHashSet();
         var mainTableSql = schemaInfo.TableSql.GetValueOrDefault("main") ?? [];
         foreach (var a in accounts)
-            if (IsReservedServerStashKey(a.Name) || IsReservedServerStashKey("guild:" + a.Name)) writable = false;
+            if (IsReservedAccountName(a.Name)) writable = false;
         var stashChildSpecs = layout.StashChildren
             .Select(c => (c.Table, c.FkCol))
             .Where(p => p.Table != "stash_tab_headers")
@@ -2344,20 +2355,25 @@ public static class AccountStore
         }
         if (hasHeaders && ownedStashes.Count > 0)
         {
-            var hCols = TableColumns(db, "main", "stash_tab_headers", colCache).Select(c => c.Name).ToList();
+            var hCols = TableXInfo(db, "main", "stash_tab_headers", schemaInfo.XColCache)
+                .Where(c => c.Hidden is 0 or 2 or 3)
+                .Select(c => c.Name)
+                .ToList();
             string hColList = string.Join(",", hCols.Select(col => "c." + Ident(col)));
-            var headersByStash = ownedStashes.ToDictionary(x => x.StashId, _ => new List<Dictionary<string, object?>>());
-            var ownedIds = headersByStash.Keys.Order().ToList();
+            var ownedIds = ownedStashes.Select(x => x.StashId).Distinct().Order().ToList();
+            var headersByStash = ownedIds.ToDictionary(id => id, _ => new List<Dictionary<string, object?>>());
             foreach (var batch in Chunks(ownedIds, 500))
             {
                 string ph = string.Join(",", batch.Select((_, idx) => "$p" + idx.ToString(CultureInfo.InvariantCulture)));
                 var parms = batch.Select((id, idx) => ("$p" + idx.ToString(CultureInfo.InvariantCulture), (object)id)).ToArray();
-                string sql = $"SELECT p.\"id\",{hColList} FROM \"main\".\"stash_tab_headers\" AS c JOIN \"main\".\"stash_saves\" AS p ON c.\"stash\" = p.\"id\" WHERE p.\"id\" IN ({ph}) ORDER BY p.\"id\", c.\"tab\"";
+                string sql = $"SELECT p.\"id\",{hColList} FROM \"main\".\"stash_tab_headers\" AS c JOIN (SELECT DISTINCT \"id\" FROM \"main\".\"stash_saves\" WHERE \"id\" IN ({ph})) AS p ON c.\"stash\" = p.\"id\" ORDER BY p.\"id\", c.\"tab\"";
                 foreach (var (pid, hrow) in ReadJoinedRows(db, sql, hCols, parms))
                     headersByStash[pid].Add(hrow);
             }
+            var seenOwnerStashes = new HashSet<(string OwnerId, long StashId)>();
             foreach (var (sid, owner) in ownedStashes)
-                owner.Tabs.AddRange(headersByStash[sid]);
+                if (seenOwnerStashes.Add((owner.Id, sid)))
+                    owner.Tabs.AddRange(headersByStash[sid]);
         }
         var tradeData = accounts.ToDictionary(a => a.Id, _ => new List<object?>(), StringComparer.Ordinal);
         if (tradeStashes.Count > 0)
@@ -2374,7 +2390,7 @@ public static class AccountStore
                 {
                     string ph = string.Join(",", batch.Select((_, idx) => "$p" + idx.ToString(CultureInfo.InvariantCulture)));
                     var parms = batch.Select((id, idx) => ("$p" + idx.ToString(CultureInfo.InvariantCulture), (object)id)).ToArray();
-                    string sql = $"SELECT p.\"id\",{colList} FROM \"main\".{Ident(childTbl)} AS c JOIN \"main\".\"stash_saves\" AS p ON c.{Ident(fkCol)} = p.\"id\" WHERE p.\"id\" IN ({ph})";
+                    string sql = $"SELECT p.\"id\",{colList} FROM \"main\".{Ident(childTbl)} AS c JOIN (SELECT DISTINCT \"id\" FROM \"main\".\"stash_saves\" WHERE \"id\" IN ({ph})) AS p ON c.{Ident(fkCol)} = p.\"id\"";
                     foreach (var (pid, crow) in ReadJoinedRows(db, sql, cCols, parms))
                         rowsByStash[pid].Add(crow);
                 }
@@ -2393,7 +2409,7 @@ public static class AccountStore
                 {
                     string ph = string.Join(",", batch.Select((_, idx) => "$p" + idx.ToString(CultureInfo.InvariantCulture)));
                     var parms = batch.Select((id, idx) => ("$p" + idx.ToString(CultureInfo.InvariantCulture), (object)id)).ToArray();
-                    string sql = $"SELECT p.\"id\",{itemColList} FROM \"main\".\"items\" AS c JOIN \"main\".\"stash_saves\" AS p ON c.\"stash\" = p.\"id\" WHERE p.\"id\" IN ({ph}) ORDER BY c.\"id\"";
+                    string sql = $"SELECT p.\"id\",{itemColList} FROM \"main\".\"items\" AS c JOIN (SELECT DISTINCT \"id\" FROM \"main\".\"stash_saves\" WHERE \"id\" IN ({ph})) AS p ON c.\"stash\" = p.\"id\" ORDER BY c.\"id\"";
                     foreach (var (pid, irow) in ReadJoinedRows(db, sql, itemColsOrdered, parms))
                         itemsByStash[pid].Add(irow);
                 }
@@ -2410,7 +2426,7 @@ public static class AccountStore
                     {
                         string ph = string.Join(",", batch.Select((_, idx) => "$p" + idx.ToString(CultureInfo.InvariantCulture)));
                         var parms = batch.Select((id, idx) => ("$p" + idx.ToString(CultureInfo.InvariantCulture), (object)id)).ToArray();
-                        string sql = $"SELECT s.\"id\",{colList} FROM \"main\".{Ident(childTbl)} AS c JOIN \"main\".\"items\" AS p ON c.{Ident(fkCol)} = p.\"id\" JOIN \"main\".\"stash_saves\" AS s ON p.\"stash\" = s.\"id\" WHERE s.\"id\" IN ({ph})";
+                        string sql = $"SELECT s.\"id\",{colList} FROM (SELECT DISTINCT \"id\" FROM \"main\".\"stash_saves\" WHERE \"id\" IN ({ph})) AS s CROSS JOIN \"main\".\"items\" AS p ON p.\"stash\" = s.\"id\" CROSS JOIN \"main\".{Ident(childTbl)} AS c ON c.{Ident(fkCol)} = p.\"id\"";
                         foreach (var (pid, crow) in ReadJoinedRows(db, sql, cCols, parms))
                             rowsByStash[pid].Add(crow);
                     }
@@ -2751,18 +2767,19 @@ public static class AccountStore
         }
         if (prefix.Length > 0)
         {
+            string canonPrefix = Fold(prefix);
             string tpFold = Fold(trimmedPlain);
             if (byNameTrimmed.TryGetValue(tpFold, out var prefNames))
                 foreach (string acctName in prefNames)
                     if (excludeFold is null || !string.Equals(Fold(acctName), excludeFold, StringComparison.Ordinal))
-                        AddProbe(prefix + acctName);
+                        AddProbe(canonPrefix + acctName);
             if (trimmedPlain != plain)
             {
                 foreach (string b in DelimPrefixes(trimmedPlain, validLengths))
                 {
                     string bf = Fold(b);
                     if (byName.TryGetValue(bf, out var comp) && (excludeFold is null || bf != excludeFold))
-                        AddProbe(prefix + comp.Name + trimmedPlain[b.Length..]);
+                        AddProbe(canonPrefix + comp.Name + trimmedPlain[b.Length..]);
                 }
             }
         }
@@ -3037,6 +3054,8 @@ public static class AccountStore
         bool isSplitDb = schemaInfo?.IsSplit ?? IsSplit(db);
         bool isRelDb = schemaInfo?.IsRelational ?? IsRelational(db);
         string authSchema = isSplitDb ? "auth" : "main";
+        if (action == "Delete")
+            Require(oldName.Length > 0, "Empty account names cannot be deleted. Rename the account first.");
         if (action is "Rename" or "Duplicate")
         {
             newName = RequireTargetName(request.Name);

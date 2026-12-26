@@ -153,6 +153,9 @@
   <data name="Text_eba54e89baf5" xml:space="preserve">
     <value>This account name is reserved for shared server storage.</value>
   </data>
+  <data name="Text_370298071629" xml:space="preserve">
+    <value>Empty account names cannot be deleted. Rename the account first.</value>
+  </data>
   <data name="Text_020375d0e5c4" xml:space="preserve">
     <value>Save to game</value>
   </data>

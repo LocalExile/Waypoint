@@ -4251,7 +4251,7 @@ public class AccountStoreTests : IDisposable
             Assert.NotEqual(v2[betaId], v3[betaId]);
         }
 
-        // (7) >500 merchant stashes and >500 merchant items succeed cleanly with chunked SQL.
+        // (7) >500 merchant stashes, headers (including batch 2), and >500 merchant items stay bounded in SQLite.
         {
             string d = Path.Combine(root, "chunk19");
             Directory.CreateDirectory(d);
@@ -4271,14 +4271,43 @@ public class AccountStoreTests : IDisposable
                 for (int i = 1; i <= 502; i++)
                 {
                     Exec(db, "INSERT INTO stash_saves VALUES($i,$k,0,1,10);", ("$i", i), ("$k", $"trade:Alpha (L{i})"));
+                    Exec(db, "INSERT INTO stash_tab_headers VALUES($i,0,'T',0);", ("$i", i));
                     Exec(db, "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES($i,NULL,$i,0,'placed',NULL,0,100);", ("$i", i));
                     Exec(db, "INSERT INTO item_mods VALUES($i,0,'m',0,'[]');", ("$i", i));
                 }
                 tx.Commit();
             }
-            var cv = AccountStore.Run(c, root, new("List", "", ""), a);
-            Assert.True(cv.Writable);
-            Assert.Single(cv.Accounts);
+            var selects = new List<string>();
+            using (var db = AccountStore.OpenSaves(c, a, write: false))
+            {
+                SQLitePCL.raw.sqlite3_trace(db.Handle, (_, stmt) =>
+                {
+                    if (stmt is not null && stmt.TrimStart().StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase))
+                        selects.Add(stmt);
+                }, null);
+                var (accts, w, _) = AccountStore.Snapshot(db);
+                Assert.True(w);
+                Assert.Single(accts);
+            }
+            var modQ = selects.Where(s => s.Contains("\"stash_module_data\"", StringComparison.Ordinal)).ToList();
+            var itemQ = selects.Where(s => s.Contains("\"items\" AS c", StringComparison.Ordinal)).ToList();
+            var modsQ = selects.Where(s => s.Contains("\"item_mods\" AS c", StringComparison.Ordinal)).ToList();
+            var hdrQ = selects.Where(s => s.Contains("\"stash_tab_headers\"", StringComparison.Ordinal)).ToList();
+            Assert.Equal(2, modQ.Count);
+            Assert.Equal(2, itemQ.Count);
+            Assert.Equal(2, modsQ.Count);
+            Assert.Equal(2, hdrQ.Count);
+            Assert.All(modQ.Concat(itemQ).Concat(modsQ).Concat(hdrQ), s => Assert.Contains(" IN (", s));
+            Assert.DoesNotContain(selects, s => s.Contains("SELECT * FROM \"main\".\"items\"", StringComparison.Ordinal));
+            Assert.DoesNotContain(selects, s => s.Contains("SELECT * FROM \"main\".\"stash_module_data\"", StringComparison.Ordinal));
+            Assert.DoesNotContain(selects, s => s.Contains("SELECT * FROM \"main\".\"item_mods\"", StringComparison.Ordinal));
+            Assert.DoesNotContain(selects, s => s.Contains("SELECT * FROM \"main\".\"stash_tab_headers\"", StringComparison.Ordinal));
+            var v1 = AccountStore.Run(c, root, new("List", "", ""), a).Accounts.Single();
+            Assert.Equal(502, v1.StashTabs);
+            using (var db = OpenRaw(c))
+                Exec(db, "UPDATE stash_tab_headers SET name='T502' WHERE stash=502 AND tab=0;");
+            var v2 = AccountStore.Run(c, root, new("List", "", ""), a).Accounts.Single();
+            Assert.NotEqual(v1.Revision, v2.Revision);
         }
 
         // (8) REAL -9223372036854775808.0 FK matching INTEGER PRIMARY KEY long.MinValue invalidates revision.
@@ -4309,7 +4338,7 @@ public class AccountStoreTests : IDisposable
             Assert.NotEqual(r1, r2);
         }
 
-        // (9) Reserved target name rejected on Rename.
+        // (9) Reserved target name rejected on Rename and Duplicate.
         {
             string d = Path.Combine(root, "ren-res19");
             Directory.CreateDirectory(d);
@@ -4376,6 +4405,34 @@ public class AccountStoreTests : IDisposable
                     "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
                     "INSERT INTO stash_saves VALUES(1,' (Hardcore)',0,1,10);");
             Assert.Contains("ambiguous account ownership", Assert.Throws<AccountStoreException>(() => AccountStore.Run(c, root, new("List", "", ""), a)).Message);
+        }
+
+        // (3) Extra account_characters.item_count column is preserved in BOTH revision and Duplicate.
+        {
+            string d = Path.Combine(root, "raw-row20");
+            Directory.CreateDirectory(d);
+            string c = Path.Combine(d, "characters.db");
+            string a = Path.Combine(d, "auth.db");
+            string cid = Guid.NewGuid().ToString("D");
+            using (var db = OpenRaw(a))
+            {
+                Exec(db, AuthDdl);
+                Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", alphaId), ("$a", AcctJson(alphaId, "Alpha")));
+            }
+            using (var db = OpenRaw(c))
+            {
+                Exec(db, RelationalCharactersDdl +
+                    "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                    "ALTER TABLE account_characters ADD COLUMN item_count INTEGER NOT NULL DEFAULT 37;");
+                Exec(db, "INSERT INTO account_characters(id,account_id,name,class,level,league,area_id,created_utc,last_played_utc) VALUES($c,$a,'Hero',1,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')", ("$c", cid), ("$a", alphaId));
+            }
+            string v1 = AccountStore.Run(c, root, new("List", "", ""), a).Accounts.Single().Revision;
+            using (var db = OpenRaw(c)) Exec(db, "UPDATE account_characters SET item_count=41 WHERE id=$c", ("$c", cid));
+            string v2 = AccountStore.Run(c, root, new("List", "", ""), a).Accounts.Single().Revision;
+            Assert.NotEqual(v1, v2);
+            AccountStore.Run(c, root, new("Duplicate", alphaId, v2, Name: "Beta", Password: "pw1234", IncludeCharacters: true, IncludeStash: false, CharacterNames: new() { [cid] = "HeroCopy" }), a);
+            using (var read = OpenRaw(c))
+                Assert.Equal(41L, Scalar(read, "SELECT item_count FROM account_characters WHERE name='HeroCopy'"));
         }
 
         // (4) NOCASE embedded-NUL: header 'A\0h001' + malformed tab 'a\0t001' (tab=2147483648) throws.
@@ -4491,6 +4548,162 @@ public class AccountStoreTests : IDisposable
             }
             string digest = AccountStore.Run(c, root, new("List", "", ""), a).Accounts.Single().Revision;
             Assert.Equal("71ccb81a613dd108a4cc76d6e4cbb1c758b56ccfab2b5b07ba18a1fdd7094519", digest);
+        }
+    }
+
+    [Fact]
+    public void Round21_reserved_shapes_empty_delete_guild_id_bounds_dup_stash_id_gen_headers_and_canon_prefix()
+    {
+        string root = Path.Combine(_temp, "round21-cases");
+        Directory.CreateDirectory(root);
+        WriteSourcePasswordContract(root);
+        string alphaId = Guid.NewGuid().ToString("D");
+        static string AcctJson(string id, string name) => JsonSerializer.Serialize(new
+        {
+            Id = id, Name = name, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+        });
+
+        // (1) League-qualified reserved-prefix accounts -> Writable=false (relational & legacy).
+        foreach (var (tag, reserved) in new[] { ("g42", "g:42 (alt) v2"), ("gg42", "guild:g:42 (x)y"), ("guilds", "__guilds__ (x)y") })
+        {
+            string d = Path.Combine(root, "res21-" + tag);
+            Directory.CreateDirectory(d);
+            string c = Path.Combine(d, "characters.db");
+            string a = Path.Combine(d, "auth.db");
+            using (var db = OpenRaw(a))
+            {
+                Exec(db, AuthDdl);
+                Exec(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", alphaId), ("$n", reserved), ("$a", AcctJson(alphaId, reserved)));
+            }
+            using (var db = OpenRaw(c))
+                Exec(db, RelationalCharactersDdl + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');");
+            Assert.False(AccountStore.Run(c, root, new("List", "", ""), a).Writable, reserved);
+
+            string legDb = Path.Combine(d, "saves.db");
+            using (var db = OpenRaw(legDb))
+            {
+                Exec(db, """
+                    CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;
+                    CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
+                    CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                    CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                    CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;
+                    CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;
+                    CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+                    INSERT INTO meta VALUES('accounts_imported','fixture');
+                    """);
+                Exec(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", alphaId), ("$n", reserved), ("$a", AcctJson(alphaId, reserved)));
+            }
+            Assert.False(AccountStore.Run(legDb, root, new("List", "", "")).Writable, "leg-" + reserved);
+        }
+
+        // (2) Empty imported login "": Delete refused, Rename works.
+        {
+            string d = Path.Combine(root, "empty-del21");
+            Directory.CreateDirectory(d);
+            string c = Path.Combine(d, "characters.db");
+            string a = Path.Combine(d, "auth.db");
+            using (var db = OpenRaw(a))
+            {
+                Exec(db, AuthDdl);
+                Exec(db, "INSERT INTO accounts VALUES($id,'',$a)", ("$id", alphaId), ("$a", AcctJson(alphaId, "")));
+            }
+            using (var db = OpenRaw(c))
+                Exec(db, RelationalCharactersDdl +
+                    "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                    "INSERT INTO stash_saves VALUES(1,' (Hardcore)',0,1,10);");
+            var view = AccountStore.Run(c, root, new("List", "", ""), a);
+            Assert.True(view.Writable);
+            string rev = view.Accounts.Single().Revision;
+            Assert.Contains("Empty account names cannot be deleted", Assert.Throws<AccountStoreException>(() => AccountStore.Run(c, root, new("Delete", alphaId, rev, Name: ""), a)).Message);
+            AccountStore.Run(c, root, new("Rename", alphaId, rev, Name: "RenamedEmpty"), a);
+            using var read = OpenRaw(c);
+            Assert.Equal("RenamedEmpty (Hardcore)", Scalar(read, "SELECT account FROM stash_saves WHERE id=1"));
+        }
+
+        // (3) Canonical guild-ID parser boundary parity.
+        Assert.True(AccountTools.IsReservedName("guild:g:0"));
+        Assert.True(AccountTools.IsReservedName("guild:g:18446744073709551615"));
+        Assert.False(AccountTools.IsReservedName("guild:g:18446744073709551616"));
+        Assert.False(AccountTools.IsReservedName("guild:g:" + new string('9', 4301)));
+        Assert.False(AccountTools.IsReservedName("guild:g:42\0"));
+
+        // (4) Duplicate non-PK stash_saves.id=1 (2 owned rows AND 1 owned + 1 unowned) -> no crash, exact StashTabs.
+        foreach (var (tag, secondOwner) in new[] { ("two-owned", "trade:Alpha"), ("owned-orphan", "Orphan") })
+        {
+            string d = Path.Combine(root, "dup-sid21-" + tag);
+            Directory.CreateDirectory(d);
+            string c = Path.Combine(d, "characters.db");
+            string a = Path.Combine(d, "auth.db");
+            using (var db = OpenRaw(a))
+            {
+                Exec(db, AuthDdl);
+                Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", alphaId), ("$a", AcctJson(alphaId, "Alpha")));
+            }
+            using (var db = OpenRaw(c))
+            {
+                Exec(db, RelationalCharactersDdl +
+                    "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                    "DROP TABLE item_mods; DROP TABLE item_skin_transfers; DROP TABLE items; DROP TABLE stash_tab_headers; DROP TABLE stash_saves;" +
+                    "CREATE TABLE stash_saves(id INTEGER NOT NULL,account TEXT NOT NULL COLLATE NOCASE,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0);" +
+                    "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL,tab INTEGER NOT NULL,name TEXT NOT NULL,hidden INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(stash,tab)) STRICT;" +
+                    "CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER REFERENCES character_saves(id),stash INTEGER,inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,CHECK((character IS NULL)<>(stash IS NULL))) STRICT;" +
+                    "CREATE TABLE item_mods(item INTEGER NOT NULL REFERENCES items(id),ord INTEGER NOT NULL,mod TEXT NOT NULL,section INTEGER NOT NULL,stat_values TEXT NOT NULL,PRIMARY KEY(item,ord)) STRICT;" +
+                    "CREATE TABLE item_skin_transfers(target INTEGER PRIMARY KEY REFERENCES items(id),source TEXT NOT NULL) STRICT;" +
+                    "INSERT INTO stash_saves VALUES(1,'Alpha',0,1,10);" +
+                    "INSERT INTO stash_tab_headers VALUES(1,0,'Tab0',0);" +
+                    "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(50,NULL,1,0,'placed',NULL,0,100);");
+                Exec(db, "INSERT INTO stash_saves VALUES(1,$k,0,1,20)", ("$k", secondOwner));
+            }
+            var v = AccountStore.Run(c, root, new("List", "", ""), a);
+            Assert.False(v.Writable);
+            Assert.Equal(1, v.Accounts.Single().StashTabs);
+        }
+
+        // (5) Generated column hidden INTEGER GENERATED ALWAYS AS (tab <> 0) VIRTUAL in stash_tab_headers.
+        {
+            string d = Path.Combine(root, "gen-hdr21");
+            Directory.CreateDirectory(d);
+            string c = Path.Combine(d, "characters.db");
+            string a = Path.Combine(d, "auth.db");
+            using (var db = OpenRaw(a))
+            {
+                Exec(db, AuthDdl);
+                Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", alphaId), ("$a", AcctJson(alphaId, "Alpha")));
+            }
+            using (var db = OpenRaw(c))
+                Exec(db, RelationalCharactersDdl +
+                    "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                    "DROP TABLE stash_tab_headers;" +
+                    "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,hidden INTEGER GENERATED ALWAYS AS (tab <> 0) VIRTUAL,PRIMARY KEY(stash,tab)) STRICT;" +
+                    "INSERT INTO stash_saves VALUES(1,'trade:Alpha',0,1,10);" +
+                    "INSERT INTO stash_tab_headers(stash,tab,name) VALUES(1,0,'Visible'),(1,1,'Hidden');");
+            var v1 = AccountStore.Run(c, root, new("List", "", ""), a).Accounts.Single();
+            Assert.Equal(1, v1.StashTabs);
+            using (var db = OpenRaw(c))
+                Exec(db, "UPDATE stash_tab_headers SET name='Hidden2' WHERE stash=1 AND tab=1;");
+            var v2 = AccountStore.Run(c, root, new("List", "", ""), a).Accounts.Single();
+            Assert.NotEqual(v1.Revision, v2.Revision);
+        }
+
+        // (6) Prefixed RTRIM probe uses canonical lowercase prefix: login 'beta' + sole row 'TRADE:beta (Hardcore) ' -> Writable=true.
+        {
+            string d = Path.Combine(root, "canon-prefix21");
+            Directory.CreateDirectory(d);
+            string c = Path.Combine(d, "characters.db");
+            string a = Path.Combine(d, "auth.db");
+            using (var db = OpenRaw(a))
+            {
+                Exec(db, AuthDdl);
+                Exec(db, "INSERT INTO accounts VALUES($id,'beta',$a)", ("$id", alphaId), ("$a", AcctJson(alphaId, "beta")));
+            }
+            using (var db = OpenRaw(c))
+                Exec(db, RelationalCharactersDdl +
+                    "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                    "DROP TABLE stash_saves;" +
+                    "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY,account TEXT NOT NULL COLLATE RTRIM,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0,UNIQUE(account COLLATE BINARY)) STRICT;" +
+                    "INSERT INTO stash_saves VALUES(1,'TRADE:beta (Hardcore) ',0,1,10);");
+            Assert.True(AccountStore.Run(c, root, new("List", "", ""), a).Writable);
         }
     }
 }

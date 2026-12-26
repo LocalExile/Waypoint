@@ -147,9 +147,11 @@ def stash_of(key, name):
 
 
 def _is_canonical_guild_id(text):
-    if text == "0":
-        return True
-    if not text or text[0] == "0" or not all("0" <= ch <= "9" for ch in text):
+    if not (1 <= len(text) <= 20):
+        return False
+    if not all("0" <= ch <= "9" for ch in text):
+        return False
+    if len(text) > 1 and text[0] == "0":
         return False
     return int(text) <= 18446744073709551615
 
@@ -170,6 +172,15 @@ def is_reserved_server_stash_key(key):
             if sp > 0 and _is_canonical_guild_id(rest[:sp]):
                 return True
     return False
+
+
+def is_reserved_account_name(name):
+    return (
+        is_reserved_server_stash_key(name)
+        or is_reserved_server_stash_key("guild:" + name)
+        or is_reserved_server_stash_key(name + " (x)")
+        or is_reserved_server_stash_key("guild:" + name + " (x)")
+    )
 
 
 def stash_target_resolved(key, old, new, is_literal=False):
@@ -1541,17 +1552,18 @@ def has_rtrim_owner_alias(db, table, key, by_name, by_name_trimmed, probe_cache,
             if comp is not None and (exclude_fold is None or bf != exclude_fold):
                 add_probe(comp["name"] + key_trimmed[len(base):])
     if prefix:
+        canon_prefix = fold(prefix)
         tp_fold = fold(trimmed_plain)
         for acct_name in by_name_trimmed.get(tp_fold, ()):
             if exclude_fold is not None and fold(acct_name) == exclude_fold:
                 continue
-            add_probe(prefix + acct_name)
+            add_probe(canon_prefix + acct_name)
         if trimmed_plain != plain:
             for base in _delim_prefixes(trimmed_plain, valid_lengths):
                 bf = fold(base)
                 comp = by_name.get(bf)
                 if comp is not None and (exclude_fold is None or bf != exclude_fold):
-                    add_probe(prefix + comp["name"] + trimmed_plain[len(base):])
+                    add_probe(canon_prefix + comp["name"] + trimmed_plain[len(base):])
     result = any(_collation_matches(db, table, pk, key) for pk in probe_keys)
     probe_cache[cache_key] = result
     return result
@@ -1701,7 +1713,7 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
     valid_lengths = frozenset(len(k) for k in by_name)
     for a in accounts:
         a["stash_modes"] = {}
-        if is_reserved_server_stash_key(a["name"]) or is_reserved_server_stash_key("guild:" + a["name"]):
+        if is_reserved_account_name(a["name"]):
             writable = False
     stash_child_specs = sorted(
         ((t, fk) for t, fk, _ in layout["stash_children"] if t != "stash_tab_headers"),
@@ -1748,20 +1760,26 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
         if writable and _has_group_owner_conflict(db, "stash_saves", stash_save_owners, "stash_saves", stash_save_owners, _column_collation(main_table_sql.get("stash_saves", ""), "account")):
             writable = False
     if has_headers and owned_stashes:
-        h_cols = [r[1] for r in table_columns(db, "main", "stash_tab_headers", col_cache)]
+        xcol_cache = schema_info["xcol_cache"] if schema_info is not None else {}
+        h_cols = [r[1] for r in table_xinfo(db, "main", "stash_tab_headers", xcol_cache) if r[6] in (0, 2, 3)]
         h_col_list = ",".join(f"c.{ident(col)}" for col in h_cols)
-        headers_by_stash = {sid: [] for sid, _ in owned_stashes}
-        owned_ids = sorted(headers_by_stash)
+        owned_ids = sorted({sid for sid, _ in owned_stashes})
+        headers_by_stash = {sid: [] for sid in owned_ids}
         for batch in _chunks(owned_ids, 500):
             placeholders = ",".join("?" for _ in batch)
             h_sql = (
                 f'SELECT p."id",{h_col_list} FROM "main"."stash_tab_headers" AS c '
-                f'JOIN "main"."stash_saves" AS p ON c."stash" = p."id" '
-                f'WHERE p."id" IN ({placeholders}) ORDER BY p."id", c."tab"'
+                f'JOIN (SELECT DISTINCT "id" FROM "main"."stash_saves" WHERE "id" IN ({placeholders})) AS p '
+                f'ON c."stash" = p."id" ORDER BY p."id", c."tab"'
             )
             for raw in db.execute(h_sql, batch):
                 headers_by_stash[raw[0]].append({h_cols[idx]: raw[idx + 1] for idx in range(len(h_cols))})
+        seen_owner_stashes = set()
         for sid, owner in owned_stashes:
+            pair = (owner["id"], sid)
+            if pair in seen_owner_stashes:
+                continue
+            seen_owner_stashes.add(pair)
             owner["tabs"].extend(headers_by_stash[sid])
     trade_data = {a["id"]: [] for a in accounts}
     if trade_stashes:
@@ -1778,8 +1796,8 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
                 placeholders = ",".join("?" for _ in batch)
                 q_sql = (
                     f'SELECT p."id",{col_list} FROM "main".{ident(child_tbl)} AS c '
-                    f'JOIN "main"."stash_saves" AS p ON c.{ident(fk_col)} = p."id" '
-                    f'WHERE p."id" IN ({placeholders})'
+                    f'JOIN (SELECT DISTINCT "id" FROM "main"."stash_saves" WHERE "id" IN ({placeholders})) AS p '
+                    f'ON c.{ident(fk_col)} = p."id"'
                 )
                 for raw in db.execute(q_sql, batch):
                     ms = raw[0]
@@ -1795,8 +1813,8 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
                 placeholders = ",".join("?" for _ in batch)
                 q_sql = (
                     f'SELECT p."id",{item_col_list} FROM "main"."items" AS c '
-                    f'JOIN "main"."stash_saves" AS p ON c."stash" = p."id" '
-                    f'WHERE p."id" IN ({placeholders}) ORDER BY c."id"'
+                    f'JOIN (SELECT DISTINCT "id" FROM "main"."stash_saves" WHERE "id" IN ({placeholders})) AS p '
+                    f'ON c."stash" = p."id" ORDER BY c."id"'
                 )
                 for raw in db.execute(q_sql, batch):
                     ist = raw[0]
@@ -1815,10 +1833,9 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
                 for batch in _chunks(trade_ids, 500):
                     placeholders = ",".join("?" for _ in batch)
                     c_sql = (
-                        f'SELECT s."id",{col_list} FROM "main".{ident(child_tbl)} AS c '
-                        f'JOIN "main"."items" AS p ON c.{ident(fk_col)} = p."id" '
-                        f'JOIN "main"."stash_saves" AS s ON p."stash" = s."id" '
-                        f'WHERE s."id" IN ({placeholders})'
+                        f'SELECT s."id",{col_list} FROM (SELECT DISTINCT "id" FROM "main"."stash_saves" WHERE "id" IN ({placeholders})) AS s '
+                        f'CROSS JOIN "main"."items" AS p ON p."stash" = s."id" '
+                        f'CROSS JOIN "main".{ident(child_tbl)} AS c ON c.{ident(fk_col)} = p."id"'
                     )
                     for raw in db.execute(c_sql, batch):
                         ist = raw[0]
@@ -1939,7 +1956,7 @@ def _snapshot(db):
     main_table_sql = schema_info.get("table_sql", {}).get("main", {})
     for a in accounts:
         a["stash_modes"] = {}
-        if is_reserved_server_stash_key(a["name"]) or is_reserved_server_stash_key("guild:" + a["name"]):
+        if is_reserved_account_name(a["name"]):
             writable = False
     stash_owners = {}
     tab_owners = {}
@@ -2408,6 +2425,8 @@ def change(db, accounts, request, root, schema_info=None):
     is_split_db = schema_info["is_split"] if schema_info is not None else split(db)
     is_rel_db = schema_info["is_relational"] if schema_info is not None else is_relational(db)
     auth_schema = "auth" if is_split_db else "main"
+    if action == "Delete":
+        require(old != "", "Empty account names cannot be deleted. Rename the account first.")
     if action in ("Rename", "Duplicate"):
         name = target_name(request.get("Name"))
         require(not is_reserved_server_stash_key(name), "This account name is reserved for shared server storage.")

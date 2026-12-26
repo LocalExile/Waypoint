@@ -153,6 +153,9 @@
   <data name="Text_eba54e89baf5" xml:space="preserve">
     <value>此账号名已保留给服务器共享存储。</value>
   </data>
+  <data name="Text_370298071629" xml:space="preserve">
+    <value>无法删除空账号名。请先重命名该账号。</value>
+  </data>
   <data name="Text_020375d0e5c4" xml:space="preserve">
     <value>保存到游戏</value>
   </data>
