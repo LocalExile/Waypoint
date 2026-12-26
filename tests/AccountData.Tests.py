@@ -4316,9 +4316,14 @@ class RelationalLayoutTests(unittest.TestCase):
         alpha_id, beta_id = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
         acct_json = lambda aid, name: json.dumps({"Id": aid, "Name": name, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}, sort_keys=True, separators=(",", ":"))
 
-        # (1) Malformed generated hidden ('0' and 'false') -> Writable=False, no exception, identical StashTabs & revision.
-        for expr in ("'0'", "'false'"):
-            with self.subTest(hidden_expr=expr):
+        # (1) Malformed generated hidden ('0', 'false', and out-of-range integers 2, -1) -> Writable=False, no exception, StashTabs=1 (only integer 1 hides).
+        for tag, col_def in (
+            ("str_zero", "TEXT GENERATED ALWAYS AS ('0') VIRTUAL"),
+            ("str_false", "TEXT GENERATED ALWAYS AS ('false') VIRTUAL"),
+            ("int_two", "INTEGER GENERATED ALWAYS AS (2) VIRTUAL"),
+            ("int_neg_one", "INTEGER GENERATED ALWAYS AS (-1) VIRTUAL"),
+        ):
+            with self.subTest(hidden=tag):
                 with tempfile.TemporaryDirectory(prefix="waypoint-r22-hidden-") as tmp:
                     c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
                     with connect(a_copy) as db:
@@ -4329,7 +4334,7 @@ class RelationalLayoutTests(unittest.TestCase):
                             RELATIONAL_CHARACTERS_SCHEMA
                             + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
                             + "DROP TABLE stash_tab_headers;"
-                            + f"CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,hidden TEXT GENERATED ALWAYS AS ({expr}) VIRTUAL,PRIMARY KEY(stash,tab)) STRICT;"
+                            + f"CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,hidden {col_def},PRIMARY KEY(stash,tab)) STRICT;"
                             + "INSERT INTO stash_saves VALUES(1,'Alpha',0,1,10);"
                             + "INSERT INTO stash_tab_headers(stash,tab,name) VALUES(1,0,'Tab0');"
                         )
@@ -4364,29 +4369,36 @@ class RelationalLayoutTests(unittest.TestCase):
             self.assertNotEqual(v1["Alpha"], v2["Alpha"])
             self.assertNotEqual(v1["Beta"], v2["Beta"])
 
-        # (3) EXPLAIN QUERY PLAN on TEXT items.stash reorders items before s (single scan of p, no nested loop scan over items).
+        # (3) EXPLAIN QUERY PLAN on the ACTUAL traced production snapshot query with TEXT items.stash reorders items before s.
         with tempfile.TemporaryDirectory(prefix="waypoint-r22-eqp-") as tmp:
-            c_copy = Path(tmp) / "characters.db"
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
             with connect(c_copy) as db:
                 db.executescript(
-                    "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY,account TEXT);"
-                    "CREATE TABLE items(id INTEGER PRIMARY KEY,stash TEXT);"
-                    "CREATE TABLE item_mods(item INTEGER NOT NULL,ord INTEGER NOT NULL,stat_values TEXT,PRIMARY KEY(item,ord));"
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "DROP TABLE item_mods; DROP TABLE item_skin_transfers; DROP TABLE items;"
+                    + "CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER,stash TEXT,inventory INTEGER,role TEXT NOT NULL,parent INTEGER,ord INTEGER NOT NULL,type INTEGER NOT NULL);"
+                    + "CREATE TABLE item_mods(item INTEGER NOT NULL REFERENCES items(id),ord INTEGER NOT NULL,mod TEXT NOT NULL,section INTEGER NOT NULL,stat_values TEXT NOT NULL,PRIMARY KEY(item,ord));"
+                    + "CREATE TABLE item_skin_transfers(target INTEGER PRIMARY KEY REFERENCES items(id),source TEXT NOT NULL);"
                 )
-                db.executemany("INSERT INTO stash_saves VALUES(?,?)", [(i, f"trade:A{i}") for i in range(1, 501)])
-                db.executemany("INSERT INTO items VALUES(?,?)", [(i, str((i % 500) + 1)) for i in range(1, 1001)])
+                db.executemany("INSERT INTO stash_saves VALUES(?,?,0,1,10)", [(i, f"trade:Alpha (L{i})") for i in range(1, 501)])
+                db.executemany("INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(?,NULL,?,0,'placed',NULL,0,100)", [(i, str((i % 500) + 1)) for i in range(1, 1001)])
                 db.execute("ANALYZE")
-                ph = ",".join("?" for _ in range(1, 501))
-                q = (
-                    f'EXPLAIN QUERY PLAN SELECT s."id",c."item",c."ord",c."stat_values" '
-                    f'FROM (SELECT DISTINCT "id" FROM "main"."stash_saves" WHERE "id" IN ({ph})) AS s '
-                    f'JOIN "main"."items" AS p ON p."stash" = s."id" '
-                    f'CROSS JOIN "main"."item_mods" AS c ON c."item" = p."id"'
-                )
-                plan = [r[3] for r in db.execute(q, list(range(1, 501)))]
-                p_idx = next(i for i, line in enumerate(plan) if "SCAN p" in line)
-                s_idx = next(i for i, line in enumerate(plan) if "SEARCH s" in line or "SCAN s" in line)
-                c_idx = next(i for i, line in enumerate(plan) if "SEARCH c" in line)
+            selects = []
+            with closing(data.open_saves(c_copy, a_copy, write=False)) as db:
+                db.row_factory = sqlite3.Row
+                db.set_trace_callback(lambda s: selects.append(s) if s.lstrip().upper().startswith("SELECT ") else None)
+                data._snapshot(db)
+                mods_q = [s for s in selects if '"item_mods" AS c' in s and '"items" AS p' in s and '"stash_saves"' in s]
+                self.assertEqual(len(mods_q), 1, selects)
+                plan = [r[3] for r in db.execute("EXPLAIN QUERY PLAN " + mods_q[0])]
+                p_idx = next((i for i, line in enumerate(plan) if "SCAN p" in line), -1)
+                s_idx = next((i for i, line in enumerate(plan) if "SEARCH s" in line or "SCAN s" in line), -1)
+                c_idx = next((i for i, line in enumerate(plan) if "SEARCH c" in line), -1)
+                self.assertGreaterEqual(p_idx, 0, plan)
                 self.assertLess(p_idx, s_idx, plan)
                 self.assertLess(s_idx, c_idx, plan)
 

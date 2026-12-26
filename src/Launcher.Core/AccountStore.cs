@@ -2366,7 +2366,7 @@ public static class AccountStore
                 string sql = $"SELECT p.\"id\",{hColList} FROM \"main\".\"stash_tab_headers\" AS c JOIN (SELECT DISTINCT \"id\" FROM \"main\".\"stash_saves\" WHERE \"id\" IN ({ph})) AS p ON c.\"stash\" = p.\"id\" ORDER BY p.\"id\", c.\"tab\"";
                 foreach (var (pid, hrow) in ReadJoinedRows(db, sql, hCols, parms))
                 {
-                    if (hrow.TryGetValue("hidden", out object? hval) && hval is not null and not DBNull and not long)
+                    if (hrow.TryGetValue("hidden", out object? hval) && hval is not null and not DBNull && hval is not (0L or 1L))
                         writable = false;
                     headersByStash[pid].Add(hrow);
                 }
@@ -2994,7 +2994,7 @@ public static class AccountStore
 
             string createdUtc = a.Data["CreatedUtc"] is JsonValue cu && cu.TryGetValue<string>(out string? cuStr) ? cuStr ?? "" : "";
             int stashTabs = a.Tabs.Count(t =>
-                !(t.TryGetValue("hidden", out object? h) && h is long hl && hl != 0));
+                !(t.TryGetValue("hidden", out object? h) && h is 1L));
 
             result.Add(new PlayerAccount(a.Id, a.Name, createdUtc, a.Revision, [.. chars], stashTabs));
         }

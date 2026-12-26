@@ -4745,8 +4745,14 @@ public class AccountStoreTests : IDisposable
             Id = id, Name = name, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
         });
 
-        // (1) Malformed generated hidden ('0' and 'false') -> Writable=false, no exception, StashTabs=1.
-        foreach (var (tag, expr) in new[] { ("zero", "'0'"), ("false", "'false'") })
+        // (1) Malformed generated hidden ('0', 'false', and out-of-range integers 2, -1) -> Writable=false, no exception, StashTabs=1 (only integer 1 hides).
+        foreach (var (tag, colDef) in new[]
+        {
+            ("zero", "TEXT GENERATED ALWAYS AS ('0') VIRTUAL"),
+            ("false", "TEXT GENERATED ALWAYS AS ('false') VIRTUAL"),
+            ("int_two", "INTEGER GENERATED ALWAYS AS (2) VIRTUAL"),
+            ("int_neg_one", "INTEGER GENERATED ALWAYS AS (-1) VIRTUAL"),
+        })
         {
             string d = Path.Combine(root, "hidden22-" + tag);
             Directory.CreateDirectory(d);
@@ -4761,11 +4767,11 @@ public class AccountStoreTests : IDisposable
                 Exec(db, RelationalCharactersDdl +
                     "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
                     "DROP TABLE stash_tab_headers;" +
-                    $"CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,hidden TEXT GENERATED ALWAYS AS ({expr}) VIRTUAL,PRIMARY KEY(stash,tab)) STRICT;" +
+                    $"CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,hidden {colDef},PRIMARY KEY(stash,tab)) STRICT;" +
                     "INSERT INTO stash_saves VALUES(1,'Alpha',0,1,10);" +
                     "INSERT INTO stash_tab_headers(stash,tab,name) VALUES(1,0,'Tab0');");
             var v = AccountStore.Run(c, root, new("List", "", ""), a);
-            Assert.False(v.Writable);
+            Assert.False(v.Writable, tag);
             Assert.Equal(1, v.Accounts.Single().StashTabs);
         }
 
@@ -4799,32 +4805,59 @@ public class AccountStoreTests : IDisposable
             Assert.NotEqual(v1["Beta"], v2["Beta"]);
         }
 
-        // (3) EXPLAIN QUERY PLAN on TEXT items.stash reorders items before s.
+        // (3) EXPLAIN QUERY PLAN on the ACTUAL traced production snapshot query with TEXT items.stash reorders items before s.
         {
             string d = Path.Combine(root, "eqp22");
             Directory.CreateDirectory(d);
-            string c = Path.Combine(d, "eqp.db");
-            using var db = OpenRaw(c);
-            Exec(db, "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY,account TEXT); CREATE TABLE items(id INTEGER PRIMARY KEY,stash TEXT); CREATE TABLE item_mods(item INTEGER NOT NULL,ord INTEGER NOT NULL,stat_values TEXT,PRIMARY KEY(item,ord));");
-            using (var tx = db.BeginTransaction())
+            string c = Path.Combine(d, "characters.db");
+            string a = Path.Combine(d, "auth.db");
+            using (var db = OpenRaw(a))
             {
-                for (int i = 1; i <= 500; i++)
-                    Exec(db, "INSERT INTO stash_saves VALUES($i,$a);", ("$i", i), ("$a", $"trade:A{i}"));
-                for (int i = 1; i <= 1000; i++)
-                    Exec(db, "INSERT INTO items VALUES($i,$s);", ("$i", i), ("$s", ((i % 500) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                tx.Commit();
+                Exec(db, AuthDdl);
+                Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", alphaId), ("$a", AcctJson(alphaId, "Alpha")));
             }
-            Exec(db, "ANALYZE;");
-            string ph = string.Join(",", Enumerable.Range(1, 500));
-            var plan = new List<string>();
-            using var cmd = db.CreateCommand();
-            cmd.CommandText = $"EXPLAIN QUERY PLAN SELECT s.\"id\",c.\"item\",c.\"ord\",c.\"stat_values\" FROM (SELECT DISTINCT \"id\" FROM \"main\".\"stash_saves\" WHERE \"id\" IN ({ph})) AS s JOIN \"main\".\"items\" AS p ON p.\"stash\" = s.\"id\" CROSS JOIN \"main\".\"item_mods\" AS c ON c.\"item\" = p.\"id\"";
-            using var r = cmd.ExecuteReader();
-            while (r.Read()) plan.Add(r.GetString(3));
-            int pIdx = plan.FindIndex(l => l.Contains("SCAN p", StringComparison.Ordinal));
-            int sIdx = plan.FindIndex(l => l.Contains("SEARCH s", StringComparison.Ordinal) || l.Contains("SCAN s", StringComparison.Ordinal));
-            int cIdx = plan.FindIndex(l => l.Contains("SEARCH c", StringComparison.Ordinal));
-            Assert.True(pIdx >= 0 && pIdx < sIdx && sIdx < cIdx, string.Join(" | ", plan));
+            using (var db = OpenRaw(c))
+            {
+                Exec(db, RelationalCharactersDdl +
+                    "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                    "DROP TABLE item_mods; DROP TABLE item_skin_transfers; DROP TABLE items;" +
+                    "CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER,stash TEXT,inventory INTEGER,role TEXT NOT NULL,parent INTEGER,ord INTEGER NOT NULL,type INTEGER NOT NULL);" +
+                    "CREATE TABLE item_mods(item INTEGER NOT NULL REFERENCES items(id),ord INTEGER NOT NULL,mod TEXT NOT NULL,section INTEGER NOT NULL,stat_values TEXT NOT NULL,PRIMARY KEY(item,ord));" +
+                    "CREATE TABLE item_skin_transfers(target INTEGER PRIMARY KEY REFERENCES items(id),source TEXT NOT NULL);");
+                using (var tx = db.BeginTransaction())
+                {
+                    for (int i = 1; i <= 500; i++)
+                        Exec(db, "INSERT INTO stash_saves VALUES($i,$k,0,1,10);", ("$i", i), ("$k", $"trade:Alpha (L{i})"));
+                    for (int i = 1; i <= 1000; i++)
+                        Exec(db, "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES($i,NULL,$s,0,'placed',NULL,0,100);", ("$i", i), ("$s", ((i % 500) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    tx.Commit();
+                }
+                Exec(db, "ANALYZE;");
+            }
+            var selects = new List<string>();
+            using (var db = AccountStore.OpenSaves(c, a, write: false))
+            {
+                SQLitePCL.raw.sqlite3_trace(db.Handle, (_, stmt) =>
+                {
+                    if (stmt is not null && stmt.TrimStart().StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase))
+                        selects.Add(stmt);
+                }, null);
+                AccountStore.Snapshot(db);
+                SQLitePCL.raw.sqlite3_trace(db.Handle, (SQLitePCL.strdelegate_trace?)null, null);
+                var modsQ = selects.Where(s => s.Contains("\"item_mods\" AS c", StringComparison.Ordinal) && s.Contains("\"items\" AS p", StringComparison.Ordinal) && s.Contains("\"stash_saves\"", StringComparison.Ordinal)).ToList();
+                Assert.Single(modsQ);
+                var plan = new List<string>();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "EXPLAIN QUERY PLAN " + modsQ[0];
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(modsQ[0], @"\$p(\d+)"))
+                    cmd.Parameters.AddWithValue(m.Value, long.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 1);
+                using var r = cmd.ExecuteReader();
+                while (r.Read()) plan.Add(r.GetString(3));
+                int pIdx = plan.FindIndex(l => l.Contains("SCAN p", StringComparison.Ordinal));
+                int sIdx = plan.FindIndex(l => l.Contains("SEARCH s", StringComparison.Ordinal) || l.Contains("SCAN s", StringComparison.Ordinal));
+                int cIdx = plan.FindIndex(l => l.Contains("SEARCH c", StringComparison.Ordinal));
+                Assert.True(pIdx >= 0 && pIdx < sIdx && sIdx < cIdx, string.Join(" | ", plan));
+            }
         }
 
         // (4) Database-level List with huge non-canonical guild ID and NUL-suffixed guild ID stays Writable=true.

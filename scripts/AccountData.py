@@ -1778,7 +1778,7 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
             for raw in db.execute(h_sql, batch):
                 hrow = {h_cols[idx]: raw[idx + 1] for idx in range(len(h_cols))}
                 hval = hrow.get("hidden")
-                if hval is not None and not (isinstance(hval, int) and not isinstance(hval, bool)):
+                if hval is not None and not (isinstance(hval, int) and not isinstance(hval, bool) and hval in (0, 1)):
                     writable = False
                 headers_by_stash[raw[0]].append(hrow)
         seen_owner_stashes = set()
@@ -2091,7 +2091,7 @@ def catalog(accounts, writable, root, can_register=False):
                                "HasProgress": ch["save"] is not None})
         result.append({"Id": a["id"], "Name": a["name"], "CreatedUtc": a["data"].get("CreatedUtc", ""),
                        "Revision": a["revision"], "Characters": characters,
-                       "StashTabs": sum(1 for t in a["tabs"] if not (isinstance(t.get("hidden"), int) and not isinstance(t.get("hidden"), bool) and t.get("hidden") != 0))})
+                       "StashTabs": sum(1 for t in a["tabs"] if not (isinstance(t.get("hidden"), int) and not isinstance(t.get("hidden"), bool) and t.get("hidden") == 1))})
     return {"Exists": True, "Writable": writable, "CanRegister": can_register, "Notice": "" if writable else
             "This storage layout can be browsed, but account changes are disabled because its schema or import state is unfamiliar.", "Accounts": result}
 
