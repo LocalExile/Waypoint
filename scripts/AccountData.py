@@ -409,27 +409,50 @@ def inspect_auth_schema(db, is_split=None, tables=None, relations=None, has_trig
     return bool(compatible)
 
 
-def read_meta_markers(db, main_tables, col_cache=None, include_relational=False):
+def meta_has_unique_key(db, meta_table, cols, key_col, idx_cache=None):
+    pk_cols = [r[1] for r in cols if r[5] > 0]
+    if len(pk_cols) == 1 and fold(pk_cols[0]) == fold(key_col):
+        return True
+    for idx in index_list(db, "main", meta_table, idx_cache):
+        if idx[2] == 1 and idx[4] == 0:
+            idx_cols = [r[2] for r in db.execute("PRAGMA main.index_info(" + ident(idx[1]) + ")")]
+            if len(idx_cols) == 1 and idx_cols[0] is not None and fold(idx_cols[0]) == fold(key_col):
+                return True
+    return False
+
+
+def read_meta_markers(db, main_tables, main_relations, col_cache=None, include_relational=False, idx_cache=None):
     """Read migration markers from main.meta without decoding arbitrary values.
 
     Returns (accounts_imported, relational_saves, meta_unreadable).
     A marker is satisfied iff SQLite finds exactly one matching row and its value storage class is 'text'.
     """
-    if "meta" not in main_tables:
+    matches = [n for n in main_relations if fold(n) == "meta"]
+    if not matches:
         return False, False, False
-    if not has_column(db, "main", "meta", "key", col_cache) or not has_column(db, "main", "meta", "value", col_cache):
+    if len(matches) != 1 or matches[0] not in main_tables:
         return False, False, True
+    meta_table = matches[0]
+    cols = table_columns(db, "main", meta_table, col_cache)
+    key_cols = [r[1] for r in cols if fold(r[1]) == "key"]
+    val_cols = [r[1] for r in cols if fold(r[1]) == "value"]
+    if len(key_cols) != 1 or len(val_cols) != 1:
+        return False, False, True
+    key_col, val_col = key_cols[0], val_cols[0]
+    if not meta_has_unique_key(db, meta_table, cols, key_col, idx_cache):
+        return False, False, True
+    t_sql, k_sql, v_sql = ident(meta_table), ident(key_col), ident(val_col)
     sql = (
-        "SELECT "
-        "(SELECT COUNT(*) FROM main.meta WHERE key = 'accounts_imported'), "
-        "(SELECT typeof(value) FROM main.meta WHERE key = 'accounts_imported' LIMIT 1), "
-        "(SELECT COUNT(*) FROM main.meta WHERE key = 'relational_saves'), "
-        "(SELECT typeof(value) FROM main.meta WHERE key = 'relational_saves' LIMIT 1)"
+        f"SELECT "
+        f"(SELECT COUNT(*) FROM main.{t_sql} WHERE {k_sql} = 'accounts_imported'), "
+        f"(SELECT typeof({v_sql}) FROM main.{t_sql} WHERE {k_sql} = 'accounts_imported' LIMIT 1), "
+        f"(SELECT COUNT(*) FROM main.{t_sql} WHERE {k_sql} = 'relational_saves'), "
+        f"(SELECT typeof({v_sql}) FROM main.{t_sql} WHERE {k_sql} = 'relational_saves' LIMIT 1)"
         if include_relational
         else
-        "SELECT "
-        "(SELECT COUNT(*) FROM main.meta WHERE key = 'accounts_imported'), "
-        "(SELECT typeof(value) FROM main.meta WHERE key = 'accounts_imported' LIMIT 1)"
+        f"SELECT "
+        f"(SELECT COUNT(*) FROM main.{t_sql} WHERE {k_sql} = 'accounts_imported'), "
+        f"(SELECT typeof({v_sql}) FROM main.{t_sql} WHERE {k_sql} = 'accounts_imported' LIMIT 1)"
     )
     try:
         row = db.execute(sql).fetchone()
@@ -438,6 +461,8 @@ def read_meta_markers(db, main_tables, col_cache=None, include_relational=False)
         if "no such collation" in msg or "no query solution" in msg:
             return False, False, True
         raise
+    if row[0] > 1 or (include_relational and row[2] > 1):
+        return False, False, True
     imported = row[0] == 1 and row[1] == "text"
     rel_saves = include_relational and row[2] == 1 and row[3] == "text"
     return imported, rel_saves, False
@@ -449,23 +474,22 @@ def can_register_accounts(db, accounts, writable, schema_info=None):
     if schema_info is not None:
         if not schema_info["auth_compatible"] or schema_info.get("meta_unreadable"):
             return False
-        if not accounts:
-            return True
         if schema_info.get("accounts_imported") is not None:
-            return bool(schema_info["accounts_imported"])
+            return (not accounts) or bool(schema_info["accounts_imported"])
         main_tables = schema_info["tables"]["main"]
+        main_relations = schema_info["relations"]["main"]
         col_cache = schema_info["col_cache"]
+        idx_cache = schema_info.get("idx_cache")
     else:
         if not inspect_auth_schema(db):
             return False
-        main_tables = table_names(db, "main")
+        main_tables, main_relations, _, _ = read_schema_catalog(db, "main")
         col_cache = None
-    imported, _, meta_unreadable = read_meta_markers(db, main_tables, col_cache, include_relational=False)
+        idx_cache = None
+    imported, _, meta_unreadable = read_meta_markers(db, main_tables, main_relations, col_cache, include_relational=False, idx_cache=idx_cache)
     if meta_unreadable:
         return False
-    if not accounts:
-        return True
-    return imported
+    return (not accounts) or imported
 
 
 def _inspect_schema(db, check_import=True):
@@ -516,13 +540,15 @@ def _inspect_schema(db, check_import=True):
                     and any(r[1] == "id" and r[2].upper() == "INTEGER" and r[5] == 1 for r in info)
                     and not any(idx[3] == "pk" for idx in index_list(db, "main", table, idx_cache))
                 )
+            if table == "character_saves":
+                compatible &= not foreign_keys(db, "main", table, fk_cache)
         for schema in schemas:
             compatible &= not has_tv[schema]
         accounts_imported = None
         meta_unreadable = False
         if check_import:
             accounts_imported, relational_saves, meta_unreadable = read_meta_markers(
-                db, tables["main"], col_cache, include_relational=True
+                db, tables["main"], relations["main"], col_cache, include_relational=True, idx_cache=idx_cache
             )
             has_legacy_rows = (not meta_unreadable) and (not relational_saves) and any(
                 table in tables["main"] and db.execute('SELECT 1 FROM main."' + table + '" LIMIT 1').fetchone() is not None
@@ -530,7 +556,7 @@ def _inspect_schema(db, check_import=True):
             )
             compatible &= (not meta_unreadable) and accounts_imported and (relational_saves or not has_legacy_rows)
         info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
-                    "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache,
+                    "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache, "idx_cache": idx_cache,
                     "core_schemas": core_schemas, "is_relational": True, "rel_layout": rel_layout,
                     "auth_compatible": bool(auth_compatible), "accounts_imported": accounts_imported,
                     "meta_unreadable": meta_unreadable}
@@ -586,11 +612,11 @@ def _inspect_schema(db, check_import=True):
         ))
         and not has_tv[auth_schema]
     )
-    imported, _, meta_unreadable = read_meta_markers(db, tables["main"], col_cache, include_relational=False)
+    imported, _, meta_unreadable = read_meta_markers(db, tables["main"], relations["main"], col_cache, include_relational=False, idx_cache=idx_cache)
     if check_import:
         compatible &= (not meta_unreadable) and imported
     info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
-                "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache,
+                "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache, "idx_cache": idx_cache,
                 "core_schemas": core_schemas, "is_relational": False, "rel_layout": None,
                 "auth_compatible": bool(auth_compatible), "accounts_imported": imported,
                 "meta_unreadable": meta_unreadable}
@@ -628,6 +654,7 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
         require({"stash", "tab"} <= sh_cols, "The account storage layout is not supported.")
     chars = [dict(r) for r in db.execute('SELECT * FROM "main"."account_characters" ORDER BY created_utc,id LIMIT 48001')]
     require(len(chars) <= 48000, "Too many characters for this version of the account manager.")
+    save_owners = {}
     for ch in chars:
         require(all(isinstance(ch[k], str) for k in ("id", "account_id", "name", "league", "created_utc", "last_played_utc")),
                 "An account or save record is not text.")
@@ -652,6 +679,10 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
             save_id = save_row["id"]
             require(isinstance(save_id, int) and not isinstance(save_id, bool),
                     "A character or stash identifier is not an integer.")
+            if save_id in save_owners:
+                writable = False
+            else:
+                save_owners[save_id] = ch["account_id"]
             ch["save_id"] = save_id
         ch["save"] = dict(save_row) if save_row is not None else None
         asc_row = (db.execute('SELECT family, ascendancy FROM "main"."character_ascendancies" WHERE save=?', (ch["save_id"],)).fetchone()
@@ -913,6 +944,33 @@ def clone_items(db, tables, owner_col, old_owner_id, new_owner_id, item_children
             clone_child_rows(db, child_table, fk_col, old_item_id, new_item_id, surrogate_pk, col_cache)
 
 
+def has_destination_stash(db, table, old, dest_name, cloning, own_keys):
+    guild_dest = "guild:" + dest_name
+    if db.execute(
+        f'SELECT 1 FROM {ident(table)} WHERE (account=? OR account=? COLLATE NOCASE OR account=? OR account=? COLLATE NOCASE) LIMIT 1',
+        (dest_name, dest_name, guild_dest, guild_dest),
+    ).fetchone():
+        if cloning:
+            return True
+        # Check if any matching row is outside the source account's own keys.
+        for row in db.execute(
+            f'SELECT account FROM {ident(table)} WHERE (account=? OR account=? COLLATE NOCASE OR account=? OR account=? COLLATE NOCASE)',
+            (dest_name, dest_name, guild_dest, guild_dest),
+        ):
+            key = row[0]
+            if isinstance(key, str) and key not in own_keys:
+                return True
+    for row in db.execute(f'SELECT DISTINCT account FROM {ident(table)}'):
+        key = row[0]
+        if not isinstance(key, str):
+            continue
+        if not cloning and key in own_keys:
+            continue
+        if stash_of(key, dest_name):
+            return True
+    return False
+
+
 def change_relational(db, a, action, request, old, now, name, hashes, schema_info=None):
     if schema_info is not None:
         tables = schema_info["tables"]["main"]
@@ -926,15 +984,11 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
         layout = discover_relational_tables(db, tables, is_split, col_cache)
     if action == "Delete":
         require(request.get("Name") == old, "Enter the exact account name to confirm deletion.")
-        archive_expected = sum(1 for ch in a["characters"] if ch["save_id"] is not None)
-        archived_before = db.execute('SELECT count(*) FROM "main"."character_saves" WHERE deleted_utc IS NOT NULL').fetchone()[0] if archive_expected else 0
-        for ch in a["characters"]:
-            if ch["save_id"] is not None:
-                cur = db.execute("UPDATE OR ABORT character_saves SET deleted_utc=? WHERE id=? AND deleted_utc IS NULL", (now, ch["save_id"]))
-                require(cur.rowcount == 1, "Could not archive character progress before deletion.")
-        if archive_expected:
-            archived_after = db.execute('SELECT count(*) FROM "main"."character_saves" WHERE deleted_utc IS NOT NULL').fetchone()[0]
-            require(archived_after == archived_before + archive_expected, "Could not archive character progress before deletion.")
+        archived_ids = [ch["save_id"] for ch in a["characters"] if ch["save_id"] is not None]
+        archived_before = db.execute('SELECT count(*) FROM "main"."character_saves" WHERE deleted_utc IS NOT NULL').fetchone()[0] if archived_ids else 0
+        for sid in archived_ids:
+            cur = db.execute("UPDATE OR ABORT character_saves SET deleted_utc=? WHERE id=? AND deleted_utc IS NULL", (now, sid))
+            require(cur.rowcount == 1, "Could not archive character progress before deletion.")
         db.execute("DELETE FROM account_characters WHERE account_id=?", (a["id"],))
         if "account_friends" in tables:
             db.execute("DELETE FROM account_friends WHERE owner=? OR friend=?", (a["id"], a["id"]))
@@ -944,8 +998,12 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
                 for child_table, fk_col, _ in layout["item_children"]:
                     db.execute("DELETE FROM " + ident(child_table) + " WHERE " + ident(fk_col) + " IN (SELECT id FROM items WHERE stash=?)", (sid,))
                 # Clear parent links before deleting to satisfy self-referencing FK.
-                db.execute("UPDATE items SET parent=NULL WHERE stash=?", (sid,))
-                db.execute("DELETE FROM items WHERE stash=?", (sid,))
+                expected_parented = db.execute("SELECT count(*) FROM items WHERE stash=? AND parent IS NOT NULL", (sid,)).fetchone()[0]
+                cur = db.execute("UPDATE OR ABORT items SET parent=NULL WHERE stash=? AND parent IS NOT NULL", (sid,))
+                require(cur.rowcount == expected_parented, "Could not clear item links before deletion.")
+                expected_items = db.execute("SELECT count(*) FROM items WHERE stash=?", (sid,)).fetchone()[0]
+                cur = db.execute("DELETE FROM items WHERE stash=?", (sid,))
+                require(cur.rowcount == expected_items, "Could not delete stash items.")
             for child_table, fk_col, _ in layout["stash_children"]:
                 db.execute("DELETE FROM " + ident(child_table) + " WHERE " + ident(fk_col) + "=?", (sid,))
             db.execute("DELETE FROM stash_saves WHERE id=?", (sid,))
@@ -954,6 +1012,12 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
         auth_schema = "auth" if is_split else "main"
         cur = db.execute("DELETE FROM " + ident(auth_schema) + '."accounts" WHERE id=?', (a["id"],))
         require(cur.rowcount == 1, "The selected account no longer exists. Refresh the account list.")
+        if archived_ids:
+            archived_after = db.execute('SELECT count(*) FROM "main"."character_saves" WHERE deleted_utc IS NOT NULL').fetchone()[0]
+            require(archived_after == archived_before + len(archived_ids), "Could not archive character progress before deletion.")
+            for sid in archived_ids:
+                row = db.execute('SELECT deleted_utc FROM "main"."character_saves" WHERE id=?', (sid,)).fetchone()
+                require(row is not None and row[0] == now, "Could not preserve archived character progress.")
         return
 
     cloning = action == "Duplicate"
@@ -966,20 +1030,25 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
         require(len({fold(n) for n in names}) == len(names), "Copied characters need unique names.")
         for n in names:
             require(not db.execute(
-                "SELECT 1 FROM account_characters WHERE name=? UNION ALL SELECT 1 FROM character_saves WHERE name=? AND deleted_utc IS NULL",
-                (n, n),
+                "SELECT 1 FROM account_characters WHERE (name=? OR name=? COLLATE NOCASE) "
+                "UNION ALL SELECT 1 FROM character_saves WHERE (name=? OR name=? COLLATE NOCASE) AND deleted_utc IS NULL",
+                (n, n, n, n),
             ).fetchone(), "A copied character name is already in use, including retained progress. Review the names again.")
-    if include_stash:
-        for stash in a["stashes"]:
-            dest = stash_target(stash["account"], old, name)
-            if not cloning and fold(dest) == fold(stash["account"]):
-                continue
-            require(not db.execute("SELECT 1 FROM stash_saves WHERE account=? COLLATE NOCASE", (dest,)).fetchone(),
-                    "The new account name has retained stash data. Choose another name.")
-        if cloning or fold(name) != fold(old):
-            for table, _ in layout["account_league"]:
-                require(not db.execute("SELECT 1 FROM " + ident(table) + " WHERE account=? COLLATE NOCASE LIMIT 1", (name,)).fetchone(),
-                        "The new account name has retained village data. Choose another name.")
+    own_stash_keys = {stash["account"] for stash in a["stashes"]}
+    if "stash_saves" in tables:
+        require(not has_destination_stash(db, "stash_saves", old, name, cloning, own_stash_keys),
+                "The new account name has retained stash data. Choose another name.")
+        if not cloning:
+            for stash in a["stashes"]:
+                dest = stash_target(stash["account"], old, name)
+                if fold(dest) == fold(stash["account"]):
+                    continue
+                require(not db.execute("SELECT 1 FROM stash_saves WHERE (account=? OR account=? COLLATE NOCASE)", (dest, dest)).fetchone(),
+                        "The new account name has retained stash data. Choose another name.")
+    if cloning or fold(name) != fold(old):
+        for table, _ in layout["account_league"]:
+            require(not db.execute("SELECT 1 FROM " + ident(table) + " WHERE (account=? OR account=? COLLATE NOCASE) LIMIT 1", (name, name)).fetchone(),
+                    "The new account name has retained village data. Choose another name.")
     if cloning:
         new_id = str(uuid.uuid4())
         data = dict(a["data"], Id=new_id, Name=name, CreatedUtc=now, **hashes)
@@ -1058,7 +1127,7 @@ def change(db, accounts, request, root, schema_info=None):
         exclude_id = a["id"] if action == "Rename" else ""
         require(not any(fold(other["name"]) == fold(name) and other["id"] != exclude_id for other in accounts),
                 "The new account name is already in use.")
-        require(not db.execute("SELECT 1 FROM " + ident(auth_schema) + '."accounts" WHERE name=? COLLATE NOCASE AND id<>?', (name, exclude_id)).fetchone(),
+        require(not db.execute("SELECT 1 FROM " + ident(auth_schema) + '."accounts" WHERE (name=? OR name=? COLLATE NOCASE) AND id<>?', (name, name, exclude_id)).fetchone(),
                 "The new account name is already in use.")
     if action in ("Password", "Duplicate"):
         check_credentials_contract(root)
@@ -1102,15 +1171,27 @@ def change(db, accounts, request, root, schema_info=None):
             names = [target_name(mapping[ch["id"]], 23) for ch in a["characters"]]
             require(len({fold(n) for n in names}) == len(names), "Copied characters need unique names.")
             for n in names:
-                require(not db.execute("SELECT 1 FROM account_characters WHERE name=? UNION ALL SELECT 1 FROM characters WHERE name=?", (n, n)).fetchone(),
+                require(not db.execute(
+                    "SELECT 1 FROM account_characters WHERE (name=? OR name=? COLLATE NOCASE) "
+                    "UNION ALL SELECT 1 FROM characters WHERE (name=? OR name=? COLLATE NOCASE)",
+                    (n, n, n, n),
+                ).fetchone(),
                         "A copied character name is already in use, including retained progress. Review the names again.")
-        keys = {r["account"] for r in a["stashes"] + a["tabs"]} if include_stash else set()
-        for key in keys:
-            dest = stash_target(key, old, name)
-            if not cloning and fold(dest) == fold(key):
-                continue
-            require(not db.execute("SELECT 1 FROM stashes WHERE account=? COLLATE NOCASE UNION ALL SELECT 1 FROM stash_tabs WHERE account=? COLLATE NOCASE", (dest, dest)).fetchone(),
+        own_keys = {r["account"] for r in a["stashes"] + a["tabs"]}
+        for table_name in ("stashes", "stash_tabs"):
+            require(not has_destination_stash(db, table_name, old, name, cloning, own_keys),
                     "The new account name has retained stash data. Choose another name.")
+        if not cloning:
+            for key in own_keys:
+                dest = stash_target(key, old, name)
+                if fold(dest) == fold(key):
+                    continue
+                require(not db.execute(
+                    "SELECT 1 FROM stashes WHERE (account=? OR account=? COLLATE NOCASE) "
+                    "UNION ALL SELECT 1 FROM stash_tabs WHERE (account=? OR account=? COLLATE NOCASE)",
+                    (dest, dest, dest, dest),
+                ).fetchone(),
+                        "The new account name has retained stash data. Choose another name.")
         if cloning:
             new_id = str(uuid.uuid4())
             data = dict(a["data"], Id=new_id, Name=name, CreatedUtc=now, **hashes)

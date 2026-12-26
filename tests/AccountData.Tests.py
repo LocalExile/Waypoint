@@ -1381,7 +1381,7 @@ class RelationalLayoutTests(unittest.TestCase):
             )
         ambig_rel = self.run_request({"Action": "List"})
         self.assertFalse(ambig_rel["Writable"])
-        self.assertTrue(ambig_rel["CanRegister"])
+        self.assertFalse(ambig_rel["CanRegister"])
 
         # Ambiguous accounts_imported rejects both writes and registration.
         with connect(self.characters) as db:
@@ -1427,20 +1427,187 @@ class RelationalLayoutTests(unittest.TestCase):
                     self.run_request({"Action": "Rename", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Gamma"})
 
     def test_relational_meta_unavailable_custom_collation_preserves_read_only_browsing(self):
-        for suffix in ("STRICT", "STRICT, WITHOUT ROWID"):
-            with self.subTest(suffix=suffix):
+        cases = (
+            "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING, value TEXT NOT NULL) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING, value TEXT NOT NULL) STRICT, WITHOUT ROWID;",
+            "CREATE TABLE meta(key TEXT, value TEXT NOT NULL, PRIMARY KEY(key COLLATE CUSTOM_MISSING)) STRICT, WITHOUT ROWID;",
+        )
+        for ddl in cases:
+            with self.subTest(ddl=ddl):
                 with connect(self.characters) as db:
                     db.create_collation("CUSTOM_MISSING", lambda a, b: (a > b) - (a < b))
                     db.executescript(
                         "DROP TABLE meta;"
-                        f"CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING, value TEXT NOT NULL) {suffix};"
-                        "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                        + ddl
+                        + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
                     )
                 # Reopen without registering CUSTOM_MISSING: browsing must succeed read-only.
                 view = self.run_request({"Action": "List"})
                 self.assertFalse(view["Writable"])
                 self.assertFalse(view["CanRegister"])
                 self.assertEqual(len(view["Accounts"]), 2)
+
+    def test_relational_character_saves_fk_cascade_marks_read_only(self):
+        with connect(self.characters) as db:
+            db.execute("PRAGMA foreign_keys=OFF")
+            rows = db.execute("SELECT * FROM character_saves").fetchall()
+            db.executescript(
+                "DROP TABLE character_saves;"
+                "CREATE TABLE character_saves(id INTEGER PRIMARY KEY,name TEXT NOT NULL COLLATE NOCASE REFERENCES account_characters(name) ON DELETE CASCADE,deleted_utc TEXT,has_inventories INTEGER NOT NULL DEFAULT 1,vitals_character TEXT,vitals_session TEXT,vitals_retired INTEGER,future_col TEXT) STRICT;"
+                "CREATE UNIQUE INDEX character_saves_name ON character_saves(name) WHERE deleted_utc IS NULL;"
+            )
+            db.executemany("INSERT INTO character_saves VALUES(?,?,?,?,?,?,?,?)", rows)
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+        with self.assertRaisesRegex(data.AccountError, "Account changes are disabled"):
+            self.run_request({"Action": "Delete", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Alpha"})
+        with connect(self.characters) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM character_saves WHERE deleted_utc IS NULL").fetchone()[0], 1)
+
+    def test_relational_delete_aborts_on_items_parent_null_replace_conflict(self):
+        with tempfile.TemporaryDirectory(prefix="waypoint-del-items-gen-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            alpha_id, beta_id = str(uuid.uuid4()), str(uuid.uuid4())
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                for aid, aname in ((alpha_id, "Alpha"), (beta_id, "Beta")):
+                    rec = {"Id": aid, "Name": aname, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}
+                    db.execute("INSERT INTO accounts VALUES(?,?,?)", (aid, aname, json.dumps(rec)))
+            with connect(c_copy) as db:
+                db.execute("PRAGMA foreign_keys=OFF")
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "DROP TABLE items;"
+                    + "CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,parent_key INTEGER GENERATED ALWAYS AS (coalesce(parent,0)) STORED,CHECK((character IS NULL)<>(stash IS NULL)),UNIQUE(parent_key,ord) ON CONFLICT REPLACE) STRICT;"
+                    + "INSERT INTO stash_saves VALUES(1,'Alpha',0,1,0),(2,'Beta',0,1,0);"
+                    + "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(10,NULL,1,0,'placed',NULL,0,100),(11,NULL,1,0,'socketed',10,1,101),(20,NULL,2,0,'placed',NULL,1,200);"
+                )
+            view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+            alpha = next(a for a in view["Accounts"] if a["Id"] == alpha_id)
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "UNIQUE constraint failed"):
+                data.run(c_copy, self.root, {"Action": "Delete", "AccountId": alpha_id, "ExpectedRevision": alpha["Revision"], "Name": "Alpha"}, a_copy)
+            with connect(c_copy) as db:
+                self.assertEqual(db.execute("SELECT id, stash, type FROM items WHERE id=20").fetchall(), [(20, 2, 200)])
+            with connect(a_copy) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM accounts").fetchone()[0], 2)
+
+    def test_duplicate_active_save_ownership_marks_read_only(self):
+        with connect(self.auth) as db:
+            beta_id = db.execute("SELECT id FROM accounts WHERE name='Beta'").fetchone()[0]
+        with connect(self.characters) as db:
+            db.execute("PRAGMA foreign_keys=OFF")
+            rows = db.execute("SELECT * FROM account_characters").fetchall()
+            db.executescript(
+                "DROP TABLE account_characters;"
+                "CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE BINARY,class INTEGER NOT NULL,level INTEGER NOT NULL,league TEXT NOT NULL,area_id TEXT NOT NULL,created_utc TEXT NOT NULL,last_played_utc TEXT NOT NULL,last_town TEXT,portrait INTEGER NOT NULL DEFAULT 0,portrait_frame INTEGER NOT NULL DEFAULT 0,hardcore_death_league TEXT,hardcore_death_utc TEXT,hardcore_death_permanent INTEGER) STRICT;"
+            )
+            db.executemany("INSERT INTO account_characters VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+            db.execute(
+                "INSERT INTO account_characters VALUES(?,?,?,3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL)",
+                (str(uuid.uuid4()), beta_id, "hero"),
+            )
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+        with self.assertRaisesRegex(data.AccountError, "Account changes are disabled"):
+            self.run_request({"Action": "Delete", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Alpha"})
+        with connect(self.characters) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM character_saves WHERE deleted_utc IS NULL").fetchone()[0], 1)
+
+    def test_destination_rtrim_collision_and_full_namespace_checks(self):
+        # (a) COLLATE RTRIM collision on accounts and stash_saves.
+        with tempfile.TemporaryDirectory(prefix="waypoint-rtrim-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            alpha_id, beta_id = str(uuid.uuid4()), str(uuid.uuid4())
+            with connect(a_copy) as db:
+                db.executescript(
+                    UPDATES
+                    + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL COLLATE RTRIM,account TEXT NOT NULL,UNIQUE(name COLLATE BINARY)) STRICT;"
+                )
+                for aid, aname in ((alpha_id, "Alpha"), (beta_id, "Beta ")):
+                    rec = {"Id": aid, "Name": aname, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}
+                    db.execute("INSERT INTO accounts VALUES(?,?,?)", (aid, aname, json.dumps(rec)))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                )
+            view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+            alpha = next(a for a in view["Accounts"] if a["Id"] == alpha_id)
+            with self.assertRaisesRegex(data.AccountError, "already in use"):
+                data.run(c_copy, self.root, {"Action": "Rename", "AccountId": alpha_id, "ExpectedRevision": alpha["Revision"], "Name": "Beta"}, a_copy)
+
+        # (b) Rename adopts guild:gAmMa (Hardcore) and Start-Empty Duplicate adopts retained Gamma stash/village.
+        with connect(self.characters) as db:
+            db.executescript(
+                "CREATE TABLE village_towns(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,treasury_gold INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,league)) STRICT;"
+                "INSERT INTO stash_saves(account,last_tab,next_item_id,gold) VALUES('guild:gAmMa (Hardcore)',0,1,777);"
+                "INSERT INTO village_towns VALUES('Gamma','Standard',555);"
+            )
+        view = self.run_request({"Action": "List"})
+        alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+        with self.assertRaisesRegex(data.AccountError, "retained stash"):
+            self.run_request({"Action": "Rename", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Gamma"})
+        with self.assertRaisesRegex(data.AccountError, "retained stash"):
+            self.run_request({"Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Gamma", "Password": "new-password", "IncludeCharacters": False, "IncludeStash": False})
+
+        # (c) Duplicate character-name COLLATE NOCASE preflight under COLLATE BINARY.
+        with connect(self.characters) as db:
+            db.execute("PRAGMA foreign_keys=OFF")
+            rows = db.execute("SELECT * FROM account_characters").fetchall()
+            db.executescript(
+                "DROP TABLE account_characters;"
+                "CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE BINARY,class INTEGER NOT NULL,level INTEGER NOT NULL,league TEXT NOT NULL,area_id TEXT NOT NULL,created_utc TEXT NOT NULL,last_played_utc TEXT NOT NULL,last_town TEXT,portrait INTEGER NOT NULL DEFAULT 0,portrait_frame INTEGER NOT NULL DEFAULT 0,hardcore_death_league TEXT,hardcore_death_utc TEXT,hardcore_death_permanent INTEGER) STRICT;"
+            )
+            db.executemany("INSERT INTO account_characters VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+            db.execute("DELETE FROM character_saves")
+        view = self.run_request({"Action": "List"})
+        alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+        with self.assertRaisesRegex(data.AccountError, "character name is already in use"):
+            self.run_request({
+                "Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": alpha["Revision"],
+                "Name": "CopyCharCol", "Password": "new-password", "IncludeCharacters": True, "IncludeStash": False,
+                "CharacterNames": {self.char: "hero"},
+            })
+
+    def test_empty_store_meta_casing_view_keyless_ambiguous_and_unprobed(self):
+        with connect(self.auth) as db:
+            db.execute("DELETE FROM accounts")
+        with connect(self.characters) as db:
+            db.execute("DELETE FROM account_characters")
+        # Invalid empty-store meta shapes must disable CanRegister.
+        bad_ddls = (
+            "CREATE TABLE META(key TEXT PRIMARY KEY) STRICT;",
+            "CREATE VIEW meta AS SELECT 1 AS bad;",
+            "CREATE TABLE meta(key TEXT COLLATE NOCASE, value TEXT) STRICT; INSERT INTO meta VALUES('ACCOUNTS_IMPORTED',NULL),('accounts_imported','fixture');",
+            "CREATE TABLE meta(key TEXT, value TEXT NOT NULL, PRIMARY KEY(key COLLATE CUSTOM_MISSING)) STRICT, WITHOUT ROWID;",
+        )
+        def drop_meta(db):
+            for obj_type, obj_name in db.execute("SELECT type, name FROM sqlite_master WHERE lower(name)='meta'").fetchall():
+                db.execute(f'DROP {"VIEW" if obj_type == "view" else "TABLE"} "{obj_name}"')
+        for ddl in bad_ddls:
+            with self.subTest(ddl=ddl):
+                with connect(self.characters) as db:
+                    if "CUSTOM_MISSING" in ddl:
+                        db.create_collation("CUSTOM_MISSING", lambda a, b: (a > b) - (a < b))
+                    drop_meta(db)
+                    db.executescript(ddl)
+                view = self.run_request({"Action": "List"})
+                self.assertFalse(view["Writable"])
+                self.assertFalse(view["CanRegister"])
+                # Unprobed SchemaInfo (check_import=False) must still fall through to read_meta_markers!
+                with closing(data.open_saves(self.characters, self.auth, write=False)) as db:
+                    db.row_factory = sqlite3.Row
+                    _, sinfo = data._inspect_schema(db, check_import=False)
+                    self.assertFalse(data.can_register_accounts(db, [], False, sinfo))
+        # Valid case-variant column names meta(Key, Value) keep CanRegister=True.
+        with connect(self.characters) as db:
+            drop_meta(db)
+            db.executescript("CREATE TABLE meta(Key TEXT PRIMARY KEY, Value TEXT NOT NULL) STRICT; INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');")
+        view = self.run_request({"Action": "List"})
+        self.assertTrue(view["CanRegister"])
 
     def test_rename_collision_under_binary_name_and_conflict_policy_rejected(self):
         for policy in ("REPLACE", "IGNORE"):

@@ -1598,7 +1598,7 @@ public class AccountStoreTests : IDisposable
         }
         var ambigRel = AccountStore.Run(chars, root, new("List", "", ""), auth);
         Assert.False(ambigRel.Writable);
-        Assert.True(ambigRel.CanRegister);
+        Assert.False(ambigRel.CanRegister);
 
         using (var db = OpenRaw(chars))
         {
@@ -1656,9 +1656,10 @@ public class AccountStoreTests : IDisposable
     }
 
     [Theory]
-    [InlineData("STRICT")]
-    [InlineData("STRICT, WITHOUT ROWID")]
-    public void Relational_meta_unavailable_custom_collation_preserves_read_only_browsing(string suffix)
+    [InlineData("CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING,value TEXT NOT NULL) STRICT;")]
+    [InlineData("CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING,value TEXT NOT NULL) STRICT, WITHOUT ROWID;")]
+    [InlineData("CREATE TABLE meta(key TEXT,value TEXT NOT NULL,PRIMARY KEY(key COLLATE CUSTOM_MISSING)) STRICT, WITHOUT ROWID;")]
+    public void Relational_meta_unavailable_custom_collation_preserves_read_only_browsing(string ddl)
     {
         string root = Path.Combine(_temp, "rel-meta-custom-col-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -1678,13 +1679,249 @@ public class AccountStoreTests : IDisposable
             db.CreateCollation("CUSTOM_MISSING", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
             Exec(db, RelationalCharactersDdl +
                 "DROP TABLE meta;" +
-                $"CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING,value TEXT NOT NULL) {suffix};" +
+                ddl +
                 "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');");
         }
         var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
         Assert.False(view.Writable);
         Assert.False(view.CanRegister);
         Assert.Single(view.Accounts);
+    }
+
+    [Fact]
+    public void Relational_character_saves_fk_cascade_marks_read_only()
+    {
+        string root = Path.Combine(_temp, "rel-cs-fk-cascade");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, "PRAGMA foreign_keys=OFF;" + RelationalCharactersDdl +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                "DROP TABLE character_saves;" +
+                "CREATE TABLE character_saves(id INTEGER PRIMARY KEY,name TEXT NOT NULL COLLATE NOCASE REFERENCES account_characters(name) ON DELETE CASCADE,deleted_utc TEXT,has_inventories INTEGER NOT NULL DEFAULT 1,vitals_character TEXT,vitals_session TEXT,vitals_retired INTEGER,future_col TEXT) STRICT;" +
+                "CREATE UNIQUE INDEX character_saves_name ON character_saves(name) WHERE deleted_utc IS NULL;" +
+                "INSERT INTO account_characters VALUES('" + Guid.NewGuid().ToString("D") + "','" + acctId + "','Hero',3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL);" +
+                "INSERT INTO character_saves(name,deleted_utc,has_inventories) VALUES('Hero',NULL,1);");
+        }
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(view.Writable);
+        var err = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("Delete", acctId, view.Accounts[0].Revision, Name: "Alpha"), auth));
+        Assert.Contains("Account changes are disabled", err.Message);
+        using (var db = OpenRaw(chars))
+            Assert.Equal(1L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM character_saves WHERE deleted_utc IS NULL")));
+    }
+
+    [Fact]
+    public void Relational_delete_aborts_on_items_parent_null_replace_conflict()
+    {
+        string root = Path.Combine(_temp, "rel-del-items-gen");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string alphaId = Guid.NewGuid().ToString("D");
+        string betaId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            foreach (var (aid, aname) in new[] { (alphaId, "Alpha"), (betaId, "Beta") })
+            {
+                Exec(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", aid), ("$n", aname), ("$a", JsonSerializer.Serialize(new
+                {
+                    Id = aid, Name = aname, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+                })));
+            }
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, "PRAGMA foreign_keys=OFF;" + RelationalCharactersDdl +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                "DROP TABLE items;" +
+                "CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,parent_key INTEGER GENERATED ALWAYS AS (coalesce(parent,0)) STORED,CHECK((character IS NULL)<>(stash IS NULL)),UNIQUE(parent_key,ord) ON CONFLICT REPLACE) STRICT;" +
+                "INSERT INTO stash_saves VALUES(1,'Alpha',0,1,0),(2,'Beta',0,1,0);" +
+                "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(10,NULL,1,0,'placed',NULL,0,100),(11,NULL,1,0,'socketed',10,1,101),(20,NULL,2,0,'placed',NULL,1,200);");
+        }
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        var alpha = view.Accounts.Single(a => a.Id == alphaId);
+        var err = Assert.Throws<SqliteException>(() => AccountStore.Run(chars, root, new("Delete", alphaId, alpha.Revision, Name: "Alpha"), auth));
+        Assert.Contains("UNIQUE constraint failed", err.Message);
+        using (var db = OpenRaw(chars))
+            Assert.Equal(200L, Convert.ToInt64(Scalar(db, "SELECT type FROM items WHERE id=20")));
+        using (var db = OpenRaw(auth))
+            Assert.Equal(2L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM accounts")));
+    }
+
+    [Fact]
+    public void Duplicate_active_save_ownership_marks_read_only()
+    {
+        string root = Path.Combine(_temp, "rel-dup-save-owner");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string alphaId = Guid.NewGuid().ToString("D");
+        string betaId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            foreach (var (aid, aname) in new[] { (alphaId, "Alpha"), (betaId, "Beta") })
+            {
+                Exec(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", aid), ("$n", aname), ("$a", JsonSerializer.Serialize(new
+                {
+                    Id = aid, Name = aname, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+                })));
+            }
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, "PRAGMA foreign_keys=OFF;" + RelationalCharactersDdl +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                "DROP TABLE account_characters;" +
+                "CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE BINARY,class INTEGER NOT NULL,level INTEGER NOT NULL,league TEXT NOT NULL,area_id TEXT NOT NULL,created_utc TEXT NOT NULL,last_played_utc TEXT NOT NULL,last_town TEXT,portrait INTEGER NOT NULL DEFAULT 0,portrait_frame INTEGER NOT NULL DEFAULT 0,hardcore_death_league TEXT,hardcore_death_utc TEXT,hardcore_death_permanent INTEGER) STRICT;" +
+                "INSERT INTO account_characters VALUES('" + Guid.NewGuid().ToString("D") + "','" + alphaId + "','Hero',3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL);" +
+                "INSERT INTO account_characters VALUES('" + Guid.NewGuid().ToString("D") + "','" + betaId + "','hero',3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL);" +
+                "INSERT INTO character_saves(name,deleted_utc,has_inventories) VALUES('Hero',NULL,1);");
+        }
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(view.Writable);
+        var alpha = view.Accounts.Single(a => a.Id == alphaId);
+        var err = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("Delete", alphaId, alpha.Revision, Name: "Alpha"), auth));
+        Assert.Contains("Account changes are disabled", err.Message);
+        using (var db = OpenRaw(chars))
+            Assert.Equal(1L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM character_saves WHERE deleted_utc IS NULL")));
+    }
+
+    [Fact]
+    public void Destination_rtrim_collision_and_full_namespace_checks()
+    {
+        // (a) COLLATE RTRIM collision on accounts.
+        string rtrimRoot = Path.Combine(_temp, "rel-rtrim");
+        Directory.CreateDirectory(rtrimRoot);
+        string rc = Path.Combine(rtrimRoot, "characters.db");
+        string ra = Path.Combine(rtrimRoot, "auth.db");
+        string alphaId = Guid.NewGuid().ToString("D");
+        string betaId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(ra))
+        {
+            Exec(db, UpdatesDdl + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL COLLATE RTRIM,account TEXT NOT NULL,UNIQUE(name COLLATE BINARY)) STRICT;");
+            foreach (var (aid, aname) in new[] { (alphaId, "Alpha"), (betaId, "Beta ") })
+            {
+                Exec(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", aid), ("$n", aname), ("$a", JsonSerializer.Serialize(new
+                {
+                    Id = aid, Name = aname, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+                })));
+            }
+        }
+        using (var db = OpenRaw(rc))
+            Exec(db, RelationalCharactersDdl + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');");
+        var rv = AccountStore.Run(rc, rtrimRoot, new("List", "", ""), ra);
+        var rAlpha = rv.Accounts.Single(a => a.Id == alphaId);
+        var rErr = Assert.Throws<AccountStoreException>(() => AccountStore.Run(rc, rtrimRoot, new("Rename", alphaId, rAlpha.Revision, Name: "Beta"), ra));
+        Assert.Contains("already in use", rErr.Message);
+
+        // (b) Rename adopts guild:gAmMa (Hardcore) and Start-Empty Duplicate adopts retained Gamma stash/village.
+        string nsRoot = Path.Combine(_temp, "rel-dest-ns");
+        Directory.CreateDirectory(nsRoot);
+        WriteSourcePasswordContract(nsRoot);
+        string nc = Path.Combine(nsRoot, "characters.db");
+        string na = Path.Combine(nsRoot, "auth.db");
+        string nAlphaId = Guid.NewGuid().ToString("D");
+        string nCharId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(na))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", nAlphaId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = nAlphaId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(nc))
+        {
+            Exec(db, RelationalCharactersDdl +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                "INSERT INTO stash_saves(account,last_tab,next_item_id,gold) VALUES('guild:gAmMa (Hardcore)',0,1,777);" +
+                "INSERT INTO village_towns VALUES('Gamma','Standard',555);");
+        }
+        var nv = AccountStore.Run(nc, nsRoot, new("List", "", ""), na);
+        var nAlpha = nv.Accounts.Single(a => a.Id == nAlphaId);
+        var renErr = Assert.Throws<AccountStoreException>(() => AccountStore.Run(nc, nsRoot, new("Rename", nAlphaId, nAlpha.Revision, Name: "Gamma"), na));
+        Assert.Contains("retained stash", renErr.Message);
+        var dupEmptyErr = Assert.Throws<AccountStoreException>(() => AccountStore.Run(nc, nsRoot, new("Duplicate", nAlphaId, nAlpha.Revision, Name: "Gamma", Password: "new-password", IncludeCharacters: false, IncludeStash: false), na));
+        Assert.Contains("retained stash", dupEmptyErr.Message);
+
+        // (c) Duplicate character-name COLLATE NOCASE preflight under COLLATE BINARY.
+        using (var db = OpenRaw(nc))
+        {
+            Exec(db, "PRAGMA foreign_keys=OFF; DROP TABLE account_characters;" +
+                "CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE BINARY,class INTEGER NOT NULL,level INTEGER NOT NULL,league TEXT NOT NULL,area_id TEXT NOT NULL,created_utc TEXT NOT NULL,last_played_utc TEXT NOT NULL,last_town TEXT,portrait INTEGER NOT NULL DEFAULT 0,portrait_frame INTEGER NOT NULL DEFAULT 0,hardcore_death_league TEXT,hardcore_death_utc TEXT,hardcore_death_permanent INTEGER) STRICT;" +
+                "INSERT INTO account_characters VALUES('" + nCharId + "','" + nAlphaId + "','Hero',3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL);");
+        }
+        nv = AccountStore.Run(nc, nsRoot, new("List", "", ""), na);
+        nAlpha = nv.Accounts.Single(a => a.Id == nAlphaId);
+        var charErr = Assert.Throws<AccountStoreException>(() => AccountStore.Run(nc, nsRoot, new("Duplicate", nAlphaId, nAlpha.Revision, Name: "CopyCharCol", Password: "new-password", IncludeCharacters: true, IncludeStash: false, CharacterNames: new() { [nCharId] = "hero" }), na));
+        Assert.Contains("character name is already in use", charErr.Message);
+    }
+
+    [Fact]
+    public void Empty_store_meta_casing_view_keyless_ambiguous_and_unprobed()
+    {
+        string root = Path.Combine(_temp, "rel-empty-meta-cases");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        using (var db = OpenRaw(auth)) Exec(db, AuthDdl);
+        using (var db = OpenRaw(chars)) Exec(db, RelationalCharactersDdl);
+
+        string[] badDdls =
+        [
+            "CREATE TABLE META(key TEXT PRIMARY KEY) STRICT;",
+            "CREATE VIEW meta AS SELECT 1 AS bad;",
+            "CREATE TABLE meta(key TEXT COLLATE NOCASE,value TEXT) STRICT; INSERT INTO meta VALUES('ACCOUNTS_IMPORTED',NULL),('accounts_imported','fixture');",
+            "CREATE TABLE meta(key TEXT,value TEXT NOT NULL,PRIMARY KEY(key COLLATE CUSTOM_MISSING)) STRICT, WITHOUT ROWID;",
+        ];
+        static void DropMeta(SqliteConnection db)
+        {
+            var objs = new List<(string Kind, string Name)>();
+            using (var cmd = db.CreateCommand())
+            {
+                cmd.CommandText = "SELECT type, name FROM sqlite_master WHERE lower(name)='meta'";
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                    objs.Add((string.Equals(r.GetString(0), "view", StringComparison.Ordinal) ? "VIEW" : "TABLE", r.GetString(1)));
+            }
+            foreach (var (kind, name) in objs)
+                Exec(db, $"DROP {kind} \"{name}\"");
+        }
+        foreach (string ddl in badDdls)
+        {
+            using (var db = OpenRaw(chars))
+            {
+                if (ddl.Contains("CUSTOM_MISSING", StringComparison.Ordinal))
+                    db.CreateCollation("CUSTOM_MISSING", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
+                DropMeta(db);
+                Exec(db, ddl);
+            }
+            var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+            Assert.False(view.Writable);
+            Assert.False(view.CanRegister);
+        }
+
+        using (var db = OpenRaw(chars))
+        {
+            DropMeta(db);
+            Exec(db, "CREATE TABLE meta(Key TEXT PRIMARY KEY,Value TEXT NOT NULL) STRICT; INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');");
+        }
+        var validCaseView = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.True(validCaseView.CanRegister);
     }
 
     [Theory]
@@ -1753,24 +1990,11 @@ public class AccountStoreTests : IDisposable
                 Exec(db, "INSERT INTO character_saves(name,deleted_utc,has_inventories) VALUES($n,NULL,1)", ("$n", cname));
             }
         }
-        using (var db = AccountStore.OpenSaves(chars, auth, write: true))
-        {
-            Exec(db, "PRAGMA foreign_keys=ON");
-            Exec(db, "BEGIN IMMEDIATE");
-            try
-            {
-                var (accounts, writable, schemaInfo) = AccountStore.Snapshot(db);
-                Assert.True(writable);
-                var alpha = accounts.Single(a => a.Id == alphaId);
-                var err = Assert.Throws<SqliteException>(() =>
-                    AccountStore.ChangeRelational(db, alpha, "Delete", new("Delete", alphaId, alpha.Revision, Name: "Alpha"), "Alpha", "2026-06-01T12:00:00Z", null, null, schemaInfo));
-                Assert.Contains("UNIQUE constraint failed", err.Message);
-            }
-            finally
-            {
-                try { Exec(db, "ROLLBACK"); } catch (SqliteException) { }
-            }
-        }
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        var alpha = view.Accounts.Single(a => a.Id == alphaId);
+        var err = Assert.Throws<SqliteException>(() =>
+            AccountStore.Run(chars, root, new("Delete", alphaId, alpha.Revision, Name: "Alpha"), auth));
+        Assert.Contains("UNIQUE constraint failed", err.Message);
         using (var db = OpenRaw(auth))
             Assert.Equal(1L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM accounts")));
         using (var db = OpenRaw(chars))
