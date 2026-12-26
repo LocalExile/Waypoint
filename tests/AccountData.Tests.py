@@ -4316,12 +4316,13 @@ class RelationalLayoutTests(unittest.TestCase):
         alpha_id, beta_id = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
         acct_json = lambda aid, name: json.dumps({"Id": aid, "Name": name, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}, sort_keys=True, separators=(",", ":"))
 
-        # (1) Malformed generated hidden ('0', 'false', and out-of-range integers 2, -1) -> Writable=False, no exception, StashTabs=1 (only integer 1 hides).
+        # (1) Malformed generated hidden ('0', 'false', out-of-range integers 2, -1, and SQL NULL) -> Writable=False, no exception, StashTabs=1 (only integer 1 hides).
         for tag, col_def in (
             ("str_zero", "TEXT GENERATED ALWAYS AS ('0') VIRTUAL"),
             ("str_false", "TEXT GENERATED ALWAYS AS ('false') VIRTUAL"),
             ("int_two", "INTEGER GENERATED ALWAYS AS (2) VIRTUAL"),
             ("int_neg_one", "INTEGER GENERATED ALWAYS AS (-1) VIRTUAL"),
+            ("int_null", "INTEGER GENERATED ALWAYS AS (NULL) VIRTUAL"),
         ):
             with self.subTest(hidden=tag):
                 with tempfile.TemporaryDirectory(prefix="waypoint-r22-hidden-") as tmp:
@@ -4341,6 +4342,49 @@ class RelationalLayoutTests(unittest.TestCase):
                     v = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
                     self.assertFalse(v["Writable"])
                     self.assertEqual(v["Accounts"][0]["StashTabs"], 1)
+
+        # (1b) Legacy absent hidden column stays Writable=True and visible; mixed-case Hidden=1 hides & stays writable; Hidden=2 stays visible & read-only.
+        for tag, table_sql, insert_sql, expect_writable, expect_tabs in (
+            (
+                "legacy_absent",
+                "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,PRIMARY KEY(stash,tab)) STRICT;",
+                "INSERT INTO stash_tab_headers(stash,tab,name) VALUES(1,0,'Tab0');",
+                True,
+                1,
+            ),
+            (
+                "mixed_case_one",
+                "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,Hidden INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(stash,tab)) STRICT;",
+                "INSERT INTO stash_tab_headers(stash,tab,name,Hidden) VALUES(1,0,'Tab0',1);",
+                True,
+                0,
+            ),
+            (
+                "mixed_case_two",
+                "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,Hidden INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(stash,tab)) STRICT;",
+                "INSERT INTO stash_tab_headers(stash,tab,name,Hidden) VALUES(1,0,'Tab0',2);",
+                False,
+                1,
+            ),
+        ):
+            with self.subTest(hidden=tag):
+                with tempfile.TemporaryDirectory(prefix="waypoint-r24-hidden-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    with connect(a_copy) as db:
+                        db.executescript(AUTH_SCHEMA)
+                        db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+                    with connect(c_copy) as db:
+                        db.executescript(
+                            RELATIONAL_CHARACTERS_SCHEMA
+                            + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                            + "DROP TABLE stash_tab_headers;"
+                            + table_sql
+                            + "INSERT INTO stash_saves VALUES(1,'Alpha',0,1,10);"
+                            + insert_sql
+                        )
+                    v = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+                    self.assertEqual(v["Writable"], expect_writable)
+                    self.assertEqual(v["Accounts"][0]["StashTabs"], expect_tabs)
 
         # (2) Non-PK shared merchant stash id=1 across Alpha & Beta distributes items to BOTH owners' revisions.
         with tempfile.TemporaryDirectory(prefix="waypoint-r22-shared-merchant-") as tmp:
@@ -4391,7 +4435,10 @@ class RelationalLayoutTests(unittest.TestCase):
             with closing(data.open_saves(c_copy, a_copy, write=False)) as db:
                 db.row_factory = sqlite3.Row
                 db.set_trace_callback(lambda s: selects.append(s) if s.lstrip().upper().startswith("SELECT ") else None)
-                data._snapshot(db)
+                try:
+                    data._snapshot(db)
+                finally:
+                    db.set_trace_callback(None)
                 mods_q = [s for s in selects if '"item_mods" AS c' in s and '"items" AS p' in s and '"stash_saves"' in s]
                 self.assertEqual(len(mods_q), 1, selects)
                 plan = [r[3] for r in db.execute("EXPLAIN QUERY PLAN " + mods_q[0])]

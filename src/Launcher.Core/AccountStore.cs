@@ -2356,6 +2356,7 @@ public static class AccountStore
                 .Where(c => c.Hidden is 0 or 2 or 3)
                 .Select(c => c.Name)
                 .ToList();
+            string? hiddenCol = hCols.FirstOrDefault(col => Fold(col) == "hidden");
             string hColList = string.Join(",", hCols.Select(col => "c." + Ident(col)));
             var ownedIds = ownedStashes.Select(x => x.StashId).Distinct().Order().ToList();
             var headersByStash = ownedIds.ToDictionary(id => id, _ => new List<Dictionary<string, object?>>());
@@ -2366,7 +2367,7 @@ public static class AccountStore
                 string sql = $"SELECT p.\"id\",{hColList} FROM \"main\".\"stash_tab_headers\" AS c JOIN (SELECT DISTINCT \"id\" FROM \"main\".\"stash_saves\" WHERE \"id\" IN ({ph})) AS p ON c.\"stash\" = p.\"id\" ORDER BY p.\"id\", c.\"tab\"";
                 foreach (var (pid, hrow) in ReadJoinedRows(db, sql, hCols, parms))
                 {
-                    if (hrow.TryGetValue("hidden", out object? hval) && hval is not null and not DBNull && hval is not (0L or 1L))
+                    if (hiddenCol is not null && (!hrow.TryGetValue(hiddenCol, out object? hval) || hval is not (0L or 1L)))
                         writable = false;
                     headersByStash[pid].Add(hrow);
                 }
@@ -2993,8 +2994,7 @@ public static class AccountStore
             }
 
             string createdUtc = a.Data["CreatedUtc"] is JsonValue cu && cu.TryGetValue<string>(out string? cuStr) ? cuStr ?? "" : "";
-            int stashTabs = a.Tabs.Count(t =>
-                !(t.TryGetValue("hidden", out object? h) && h is 1L));
+            int stashTabs = a.Tabs.Count(t => !IsTabHidden(t));
 
             result.Add(new PlayerAccount(a.Id, a.Name, createdUtc, a.Revision, [.. chars], stashTabs));
         }
@@ -3003,6 +3003,14 @@ public static class AccountStore
             ? ""
             : "This storage layout can be browsed, but account changes are disabled because its schema or import state is unfamiliar.";
         return new AccountInventory(Exists: true, Writable: writable, Notice: notice, Accounts: [.. result], CanRegister: canRegister);
+    }
+
+    static bool IsTabHidden(Dictionary<string, object?> tab)
+    {
+        foreach (var (key, value) in tab)
+            if (Fold(key) == "hidden")
+                return value is 1L;
+        return false;
     }
 
     static (string PasswordSalt, string PasswordHash, string ClientDigestHash) ComputeCredentials(string? password)

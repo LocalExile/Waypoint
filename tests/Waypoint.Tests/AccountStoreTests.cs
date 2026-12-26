@@ -4745,13 +4745,14 @@ public class AccountStoreTests : IDisposable
             Id = id, Name = name, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
         });
 
-        // (1) Malformed generated hidden ('0', 'false', and out-of-range integers 2, -1) -> Writable=false, no exception, StashTabs=1 (only integer 1 hides).
+        // (1) Malformed generated hidden ('0', 'false', out-of-range integers 2, -1, and SQL NULL) -> Writable=false, no exception, StashTabs=1 (only integer 1 hides).
         foreach (var (tag, colDef) in new[]
         {
             ("zero", "TEXT GENERATED ALWAYS AS ('0') VIRTUAL"),
             ("false", "TEXT GENERATED ALWAYS AS ('false') VIRTUAL"),
             ("int_two", "INTEGER GENERATED ALWAYS AS (2) VIRTUAL"),
             ("int_neg_one", "INTEGER GENERATED ALWAYS AS (-1) VIRTUAL"),
+            ("int_null", "INTEGER GENERATED ALWAYS AS (NULL) VIRTUAL"),
         })
         {
             string d = Path.Combine(root, "hidden22-" + tag);
@@ -4773,6 +4774,53 @@ public class AccountStoreTests : IDisposable
             var v = AccountStore.Run(c, root, new("List", "", ""), a);
             Assert.False(v.Writable, tag);
             Assert.Equal(1, v.Accounts.Single().StashTabs);
+        }
+
+        // (1b) Legacy absent hidden column stays Writable=true and visible; mixed-case Hidden=1 hides & stays writable; Hidden=2 stays visible & read-only.
+        foreach (var (tag, tableSql, insertSql, expectWritable, expectTabs) in new[]
+        {
+            (
+                "legacy_absent",
+                "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,PRIMARY KEY(stash,tab)) STRICT;",
+                "INSERT INTO stash_tab_headers(stash,tab,name) VALUES(1,0,'Tab0');",
+                true,
+                1
+            ),
+            (
+                "mixed_case_one",
+                "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,Hidden INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(stash,tab)) STRICT;",
+                "INSERT INTO stash_tab_headers(stash,tab,name,Hidden) VALUES(1,0,'Tab0',1);",
+                true,
+                0
+            ),
+            (
+                "mixed_case_two",
+                "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,Hidden INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(stash,tab)) STRICT;",
+                "INSERT INTO stash_tab_headers(stash,tab,name,Hidden) VALUES(1,0,'Tab0',2);",
+                false,
+                1
+            ),
+        })
+        {
+            string d = Path.Combine(root, "hidden24-" + tag);
+            Directory.CreateDirectory(d);
+            string c = Path.Combine(d, "characters.db");
+            string a = Path.Combine(d, "auth.db");
+            using (var db = OpenRaw(a))
+            {
+                Exec(db, AuthDdl);
+                Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", alphaId), ("$a", AcctJson(alphaId, "Alpha")));
+            }
+            using (var db = OpenRaw(c))
+                Exec(db, RelationalCharactersDdl +
+                    "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                    "DROP TABLE stash_tab_headers;" +
+                    tableSql +
+                    "INSERT INTO stash_saves VALUES(1,'Alpha',0,1,10);" +
+                    insertSql);
+            var v = AccountStore.Run(c, root, new("List", "", ""), a);
+            Assert.Equal(expectWritable, v.Writable);
+            Assert.Equal(expectTabs, v.Accounts.Single().StashTabs);
         }
 
         // (2) Non-PK shared merchant stash id=1 across Alpha & Beta distributes items to BOTH owners' revisions.
@@ -4842,8 +4890,14 @@ public class AccountStoreTests : IDisposable
                     if (stmt is not null && stmt.TrimStart().StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase))
                         selects.Add(stmt);
                 }, null);
-                AccountStore.Snapshot(db);
-                SQLitePCL.raw.sqlite3_trace(db.Handle, (SQLitePCL.strdelegate_trace?)null, null);
+                try
+                {
+                    AccountStore.Snapshot(db);
+                }
+                finally
+                {
+                    SQLitePCL.raw.sqlite3_trace(db.Handle, (SQLitePCL.strdelegate_trace?)null, null);
+                }
                 var modsQ = selects.Where(s => s.Contains("\"item_mods\" AS c", StringComparison.Ordinal) && s.Contains("\"items\" AS p", StringComparison.Ordinal) && s.Contains("\"stash_saves\"", StringComparison.Ordinal)).ToList();
                 Assert.Single(modsQ);
                 var plan = new List<string>();

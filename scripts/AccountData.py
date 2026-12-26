@@ -1765,6 +1765,7 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
     if has_headers and owned_stashes:
         xcol_cache = schema_info["xcol_cache"] if schema_info is not None else {}
         h_cols = [r[1] for r in table_xinfo(db, "main", "stash_tab_headers", xcol_cache) if r[6] in (0, 2, 3)]
+        hidden_idx = next((idx for idx, col in enumerate(h_cols) if fold(col) == "hidden"), None)
         h_col_list = ",".join(f"c.{ident(col)}" for col in h_cols)
         owned_ids = sorted({sid for sid, _ in owned_stashes})
         headers_by_stash = {sid: [] for sid in owned_ids}
@@ -1777,9 +1778,10 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
             )
             for raw in db.execute(h_sql, batch):
                 hrow = {h_cols[idx]: raw[idx + 1] for idx in range(len(h_cols))}
-                hval = hrow.get("hidden")
-                if hval is not None and not (isinstance(hval, int) and not isinstance(hval, bool) and hval in (0, 1)):
-                    writable = False
+                if hidden_idx is not None:
+                    hval = raw[hidden_idx + 1]
+                    if not (isinstance(hval, int) and not isinstance(hval, bool) and hval in (0, 1)):
+                        writable = False
                 headers_by_stash[raw[0]].append(hrow)
         seen_owner_stashes = set()
         for sid, owner in owned_stashes:
@@ -2091,9 +2093,16 @@ def catalog(accounts, writable, root, can_register=False):
                                "HasProgress": ch["save"] is not None})
         result.append({"Id": a["id"], "Name": a["name"], "CreatedUtc": a["data"].get("CreatedUtc", ""),
                        "Revision": a["revision"], "Characters": characters,
-                       "StashTabs": sum(1 for t in a["tabs"] if not (isinstance(t.get("hidden"), int) and not isinstance(t.get("hidden"), bool) and t.get("hidden") == 1))})
+                       "StashTabs": sum(1 for t in a["tabs"] if not _tab_is_hidden(t))})
     return {"Exists": True, "Writable": writable, "CanRegister": can_register, "Notice": "" if writable else
             "This storage layout can be browsed, but account changes are disabled because its schema or import state is unfamiliar.", "Accounts": result}
+
+
+def _tab_is_hidden(tab):
+    for key, value in tab.items():
+        if fold(key) == "hidden":
+            return isinstance(value, int) and not isinstance(value, bool) and value == 1
+    return False
 
 
 def credentials(password):
