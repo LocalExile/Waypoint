@@ -1841,6 +1841,7 @@ class RelationalLayoutTests(unittest.TestCase):
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT '-0') STRICT;",
             "CREATE TABLE meta(key TEXT PRIMARY KEY ON CONFLICT REPLACE, value TEXT NOT NULL);",
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL ON CONFLICT REPLACE DEFAULT 'x');",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra TEXT UNIQUE ON CONFLICT REPLACE DEFAULT NULL);",
             "CREATE TABLE meta(key TEXT COLLATE NOCASE, value TEXT NOT NULL, PRIMARY KEY(key COLLATE NOCASE));",
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT 1e" + ("0" * 4301) + ") STRICT;",
         )
@@ -3405,7 +3406,7 @@ class RelationalLayoutTests(unittest.TestCase):
             with self.assertRaisesRegex(data.AccountError, "ambiguous account ownership"):
                 data.run(c_copy, self.root, {"Action": "List"}, a_copy)
 
-        # (e) Embedded-NUL ownership keys mark Writable=False across legacy, stash_saves, and village_towns.
+        # (e) Embedded-NUL ownership keys mark Writable=False across legacy, stash_saves, and village_towns, refusing Delete while preserving rows.
         with tempfile.TemporaryDirectory(prefix="waypoint-r17-nul-") as tmp:
             db_path = Path(tmp) / "saves.db"
             with connect(db_path) as db:
@@ -3422,7 +3423,34 @@ class RelationalLayoutTests(unittest.TestCase):
                 db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
                 db.execute("INSERT INTO stashes VALUES(?,'{}')", ("Alpha (A\x00x)",))
                 db.execute("INSERT INTO stash_tabs VALUES(?,0,'[]')", ("Alpha (A\x00yy",))
-            self.assertFalse(data.run(db_path, self.root, {"Action": "List"})["Writable"])
+            view = data.run(db_path, self.root, {"Action": "List"})
+            self.assertFalse(view["Writable"])
+            with self.assertRaises(data.AccountError):
+                data.run(db_path, self.root, {"Action": "Delete", "AccountId": alpha_id, "ExpectedRevision": view["Accounts"][0]["Revision"], "Name": "Alpha"})
+            with connect(db_path) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM stashes").fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM stash_tabs").fetchone()[0], 1)
+
+        for rel_tbl in ("stash_saves", "village_towns"):
+            with self.subTest(rel_nul=rel_tbl):
+                with tempfile.TemporaryDirectory(prefix="waypoint-r17-rel-nul-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    with connect(a_copy) as db:
+                        db.executescript(AUTH_SCHEMA)
+                        db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+                    with connect(c_copy) as db:
+                        db.executescript(RELATIONAL_CHARACTERS_SCHEMA + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');")
+                        if rel_tbl == "stash_saves":
+                            db.execute("INSERT INTO stash_saves VALUES(1,?,0,1,10)", ("Alpha (A\x00x)",))
+                        else:
+                            db.execute("CREATE TABLE village_towns(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,treasury_gold INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,league)) STRICT;")
+                            db.execute("INSERT INTO village_towns(account,league) VALUES(?,'Standard')", ("Alpha\x00x",))
+                    view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+                    self.assertFalse(view["Writable"], rel_tbl)
+                    with self.assertRaises(data.AccountError):
+                        data.run(c_copy, self.root, {"Action": "Delete", "AccountId": alpha_id, "ExpectedRevision": view["Accounts"][0]["Revision"], "Name": "Alpha"}, a_copy)
+                    with connect(c_copy) as db:
+                        self.assertEqual(db.execute(f"SELECT COUNT(*) FROM {rel_tbl}").fetchone()[0], 1)
 
         # (f) Dynamic NUMERIC child table stays Writable=True; known child TEXT FK marks Writable=False.
         for name, ddl, expected in (
@@ -3462,6 +3490,275 @@ class RelationalLayoutTests(unittest.TestCase):
                 db.set_trace_callback(lambda s: probes.append(s) if "COLLATE BINARY" in s and "stash_tabs" in s else None)
                 data._snapshot(db)
             self.assertEqual(len(probes), 1, probes)
+        with tempfile.TemporaryDirectory(prefix="waypoint-r17-vt-cache-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, "Beta ", acct_json(beta_id, "Beta ")))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "DROP TABLE IF EXISTS village_towns;"
+                    + "CREATE TABLE village_towns(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,treasury_gold INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,league)) STRICT;"
+                )
+                db.executemany("INSERT INTO village_towns(account,league) VALUES('Beta',?)", [(f"L{i}",) for i in range(25)])
+            vt_probes = []
+            with closing(data.open_saves(c_copy, a_copy, write=False)) as db:
+                db.row_factory = sqlite3.Row
+                db.set_trace_callback(lambda s: vt_probes.append(s) if "COLLATE BINARY" in s and "village_towns" in s else None)
+                data._snapshot(db)
+            self.assertEqual(len(vt_probes), 1, vt_probes)
+
+    def test_round18_literal_trade_multi_delim_reserved_rtrim_strict_any_rev_and_nul_bounds(self):
+        alpha_id, beta_id = str(uuid.uuid4()), str(uuid.uuid4())
+        acct_json = lambda aid, name: json.dumps({"Id": aid, "Name": name, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"})
+
+        # (1) Literal 'trade:Alpha' personal stash renames to 'Gamma' / 'Gamma (Hardcore)', NOT 'trade:Gamma'.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r18-lit-trade-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, "trade:Alpha", acct_json(beta_id, "trade:Alpha")))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "INSERT INTO stash_saves VALUES(1,'trade:Alpha',0,1,10);"
+                    + "INSERT INTO stash_saves VALUES(2,'trade:Alpha (Hardcore)',0,1,20);"
+                )
+            v = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+            self.assertTrue(v["Writable"])
+            data.run(c_copy, self.root, {"Action": "Rename", "AccountId": beta_id, "ExpectedRevision": v["Accounts"][0]["Revision"], "Name": "Gamma"}, a_copy)
+            with connect(c_copy) as db:
+                keys = [r[0] for r in db.execute("SELECT account FROM stash_saves ORDER BY id")]
+            self.assertEqual(keys, ["Gamma", "Gamma (Hardcore)"])
+
+        # (2) Multi-delimiter ambiguity across both prefixed and literal interpretations.
+        for a_name, b_name, s_key in (
+            ("trade:Alpha", "trade:Alpha (Beta)", "trade:Alpha (Beta) (Hardcore)"),
+            ("trade:Alpha", "Alpha (Alt)", "trade:Alpha (Alt) (Hardcore)"),
+        ):
+            with self.subTest(multi_delim=(a_name, b_name, s_key)):
+                with tempfile.TemporaryDirectory(prefix="waypoint-r18-md-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    with connect(a_copy) as db:
+                        db.executescript(AUTH_SCHEMA)
+                        db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, a_name, acct_json(alpha_id, a_name)))
+                        db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, b_name, acct_json(beta_id, b_name)))
+                    with connect(c_copy) as db:
+                        db.executescript(RELATIONAL_CHARACTERS_SCHEMA + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');")
+                        db.execute("INSERT INTO stash_saves VALUES(1,?,0,1,10)", (s_key,))
+                    with self.assertRaisesRegex(data.AccountError, "ambiguous account ownership"):
+                        data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+
+        # (3) Reserved shared guild server keys ('guild:g:1', '__guilds__') make account read-only and refuse Delete.
+        for reserved in ("guild:g:1", "__guilds__"):
+            with self.subTest(reserved=reserved):
+                with tempfile.TemporaryDirectory(prefix="waypoint-r18-res-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    with connect(a_copy) as db:
+                        db.executescript(AUTH_SCHEMA)
+                        db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, reserved, acct_json(alpha_id, reserved)))
+                    with connect(c_copy) as db:
+                        db.executescript(RELATIONAL_CHARACTERS_SCHEMA + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');")
+                        db.execute("INSERT INTO stash_saves VALUES(1,?,0,1,10)", (reserved,))
+                    view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+                    self.assertFalse(view["Writable"])
+                    with self.assertRaises(data.AccountError):
+                        data.run(c_copy, self.root, {"Action": "Delete", "AccountId": alpha_id, "ExpectedRevision": view["Accounts"][0]["Revision"], "Name": reserved}, a_copy)
+                    with connect(c_copy) as db:
+                        self.assertEqual(db.execute("SELECT COUNT(*) FROM stash_saves").fetchone()[0], 1)
+
+        # (4) Single-row RTRIM literal+stripped symmetry: 'Alpha' + 'trade:Alpha ' sharing 'trade:Alpha'.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r18-rtrim-sym-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(UPDATES + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL COLLATE NOCASE,account TEXT NOT NULL,UNIQUE(name COLLATE BINARY)) STRICT;")
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, "trade:Alpha ", acct_json(beta_id, "trade:Alpha ")))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "DROP TABLE stash_saves;"
+                    + "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY,account TEXT NOT NULL COLLATE RTRIM,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0,UNIQUE(account COLLATE BINARY)) STRICT;"
+                    + "INSERT INTO stash_saves VALUES(1,'trade:Alpha',0,1,10);"
+                )
+            self.assertFalse(data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Writable"])
+
+        # (5) Sole trailing-space owner 'Beta ' with exact RTRIM stash 'Beta ' and village 'Beta ' stays Writable=True.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r18-sole-trim-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, "Beta ", acct_json(beta_id, "Beta ")))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "DROP TABLE stash_saves; DROP TABLE IF EXISTS village_towns;"
+                    + "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY,account TEXT NOT NULL COLLATE RTRIM,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0,UNIQUE(account COLLATE BINARY)) STRICT;"
+                    + "CREATE TABLE village_towns(account TEXT NOT NULL COLLATE RTRIM,league TEXT NOT NULL COLLATE NOCASE,treasury_gold INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account COLLATE BINARY,league)) STRICT;"
+                    + "INSERT INTO stash_saves VALUES(1,'Beta ',0,1,10);"
+                    + "INSERT INTO village_towns VALUES('Beta ','Standard',50);"
+                )
+            self.assertTrue(data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Writable"])
+
+        # (6) STRICT ANY FK affinity on dynamic and known child tables -> Writable=False.
+        for name, ddl in (
+            ("dyn_strict_any", "CREATE TABLE character_delve(save ANY PRIMARY KEY REFERENCES character_saves(id),depth INTEGER) STRICT;"),
+            ("known_cos_strict_any", "DROP TABLE IF EXISTS character_cosmetics; CREATE TABLE character_cosmetics(save ANY PRIMARY KEY REFERENCES character_saves(id),slot TEXT NOT NULL) STRICT;"),
+            ("items_stash_text", "DROP TABLE item_mods; DROP TABLE item_skin_transfers; DROP TABLE items; CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER REFERENCES character_saves(id),stash TEXT REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,CHECK((character IS NULL)<>(stash IS NULL))) STRICT;"),
+            ("items_char_text", "DROP TABLE item_mods; DROP TABLE item_skin_transfers; DROP TABLE items; CREATE TABLE items(id INTEGER PRIMARY KEY,character TEXT REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,CHECK((character IS NULL)<>(stash IS NULL))) STRICT;"),
+        ):
+            with self.subTest(strict_any_or_items=name):
+                with tempfile.TemporaryDirectory(prefix="waypoint-r18-aff-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    with connect(a_copy) as db:
+                        db.executescript(AUTH_SCHEMA)
+                        db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+                    with connect(c_copy) as db:
+                        db.executescript(RELATIONAL_CHARACTERS_SCHEMA + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" + ddl)
+                    self.assertFalse(data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Writable"], name)
+
+        # (8) Merchant revision includes item_mods and item_skin_transfers.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r18-rev-mods-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "INSERT INTO stash_saves VALUES(1,'trade:Alpha',0,1,50);"
+                    + "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(50,NULL,1,0,'placed',NULL,0,100);"
+                    + "INSERT INTO item_mods VALUES(50,0,'mod_a',0,'[10]');"
+                    + "INSERT INTO item_skin_transfers VALUES(50,'skin_a');"
+                )
+            v1 = data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Accounts"][0]["Revision"]
+            with connect(c_copy) as db:
+                db.execute("UPDATE item_mods SET stat_values='[99]' WHERE item=50 AND ord=0")
+            with self.assertRaisesRegex(data.AccountError, "changed after"):
+                data.run(c_copy, self.root, {"Action": "Delete", "AccountId": alpha_id, "ExpectedRevision": v1, "Name": "Alpha"}, a_copy)
+            v2 = data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Accounts"][0]["Revision"]
+            with connect(c_copy) as db:
+                db.execute("UPDATE item_skin_transfers SET source='skin_b' WHERE target=50")
+            with self.assertRaisesRegex(data.AccountError, "changed after"):
+                data.run(c_copy, self.root, {"Action": "Rename", "AccountId": alpha_id, "ExpectedRevision": v2, "Name": "Gamma"}, a_copy)
+
+        # (9) Merchant revision handles BLOB values without TypeError and distinguishes X'61' from TEXT 'YQ=='.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r18-blob-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "INSERT INTO stash_saves VALUES(1,'trade:Alpha',0,1,50);"
+                    + "CREATE TABLE stash_module_data(stash INTEGER NOT NULL REFERENCES stash_saves(id),key TEXT NOT NULL,value ANY,PRIMARY KEY(stash,key));"
+                )
+                db.execute("INSERT INTO stash_module_data VALUES(1,'k',X'61')")
+            rev_blob = data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Accounts"][0]["Revision"]
+            with connect(c_copy) as db:
+                db.execute("UPDATE stash_module_data SET value='YQ==' WHERE stash=1 AND key='k'")
+            rev_text = data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Accounts"][0]["Revision"]
+            self.assertNotEqual(rev_blob, rev_text)
+
+        # (10) Incomplete items(character, stash) table with owned merchant stash browses read-only without error.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r18-incomp-items-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "DROP TABLE item_mods; DROP TABLE item_skin_transfers; DROP TABLE items;"
+                    + "CREATE TABLE items(character INTEGER, stash INTEGER);"
+                    + "INSERT INTO stash_saves VALUES(1,'trade:Alpha',0,1,50);"
+                )
+            view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+            self.assertFalse(view["Writable"])
+            self.assertEqual(len(view["Accounts"]), 1)
+
+        # (11) Bounded merchant revision queries: 20 merchant stashes use at most 1 query per table (not 20).
+        with tempfile.TemporaryDirectory(prefix="waypoint-r18-bounded-rev-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "CREATE TABLE stash_module_data(stash INTEGER NOT NULL REFERENCES stash_saves(id),key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(stash,key)) STRICT;"
+                )
+                for i in range(1, 21):
+                    db.execute("INSERT INTO stash_saves VALUES(?,?,0,1,10)", (i, f"trade:Alpha (L{i})"))
+                    db.execute("INSERT INTO stash_module_data VALUES(?,'k','v')", (i,))
+                    db.execute("INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(?,NULL,?,0,'placed',NULL,0,100)", (i, i))
+                    db.execute("INSERT INTO item_mods VALUES(?,0,'m',0,'[]')", (i,))
+                    db.execute("INSERT INTO item_skin_transfers VALUES(?,'s')", (i,))
+            queries = {"stash_module_data": 0, "items": 0, "item_mods": 0, "item_skin_transfers": 0}
+            with closing(data.open_saves(c_copy, a_copy, write=False)) as db:
+                db.row_factory = sqlite3.Row
+                def _trace(sql):
+                    for tbl in queries:
+                        if f'FROM "main"."{tbl}"' in sql:
+                            queries[tbl] += 1
+                db.set_trace_callback(_trace)
+                data._snapshot(db)
+            for tbl, count in queries.items():
+                self.assertLessEqual(count, 1, (tbl, queries))
+
+        # (12) Headerless orphaned bad-tab ('Ghost', 2147483648, '[]') does not raise TypeError.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r18-orphan-bad-tab-") as tmp:
+            db_path = Path(tmp) / "saves.db"
+            with connect(db_path) as db:
+                db.executescript(
+                    "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;"
+                    "CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;"
+                    "INSERT INTO meta VALUES('accounts_imported','fixture');"
+                    "INSERT INTO stash_tabs VALUES('Ghost',2147483648,'[]');"
+                )
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+            view = data.run(db_path, self.root, {"Action": "List"})
+            self.assertEqual(len(view["Accounts"]), 1)
+
+        # (13) Embedded-NUL bad-tab bounding: 20 unrelated NUL headers x 20 unrelated bad NUL tabs run 0 SQL probes.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r18-nul-bounds-") as tmp:
+            db_path = Path(tmp) / "saves.db"
+            with connect(db_path) as db:
+                db.executescript(
+                    "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;"
+                    "CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;"
+                    "INSERT INTO meta VALUES('accounts_imported','fixture');"
+                )
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+                for i in range(20):
+                    db.execute("INSERT INTO stashes VALUES(?,'{}')", (f"H{i}\x00x",))
+                    db.execute("INSERT INTO stash_tabs VALUES(?,2147483648,'[]')", (f"B{i}\x00yy",))
+            nul_probes = []
+            with closing(data.open_saves(db_path, None, write=False)) as db:
+                db.row_factory = sqlite3.Row
+                db.set_trace_callback(lambda s: nul_probes.append(s) if "SELECT 1 WHERE" in s or ("COLLATE" in s and "stash_tabs" in s and "? =" in s) else None)
+                data._snapshot(db)
+            self.assertEqual(len(nul_probes), 0, nul_probes)
 
 
 if __name__ == "__main__":

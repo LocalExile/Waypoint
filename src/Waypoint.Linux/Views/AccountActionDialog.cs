@@ -52,7 +52,7 @@ sealed class AccountActionDialog : FormWindow
         if (!automaticBackup) backup.Foreground = App.Brush("Shell.Warning"); body.Children.Add(backup);
         if (action == "Delete")
         {
-            var warning = AccountUi.Text("This removes this account, all of its characters and progress, and its personal, guild and merchant stashes (including listings, earnings and sale history) in every league. Other accounts are unchanged.");
+            var warning = AccountUi.Text("This removes this account, all of its characters and progress, and its personal, account-specific guild, and merchant stashes (including listings, earnings and sale history) in every league. Shared guild storage and other accounts are unchanged.");
             warning.Margin = new Thickness(0, 16, 0, 8); body.Children.Add(warning);
             Field(body, "Type the exact account name to delete it", name);
         }
@@ -72,7 +72,7 @@ sealed class AccountActionDialog : FormWindow
         {
             mode.ItemsSource = new[] { L.Text("Full copy"), L.Text("Start empty") }; mode.SelectedIndex = 0;
             Field(body, "What to copy", mode);
-            body.Children.Add(AccountUi.Text("Full copy includes characters, progress and all personal, guild and merchant stash tabs (including listings, earnings and sale history). Start empty creates only a new login.", 12, true));
+            body.Children.Add(AccountUi.Text("Full copy includes characters, progress and all personal, account-specific guild, and merchant stash tabs (including listings, earnings and sale history). Shared guild storage is not copied. Start empty creates only a new login.", 12, true));
             var namesHeader = AccountUi.Text("Character names for the copy", 16); namesHeader.Margin = new Thickness(0, 16, 0, 8); copiedNames.Children.Add(namesHeader);
             body.Children.Add(copiedNames); RegenerateNames();
             name.TextChanged += (_, _) => RegenerateNames(); mode.SelectionChanged += (_, _) => copiedNames.IsVisible = mode.SelectedIndex == 0;

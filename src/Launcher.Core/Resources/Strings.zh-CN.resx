@@ -147,8 +147,8 @@
   <data name="Text_01f6aefc4008" xml:space="preserve">
     <value>关闭窗口会完全退出 Waypoint。</value>
   </data>
-  <data name="Text_95f22a07ec9e" xml:space="preserve">
-    <value>此操作会删除此账号、其所有角色和进度，以及其在所有联盟中的个人、公会和商人仓库（包括上架物品、收益和销售记录）。其他账号不受影响。</value>
+  <data name="Text_dcee6bcc22dc" xml:space="preserve">
+    <value>此操作会删除此账号、其所有角色和进度，以及其在所有联盟中的个人、账号专属公会和商人仓库（包括上架物品、收益和销售记录）。共享公会仓库和其他账号不受影响。</value>
   </data>
   <data name="Text_020375d0e5c4" xml:space="preserve">
     <value>保存到游戏</value>
@@ -5187,8 +5187,8 @@
   <data name="Text_48bdb0aef4f8" xml:space="preserve">
     <value>这些是此 LocalExile 自己的存档。</value>
   </data>
-  <data name="Text_2a7fb75c495e" xml:space="preserve">
-    <value>“完整复制”包括角色、进度以及所有个人、公会和商人仓库页（包括上架物品、收益和销售记录）。“从空白开始”仅创建新的登录账号。</value>
+  <data name="Text_e32580c1ae57" xml:space="preserve">
+    <value>“完整复制”包括角色、进度以及所有个人、账号专属公会和商人仓库页（包括上架物品、收益和销售记录）。不会复制共享公会仓库。“从空白开始”仅创建新的登录账号。</value>
   </data>
   <data name="Text_48db6ba05959" xml:space="preserve">
     <value>以高级模式显示此副本：显示所有部分，分支和拉取请求在“版本”部分。发布版保留你在那里选择的模式。</value>

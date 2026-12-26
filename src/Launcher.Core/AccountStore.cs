@@ -174,6 +174,7 @@ public static class AccountStore
         public List<LoadedCharacter> Characters { get; } = [];
         public List<Dictionary<string, object?>> Stashes { get; } = [];
         public List<Dictionary<string, object?>> Tabs { get; } = [];
+        public Dictionary<string, bool> StashModes { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, List<Dictionary<string, object?>>> Village { get; } = new(StringComparer.Ordinal);
         public string Revision { get; set; } = "";
     }
@@ -308,11 +309,25 @@ public static class AccountStore
         return ("", key);
     }
 
-    static string StashTarget(string key, string oldName, string newName)
+    static bool IsReservedServerStashKey(string key)
     {
+        string trimmed = key.TrimEnd(' ');
+        string fk = Fold(trimmed);
+        return fk.StartsWith("guild:g:", StringComparison.Ordinal)
+            || fk == "__guilds__"
+            || (fk.StartsWith("__guilds__ (", StringComparison.Ordinal) && trimmed.EndsWith(')'));
+    }
+
+    static string StashTargetResolved(string key, string oldName, string newName, bool isLiteral)
+    {
+        if (isLiteral)
+            return newName + key[oldName.Length..];
         var (prefix, plain) = SplitStashPrefix(key);
         return prefix + newName + plain[oldName.Length..];
     }
+
+    static string StashTarget(string key, string oldName, string newName) =>
+        StashTargetResolved(key, oldName, newName, isLiteral: false);
 
     static string Ident(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
 
@@ -576,9 +591,10 @@ public static class AccountStore
             || t.Contains("text", StringComparison.Ordinal);
     }
 
-    static bool HasIntegerOrNumericAffinity(string? declaredType)
+    static bool HasIntegerOrNumericAffinity(string? declaredType, bool isStrict = false)
     {
         string t = Fold(declaredType ?? "");
+        if (isStrict && t == "any") return false;
         if (t.Contains("int", StringComparison.Ordinal)) return true;
         if (t.Contains("char", StringComparison.Ordinal) || t.Contains("clob", StringComparison.Ordinal) || t.Contains("text", StringComparison.Ordinal))
             return false;
@@ -617,18 +633,23 @@ public static class AccountStore
         Dictionary<(string Schema, string Table), List<ForeignKeyInfo>>? fkCache = null,
         HashSet<string>? withoutRowId = null,
         Dictionary<(string Schema, string Table), List<IndexInfo>>? idxCache = null,
-        Dictionary<(string Schema, string Index), List<string?>>? idxInfoCache = null)
+        Dictionary<(string Schema, string Index), List<string?>>? idxInfoCache = null,
+        HashSet<string>? strictTables = null)
     {
         idxCache ??= new Dictionary<(string Schema, string Table), List<IndexInfo>>();
-        if (withoutRowId is null)
+        if (withoutRowId is null || strictTables is null)
         {
-            withoutRowId = new HashSet<string>(StringComparer.Ordinal);
+            withoutRowId ??= new HashSet<string>(StringComparer.Ordinal);
+            strictTables ??= new HashSet<string>(StringComparer.Ordinal);
             using var wrCmd = db.CreateCommand();
             wrCmd.CommandText = "PRAGMA \"main\".table_list";
             using var wr = wrCmd.ExecuteReader();
             while (wr.Read())
-                if (string.Equals(wr.GetString(0), "main", StringComparison.Ordinal) && wr.GetInt32(4) == 1)
-                    withoutRowId.Add(wr.GetString(1));
+            {
+                if (!string.Equals(wr.GetString(0), "main", StringComparison.Ordinal)) continue;
+                if (wr.GetInt32(4) == 1) withoutRowId.Add(wr.GetString(1));
+                if (wr.GetInt32(5) == 1) strictTables.Add(wr.GetString(1));
+            }
         }
         var fksByTable = new Dictionary<string, List<ForeignKeyInfo>>(StringComparer.Ordinal);
         foreach (string t in mainTables)
@@ -664,7 +685,7 @@ public static class AccountStore
         {
             if (!mainTables.Contains(t)) continue;
             var colTypes = TableColumns(db, "main", t, colCache).ToDictionary(c => c.Name, c => c.Type, StringComparer.Ordinal);
-            if (colTypes.TryGetValue("save", out string? fkType) && HasIntegerOrNumericAffinity(fkType)
+            if (colTypes.TryGetValue("save", out string? fkType) && HasIntegerOrNumericAffinity(fkType, strictTables.Contains(t))
                 && IsSafeChildFks(fksByTable[t], "save", "character_saves"))
                 charChildren.Add(new(t, "save", null));
             else unknown.Add(t);
@@ -673,7 +694,7 @@ public static class AccountStore
         {
             if (!mainTables.Contains(t)) continue;
             var colTypes = TableColumns(db, "main", t, colCache).ToDictionary(c => c.Name, c => c.Type, StringComparer.Ordinal);
-            if (colTypes.TryGetValue("stash", out string? fkType) && HasIntegerOrNumericAffinity(fkType)
+            if (colTypes.TryGetValue("stash", out string? fkType) && HasIntegerOrNumericAffinity(fkType, strictTables.Contains(t))
                 && IsSafeChildFks(fksByTable[t], "stash", "stash_saves"))
                 stashChildren.Add(new(t, "stash", null));
             else unknown.Add(t);
@@ -682,7 +703,7 @@ public static class AccountStore
         {
             if (!mainTables.Contains(t)) continue;
             var colTypes = TableColumns(db, "main", t, colCache).ToDictionary(c => c.Name, c => c.Type, StringComparer.Ordinal);
-            if (colTypes.TryGetValue(fkCol, out string? fkType) && HasIntegerOrNumericAffinity(fkType)
+            if (colTypes.TryGetValue(fkCol, out string? fkType) && HasIntegerOrNumericAffinity(fkType, strictTables.Contains(t))
                 && IsSafeChildFks(fksByTable[t], fkCol, "items"))
                 itemChildren.Add(new(t, fkCol, null));
             else unknown.Add(t);
@@ -735,7 +756,7 @@ public static class AccountStore
             }
             var info = TableColumns(db, "main", t, colCache);
             var fkColInfo = info.FirstOrDefault(c => string.Equals(c.Name, fk.From, StringComparison.Ordinal));
-            if (fkColInfo is null || !HasIntegerOrNumericAffinity(fkColInfo.Type))
+            if (fkColInfo is null || !HasIntegerOrNumericAffinity(fkColInfo.Type, strictTables.Contains(t)))
             {
                 unknown.Add(t);
                 continue;
@@ -1117,13 +1138,12 @@ public static class AccountStore
         return StrictDefaultCompatible(colType, litKind, rawVal, numericText);
     }
 
-    static (bool HasCustomCollation, bool HasCheck, bool HasReplace) MetaDdlFlags(string? sql)
+    static (bool HasCustomCollation, bool HasCheck) MetaDdlFlags(string? sql)
     {
-        if (string.IsNullOrEmpty(sql)) return (false, false, false);
+        if (string.IsNullOrEmpty(sql)) return (false, false);
         var tokens = SqlTokens(sql);
         bool hasCustom = false;
         bool hasCheck = false;
-        bool hasReplace = false;
         for (int i = 0; i < tokens.Count; i++)
         {
             if (tokens[i].Kind != "word") continue;
@@ -1145,12 +1165,121 @@ public static class AccountStore
             {
                 hasCheck = true;
             }
-            else if (fw == "replace")
+        }
+        return (hasCustom, hasCheck);
+    }
+
+    static List<List<(string Kind, string Value)>>? MetaClauseList(List<(string Kind, string Value)> tokens)
+    {
+        int lp = tokens.FindIndex(t => t == ("sym", "("));
+        if (lp < 0) return null;
+        int depth = 0, rp = -1;
+        for (int i = lp; i < tokens.Count; i++)
+        {
+            if (tokens[i] == ("sym", "(")) depth++;
+            else if (tokens[i] == ("sym", ")"))
             {
-                hasReplace = true;
+                depth--;
+                if (depth == 0) { rp = i; break; }
             }
         }
-        return (hasCustom, hasCheck, hasReplace);
+        if (rp < 0) return null;
+        var clauses = new List<List<(string Kind, string Value)>>();
+        var cur = new List<(string Kind, string Value)>();
+        depth = 0;
+        for (int i = lp + 1; i < rp; i++)
+        {
+            var tok = tokens[i];
+            if (tok == ("sym", "(")) { depth++; cur.Add(tok); }
+            else if (tok == ("sym", ")")) { depth--; cur.Add(tok); }
+            else if (tok == ("sym", ",") && depth == 0)
+            {
+                if (cur.Count > 0) { clauses.Add(cur); cur = []; }
+            }
+            else cur.Add(tok);
+        }
+        if (cur.Count > 0) clauses.Add(cur);
+        return clauses;
+    }
+
+    static bool MetaHasUnsafeReplace(string? sql, string keyCol, HashSet<string> nullableExtraCols)
+    {
+        if (string.IsNullOrEmpty(sql)) return false;
+        var tokens = SqlTokens(sql);
+        if (!tokens.Any(t => t.Kind == "word" && string.Equals(Fold(t.Value), "replace", StringComparison.Ordinal)))
+            return false;
+        var clauses = MetaClauseList(tokens);
+        if (clauses is null) return true;
+        string keyFold = Fold(keyCol);
+        foreach (var clause in clauses)
+        {
+            if (!clause.Any(t => t.Kind == "word" && string.Equals(Fold(t.Value), "replace", StringComparison.Ordinal)))
+                continue;
+            int i = 0;
+            if (clause.Count >= 2 && clause[0].Kind == "word" && string.Equals(Fold(clause[0].Value), "constraint", StringComparison.Ordinal))
+                i = 2;
+            if (i >= clause.Count) return true;
+            string fw = clause[i].Kind == "word" ? Fold(clause[i].Value) : "";
+            if (fw is "primary" or "unique")
+            {
+                int j = i + 1;
+                if (fw == "primary")
+                {
+                    if (j >= clause.Count || clause[j].Kind != "word" || !string.Equals(Fold(clause[j].Value), "key", StringComparison.Ordinal))
+                        return true;
+                    j++;
+                }
+                if (j >= clause.Count || clause[j] != ("sym", "(")) return true;
+                int depth = 0, end = -1;
+                for (int k = j; k < clause.Count; k++)
+                {
+                    if (clause[k] == ("sym", "(")) depth++;
+                    else if (clause[k] == ("sym", ")"))
+                    {
+                        depth--;
+                        if (depth == 0) { end = k; break; }
+                    }
+                }
+                if (end < 0) return true;
+                var inner = clause.GetRange(j + 1, end - j - 1);
+                if (inner.Count == 0 || inner[0].Kind is not ("word" or "quoted")) return true;
+                if (inner.Any(t => t == ("sym", ","))) return true;
+                string cf = Fold(inner[0].Value);
+                if (cf != keyFold && !nullableExtraCols.Contains(cf)) return true;
+                continue;
+            }
+            if (fw is "check" or "foreign") return true;
+            if (clause[0].Kind is not ("word" or "quoted")) return true;
+            string colFold = Fold(clause[0].Value);
+            string? lastConstraint = null;
+            int cDepth = 0;
+            for (int idx = 1; idx < clause.Count; idx++)
+            {
+                var tok = clause[idx];
+                if (tok == ("sym", "(")) cDepth++;
+                else if (tok == ("sym", ")")) cDepth--;
+                else if (cDepth == 0 && tok.Kind == "word")
+                {
+                    string w = Fold(tok.Value);
+                    if (w is "primary" or "unique" or "null" or "check" or "references" or "default" or "collate")
+                    {
+                        lastConstraint = w;
+                    }
+                    else if (w == "conflict" && idx + 1 < clause.Count && clause[idx + 1].Kind == "word"
+                        && string.Equals(Fold(clause[idx + 1].Value), "replace", StringComparison.Ordinal))
+                    {
+                        if (lastConstraint == "null") { }
+                        else if (lastConstraint is "primary" or "unique")
+                        {
+                            if (colFold != keyFold && !nullableExtraCols.Contains(colFold)) return true;
+                        }
+                        else return true;
+                        idx++;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     static bool IsNullDefault(object? dflt)
@@ -1189,7 +1318,8 @@ public static class AccountStore
         bool isStrict,
         bool isWithoutRowId,
         Dictionary<(string Schema, string Table), List<IndexInfo>>? idxCache,
-        Dictionary<(string Schema, string Index), List<(string? Name, string Coll, int Key)>>? idxXInfoCache)
+        Dictionary<(string Schema, string Index), List<(string? Name, string Coll, int Key)>>? idxXInfoCache,
+        string? metaSql = null)
     {
         var indexes = IndexList(db, "main", metaTable, idxCache);
         bool hasPkIndex = indexes.Any(idx => string.Equals(idx.Origin, "pk", StringComparison.Ordinal));
@@ -1227,6 +1357,8 @@ public static class AccountStore
                     nullableExtraCols.Add(nf);
             }
         }
+        if (MetaHasUnsafeReplace(metaSql, keyCol, nullableExtraCols))
+            return (false, []);
         bool foundUnique = false;
         var keyUniqueColls = new List<string>();
         foreach (var idx in indexes)
@@ -1313,11 +1445,11 @@ public static class AccountStore
             metaSql = tableSqlMap.GetValueOrDefault(metaTable, "");
         else
             metaSql = Scalar(db, "SELECT sql FROM main.sqlite_master WHERE type='table' AND name=$n", ("$n", metaTable)) as string ?? "";
-        var (metaHasCustomColl, metaHasCheck, _) = MetaDdlFlags(metaSql);
+        var (metaHasCustomColl, metaHasCheck) = MetaDdlFlags(metaSql);
         bool isWr = withoutRowId is not null && withoutRowId.Contains(metaTable);
         bool isStrict = strictTables is not null && strictTables.Contains(metaTable);
         var xcols = TableXInfo(db, "main", metaTable, xcolCache);
-        var (metaUniqueOk, keyUniqueColls) = MetaHasUniqueKey(db, metaTable, xcols, keyCol, valCol, isStrict, isWr, idxCache, idxXInfoCache);
+        var (metaUniqueOk, keyUniqueColls) = MetaHasUniqueKey(db, metaTable, xcols, keyCol, valCol, isStrict, isWr, idxCache, idxXInfoCache, metaSql);
         bool metaInitOk = !metaHasFk && !metaHasTrigger && !metaHasCustomColl && !metaHasCheck && metaUniqueOk;
         string tSql = Ident(metaTable);
         string kSql = Ident(keyCol);
@@ -1390,13 +1522,7 @@ public static class AccountStore
                     using var probe = db.CreateCommand();
                     probe.CommandText = $"EXPLAIN INSERT INTO main.{tSql}({kSql},{vSql}) VALUES('','') ON CONFLICT({kSql}) DO UPDATE SET {vSql}=excluded.{vSql}";
                     using var pr = probe.ExecuteReader();
-                    while (pr.Read())
-                    {
-                        // SQLite emits OP_Delete with p3 == 0 specifically for ON CONFLICT REPLACE row deletions.
-                        if (!pr.IsDBNull(1) && string.Equals(pr.GetString(1), "Delete", StringComparison.Ordinal)
-                            && !pr.IsDBNull(4) && pr.GetInt64(4) == 0)
-                            metaInitOk = false;
-                    }
+                    while (pr.Read()) { }
                 }
             }
             catch (SqliteException ex) when (
@@ -1539,7 +1665,7 @@ public static class AccountStore
             var relCoreSchemas = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (string coreTable in new[] { "accounts", "account_characters", "character_saves" })
                 relCoreSchemas[coreTable] = ResolveCoreTableSchema(schemas, tables, relations, coreTable);
-            var relLayout = DiscoverRelationalTables(db, tables["main"], isSplit, colCache, fkCache, withoutRowId["main"], idxCache, idxInfoCache);
+            var relLayout = DiscoverRelationalTables(db, tables["main"], isSplit, colCache, fkCache, withoutRowId["main"], idxCache, idxInfoCache, strictTables["main"]);
             compatible &= relLayout.Unknown.Count == 0;
             // Reject any unexpected FK targeting accounts (stock schema has none).
             foreach (string schema in schemas)
@@ -1589,6 +1715,10 @@ public static class AccountStore
                     compatible &= ForeignKeys(db, "main", table, fkCache).Count == 0;
                 else if (table == "items")
                 {
+                    bool itemsStrict = strictTables["main"].Contains(table);
+                    foreach (string ownerCol in new[] { "character", "stash", "parent" })
+                        if (colTypes.TryGetValue(ownerCol, out string? ocType) && !HasIntegerOrNumericAffinity(ocType, itemsStrict))
+                            compatible = false;
                     var itemFks = ForeignKeys(db, "main", table, fkCache);
                     var fkIdCounts = new Dictionary<int, int>();
                     foreach (var fk in itemFks)
@@ -1834,13 +1964,15 @@ public static class AccountStore
         }
 
         var byNameTrimmed = BuildTrimmedAccountMap(accounts);
+        foreach (var a in accounts)
+            if (IsReservedServerStashKey(a.Name)) writable = false;
         var stashOwners = new Dictionary<string, string?>(StringComparer.Ordinal);
         var tabOwners = new Dictionary<string, string?>(StringComparer.Ordinal);
         var badTabKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (table, isTabs) in new[] { ("stashes", false), ("stash_tabs", true) })
         {
             if (!mainTables.Contains(table)) continue;
-            var aliasCache = new Dictionary<string, bool>(StringComparer.Ordinal);
+            var aliasCache = new Dictionary<(string, string?), bool>();
             var cols = TableColumns(db, "main", table, colCache).Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
             string[] requiredCols = isTabs ? ["account", "tab", "items"] : ["account", "save"];
             Require(cols.IsSupersetOf(requiredCols), "The account storage layout is not supported.");
@@ -1850,7 +1982,7 @@ public static class AccountStore
                 string? key = row["account"] as string;
                 Require(key is not null, "An account or save record is not text.");
                 if (key!.Contains('\0')) writable = false;
-                var match = MatchStashOwner(key!, byName);
+                var (match, isLiteral) = ResolveStashOwner(key!, byName);
                 string? ownerId = match?.Id;
                 if (!isTabs)
                     stashOwners[key!] = ownerId;
@@ -1877,6 +2009,7 @@ public static class AccountStore
                         Require(parsed is JsonArray, "A stash tab is unreadable.");
                         match.Tabs.Add(row);
                     }
+                    match.StashModes[key!] = isLiteral;
                 }
                 else
                 {
@@ -1891,12 +2024,22 @@ public static class AccountStore
         if (mainTables.Contains("stashes") && mainTables.Contains("stash_tabs") && badTabKeys.Count > 0)
         {
             var headerBuckets = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-            var nulHeaders = new List<string>();
+            var nulBuckets = new Dictionary<(string Prefix, int ByteLen), List<string>>();
             foreach (string hKey in stashOwners.Keys)
             {
                 if (hKey.Contains('\0'))
                 {
-                    nulHeaders.Add(hKey);
+                    int nulIdx = hKey.IndexOf('\0');
+                    string pf = Fold(hKey[..nulIdx].TrimEnd(' '));
+                    var k1 = (pf, Encoding.UTF8.GetByteCount(hKey));
+                    var k2 = (pf, Encoding.UTF8.GetByteCount(hKey.TrimEnd(' ')));
+                    if (!nulBuckets.TryGetValue(k1, out var l1)) nulBuckets[k1] = l1 = [];
+                    l1.Add(hKey);
+                    if (k2 != k1)
+                    {
+                        if (!nulBuckets.TryGetValue(k2, out var l2)) nulBuckets[k2] = l2 = [];
+                        l2.Add(hKey);
+                    }
                     continue;
                 }
                 string g = Fold(hKey.TrimEnd(' '));
@@ -1908,9 +2051,22 @@ public static class AccountStore
             {
                 if (stashOwners.ContainsKey(badKey))
                     throw new AccountStoreException("A character or stash identifier is not an integer.");
-                IEnumerable<string> candidates = badKey.Contains('\0')
-                    ? stashOwners.Keys
-                    : headerBuckets.GetValueOrDefault(Fold(badKey.TrimEnd(' ')), []).Concat(nulHeaders);
+                IEnumerable<string> candidates;
+                if (badKey.Contains('\0'))
+                {
+                    int nulIdx = badKey.IndexOf('\0');
+                    string pf = Fold(badKey[..nulIdx].TrimEnd(' '));
+                    var set = new HashSet<string>(StringComparer.Ordinal);
+                    if (nulBuckets.TryGetValue((pf, Encoding.UTF8.GetByteCount(badKey)), out var l1))
+                        foreach (string x in l1) set.Add(x);
+                    if (nulBuckets.TryGetValue((pf, Encoding.UTF8.GetByteCount(badKey.TrimEnd(' '))), out var l2))
+                        foreach (string x in l2) set.Add(x);
+                    candidates = set;
+                }
+                else
+                {
+                    candidates = headerBuckets.GetValueOrDefault(Fold(badKey.TrimEnd(' ')), []);
+                }
                 foreach (string hKey in candidates)
                     if (CollationMatches(db, "stash_tabs", hKey, badKey))
                         throw new AccountStoreException("A character or stash identifier is not an integer.");
@@ -2091,13 +2247,16 @@ public static class AccountStore
         }
 
         var byNameTrimmed = BuildTrimmedAccountMap(accounts);
+        foreach (var a in accounts)
+            if (IsReservedServerStashKey(a.Name)) writable = false;
         bool hasStashMod = hasStashSaves && layout.StashChildren.Any(c => c.Table == "stash_module_data");
-        bool hasItemStash = hasItems && itemCols.Contains("stash");
-        var tradeData = accounts.ToDictionary(a => a.Id, _ => new JsonArray(), StringComparer.Ordinal);
+        bool hasItemStashRev = hasItems && itemCols.Contains("id") && itemCols.Contains("stash");
+        var tradeStashes = new Dictionary<long, string>();
+        var tradeEntries = new Dictionary<long, JsonObject>();
         if (hasStashSaves)
         {
             var stashSaveOwners = new Dictionary<string, string?>(StringComparer.Ordinal);
-            var stashSaveAliasCache = new Dictionary<string, bool>(StringComparer.Ordinal);
+            var stashSaveAliasCache = new Dictionary<(string, string?), bool>();
             foreach (var row in ReadRows(db, "SELECT * FROM \"main\".\"stash_saves\" ORDER BY account"))
             {
                 string? key = row["account"] as string;
@@ -2106,32 +2265,18 @@ public static class AccountStore
                     "A character or stash identifier is not an integer.");
                 long stashId = (long)rawStashId!;
                 if (key!.Contains('\0')) writable = false;
-                var match = MatchStashOwner(key!, byName);
+                var (match, isLiteral) = ResolveStashOwner(key!, byName);
                 stashSaveOwners[key!] = match?.Id;
                 if (match is not null)
                 {
                     match.Stashes.Add(row);
+                    match.StashModes[key!] = isLiteral;
                     if (hasHeaders)
                         match.Tabs.AddRange(ReadRows(db, "SELECT * FROM \"main\".\"stash_tab_headers\" WHERE stash=$s ORDER BY tab", ("$s", stashId)));
-                    if (Fold(key!).StartsWith("trade:", StringComparison.Ordinal))
+                    if (!isLiteral && Fold(key!).StartsWith("trade:", StringComparison.Ordinal))
                     {
-                        var entry = new JsonObject { ["stash"] = stashId };
-                        if (hasStashMod)
-                        {
-                            var modArr = ReadRows(db, "SELECT * FROM \"main\".\"stash_module_data\" WHERE stash=$s", ("$s", stashId))
-                                .Select(RowToSortedJson)
-                                .OrderBy(n => n.ToJsonString(CompactAsciiJson), StringComparer.Ordinal)
-                                .ToArray();
-                            entry["module_data"] = new JsonArray(modArr);
-                        }
-                        if (hasItemStash)
-                        {
-                            var itemArr = ReadRows(db, "SELECT * FROM \"main\".\"items\" WHERE stash=$s ORDER BY id", ("$s", stashId))
-                                .Select(RowToSortedJson)
-                                .ToArray();
-                            entry["items"] = new JsonArray(itemArr);
-                        }
-                        tradeData[match.Id].Add(entry);
+                        tradeStashes[stashId] = match.Id;
+                        tradeEntries[stashId] = new JsonObject { ["stash"] = stashId };
                     }
                 }
                 if (writable && HasRtrimOwnerAlias(db, "stash_saves", key!, byName, byNameTrimmed, stashSaveAliasCache, match?.Name))
@@ -2140,11 +2285,76 @@ public static class AccountStore
             if (writable && HasGroupOwnerConflict(db, "stash_saves", stashSaveOwners, "stash_saves", stashSaveOwners))
                 writable = false;
         }
+        var tradeData = accounts.ToDictionary(a => a.Id, _ => new JsonArray(), StringComparer.Ordinal);
+        if (tradeStashes.Count > 0)
+        {
+            var tradeIds = tradeStashes.Keys.Order().ToList();
+            var tradeIdSet = tradeIds.ToHashSet();
+            if (hasStashMod)
+            {
+                var modsByStash = tradeIds.ToDictionary(id => id, _ => new List<JsonObject>());
+                string modSql = tradeIds.Count <= 500
+                    ? $"SELECT * FROM \"main\".\"stash_module_data\" WHERE stash IN ({string.Join(",", tradeIds.Select((_, idx) => "$p" + idx))})"
+                    : "SELECT * FROM \"main\".\"stash_module_data\"";
+                var modParams = tradeIds.Count <= 500 ? tradeIds.Select((id, idx) => ("$p" + idx, (object)id)).ToArray() : [];
+                foreach (var m in ReadRows(db, modSql, modParams))
+                    if (m.GetValueOrDefault("stash") is long ms && tradeIdSet.Contains(ms))
+                        modsByStash[ms].Add(CanonicalRow(m));
+                foreach (long sid in tradeIds)
+                {
+                    var arr = modsByStash[sid].OrderBy(o => o.ToJsonString(CompactAsciiJson), StringComparer.Ordinal).ToArray();
+                    tradeEntries[sid]["module_data"] = new JsonArray(arr);
+                }
+            }
+            if (hasItemStashRev)
+            {
+                var itemsByStash = tradeIds.ToDictionary(id => id, _ => new List<JsonObject>());
+                var itemToStash = new Dictionary<long, long>();
+                string itemSql = tradeIds.Count <= 500
+                    ? $"SELECT * FROM \"main\".\"items\" WHERE stash IN ({string.Join(",", tradeIds.Select((_, idx) => "$p" + idx))}) ORDER BY id"
+                    : "SELECT * FROM \"main\".\"items\" ORDER BY id";
+                var itemParams = tradeIds.Count <= 500 ? tradeIds.Select((id, idx) => ("$p" + idx, (object)id)).ToArray() : [];
+                foreach (var it in ReadRows(db, itemSql, itemParams))
+                {
+                    if (it.GetValueOrDefault("stash") is not long ist || !tradeIdSet.Contains(ist)) continue;
+                    itemsByStash[ist].Add(CanonicalRow(it));
+                    if (it.GetValueOrDefault("id") is long iid) itemToStash[iid] = ist;
+                }
+                foreach (long sid in tradeIds)
+                    tradeEntries[sid]["items"] = new JsonArray(itemsByStash[sid].ToArray());
+                if (itemToStash.Count > 0)
+                {
+                    var itemIds = itemToStash.Keys.Order().ToList();
+                    var itemIdSet = itemIds.ToHashSet();
+                    foreach (var (childTbl, fkCol) in new[] { ("item_mods", "item"), ("item_skin_transfers", "target") })
+                    {
+                        if (!tables.Contains(childTbl)) continue;
+                        var cCols = TableColumns(db, "main", childTbl, colCache).Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
+                        if (!cCols.Contains(fkCol)) continue;
+                        var childByStash = tradeIds.ToDictionary(id => id, _ => new List<JsonObject>());
+                        string cSql = itemIds.Count <= 500
+                            ? $"SELECT * FROM \"main\".{Ident(childTbl)} WHERE {Ident(fkCol)} IN ({string.Join(",", itemIds.Select((_, idx) => "$p" + idx))})"
+                            : $"SELECT * FROM \"main\".{Ident(childTbl)}";
+                        var cParams = itemIds.Count <= 500 ? itemIds.Select((id, idx) => ("$p" + idx, (object)id)).ToArray() : [];
+                        foreach (var crow in ReadRows(db, cSql, cParams))
+                            if (crow.GetValueOrDefault(fkCol) is long cid && itemIdSet.Contains(cid))
+                                childByStash[itemToStash[cid]].Add(CanonicalRow(crow));
+                        foreach (long sid in tradeIds)
+                        {
+                            var arr = childByStash[sid].OrderBy(o => o.ToJsonString(CompactAsciiJson), StringComparer.Ordinal).ToArray();
+                            tradeEntries[sid][childTbl] = new JsonArray(arr);
+                        }
+                    }
+                }
+            }
+            foreach (long sid in tradeIds)
+                tradeData[tradeStashes[sid]].Add(tradeEntries[sid]);
+        }
 
         foreach (var spec in layout.AccountLeague)
         {
             var villageOwners = new Dictionary<string, string?>(StringComparer.Ordinal);
-            var villageAliasCache = new Dictionary<string, bool>(StringComparer.Ordinal);
+            var villageAliasCache = new Dictionary<(string, string?), bool>();
             foreach (var row in ReadRows(db, $"SELECT * FROM \"main\".{Ident(spec.Table)}"))
             {
                 if (row.GetValueOrDefault("account") is not string acctName) continue;
@@ -2170,7 +2380,7 @@ public static class AccountStore
             foreach (string t in a.Village.Keys.Order(StringComparer.Ordinal))
             {
                 var serialized = a.Village[t]
-                    .Select(RowToSortedJson)
+                    .Select(CanonicalRow)
                     .OrderBy(n => n.ToJsonString(CompactAsciiJson), StringComparer.Ordinal)
                     .ToArray();
                 villageObj[t] = new JsonArray(serialized);
@@ -2182,11 +2392,11 @@ public static class AccountStore
                 {
                     ["items"] = ch.ItemCount,
                     ["progress"] = ch.Progress.DeepClone(),
-                    ["row"] = RowToSortedJson(ch.Row),
-                    ["save"] = ch.SaveRow is not null ? RowToSortedJson(ch.SaveRow) : null,
+                    ["row"] = CanonicalRow(ch.Row),
+                    ["save"] = ch.SaveRow is not null ? CanonicalRow(ch.SaveRow) : null,
                 }).ToArray()),
-                ["stashes"] = new JsonArray(a.Stashes.Select(RowToSortedJson).ToArray()),
-                ["tabs"] = new JsonArray(a.Tabs.Select(RowToSortedJson).ToArray()),
+                ["stashes"] = new JsonArray(a.Stashes.Select(CanonicalRow).ToArray()),
+                ["tabs"] = new JsonArray(a.Tabs.Select(CanonicalRow).ToArray()),
                 ["trade_data"] = tradeData[a.Id],
                 ["village"] = villageObj,
             };
@@ -2196,28 +2406,53 @@ public static class AccountStore
         return (accounts, writable);
     }
 
-    static LoadedAccount? MatchStashOwner(string key, Dictionary<string, LoadedAccount> byName)
+    static IEnumerable<string> DelimPrefixes(string text)
     {
+        if (!text.EndsWith(')')) yield break;
+        int idx = text.IndexOf(" (", StringComparison.Ordinal);
+        while (idx >= 0)
+        {
+            yield return text[..idx];
+            idx = text.IndexOf(" (", idx + 1, StringComparison.Ordinal);
+        }
+    }
+
+    static (LoadedAccount? Owner, bool IsLiteral) ResolveStashOwner(string key, Dictionary<string, LoadedAccount> byName)
+    {
+        if (IsReservedServerStashKey(key)) return (null, false);
+        var matches = new Dictionary<string, (LoadedAccount Account, bool IsLiteral)>(StringComparer.Ordinal);
+        if (byName.TryGetValue(Fold(key), out var litExact)) matches[litExact.Id] = (litExact, true);
+        foreach (string c in DelimPrefixes(key))
+            if (byName.TryGetValue(Fold(c), out var litPref)) matches[litPref.Id] = (litPref, true);
         var (prefix, plain) = SplitStashPrefix(key);
-        var candidates = new HashSet<string>(StringComparer.Ordinal) { key };
-        if (prefix.Length > 0) candidates.Add(plain);
-        if (plain.EndsWith(')'))
+        if (prefix.Length > 0)
         {
-            int idx = plain.IndexOf(" (", StringComparison.Ordinal);
-            if (idx >= 0) candidates.Add(plain[..idx]);
+            if (byName.TryGetValue(Fold(plain), out var pExact)) matches[pExact.Id] = (pExact, false);
+            foreach (string c in DelimPrefixes(plain))
+                if (byName.TryGetValue(Fold(c), out var pPref)) matches[pPref.Id] = (pPref, false);
         }
-        if (prefix.Length > 0 && key.EndsWith(')'))
-        {
-            int idx = key.IndexOf(" (", StringComparison.Ordinal);
-            if (idx >= 0) candidates.Add(key[..idx]);
-        }
-        var matches = candidates
-            .Select(c => byName.GetValueOrDefault(Fold(c)))
-            .Where(a => a is not null)
-            .Distinct()
-            .ToList();
         Require(matches.Count <= 1, "A stash key has ambiguous account ownership.");
-        return matches.Count == 1 ? matches[0] : null;
+        return matches.Count == 1 ? matches.Values.First() : (null, false);
+    }
+
+    static JsonArray CanonicalCell(object? value) => value switch
+    {
+        null or DBNull => ["null"],
+        bool b => ["int", b ? 1L : 0L],
+        long l => ["int", l],
+        int i => ["int", (long)i],
+        double d => ["real", double.IsNaN(d) ? "NaN" : d.ToString("R", CultureInfo.InvariantCulture)],
+        byte[] bytes => ["blob", Convert.ToBase64String(bytes)],
+        string s => ["text", s],
+        _ => ["text", value.ToString() ?? ""],
+    };
+
+    static JsonObject CanonicalRow(Dictionary<string, object?> row)
+    {
+        var obj = new JsonObject();
+        foreach (string key in row.Keys.Order(StringComparer.Ordinal))
+            obj[key] = CanonicalCell(row[key]);
+        return obj;
     }
 
     static Dictionary<string, List<string>> BuildTrimmedAccountMap(List<LoadedAccount> accounts)
@@ -2233,6 +2468,9 @@ public static class AccountStore
         return map;
     }
 
+    static bool HasOtherTrimmedAccount(string tf, Dictionary<string, List<string>> byNameTrimmed, string? excludeFold) =>
+        byNameTrimmed.TryGetValue(tf, out var list) && list.Any(a => excludeFold is null || !string.Equals(Fold(a), excludeFold, StringComparison.Ordinal));
+
     static bool CollationMatches(SqliteConnection db, string table, string probeKey, string existingKey) =>
         Scalar(db,
             $"SELECT 1 FROM \"main\".{Ident(table)} WHERE account=$p AND account COLLATE BINARY=$e LIMIT 1",
@@ -2244,57 +2482,58 @@ public static class AccountStore
         string key,
         Dictionary<string, LoadedAccount> byName,
         Dictionary<string, List<string>> byNameTrimmed,
-        Dictionary<string, bool> probeCache,
+        Dictionary<(string, string?), bool> probeCache,
         string? excludeName = null)
     {
-        if (probeCache.TryGetValue(key, out bool cached)) return cached;
-        var (prefix, plain) = SplitStashPrefix(key);
-        string trimmedPlain = plain.TrimEnd(' ');
+        var cacheKey = (key, excludeName);
+        if (probeCache.TryGetValue(cacheKey, out bool cached)) return cached;
+        string? excludeFold = excludeName is not null ? Fold(excludeName) : null;
         string keyTrimmed = key.TrimEnd(' ');
         string keyTrimmedFold = Fold(keyTrimmed);
-        string? excludeFold = excludeName is not null ? Fold(excludeName) : null;
+        var (prefix, plain) = SplitStashPrefix(key);
+        string trimmedPlain = plain.TrimEnd(' ');
         var probeKeys = new HashSet<string>(StringComparer.Ordinal);
-        if (trimmedPlain != plain)
+        void AddProbe(string candidateKey)
         {
-            string tpFold = Fold(trimmedPlain);
-            if (byNameTrimmed.ContainsKey(tpFold) && (excludeFold is null || tpFold != excludeFold))
-                probeKeys.Add(prefix + trimmedPlain);
-            if (prefix.Length > 0 && byNameTrimmed.ContainsKey(keyTrimmedFold) && (excludeFold is null || keyTrimmedFold != excludeFold))
-                probeKeys.Add(keyTrimmed);
-            if (trimmedPlain.EndsWith(')'))
+            if (candidateKey != key && string.Equals(Fold(candidateKey.TrimEnd(' ')), keyTrimmedFold, StringComparison.Ordinal))
+                probeKeys.Add(candidateKey);
+        }
+        if (byNameTrimmed.TryGetValue(keyTrimmedFold, out var litNames))
+            foreach (string acctName in litNames)
+                if (excludeFold is null || !string.Equals(Fold(acctName), excludeFold, StringComparison.Ordinal))
+                    AddProbe(acctName);
+        if (keyTrimmed != key)
+        {
+            if (HasOtherTrimmedAccount(keyTrimmedFold, byNameTrimmed, excludeFold))
+                AddProbe(keyTrimmed);
+            foreach (string b in DelimPrefixes(keyTrimmed))
             {
-                int idx = trimmedPlain.IndexOf(" (", StringComparison.Ordinal);
-                if (idx >= 0)
-                {
-                    string baseFold = Fold(trimmedPlain[..idx]);
-                    if (byName.ContainsKey(baseFold) && (excludeFold is null || baseFold != excludeFold))
-                        probeKeys.Add(prefix + trimmedPlain);
-                }
-            }
-            if (prefix.Length > 0 && keyTrimmed.EndsWith(')'))
-            {
-                int idx = keyTrimmed.IndexOf(" (", StringComparison.Ordinal);
-                if (idx >= 0)
-                {
-                    string baseLitFold = Fold(keyTrimmed[..idx]);
-                    if (byName.ContainsKey(baseLitFold) && (excludeFold is null || baseLitFold != excludeFold))
-                        probeKeys.Add(keyTrimmed);
-                }
+                string bf = Fold(b);
+                if (byName.ContainsKey(bf) && (excludeFold is null || bf != excludeFold))
+                    AddProbe(keyTrimmed);
             }
         }
-        if (byNameTrimmed.TryGetValue(Fold(trimmedPlain), out var acctNames))
+        if (prefix.Length > 0)
         {
-            foreach (string acctName in acctNames)
+            string tpFold = Fold(trimmedPlain);
+            if (byNameTrimmed.TryGetValue(tpFold, out var prefNames))
+                foreach (string acctName in prefNames)
+                    if (excludeFold is null || !string.Equals(Fold(acctName), excludeFold, StringComparison.Ordinal))
+                        AddProbe(prefix + acctName);
+            if (trimmedPlain != plain)
             {
-                if (excludeFold is not null && string.Equals(Fold(acctName), excludeFold, StringComparison.Ordinal))
-                    continue;
-                string acctKey = prefix + acctName;
-                if (acctKey != key && Fold(acctKey.TrimEnd(' ')) == keyTrimmedFold)
-                    probeKeys.Add(acctKey);
+                if (HasOtherTrimmedAccount(tpFold, byNameTrimmed, excludeFold))
+                    AddProbe(prefix + trimmedPlain);
+                foreach (string b in DelimPrefixes(trimmedPlain))
+                {
+                    string bf = Fold(b);
+                    if (byName.ContainsKey(bf) && (excludeFold is null || bf != excludeFold))
+                        AddProbe(prefix + trimmedPlain);
+                }
             }
         }
         bool result = probeKeys.Any(pk => CollationMatches(db, table, pk, key));
-        probeCache[key] = result;
+        probeCache[cacheKey] = result;
         return result;
     }
 
@@ -2303,15 +2542,16 @@ public static class AccountStore
         string table,
         string acctName,
         Dictionary<string, List<string>> byNameTrimmed,
-        Dictionary<string, bool> probeCache,
+        Dictionary<(string, string?), bool> probeCache,
         string? excludeName = null)
     {
-        if (probeCache.TryGetValue(acctName, out bool cached)) return cached;
+        var cacheKey = (acctName, excludeName);
+        if (probeCache.TryGetValue(cacheKey, out bool cached)) return cached;
         string trimmed = acctName.TrimEnd(' ');
         string keyTf = Fold(trimmed);
         string? excludeFold = excludeName is not null ? Fold(excludeName) : null;
         var probeKeys = new HashSet<string>(StringComparer.Ordinal);
-        if (trimmed != acctName && byNameTrimmed.ContainsKey(keyTf) && (excludeFold is null || keyTf != excludeFold))
+        if (trimmed != acctName && HasOtherTrimmedAccount(keyTf, byNameTrimmed, excludeFold))
             probeKeys.Add(trimmed);
         if (byNameTrimmed.TryGetValue(keyTf, out var knownNames))
         {
@@ -2324,7 +2564,7 @@ public static class AccountStore
             }
         }
         bool result = probeKeys.Any(pk => CollationMatches(db, table, pk, acctName));
-        probeCache[acctName] = result;
+        probeCache[cacheKey] = result;
         return result;
     }
 
@@ -2634,10 +2874,10 @@ public static class AccountStore
             "The new account name has retained stash data. Choose another name.");
         if (includeStash)
         {
-            CheckRewrittenLegacyStashTargets(db, account.Stashes, account.Tabs, oldName, newName!);
+            CheckRewrittenLegacyStashTargets(db, account.Stashes, account.Tabs, oldName, newName!, account.StashModes);
             foreach (string key in ownKeys)
             {
-                string dest = StashTarget(key, oldName, newName!);
+                string dest = StashTargetResolved(key, oldName, newName!, account.StashModes.GetValueOrDefault(key, false));
                 foreach (var row in ReadRows(db,
                     "SELECT account FROM stashes WHERE (account=$d OR account=$d COLLATE NOCASE) " +
                     "UNION ALL SELECT account FROM stash_tabs WHERE (account=$d OR account=$d COLLATE NOCASE)", ("$d", dest)))
@@ -2694,7 +2934,7 @@ public static class AccountStore
             foreach (var row in account.Stashes)
             {
                 string oldKey = row["account"]?.ToString() ?? "";
-                string dest = StashTarget(oldKey, oldName, newName!);
+                string dest = StashTargetResolved(oldKey, oldName, newName!, account.StashModes.GetValueOrDefault(oldKey, false));
                 if (cloning) InsertOne(db, "INSERT OR ABORT INTO stashes VALUES($a,$s)", ("$a", dest), ("$s", row["save"] ?? DBNull.Value));
                 else Require(ExecuteCount(db, "UPDATE OR ABORT stashes SET account=$d WHERE account=$o", ("$d", dest), ("$o", oldKey)) == 1,
                     "Could not rename stash without conflict.");
@@ -2702,7 +2942,7 @@ public static class AccountStore
             foreach (var row in account.Tabs)
             {
                 string oldKey = row["account"]?.ToString() ?? "";
-                string dest = StashTarget(oldKey, oldName, newName!);
+                string dest = StashTargetResolved(oldKey, oldName, newName!, account.StashModes.GetValueOrDefault(oldKey, false));
                 if (cloning) InsertOne(db, "INSERT OR ABORT INTO stash_tabs VALUES($a,$t,$i)", ("$a", dest), ("$t", row["tab"] ?? DBNull.Value), ("$i", row["items"] ?? DBNull.Value));
                 else Require(ExecuteCount(db, "UPDATE OR ABORT stash_tabs SET account=$d WHERE account=$o AND tab=$t", ("$d", dest), ("$o", oldKey), ("$t", row["tab"] ?? DBNull.Value)) == 1,
                     "Could not rename stash tab without conflict.");
@@ -2743,14 +2983,15 @@ public static class AccountStore
         List<Dictionary<string, object?>> stashes,
         List<Dictionary<string, object?>> tabs,
         string oldName,
-        string newName)
+        string newName,
+        Dictionary<string, bool>? stashModes = null)
     {
         var headerFolded = new HashSet<string>(StringComparer.Ordinal);
         var headerTrimmed = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in stashes)
         {
             string src = row["account"]?.ToString() ?? "";
-            string dest = StashTarget(src, oldName, newName);
+            string dest = StashTargetResolved(src, oldName, newName, stashModes?.GetValueOrDefault(src, false) ?? false);
             string df = Fold(dest);
             string dtf = Fold(dest.TrimEnd(' '));
             Require(headerFolded.Add(df) && headerTrimmed.TryAdd(dtf, src),
@@ -2763,7 +3004,7 @@ public static class AccountStore
         {
             string src = row["account"]?.ToString() ?? "";
             long tab = (long)row["tab"]!;
-            string dest = StashTarget(src, oldName, newName);
+            string dest = StashTargetResolved(src, oldName, newName, stashModes?.GetValueOrDefault(src, false) ?? false);
             string df = Fold(dest);
             string dtf = Fold(dest.TrimEnd(' '));
             Require(tabFolded.Add((df, tab)) && tabTrimmed.Add((dtf, tab)),
@@ -2794,13 +3035,13 @@ public static class AccountStore
         }
     }
 
-    static void CheckRewrittenStashKeysUnique(IEnumerable<string> keys, string oldName, string newName)
+    static void CheckRewrittenStashKeysUnique(IEnumerable<string> keys, string oldName, string newName, Dictionary<string, bool>? stashModes = null)
     {
         var seenFolded = new HashSet<string>(StringComparer.Ordinal);
         var seenTrimmed = new HashSet<string>(StringComparer.Ordinal);
         foreach (string key in keys)
         {
-            string dest = StashTarget(key, oldName, newName);
+            string dest = StashTargetResolved(key, oldName, newName, stashModes?.GetValueOrDefault(key, false) ?? false);
             string df = Fold(dest);
             string dtf = Fold(dest.TrimEnd(' '));
             Require(seenFolded.Add(df) && seenTrimmed.Add(dtf),
@@ -2940,11 +3181,11 @@ public static class AccountStore
                 "The new account name has retained stash data. Choose another name.");
             if (includeStash)
             {
-                CheckRewrittenStashKeysUnique(account.Stashes.Select(s => s["account"]?.ToString() ?? ""), oldName, newName!);
+                CheckRewrittenStashKeysUnique(account.Stashes.Select(s => s["account"]?.ToString() ?? ""), oldName, newName!, account.StashModes);
                 foreach (var stash in account.Stashes)
                 {
                     string oldKey = stash["account"]?.ToString() ?? "";
-                    string dest = StashTarget(oldKey, oldName, newName!);
+                    string dest = StashTargetResolved(oldKey, oldName, newName!, account.StashModes.GetValueOrDefault(oldKey, false));
                     foreach (var row in ReadRows(db, "SELECT account FROM stash_saves WHERE (account=$d OR account=$d COLLATE NOCASE)", ("$d", dest)))
                     {
                         if (row["account"] is string matchKey && (cloning || !ownStashKeys.Contains(matchKey)))
@@ -3004,7 +3245,7 @@ public static class AccountStore
                 {
                     string oldKey = stash["account"]?.ToString() ?? "";
                     long oldStashId = Convert.ToInt64(stash["id"], CultureInfo.InvariantCulture);
-                    string dest = StashTarget(oldKey, oldName, newName!);
+                    string dest = StashTargetResolved(oldKey, oldName, newName!, account.StashModes.GetValueOrDefault(oldKey, false));
                     var ssVals = ssCols.Select(c => c == "account" ? (object?)dest : stash[c]).ToList();
                     long newStashId = InsertRow(db, "stash_saves", ssCols, ssVals);
                     foreach (var child in layout.StashChildren)
@@ -3033,7 +3274,7 @@ public static class AccountStore
             foreach (var stash in account.Stashes)
             {
                 string oldKey = stash["account"]?.ToString() ?? "";
-                string dest = StashTarget(oldKey, oldName, newName!);
+                string dest = StashTargetResolved(oldKey, oldName, newName!, account.StashModes.GetValueOrDefault(oldKey, false));
                 Require(ExecuteCount(db, "UPDATE OR ABORT stash_saves SET account=$d WHERE id=$id", ("$d", dest), ("$id", stash["id"]!)) == 1,
                     "Could not rename stash without conflict.");
             }

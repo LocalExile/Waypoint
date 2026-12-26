@@ -19,20 +19,21 @@ beside running servers ([launcher.md](launcher.md)); this page is about the offl
 Account names accept 3–32 ASCII letters, digits, underscores or hyphens. Passwords require at least four characters;
 Waypoint does not retain them in preferences, command arguments, request files or operation transcripts.
 
-**Duplicate…** defaults to **Full copy**: a new login, characters, progress, personal, guild and merchant stashes
+**Duplicate…** defaults to **Full copy**: a new login, characters, progress, personal, account-specific guild, and merchant stashes
 (including listings, earnings and sale history) and stash tabs in all leagues. Supply a new password and review the proposed unique character names (3–23 allowed characters).
 **Start empty** creates only a login. Full copies receive new account and character identities and clear old
-vitals-session ownership. The source account is retained. Opaque progress/mod fields are preserved; arbitrary
+vitals-session ownership. The source account is retained. Shared guild storage (`guild:g:*` and `__guilds__`) is separate
+and is not copied. Opaque progress/mod fields are preserved; arbitrary
 mod-specific references inside them are not rewritten, so custom mod behavior may need independent validation.
 
-**Rename…** changes the login name and related personal, guild and merchant stash keys across leagues. Character names, progress
-and account identity remain attached to the same account. **Set password…** replaces both supported login verifiers;
+**Rename…** changes the login name and related personal, account-specific guild, and merchant stash keys across leagues. Character names, progress
+and account identity remain attached to the same account. Shared guild storage remains separate. **Set password…** replaces both supported login verifiers;
 enter the new credentials again in a client that saved the previous ones.
 
 **Delete account…** shows the account, character/stash counts, database path and backup policy. Enter the exact account
-name to continue. It removes the login, active character records/progress and related personal, guild and merchant stashes
+name to continue. It removes the login, active character records/progress and related personal, account-specific guild, and merchant stashes
 (including listings, earnings and sale history) in every league. Character progress is archived using LocalExile's existing deleted-character table convention. **Enter** defaults
-to **Cancel**; closing the window also cancels. Other accounts are preserved. No character/stat editor is included.
+to **Cancel**; closing the window also cancels. Shared guild storage and other accounts are preserved. No character/stat editor is included.
 
 Every confirmation identifies the reviewed database. Changing checkout/profile requires another review. A stale
 account revision, destination name collision, unfamiliar layout or write lock causes a refusal without partial edits.
