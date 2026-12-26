@@ -142,7 +142,86 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
     public IReadOnlyList<string> ThemeLines(CraftTheme theme) =>
         [.. CrafterCatalog.ThemeStats(theme, Description).Select(line => L.Text("Added Small Passive Skills grant: {0}", line))];
 
-    public IReadOnlyList<string> Lines(CraftMod mod, IReadOnlyList<int>? values = null) => ModText.Lines(mod, Description, values);
+    public IReadOnlyList<string> Lines(CraftMod mod, IReadOnlyList<int>? values = null) => ModText.Lines(mod, Description, values, catalog.PassiveName);
+
+    /// <summary>A passive's stat lines, worded as the game words them, without "Allocates".</summary>
+    public IReadOnlyList<string> PassiveLines(CraftPassive passive) => CrafterCatalog.PassiveLines(passive, Description);
+
+    /// <summary>A passive's oils as the crafter lists them: "Clear Oil + Azure Oil + Black Oil".</summary>
+    public string PassiveOils(CraftPassive passive) => string.Join(" + ", passive.Oils.Select(OilName));
+
+    /// <summary>An oil's full name, translated whole: a colour word alone would not agree with the noun or would be a different UI string.</summary>
+    static string OilName(string oil) => oil switch
+    {
+        "Prismatic" => L.Text("Prismatic Oil"),
+        "Clear" => L.Text("Clear Oil"),
+        "Sepia" => L.Text("Sepia Oil"),
+        "Amber" => L.Text("Amber Oil"),
+        "Verdant" => L.Text("Verdant Oil"),
+        "Teal" => L.Text("Teal Oil"),
+        "Azure" => L.Text("Azure Oil"),
+        "Indigo" => L.Text("Indigo Oil"),
+        "Violet" => L.Text("Violet Oil"),
+        "Crimson" => L.Text("Crimson Oil"),
+        "Black" => L.Text("Black Oil"),
+        "Opalescent" => L.Text("Opalescent Oil"),
+        "Silver" => L.Text("Silver Oil"),
+        "Golden" => L.Text("Golden Oil"),
+        _ => L.Text("{0} Oil", oil),
+    };
+
+    /// <summary>A passive's row in a passives method's list: "Allocates {name}" (the pool's mod, with the passive's value) and its stat lines.</summary>
+    public IReadOnlyList<string> PassiveRowLines(CraftMod pool, CraftPassive passive) => [.. Lines(pool, [passive.Value]), .. PassiveLines(passive)];
+
+    readonly Dictionary<(CraftEnchanting, string), List<(EnchantOutcome Row, string[] Keys)>> _outcomes = [];
+
+    /// <summary>A method's outcomes as its lists show them, the search kept: one per passive of a passives method (by name, its
+    /// stat lines and its oils), else one per mod of its pool as the game words it. The rows are built once per method and
+    /// language; a search only filters them.</summary>
+    public IReadOnlyList<EnchantOutcome> EnchantOutcomes(CraftEnchanting method, string search)
+    {
+        // The names are sorted and worded in the interface language, so a change of it builds the rows again.
+        var key = (method, L.Current.Culture.Name);
+        if (!_outcomes.TryGetValue(key, out var all)) _outcomes[key] = all = BuildOutcomes(method);
+        return [.. all.Where(a => search.Length == 0 || a.Keys.Any(k => Contains(k, search))).Select(a => a.Row)];
+    }
+
+    List<(EnchantOutcome Row, string[] Keys)> BuildOutcomes(CraftEnchanting method)
+    {
+        var pool = catalog.Pools.GetValueOrDefault(method.Pool, []);
+        var rows = new List<(EnchantOutcome, string[])>();
+        if (pool.Count == 0) return rows;
+        if (method.Passives)
+        {
+            foreach (var passive in catalog.Passives.Values.OrderBy(p => p.Name, StringComparer.Create(L.Current.Culture, false)))
+            {
+                string text = string.Join("\n", PassiveRowLines(pool[0], passive));
+                string oils = PassiveOils(passive);
+                // The English wording of the stat lines is searched too when this language has its own descriptions.
+                var english = HasDescriptions ? catalog.PassiveLines(passive) : [];
+                rows.Add((new EnchantOutcome(pool[0], passive, text, oils), [text, passive.Name, oils, .. passive.Oils, .. english]));
+            }
+            return rows;
+        }
+        foreach (var mod in pool)
+        {
+            var lines = Lines(mod);
+            string text = lines.Count > 0 ? string.Join("\n", lines) : mod.Id;
+            string name = ModName(mod);
+            // The English wording is searched too when this language has its own descriptions.
+            var english = HasDescriptions ? catalog.Lines(mod) : [];
+            rows.Add((new EnchantOutcome(mod, null, text, string.Join(" · ", new[] { name, mod.Id }.Where(s => s.Length > 0))),
+                [text, mod.Id, name, mod.Name, .. mod.Tags, .. english]));
+        }
+        return rows;
+    }
+
+    /// <summary>The hint under an enchanting method's list: a method that takes one at a time replaces it.</summary>
+    public static string EnchantHint(int shown, int max) => max <= 1
+        ? L.Text("{0} shown. The item can have one at a time; another replaces it.", shown)
+        : L.Text("{0} shown. The item can have {1} at once; another replaces the oldest.", shown, max);
+
+    static bool Contains(string source, string query) => source.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     public IReadOnlyList<string> Lines(CraftBase? item, CraftedMod crafted, CraftMod mod) =>
         item?.Cluster?.Passives == mod.Id && catalog.Theme(item, [crafted]) is { } theme

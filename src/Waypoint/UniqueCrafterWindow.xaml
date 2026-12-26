@@ -224,6 +224,34 @@
                     </StackPanel>
                 </Grid>
 
+                <StackPanel x:Name="EnchantPanel" Margin="0,14,0,0" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'ENCHANTMENT'}" />
+                    <ComboBox x:Name="EnchantMethodBox" Margin="0,6,0,6" AutomationProperties.Name="{l:Loc 'Enchantment method'}" DisplayMemberPath="DisplayName" Visibility="Collapsed" SelectionChanged="EnchantMethodChanged" />
+                    <TextBox x:Name="EnchantSearch" Margin="0,0,0,6" md:HintAssist.Hint="{l:Loc 'Search enchantments'}"
+                             md:TextFieldAssist.HasLeadingIcon="True" md:TextFieldAssist.LeadingIcon="Magnify" md:TextFieldAssist.HasClearButton="True"
+                             TextChanged="EnchantSearchChanged" />
+                    <TextBlock x:Name="EnchantHint" Style="{StaticResource Shell.Secondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,4" />
+                    <ListBox x:Name="EnchantList" Height="180" Margin="0,0,0,14" HorizontalContentAlignment="Stretch"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             MouseDoubleClick="EnchantListDoubleClick" KeyDown="EnchantListKeyDown"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,2" Opacity="{Binding Opacity}">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Shell.IconButton}" Width="28" Height="28" Click="AddEnchantClicked"
+                                            Tag="{Binding}" ToolTip="{l:Loc 'Choose this enchantment'}" AutomationProperties.Name="{l:Loc 'Choose this enchantment'}" VerticalAlignment="Center">
+                                        <md:PackIcon Kind="Plus" Width="18" Height="18" />
+                                    </Button>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Shell.Secondary}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+
                 <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'CORRUPTION'}" />
                 <WrapPanel x:Name="ModeButtons" />
                 <StackPanel x:Name="VolatilePanel" Visibility="Collapsed">
