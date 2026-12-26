@@ -789,24 +789,37 @@ public static class AccountStore
                     Require(cols.IsSupersetOf(RelationalBrowseCharacterSaves), "The account storage layout is not supported.");
                 compatible &= cols.IsSupersetOf(requiredCols);
                 compatible &= info.All(c => (!pkMap.ContainsKey(c.Name) && c.Pk == 0) || c.Pk == pkMap.GetValueOrDefault(c.Name, 0));
+                if (table is "character_saves" or "stash_saves" or "items")
+                {
+                    compatible &= !withoutRowId["main"].Contains(table)
+                        && info.Any(c => c.Name == "id" && c.Type.Equals("INTEGER", StringComparison.OrdinalIgnoreCase) && c.Pk == 1)
+                        && !IndexList(db, "main", table, idxCache).Any(idx => string.Equals(idx.Origin, "pk", StringComparison.Ordinal));
+                }
             }
             foreach (string s in schemas) compatible &= !hasTv[s];
             bool? accountsImported = null;
             if (checkImport)
             {
                 var metaKeys = new HashSet<string>(StringComparer.Ordinal);
+                bool hasImported = false;
                 if (tables["main"].Contains("meta") && HasColumn(db, "main", "meta", "key", colCache))
                 {
                     using var cmd = db.CreateCommand();
-                    cmd.CommandText = "SELECT key FROM main.meta";
+                    cmd.CommandText = "SELECT key, CASE WHEN key = 'accounts_imported' THEN 1 ELSE 0 END FROM main.meta";
                     using var r = cmd.ExecuteReader();
                     while (r.Read())
-                        if (!r.IsDBNull(0) && r.GetValue(0) is string key) metaKeys.Add(key);
+                    {
+                        if (!r.IsDBNull(0) && r.GetValue(0) is string key)
+                        {
+                            metaKeys.Add(key);
+                            if (!r.IsDBNull(1) && r.GetInt32(1) == 1) hasImported = true;
+                        }
+                    }
                 }
                 bool hasLegacyRows = RelationalLegacyTables.Any(t =>
                     tables["main"].Contains(t) && Scalar(db, $"SELECT 1 FROM main.{Ident(t)} LIMIT 1") is not null);
-                accountsImported = metaKeys.Contains("accounts_imported");
-                compatible &= accountsImported.Value && (metaKeys.Contains("relational_saves") || !hasLegacyRows);
+                accountsImported = hasImported;
+                compatible &= hasImported && (metaKeys.Contains("relational_saves") || !hasLegacyRows);
             }
             return (compatible, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, relCoreSchemas, IsRelational: true, relLayout, authCompatible, accountsImported));
         }

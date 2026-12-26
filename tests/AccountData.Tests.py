@@ -735,21 +735,30 @@ class SplitLayoutTests(unittest.TestCase):
         with connect(self.characters) as db:
             db.executescript(UPDATES_VERIFIED + "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;")
         counts = collections.Counter()
+        can_reg_queries = []
+        active = {"can_reg": False}
         with closing(data.open_saves(self.characters, self.auth, write=False)) as db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
             def cb(sql):
                 norm = " ".join(sql.split())
+                if active["can_reg"]:
+                    can_reg_queries.append(norm)
                 if any(k in norm for k in ("sqlite_master", "table_info", "foreign_key_list", "table_list", "table_xinfo", "index_list", "accounts_imported")):
                     counts[norm] += 1
             db.set_trace_callback(cb)
             try:
                 accounts, writable, schema_info = data._snapshot(db)
                 self.assertFalse(writable)
-                data.can_register_accounts(db, accounts, writable, schema_info)
+                active["can_reg"] = True
+                can_reg = data.can_register_accounts(db, accounts, writable, schema_info)
+                active["can_reg"] = False
+                self.assertTrue(can_reg)
             finally:
                 db.set_trace_callback(None)
                 db.execute("ROLLBACK")
+        self.assertTrue(counts, "expected metadata queries to be traced")
+        self.assertEqual(can_reg_queries, [], f"expected 0 SQL queries in can_register_accounts: {can_reg_queries}")
         dups = {k: v for k, v in counts.items() if v > 1}
         self.assertEqual(dups, {}, f"duplicate metadata queries on read-only split JSON List: {dups}")
 
@@ -1229,7 +1238,85 @@ class RelationalLayoutTests(unittest.TestCase):
                 "CharacterNames": {self.char: "CopiedPkDesc"},
             })
         with connect(self.characters) as db:
-            self.assertEqual(db.execute("SELECT id, payload FROM custom_pk_desc").fetchall(), [(7, "keep-me")])
+            self.assertEqual(db.execute("SELECT id, save, payload FROM custom_pk_desc").fetchall(), [(7, save_id, "keep-me")])
+
+    def test_relational_core_pk_index_surrogate_tables_marked_read_only(self):
+        cases = (
+            (
+                "stash_saves",
+                "DROP TABLE stash_saves;"
+                "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,account TEXT NOT NULL UNIQUE COLLATE NOCASE,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0);",
+                "INSERT INTO stash_saves VALUES(7,'Beta',0,1,77);",
+                "SELECT id, account, gold FROM stash_saves WHERE account='Beta'",
+                [(7, "Beta", 77)],
+            ),
+            (
+                "character_saves",
+                "DROP TABLE character_saves;"
+                "CREATE TABLE character_saves(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,name TEXT NOT NULL COLLATE NOCASE,deleted_utc TEXT,has_inventories INTEGER NOT NULL DEFAULT 1,vitals_character TEXT,vitals_session TEXT,vitals_retired INTEGER,future_col TEXT);"
+                "CREATE UNIQUE INDEX character_saves_name ON character_saves(name) WHERE deleted_utc IS NULL;",
+                "INSERT INTO character_saves(id,name,deleted_utc,has_inventories) VALUES(7,'BetaHero',NULL,1);",
+                "SELECT id, name FROM character_saves WHERE name='BetaHero'",
+                [(7, "BetaHero")],
+            ),
+            (
+                "items",
+                "DROP TABLE items;"
+                "CREATE TABLE items(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,character INTEGER REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,CHECK((character IS NULL)<>(stash IS NULL)));",
+                "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(7,NULL,(SELECT id FROM stash_saves WHERE account='Beta'),0,'placed',NULL,0,999);",
+                "SELECT id, type FROM items WHERE id=7",
+                [(7, 999)],
+            ),
+        )
+        for table, remake_sql, beta_seed_sql, check_sql, expected in cases:
+            with self.subTest(table=table):
+                with tempfile.TemporaryDirectory(prefix=f"waypoint-core-pk-{table}-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    c_copy.write_bytes(self.characters.read_bytes())
+                    a_copy.write_bytes(self.auth.read_bytes())
+                    with connect(c_copy) as db:
+                        db.execute("PRAGMA foreign_keys=OFF")
+                        rows = db.execute(f'SELECT * FROM "{table}"').fetchall()
+                        db.executescript(remake_sql)
+                        if table == "stash_saves":
+                            db.execute(beta_seed_sql)
+                            for r in rows:
+                                if r[1] != "Beta":
+                                    db.execute("INSERT INTO stash_saves(id,account,last_tab,next_item_id,gold) VALUES(?,?,?,?,?)", (100 + r[0], r[1], r[2], r[3], r[4]))
+                        elif table == "character_saves":
+                            db.execute(beta_seed_sql)
+                            for r in rows:
+                                db.execute("INSERT INTO character_saves VALUES(?,?,?,?,?,?,?,?)", (100 + r[0],) + r[1:])
+                        else:
+                            if not db.execute("SELECT 1 FROM stash_saves WHERE account='Beta'").fetchone():
+                                db.execute("INSERT INTO stash_saves(account,last_tab,next_item_id,gold) VALUES('Beta',0,1,77)")
+                            db.execute(beta_seed_sql)
+                            for r in rows:
+                                db.execute("INSERT INTO items VALUES(?,?,?,?,?,?,?,?)", (100 + r[0],) + r[1:])
+                    view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+                    self.assertFalse(view["Writable"], table)
+                    self.assertTrue(view["CanRegister"], table)
+                    alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+                    with self.assertRaises(data.AccountError):
+                        data.run(c_copy, self.root, {
+                            "Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": alpha["Revision"],
+                            "Name": "CopyCorePk", "Password": "new-password", "IncludeCharacters": True, "IncludeStash": True,
+                            "CharacterNames": {self.char: "CopiedCorePk"},
+                        }, a_copy)
+                    with connect(c_copy) as db:
+                        self.assertEqual(db.execute(check_sql).fetchall(), expected)
+
+    def test_relational_meta_nocase_accounts_imported_preserves_collation(self):
+        with connect(self.characters) as db:
+            db.executescript(
+                "DROP TABLE meta;"
+                "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE NOCASE, value TEXT NOT NULL) STRICT;"
+                "INSERT INTO meta VALUES('ACCOUNTS_IMPORTED','fixture'),('relational_saves','1');"
+                "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;"
+            )
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertTrue(view["CanRegister"])
 
     def test_relational_auth_incoming_fk_marks_layout_and_can_register_false(self):
         with connect(self.auth) as db:
@@ -1269,10 +1356,13 @@ class RelationalLayoutTests(unittest.TestCase):
     def test_metadata_queries_are_not_duplicated_across_list_and_clone(self):
         import collections
 
-        def count_meta(fn, db):
+        def count_meta(fn, db, record_all=False):
             counts = collections.Counter()
+            all_queries = []
             def cb(sql):
                 norm = " ".join(sql.split())
+                if record_all:
+                    all_queries.append(norm)
                 if any(k in norm for k in ("sqlite_master", "table_info", "foreign_key_list", "table_list", "table_xinfo", "index_list", "accounts_imported")):
                     counts[norm] += 1
             db.set_trace_callback(cb)
@@ -1280,22 +1370,37 @@ class RelationalLayoutTests(unittest.TestCase):
                 res = fn()
             finally:
                 db.set_trace_callback(None)
-            return res, counts
+            return res, counts, all_queries
 
-        # (a) Read-only split relational List with updates_verified + unfamiliar main table.
+        # (a) Read-only split relational List with updates_verified + surrogate-PK table + unfamiliar main table.
         with connect(self.auth) as db:
             db.executescript(UPDATES_VERIFIED)
         with connect(self.characters) as db:
-            db.executescript(UPDATES_VERIFIED + "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;")
+            db.executescript(
+                UPDATES_VERIFIED
+                + "CREATE TABLE village_reward_items(id INTEGER PRIMARY KEY AUTOINCREMENT,account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,item_json TEXT NOT NULL) STRICT;"
+                + "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;"
+            )
         with closing(data.open_saves(self.characters, self.auth, write=False)) as db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
-            def run_ro_list():
-                accounts, writable, schema_info = data._snapshot(db)
-                self.assertFalse(writable)
-                data.can_register_accounts(db, accounts, writable, schema_info)
-            _, counts = count_meta(run_ro_list, db)
+            (accounts, writable, schema_info), counts, _ = count_meta(lambda: data._snapshot(db), db)
+            self.assertFalse(writable)
+            can_reg, _, can_reg_queries = count_meta(
+                lambda: data.can_register_accounts(db, accounts, writable, schema_info), db, record_all=True
+            )
+            self.assertTrue(can_reg)
             db.execute("ROLLBACK")
+        self.assertTrue(counts, "expected metadata queries to be traced")
+        self.assertEqual(can_reg_queries, [], f"expected 0 SQL queries in can_register_accounts: {can_reg_queries}")
+        idx_queries = {k: v for k, v in counts.items() if "index_list" in k}
+        self.assertTrue(idx_queries, "expected index_list queries to run")
+        for core_t in ("character_saves", "stash_saves", "items", "village_reward_items"):
+            self.assertEqual(
+                sum(v for k, v in idx_queries.items() if f'"{core_t}"' in k or f"({core_t})" in k),
+                1,
+                f"expected exactly 1 index_list query for {core_t}: {idx_queries}",
+            )
         dups = {k: v for k, v in counts.items() if v > 1}
         self.assertEqual(dups, {}, f"duplicate metadata queries on read-only List: {dups}")
 
@@ -1317,7 +1422,7 @@ class RelationalLayoutTests(unittest.TestCase):
                 req = {"Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": accounts[0]["revision"],
                        "Name": "ClonedMulti", "Password": "new-password", "IncludeCharacters": True, "IncludeStash": True,
                        "CharacterNames": {self.char: "ClonedHero"}}
-                _, change_counts = count_meta(lambda: data.change(db, accounts, req, self.root, schema_info), db)
+                _, change_counts, _ = count_meta(lambda: data.change(db, accounts, req, self.root, schema_info), db)
                 self.assertEqual(change_counts, {}, f"unexpected metadata queries during change/clone: {change_counts}")
             finally:
                 if db.in_transaction:

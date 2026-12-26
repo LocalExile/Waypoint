@@ -474,17 +474,30 @@ def _inspect_schema(db, check_import=True):
                 require(set(RELATIONAL_BROWSE_CHARACTER_SAVES) <= set(cols), "The account storage layout is not supported.")
             compatible &= set(required_cols) <= set(cols)
             compatible &= all(r[5] == pk_map.get(r[1], 0) for r in info if r[1] in pk_map or r[5] != 0)
+            if table in ("character_saves", "stash_saves", "items"):
+                compatible &= (
+                    table not in without_rowid["main"]
+                    and any(r[1] == "id" and r[2].upper() == "INTEGER" and r[5] == 1 for r in info)
+                    and not any(idx[3] == "pk" for idx in index_list(db, "main", table, idx_cache))
+                )
         for schema in schemas:
             compatible &= not has_tv[schema]
         accounts_imported = None
         if check_import:
-            meta_keys = ({r[0] for r in db.execute("SELECT key FROM main.meta") if isinstance(r[0], str)}
-                         if "meta" in tables["main"] and has_column(db, "main", "meta", "key", col_cache) else set())
+            meta_keys = set()
+            accounts_imported = False
+            if "meta" in tables["main"] and has_column(db, "main", "meta", "key", col_cache):
+                for key, is_imported in db.execute(
+                    "SELECT key, CASE WHEN key = 'accounts_imported' THEN 1 ELSE 0 END FROM main.meta"
+                ):
+                    if isinstance(key, str):
+                        meta_keys.add(key)
+                        if is_imported == 1:
+                            accounts_imported = True
             has_legacy_rows = any(
                 table in tables["main"] and db.execute('SELECT 1 FROM main."' + table + '" LIMIT 1').fetchone() is not None
                 for table in RELATIONAL_LEGACY_TABLES
             )
-            accounts_imported = "accounts_imported" in meta_keys
             compatible &= accounts_imported and ("relational_saves" in meta_keys or not has_legacy_rows)
         info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
                     "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache,
