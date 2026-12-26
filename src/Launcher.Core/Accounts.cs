@@ -48,7 +48,7 @@ public static class AccountTools
         return false;
     }
 
-    static bool IsCanonicalGuildId(string text)
+    internal static bool IsCanonicalGuildId(string text)
     {
         if (text.Length is < 1 or > 20) return false;
         foreach (char ch in text)

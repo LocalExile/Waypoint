@@ -310,15 +310,6 @@ public static class AccountStore
         return ("", key);
     }
 
-    static bool IsCanonicalGuildId(string text)
-    {
-        if (text.Length is < 1 or > 20) return false;
-        foreach (char ch in text)
-            if (ch is < '0' or > '9') return false;
-        if (text.Length > 1 && text[0] == '0') return false;
-        return ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _);
-    }
-
     static bool IsReservedServerStashKey(string key)
     {
         string trimmed = key.TrimEnd(' ');
@@ -330,12 +321,12 @@ public static class AccountStore
         if (fk.StartsWith("guild:g:", StringComparison.Ordinal))
         {
             string rest = trimmed["guild:g:".Length..];
-            if (IsCanonicalGuildId(rest))
+            if (AccountTools.IsCanonicalGuildId(rest))
                 return true;
             if (rest.EndsWith(')'))
             {
                 int sp = rest.IndexOf(" (", StringComparison.Ordinal);
-                if (sp > 0 && IsCanonicalGuildId(rest[..sp]))
+                if (sp > 0 && AccountTools.IsCanonicalGuildId(rest[..sp]))
                     return true;
             }
         }
@@ -2314,7 +2305,7 @@ public static class AccountStore
             .ToList();
         bool hasItemStashRev = hasItems && itemCols.Contains("id") && itemCols.Contains("stash");
         var ownedStashes = new List<(long StashId, LoadedAccount Owner)>();
-        var tradeStashes = new Dictionary<long, string>();
+        var tradeStashes = new Dictionary<long, List<string>>();
         var tradeEntries = new Dictionary<long, Dictionary<string, object?>>();
         if (hasStashSaves)
         {
@@ -2337,14 +2328,20 @@ public static class AccountStore
                     ownedStashes.Add((stashId, match));
                     if (Fold(key!).StartsWith("trade:", StringComparison.Ordinal))
                     {
-                        tradeStashes[stashId] = match.Id;
-                        tradeEntries[stashId] = new Dictionary<string, object?>(StringComparer.Ordinal)
+                        if (!tradeStashes.TryGetValue(stashId, out var ownersForSid))
+                            tradeStashes[stashId] = ownersForSid = [];
+                        if (!ownersForSid.Contains(match.Id, StringComparer.Ordinal))
+                            ownersForSid.Add(match.Id);
+                        if (!tradeEntries.ContainsKey(stashId))
                         {
-                            ["stash"] = stashId,
-                            ["stash_children"] = stashChildSpecs.ToDictionary(s => s.Table, _ => (object?)new List<object?>(), StringComparer.Ordinal),
-                            ["items"] = new List<object?>(),
-                            ["item_children"] = itemChildSpecs.ToDictionary(s => s.Table, _ => (object?)new List<object?>(), StringComparer.Ordinal),
-                        };
+                            tradeEntries[stashId] = new Dictionary<string, object?>(StringComparer.Ordinal)
+                            {
+                                ["stash"] = stashId,
+                                ["stash_children"] = stashChildSpecs.ToDictionary(s => s.Table, _ => (object?)new List<object?>(), StringComparer.Ordinal),
+                                ["items"] = new List<object?>(),
+                                ["item_children"] = itemChildSpecs.ToDictionary(s => s.Table, _ => (object?)new List<object?>(), StringComparer.Ordinal),
+                            };
+                        }
                     }
                 }
                 if (writable && HasRtrimOwnerAlias(db, "stash_saves", key!, byName, byNameTrimmed, stashSaveAliasCache, match?.Name, validLengths))
@@ -2368,7 +2365,11 @@ public static class AccountStore
                 var parms = batch.Select((id, idx) => ("$p" + idx.ToString(CultureInfo.InvariantCulture), (object)id)).ToArray();
                 string sql = $"SELECT p.\"id\",{hColList} FROM \"main\".\"stash_tab_headers\" AS c JOIN (SELECT DISTINCT \"id\" FROM \"main\".\"stash_saves\" WHERE \"id\" IN ({ph})) AS p ON c.\"stash\" = p.\"id\" ORDER BY p.\"id\", c.\"tab\"";
                 foreach (var (pid, hrow) in ReadJoinedRows(db, sql, hCols, parms))
+                {
+                    if (hrow.TryGetValue("hidden", out object? hval) && hval is not null and not DBNull and not long)
+                        writable = false;
                     headersByStash[pid].Add(hrow);
+                }
             }
             var seenOwnerStashes = new HashSet<(string OwnerId, long StashId)>();
             foreach (var (sid, owner) in ownedStashes)
@@ -2426,7 +2427,7 @@ public static class AccountStore
                     {
                         string ph = string.Join(",", batch.Select((_, idx) => "$p" + idx.ToString(CultureInfo.InvariantCulture)));
                         var parms = batch.Select((id, idx) => ("$p" + idx.ToString(CultureInfo.InvariantCulture), (object)id)).ToArray();
-                        string sql = $"SELECT s.\"id\",{colList} FROM (SELECT DISTINCT \"id\" FROM \"main\".\"stash_saves\" WHERE \"id\" IN ({ph})) AS s CROSS JOIN \"main\".\"items\" AS p ON p.\"stash\" = s.\"id\" CROSS JOIN \"main\".{Ident(childTbl)} AS c ON c.{Ident(fkCol)} = p.\"id\"";
+                        string sql = $"SELECT s.\"id\",{colList} FROM (SELECT DISTINCT \"id\" FROM \"main\".\"stash_saves\" WHERE \"id\" IN ({ph})) AS s JOIN \"main\".\"items\" AS p ON p.\"stash\" = s.\"id\" CROSS JOIN \"main\".{Ident(childTbl)} AS c ON c.{Ident(fkCol)} = p.\"id\"";
                         foreach (var (pid, crow) in ReadJoinedRows(db, sql, cCols, parms))
                             rowsByStash[pid].Add(crow);
                     }
@@ -2438,7 +2439,8 @@ public static class AccountStore
                 }
             }
             foreach (long sid in tradeIds)
-                tradeData[tradeStashes[sid]].Add(tradeEntries[sid]);
+                foreach (string ownerId in tradeStashes[sid])
+                    tradeData[ownerId].Add(tradeEntries[sid]);
         }
 
         foreach (var spec in layout.AccountLeague)
@@ -2992,10 +2994,7 @@ public static class AccountStore
 
             string createdUtc = a.Data["CreatedUtc"] is JsonValue cu && cu.TryGetValue<string>(out string? cuStr) ? cuStr ?? "" : "";
             int stashTabs = a.Tabs.Count(t =>
-            {
-                if (!t.TryGetValue("hidden", out object? h) || h is null or DBNull) return true;
-                return Convert.ToInt64(h, CultureInfo.InvariantCulture) == 0;
-            });
+                !(t.TryGetValue("hidden", out object? h) && h is long hl && hl != 0));
 
             result.Add(new PlayerAccount(a.Id, a.Name, createdUtc, a.Revision, [.. chars], stashTabs));
         }
@@ -3354,9 +3353,13 @@ public static class AccountStore
             string trimmed = key.TrimEnd(' ');
             if (trimmed != key && StashOf(trimmed, destName))
             {
+                var (prefix, plain) = SplitStashPrefix(trimmed);
+                string probe = prefix.Length > 0
+                    ? Fold(prefix) + destName + plain[destName.Length..]
+                    : destName + plain[destName.Length..];
                 using var cmd = db.CreateCommand();
                 cmd.CommandText = $"SELECT account FROM {Ident(table)} WHERE account=$t";
-                cmd.Parameters.AddWithValue("$t", trimmed);
+                cmd.Parameters.AddWithValue("$t", probe);
                 using var r = cmd.ExecuteReader();
                 while (r.Read())
                 {

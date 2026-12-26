@@ -1746,13 +1746,16 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
                 owner["stash_modes"][key] = is_literal
                 owned_stashes.append((stash_id, owner))
                 if fold(key).startswith("trade:"):
-                    trade_stashes[stash_id] = owner["id"]
-                    trade_entries[stash_id] = {
-                        "stash": stash_id,
-                        "stash_children": {t: [] for t, _ in stash_child_specs},
-                        "items": [],
-                        "item_children": {t: [] for t, _ in item_child_specs},
-                    }
+                    owners_for_sid = trade_stashes.setdefault(stash_id, [])
+                    if owner["id"] not in owners_for_sid:
+                        owners_for_sid.append(owner["id"])
+                    if stash_id not in trade_entries:
+                        trade_entries[stash_id] = {
+                            "stash": stash_id,
+                            "stash_children": {t: [] for t, _ in stash_child_specs},
+                            "items": [],
+                            "item_children": {t: [] for t, _ in item_child_specs},
+                        }
                 if writable and has_rtrim_owner_alias(db, "stash_saves", key, by_name, by_name_trimmed, stash_save_alias_cache, exclude_name=owner["name"], valid_lengths=valid_lengths):
                     writable = False
             elif writable and has_rtrim_owner_alias(db, "stash_saves", key, by_name, by_name_trimmed, stash_save_alias_cache, valid_lengths=valid_lengths):
@@ -1773,7 +1776,11 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
                 f'ON c."stash" = p."id" ORDER BY p."id", c."tab"'
             )
             for raw in db.execute(h_sql, batch):
-                headers_by_stash[raw[0]].append({h_cols[idx]: raw[idx + 1] for idx in range(len(h_cols))})
+                hrow = {h_cols[idx]: raw[idx + 1] for idx in range(len(h_cols))}
+                hval = hrow.get("hidden")
+                if hval is not None and not (isinstance(hval, int) and not isinstance(hval, bool)):
+                    writable = False
+                headers_by_stash[raw[0]].append(hrow)
         seen_owner_stashes = set()
         for sid, owner in owned_stashes:
             pair = (owner["id"], sid)
@@ -1834,7 +1841,7 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
                     placeholders = ",".join("?" for _ in batch)
                     c_sql = (
                         f'SELECT s."id",{col_list} FROM (SELECT DISTINCT "id" FROM "main"."stash_saves" WHERE "id" IN ({placeholders})) AS s '
-                        f'CROSS JOIN "main"."items" AS p ON p."stash" = s."id" '
+                        f'JOIN "main"."items" AS p ON p."stash" = s."id" '
                         f'CROSS JOIN "main".{ident(child_tbl)} AS c ON c.{ident(fk_col)} = p."id"'
                     )
                     for raw in db.execute(c_sql, batch):
@@ -1844,7 +1851,8 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
                     crows.sort(key=_canonical_bytes)
                     trade_entries[sid]["item_children"][child_tbl] = crows
         for sid in trade_ids:
-            trade_data[trade_stashes[sid]].append(trade_entries[sid])
+            for owner_id in trade_stashes[sid]:
+                trade_data[owner_id].append(trade_entries[sid])
     for a in accounts:
         a["village"] = {}
     for table, _ in layout["account_league"]:
@@ -2083,7 +2091,7 @@ def catalog(accounts, writable, root, can_register=False):
                                "HasProgress": ch["save"] is not None})
         result.append({"Id": a["id"], "Name": a["name"], "CreatedUtc": a["data"].get("CreatedUtc", ""),
                        "Revision": a["revision"], "Characters": characters,
-                       "StashTabs": sum(1 for t in a["tabs"] if not t.get("hidden"))})
+                       "StashTabs": sum(1 for t in a["tabs"] if not (isinstance(t.get("hidden"), int) and not isinstance(t.get("hidden"), bool) and t.get("hidden") != 0))})
     return {"Exists": True, "Writable": writable, "CanRegister": can_register, "Notice": "" if writable else
             "This storage layout can be browsed, but account changes are disabled because its schema or import state is unfamiliar.", "Accounts": result}
 
@@ -2268,7 +2276,9 @@ def has_destination_stash(db, table, dest_name, cloning, own_keys):
             return True
         trimmed = key.rstrip(" ")
         if trimmed != key and stash_of(trimmed, dest_name):
-            for match in db.execute(f'SELECT account FROM {ident(table)} WHERE account=?', (trimmed,)):
+            prefix, plain = split_stash_prefix(trimmed)
+            probe = (fold(prefix) + dest_name + plain[len(dest_name):]) if prefix else (dest_name + plain[len(dest_name):])
+            for match in db.execute(f'SELECT account FROM {ident(table)} WHERE account=?', (probe,)):
                 match_key = match[0]
                 if isinstance(match_key, str) and (cloning or match_key not in own_keys):
                     return True
