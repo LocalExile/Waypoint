@@ -203,8 +203,8 @@ class AccountDataTests(unittest.TestCase):
     def test_duplicate_rolls_back_if_late_stash_insert_fails(self):
         # The transaction must undo the inserted account/characters if a later write fails.
         original = data.change
-        def fail_late(db, accounts, request, root):
-            original(db, accounts, request, root)
+        def fail_late(db, accounts, request, root, schema_info=None):
+            original(db, accounts, request, root, schema_info)
             raise data.AccountError("simulated commit failure")
         before = self.logical()
         data.change = fail_late
@@ -221,18 +221,18 @@ class AccountDataTests(unittest.TestCase):
         with connect(self.path) as db:
             db.execute("CREATE TABLE rollback_probe(id INTEGER PRIMARY KEY ON CONFLICT ROLLBACK)")
             db.execute("INSERT INTO rollback_probe VALUES(1)")
-        original_snapshot = data.snapshot
+        original_snapshot = data._snapshot
         def trigger_auto_rollback(db):
             try:
                 db.execute("INSERT INTO rollback_probe VALUES(1)")
             finally:
                 self.assertFalse(db.in_transaction)
-        data.snapshot = trigger_auto_rollback
+        data._snapshot = trigger_auto_rollback
         try:
             with self.assertRaisesRegex(sqlite3.IntegrityError, "UNIQUE constraint failed"):
                 data.run(self.path, self.root, {"Action": "Rename"})
         finally:
-            data.snapshot = original_snapshot
+            data._snapshot = original_snapshot
             with connect(self.path) as db:
                 db.execute("DROP TABLE rollback_probe")
 
@@ -241,23 +241,23 @@ class AccountDataTests(unittest.TestCase):
             db.execute("ROLLBACK")
             self.assertFalse(db.in_transaction)
             raise data.AccountError("primary auto-rollback error")
-        data.snapshot = auto_rolled_back
+        data._snapshot = auto_rolled_back
         try:
             with self.assertRaisesRegex(data.AccountError, "primary auto-rollback error"):
                 self.query()
         finally:
-            data.snapshot = original_snapshot
+            data._snapshot = original_snapshot
 
         # 3. Closed connection inside the transaction does not mask the primary error with ProgrammingError.
         def closed_db(db):
             db.close()
             raise data.AccountError("primary closed-db error")
-        data.snapshot = closed_db
+        data._snapshot = closed_db
         try:
             with self.assertRaisesRegex(data.AccountError, "primary closed-db error"):
                 self.query()
         finally:
-            data.snapshot = original_snapshot
+            data._snapshot = original_snapshot
 
         # 4. Failing ROLLBACK while in_transaction is True does not mask the primary error.
         original_open = data.open_saves
@@ -292,14 +292,14 @@ class AccountDataTests(unittest.TestCase):
             raise data.AccountError("primary failure before rollback")
 
         data.open_saves = open_failing_rollback
-        data.snapshot = fail_primary
+        data._snapshot = fail_primary
         try:
             with self.assertRaisesRegex(data.AccountError, "primary failure before rollback"):
                 self.query()
             self.assertTrue(rollback_attempted)
         finally:
             data.open_saves = original_open
-            data.snapshot = original_snapshot
+            data._snapshot = original_snapshot
 
     def test_sql_names_are_parameters(self):
         before = self.logical()
@@ -1099,12 +1099,24 @@ class RelationalLayoutTests(unittest.TestCase):
             ("character_saves",
              "CREATE TABLE character_saves(id, name, deleted_utc, has_inventories, vitals_character, vitals_session, vitals_retired, future_col);",
              "'abc'"),
+            ("character_saves",
+             "CREATE TABLE character_saves(id, name, deleted_utc, has_inventories, vitals_character, vitals_session, vitals_retired, future_col);",
+             "X'010203'"),
+            ("character_saves",
+             "CREATE TABLE character_saves(id, name, deleted_utc, has_inventories, vitals_character, vitals_session, vitals_retired, future_col);",
+             "'123'"),
             ("stash_saves",
              "CREATE TABLE stash_saves(id, account, last_tab, next_item_id, gold);",
              "NULL"),
             ("stash_saves",
              "CREATE TABLE stash_saves(id, account, last_tab, next_item_id, gold);",
              "'abc'"),
+            ("stash_saves",
+             "CREATE TABLE stash_saves(id, account, last_tab, next_item_id, gold);",
+             "X'010203'"),
+            ("stash_saves",
+             "CREATE TABLE stash_saves(id, account, last_tab, next_item_id, gold);",
+             "'123'"),
         ):
             with self.subTest(table=table, bad_val=bad_val):
                 with tempfile.TemporaryDirectory(prefix="waypoint-rel-bad-id-") as tmp:
@@ -1119,6 +1131,128 @@ class RelationalLayoutTests(unittest.TestCase):
                         db.execute(f'UPDATE "{table}" SET id = {bad_val}')
                     with self.assertRaisesRegex(data.AccountError, "not an integer"):
                         data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+
+    def test_relational_multiple_active_character_saves_rejected(self):
+        with connect(self.characters) as db:
+            db.execute("PRAGMA foreign_keys=OFF")
+            rows = db.execute("SELECT * FROM character_saves").fetchall()
+            db.executescript("DROP TABLE character_saves; CREATE TABLE character_saves(id, name, deleted_utc, has_inventories, vitals_character, vitals_session, vitals_retired, future_col);")
+            db.executemany("INSERT INTO character_saves VALUES(?,?,?,?,?,?,?,?)", rows)
+            db.execute("INSERT INTO character_saves VALUES(X'02', 'hero', NULL, 1, NULL, NULL, 0, NULL)")
+        with self.assertRaisesRegex(data.AccountError, "Multiple active character saves"):
+            self.run_request({"Action": "List"})
+        with self.assertRaisesRegex(data.AccountError, "Multiple active character saves"):
+            self.run_request({"Action": "Delete", "AccountId": self.account, "ExpectedRevision": "stale", "Name": "Alpha"})
+
+    def test_relational_nullable_character_text_fields_reject_non_text(self):
+        non_strict_ac = """
+            DROP TABLE account_characters;
+            CREATE TABLE account_characters(id, account_id, name, class, level, league, area_id, created_utc, last_played_utc, last_town, portrait, portrait_frame, hardcore_death_league, hardcore_death_utc, hardcore_death_permanent);
+        """
+        # NULL values stay accepted for all three nullable columns.
+        with connect(self.characters) as db:
+            rows = db.execute("SELECT * FROM account_characters").fetchall()
+            db.executescript(non_strict_ac)
+            db.executemany("INSERT INTO account_characters VALUES(" + ",".join("?" for _ in rows[0]) + ")", rows)
+            db.execute("UPDATE account_characters SET last_town = NULL, hardcore_death_league = NULL, hardcore_death_utc = NULL")
+        self.assertTrue(self.run_request({"Action": "List"})["Accounts"])
+
+        for col in ("last_town", "hardcore_death_league", "hardcore_death_utc"):
+            for bad_sql in ("123", "X'010203'"):
+                with self.subTest(col=col, val=bad_sql):
+                    with connect(self.characters) as db:
+                        db.execute("UPDATE account_characters SET last_town = NULL, hardcore_death_league = NULL, hardcore_death_utc = NULL")
+                        db.execute(f"UPDATE account_characters SET {col} = {bad_sql}")
+                    with self.assertRaisesRegex(data.AccountError, "not text"):
+                        self.run_request({"Action": "List"})
+
+    def test_relational_without_rowid_with_extra_whitespace_marked_unknown(self):
+        with connect(self.characters) as db:
+            db.execute("CREATE TABLE custom_wr(id INTEGER PRIMARY KEY, save INTEGER NOT NULL REFERENCES character_saves(id)) WITHOUT  ROWID")
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertTrue(view["CanRegister"])
+
+    def test_incoming_accounts_fk_cascade_marks_layout_read_only(self):
+        single = self.root / "data/single-incoming-fk.db"
+        alpha_id, beta_id = str(uuid.uuid4()), str(uuid.uuid4())
+        with connect(single) as db:
+            db.executescript(RELATIONAL_CHARACTERS_SCHEMA +
+                             "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                             "CREATE TABLE accounts(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, account TEXT NOT NULL) STRICT;"
+                             "DROP TABLE account_characters;"
+                             "CREATE TABLE account_characters(id TEXT PRIMARY KEY, account_id TEXT NOT NULL, name TEXT NOT NULL UNIQUE COLLATE NOCASE REFERENCES accounts(name) ON DELETE CASCADE, class INTEGER NOT NULL, level INTEGER NOT NULL, league TEXT NOT NULL, area_id TEXT NOT NULL, created_utc TEXT NOT NULL, last_played_utc TEXT NOT NULL, last_town TEXT, portrait INTEGER NOT NULL DEFAULT 0, portrait_frame INTEGER NOT NULL DEFAULT 0, hardcore_death_league TEXT, hardcore_death_utc TEXT, hardcore_death_permanent INTEGER) STRICT;")
+            for aid, aname in ((alpha_id, "Alpha"), (beta_id, "Beta")):
+                rec = {"Id": aid, "Name": aname, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (aid, aname, json.dumps(rec)))
+            # Beta owns a character named "Alpha" referencing Alpha's account name with ON DELETE CASCADE.
+            db.execute("INSERT INTO account_characters VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (str(uuid.uuid4()), beta_id, "Alpha", 3, 10, "Standard", "1_1_1",
+                        "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "1_1_town", 0, 0, None, None, None))
+        view = data.run(single, self.root, {"Action": "List"})
+        self.assertFalse(view["Writable"])
+        alpha = next(a for a in view["Accounts"] if a["Id"] == alpha_id)
+        with self.assertRaises(data.AccountError):
+            data.run(single, self.root, {"Action": "Delete", "AccountId": alpha_id, "ExpectedRevision": alpha["Revision"], "Name": "Alpha"})
+        with connect(single) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM account_characters WHERE name='Alpha'").fetchone()[0], 1)
+
+    def test_metadata_queries_are_not_duplicated_across_list_and_clone(self):
+        import collections
+
+        def count_meta(fn, db):
+            counts = collections.Counter()
+            def cb(sql):
+                norm = " ".join(sql.split())
+                if any(k in norm for k in ("sqlite_master", "table_info", "foreign_key_list", "table_list", "table_xinfo")):
+                    counts[norm] += 1
+            db.set_trace_callback(cb)
+            try:
+                res = fn()
+            finally:
+                db.set_trace_callback(None)
+            return res, counts
+
+        # (a) Read-only split relational List with updates_verified + unfamiliar main table.
+        with connect(self.auth) as db:
+            db.executescript(UPDATES_VERIFIED)
+        with connect(self.characters) as db:
+            db.executescript(UPDATES_VERIFIED + "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;")
+        with closing(data.open_saves(self.characters, self.auth, write=False)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
+            def run_ro_list():
+                accounts, writable, schema_info = data._snapshot(db)
+                self.assertFalse(writable)
+                data.can_register_accounts(db, accounts, writable, schema_info)
+            _, counts = count_meta(run_ro_list, db)
+            db.execute("ROLLBACK")
+        dups = {k: v for k, v in counts.items() if v > 1}
+        self.assertEqual(dups, {}, f"duplicate metadata queries on read-only List: {dups}")
+
+        # (b) Multi-item clone reuses schema_info + col_cache (table_info called 0 extra times in change_relational).
+        with connect(self.characters) as db:
+            db.execute("DROP TABLE future_unknown")
+            save_id = db.execute("SELECT id FROM character_saves WHERE name='Hero' AND deleted_utc IS NULL").fetchone()[0]
+            for ord_idx in range(1, 6):
+                item_id = db.execute("INSERT INTO items(character,stash,inventory,role,parent,ord,type) VALUES(?,NULL,1,'placed',NULL,?,100)",
+                                     (save_id, ord_idx)).lastrowid
+                db.execute("INSERT INTO item_mods VALUES(?,0,'ModX',0,'[1]')", (item_id,))
+        with closing(data.open_saves(self.characters, self.auth, write=True)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                accounts, writable, schema_info = data._snapshot(db)
+                self.assertTrue(writable)
+                req = {"Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": accounts[0]["revision"],
+                       "Name": "ClonedMulti", "Password": "new-password", "IncludeCharacters": True, "IncludeStash": True,
+                       "CharacterNames": {self.char: "ClonedHero"}}
+                _, change_counts = count_meta(lambda: data.change(db, accounts, req, self.root, schema_info), db)
+                self.assertEqual(change_counts, {}, f"unexpected metadata queries during change/clone: {change_counts}")
+            finally:
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
 
     def test_relational_meta_null_or_blob_keys_do_not_crash(self):
         # Recreate meta non-STRICT so NULL/BLOB keys can exist in a real SQLite table.

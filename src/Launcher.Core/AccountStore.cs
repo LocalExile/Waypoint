@@ -137,18 +137,18 @@ public static class AccountStore
         return set;
     }
 
-    sealed record ColumnInfo(int Cid, string Name, string Type, int NotNull, object? DefaultValue, int Pk);
-    sealed record ForeignKeyInfo(int Id, int Seq, string Table, string From, string? To);
-    sealed record ChildTableSpec(string Table, string FkCol, string? SurrogatePk);
-    sealed record AccountLeagueSpec(string Table, string? SurrogatePk);
-    sealed record RelationalLayout(
+    internal sealed record ColumnInfo(int Cid, string Name, string Type, int NotNull, object? DefaultValue, int Pk);
+    internal sealed record ForeignKeyInfo(int Id, int Seq, string Table, string From, string? To);
+    internal sealed record ChildTableSpec(string Table, string FkCol, string? SurrogatePk);
+    internal sealed record AccountLeagueSpec(string Table, string? SurrogatePk);
+    internal sealed record RelationalLayout(
         List<ChildTableSpec> CharChildren,
         List<ChildTableSpec> StashChildren,
         List<ChildTableSpec> ItemChildren,
         List<AccountLeagueSpec> AccountLeague,
         HashSet<string> Unknown);
 
-    sealed class LoadedCharacter
+    internal sealed class LoadedCharacter
     {
         public required string Id { get; init; }
         public required string AccountId { get; init; }
@@ -164,7 +164,7 @@ public static class AccountStore
         public long ItemCount { get; set; }
     }
 
-    sealed class LoadedAccount
+    internal sealed class LoadedAccount
     {
         public required string Id { get; init; }
         public required string Name { get; init; }
@@ -205,16 +205,16 @@ public static class AccountStore
         Execute(db, write ? "BEGIN IMMEDIATE" : "BEGIN");
         try
         {
-            var (accounts, writable) = Snapshot(db);
+            var (accounts, writable, schemaInfo) = Snapshot(db);
             if (write)
             {
                 Require(writable, "Account changes are disabled for this unfamiliar storage layout or pending account import.");
                 Require(string.Equals(Scalar(db, "PRAGMA quick_check")?.ToString(), "ok", StringComparison.Ordinal), "The database integrity check failed.");
-                ApplyChange(db, accounts, request, root);
+                ApplyChange(db, accounts, request, root, schemaInfo);
                 Require(string.Equals(Scalar(db, "PRAGMA quick_check")?.ToString(), "ok", StringComparison.Ordinal), "The changed database failed its integrity check.");
-                (accounts, writable) = Snapshot(db);
+                (accounts, writable, schemaInfo) = Snapshot(db);
             }
-            bool canRegister = CanRegisterAccounts(db, accounts, writable);
+            bool canRegister = CanRegisterAccounts(db, accounts, writable, schemaInfo);
             var result = BuildCatalog(accounts, writable, root, canRegister);
             Execute(db, "COMMIT");
             return result;
@@ -304,7 +304,7 @@ public static class AccountStore
 
     static string Ident(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
 
-    static SqliteConnection OpenSaves(string path, string? authPath, bool write)
+    internal static SqliteConnection OpenSaves(string path, string? authPath, bool write)
     {
         var db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
@@ -344,36 +344,45 @@ public static class AccountStore
     sealed record SchemaCatalog(
         HashSet<string> Tables,
         HashSet<string> Relations,
-        Dictionary<string, string?> TableSql,
+        HashSet<string> WithoutRowId,
         bool HasTriggersOrViews);
 
     static SchemaCatalog ReadSchemaCatalog(SqliteConnection db, string schema)
     {
         var tables = new HashSet<string>(StringComparer.Ordinal);
         var relations = new HashSet<string>(StringComparer.Ordinal);
-        var tableSql = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var withoutRowId = new HashSet<string>(StringComparer.Ordinal);
         bool hasTriggersOrViews = false;
-        using var cmd = db.CreateCommand();
-        cmd.CommandText = $"SELECT type, name, sql FROM {Ident(schema)}.sqlite_master WHERE type IN ('table','view','trigger')";
-        using var r = cmd.ExecuteReader();
-        while (r.Read())
+        using (var cmd = db.CreateCommand())
         {
-            string objType = r.GetString(0);
-            string name = r.GetString(1);
-            if (objType is "trigger" or "view") hasTriggersOrViews = true;
-            if (name.StartsWith("sqlite_", StringComparison.Ordinal)) continue;
-            if (objType == "table")
+            cmd.CommandText = $"SELECT type, name FROM {Ident(schema)}.sqlite_master WHERE type IN ('table','view','trigger')";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
             {
-                tables.Add(name);
-                relations.Add(name);
-                tableSql[name] = r.IsDBNull(2) ? null : r.GetString(2);
-            }
-            else if (objType == "view")
-            {
-                relations.Add(name);
+                string objType = r.GetString(0);
+                string name = r.GetString(1);
+                if (objType is "trigger" or "view") hasTriggersOrViews = true;
+                if (name.StartsWith("sqlite_", StringComparison.Ordinal)) continue;
+                if (objType == "table")
+                {
+                    tables.Add(name);
+                    relations.Add(name);
+                }
+                else if (objType == "view")
+                {
+                    relations.Add(name);
+                }
             }
         }
-        return new(tables, relations, tableSql, hasTriggersOrViews);
+        using (var cmd = db.CreateCommand())
+        {
+            cmd.CommandText = $"PRAGMA {Ident(schema)}.table_list";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                if (string.Equals(r.GetString(0), schema, StringComparison.Ordinal) && r.GetInt32(4) == 1)
+                    withoutRowId.Add(r.GetString(1));
+        }
+        return new(tables, relations, withoutRowId, hasTriggersOrViews);
     }
 
     static List<ColumnInfo> TableColumns(
@@ -432,16 +441,6 @@ public static class AccountStore
         return set;
     }
 
-    static HashSet<string> RelationNames(SqliteConnection db, string schema)
-    {
-        var set = new HashSet<string>(StringComparer.Ordinal);
-        using var cmd = db.CreateCommand();
-        cmd.CommandText = $"SELECT name FROM {Ident(schema)}.sqlite_master WHERE type IN ('table','view') AND substr(name,1,7) != 'sqlite_'";
-        using var r = cmd.ExecuteReader();
-        while (r.Read()) set.Add(r.GetString(0));
-        return set;
-    }
-
     static string ResolveCoreTableSchema(
         string[] schemas,
         Dictionary<string, HashSet<string>> tables,
@@ -456,9 +455,6 @@ public static class AccountStore
             "The account storage layout is not supported.");
         return matches[0].Schema;
     }
-
-    static bool HasTriggersOrViews(SqliteConnection db, string schema) =>
-        Scalar(db, $"SELECT 1 FROM {Ident(schema)}.sqlite_master WHERE type IN ('trigger','view') LIMIT 1") is not null;
 
     static bool IsRelational(
         SqliteConnection db,
@@ -499,24 +495,24 @@ public static class AccountStore
         return true;
     }
 
-    static bool IsWithoutRowId(SqliteConnection db, string table, Dictionary<string, string?>? tableSql = null)
-    {
-        if (tableSql is not null && tableSql.TryGetValue(table, out string? cachedSql))
-            return cachedSql is not null && cachedSql.Contains("WITHOUT ROWID", StringComparison.OrdinalIgnoreCase);
-        using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT sql FROM main.sqlite_master WHERE type='table' AND name=$t";
-        cmd.Parameters.AddWithValue("$t", table);
-        return cmd.ExecuteScalar() is string sql && sql.Contains("WITHOUT ROWID", StringComparison.OrdinalIgnoreCase);
-    }
-
     static RelationalLayout DiscoverRelationalTables(
         SqliteConnection db,
         HashSet<string> mainTables,
         bool isSplit,
         Dictionary<(string Schema, string Table), List<ColumnInfo>>? colCache = null,
         Dictionary<(string Schema, string Table), List<ForeignKeyInfo>>? fkCache = null,
-        Dictionary<string, string?>? tableSql = null)
+        HashSet<string>? withoutRowId = null)
     {
+        if (withoutRowId is null)
+        {
+            withoutRowId = new HashSet<string>(StringComparer.Ordinal);
+            using var wrCmd = db.CreateCommand();
+            wrCmd.CommandText = "PRAGMA \"main\".table_list";
+            using var wr = wrCmd.ExecuteReader();
+            while (wr.Read())
+                if (string.Equals(wr.GetString(0), "main", StringComparison.Ordinal) && wr.GetInt32(4) == 1)
+                    withoutRowId.Add(wr.GetString(1));
+        }
         var fksByTable = new Dictionary<string, List<ForeignKeyInfo>>(StringComparer.Ordinal);
         foreach (string t in mainTables)
             fksByTable[t] = ForeignKeys(db, "main", t, fkCache);
@@ -567,7 +563,7 @@ public static class AccountStore
             string? surrogatePk;
             if (pkCols.Any(c => c.Name == "account"))
                 surrogatePk = null;
-            else if (pkCols.Count == 1 && pkCols[0].Type.Equals("INTEGER", StringComparison.OrdinalIgnoreCase) && !IsWithoutRowId(db, t, tableSql))
+            else if (pkCols.Count == 1 && pkCols[0].Type.Equals("INTEGER", StringComparison.OrdinalIgnoreCase) && !withoutRowId.Contains(t))
                 surrogatePk = pkCols[0].Name;
             else
             {
@@ -596,7 +592,7 @@ public static class AccountStore
             string? surrogatePk;
             if (pkCols.Any(c => c.Name == fk.From))
                 surrogatePk = null;
-            else if (pkCols.Count == 1 && pkCols[0].Type.Equals("INTEGER", StringComparison.OrdinalIgnoreCase) && !IsWithoutRowId(db, t, tableSql))
+            else if (pkCols.Count == 1 && pkCols[0].Type.Equals("INTEGER", StringComparison.OrdinalIgnoreCase) && !withoutRowId.Contains(t))
                 surrogatePk = pkCols[0].Name;
             else { unknown.Add(t); continue; }
 
@@ -611,9 +607,6 @@ public static class AccountStore
     }
 
     /// <summary>The table has exactly these columns, in this order, with the types and key the servers give them.</summary>
-    static bool KnownShape(SqliteConnection db, string schema, string table, string[] columns) =>
-        KnownShape(TableColumns(db, schema, table), table, columns);
-
     static bool KnownShape(List<ColumnInfo> info, string table, string[] columns) =>
         info.Select(c => c.Name).SequenceEqual(columns, StringComparer.Ordinal)
             && info.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
@@ -648,7 +641,7 @@ public static class AccountStore
         HashSet<string> mainRelations;
         if (tables is not null && relations is not null && hasTriggersOrViews is not null)
         {
-            authTables = tables[auth_schema_key(authSchema)];
+            authTables = tables[authSchema];
             authRelations = relations[authSchema];
             authHasTv = hasTriggersOrViews[authSchema];
             mainRelations = isSplit ? relations["main"] : [];
@@ -678,22 +671,32 @@ public static class AccountStore
         }
         compatible &= !authHasTv;
         return compatible;
-
-        static string auth_schema_key(string s) => s;
     }
 
-    static bool CanRegisterAccounts(SqliteConnection db, List<LoadedAccount> accounts, bool writable)
+    static bool CanRegisterAccounts(SqliteConnection db, List<LoadedAccount> accounts, bool writable, SchemaInfo? schemaInfo = null)
     {
         if (writable) return true;
-        if (!InspectAuthSchema(db)) return false;
+        HashSet<string> mainTables;
+        Dictionary<(string Schema, string Table), List<ColumnInfo>>? colCache;
+        if (schemaInfo is not null)
+        {
+            if (!schemaInfo.AuthCompatible) return false;
+            mainTables = schemaInfo.Tables["main"];
+            colCache = schemaInfo.ColCache;
+        }
+        else
+        {
+            if (!InspectAuthSchema(db)) return false;
+            mainTables = TableNames(db, "main");
+            colCache = null;
+        }
         if (accounts.Count == 0) return true;
-        var mainTables = TableNames(db, "main");
         return mainTables.Contains("meta")
-            && HasColumn(db, "main", "meta", "key")
+            && HasColumn(db, "main", "meta", "key", colCache)
             && Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported'") is not null;
     }
 
-    sealed record SchemaInfo(
+    internal sealed record SchemaInfo(
         bool IsSplit,
         string[] Schemas,
         Dictionary<string, HashSet<string>> Tables,
@@ -703,7 +706,8 @@ public static class AccountStore
         Dictionary<(string Schema, string Table), List<ForeignKeyInfo>> FkCache,
         Dictionary<string, string> CoreSchemas,
         bool IsRelational,
-        RelationalLayout? RelLayout);
+        RelationalLayout? RelLayout,
+        bool AuthCompatible);
 
     static (bool Compatible, SchemaInfo Info) InspectSchema(SqliteConnection db, bool checkImport = true)
     {
@@ -711,14 +715,14 @@ public static class AccountStore
         string[] schemas = isSplit ? ["main", "auth"] : ["main"];
         var tables = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var relations = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        var tableSql = new Dictionary<string, Dictionary<string, string?>>(StringComparer.Ordinal);
+        var withoutRowId = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var hasTv = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (string schema in schemas)
         {
             var cat = ReadSchemaCatalog(db, schema);
             tables[schema] = cat.Tables;
             relations[schema] = cat.Relations;
-            tableSql[schema] = cat.TableSql;
+            withoutRowId[schema] = cat.WithoutRowId;
             hasTv[schema] = cat.HasTriggersOrViews;
         }
         var colCache = new Dictionary<(string Schema, string Table), List<ColumnInfo>>();
@@ -729,12 +733,18 @@ public static class AccountStore
         {
             Require(allTables.IsSupersetOf(["accounts", "account_characters", "character_saves"]),
                 "This database has no supported account tables. Use Create account to initialize LocalExile's account store.");
-            bool compatible = InspectAuthSchema(db, isSplit, tables, relations, hasTv, colCache, fkCache);
+            bool authCompatible = InspectAuthSchema(db, isSplit, tables, relations, hasTv, colCache, fkCache);
+            bool compatible = authCompatible;
             var relCoreSchemas = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (string coreTable in new[] { "accounts", "account_characters", "character_saves" })
                 relCoreSchemas[coreTable] = ResolveCoreTableSchema(schemas, tables, relations, coreTable);
-            var relLayout = DiscoverRelationalTables(db, tables["main"], isSplit, colCache, fkCache, tableSql["main"]);
+            var relLayout = DiscoverRelationalTables(db, tables["main"], isSplit, colCache, fkCache, withoutRowId["main"]);
             compatible &= relLayout.Unknown.Count == 0;
+            // Reject any unexpected FK targeting accounts (stock schema has none).
+            foreach (string schema in schemas)
+                foreach (string t in tables[schema])
+                    if (ForeignKeys(db, schema, t, fkCache).Any(fk => Fold(fk.Table) == "accounts"))
+                        compatible = false;
             // In a single database InspectAuthSchema has checked it.
             if (isSplit) compatible &= KnownUpdatesVerified(db, "main", tables["main"], colCache, fkCache);
             foreach (var (table, (requiredCols, pkMap)) in RelationalRequired)
@@ -770,7 +780,7 @@ public static class AccountStore
                     tables["main"].Contains(t) && Scalar(db, $"SELECT 1 FROM main.{Ident(t)} LIMIT 1") is not null);
                 compatible &= metaKeys.Contains("accounts_imported") && (metaKeys.Contains("relational_saves") || !hasLegacyRows);
             }
-            return (compatible, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, relCoreSchemas, IsRelational: true, relLayout));
+            return (compatible, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, relCoreSchemas, IsRelational: true, relLayout, authCompatible));
         }
 
         var expectedLayout = isSplit
@@ -829,14 +839,29 @@ public static class AccountStore
             }
             ok &= !hasTv[schemaName];
         }
+        // Reject any unexpected FK targeting accounts across all tables (stock schema has none).
+        foreach (string schema in schemas)
+            foreach (string t in tables[schema])
+                if (ForeignKeys(db, schema, t, fkCache).Any(fk => Fold(fk.Table) == "accounts"))
+                    ok = false;
+        string authSchemaName = isSplit ? "auth" : "main";
+        bool authOk = ok || (
+            tables[authSchemaName].Contains("accounts")
+            && KnownShape(TableColumns(db, authSchemaName, "accounts", colCache), "accounts", Schema["accounts"])
+            && ForeignKeys(db, authSchemaName, "accounts", fkCache).Count == 0
+            && KnownUpdatesVerified(db, authSchemaName, tables[authSchemaName], colCache, fkCache)
+            && (!isSplit || (
+                tables["auth"].Where(t => t != "updates_verified").ToHashSet(StringComparer.Ordinal).SetEquals(["accounts", "updates"])
+                && KnownShape(TableColumns(db, "auth", "updates", colCache), "updates", UpdatesCols)))
+            && !hasTv[authSchemaName]);
         bool imported = tables["main"].Contains("meta")
             && HasColumn(db, "main", "meta", "key", colCache)
             && Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported'") is not null;
         if (checkImport) ok &= imported;
-        return (ok, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, coreSchemas, IsRelational: false, null));
+        return (ok, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, coreSchemas, IsRelational: false, null, authOk));
     }
 
-    static (List<LoadedAccount> Accounts, bool Writable) Snapshot(SqliteConnection db)
+    internal static (List<LoadedAccount> Accounts, bool Writable, SchemaInfo Info) Snapshot(SqliteConnection db)
     {
         var (writable, schemaInfo) = InspectSchema(db);
         string accountsSchema = schemaInfo.CoreSchemas["accounts"];
@@ -870,7 +895,10 @@ public static class AccountStore
             writable &= a.Data.All(kv => AccountFields.Contains(kv.Key));
         }
         if (schemaInfo.IsRelational)
-            return SnapshotRelational(db, accounts, owners, byName, writable, schemaInfo);
+        {
+            var (relAccounts, relWritable) = SnapshotRelational(db, accounts, owners, byName, writable, schemaInfo);
+            return (relAccounts, relWritable, schemaInfo);
+        }
 
         string accountCharsSchema = schemaInfo.CoreSchemas["account_characters"];
         string charsSchema = schemaInfo.CoreSchemas["characters"];
@@ -968,7 +996,7 @@ public static class AccountStore
             };
             a.Revision = HashJson(rev);
         }
-        return (accounts, writable);
+        return (accounts, writable, schemaInfo);
     }
 
     static (List<LoadedAccount> Accounts, bool Writable) SnapshotRelational(
@@ -1026,6 +1054,11 @@ public static class AccountStore
                 Require(rawAreaId is string, "An account or save record is not text.");
                 areaIdVal = (string)rawAreaId!;
             }
+            foreach (string col in new[] { "last_town", "hardcore_death_league", "hardcore_death_utc" })
+            {
+                if (row.TryGetValue(col, out object? val) && val is not null)
+                    Require(val is string, "An account or save record is not text.");
+            }
             string id = RequireIdentity(idVal);
             string accountId = accountIdVal!;
             Require(owners.TryGetValue(accountId, out var owner), "A character points to an account that is missing.");
@@ -1047,7 +1080,8 @@ public static class AccountStore
                 ["PortraitFrame"] = ToJsonNode(row.GetValueOrDefault("portrait_frame") ?? 0L),
             };
 
-            var saveRows = ReadRows(db, "SELECT * FROM \"main\".\"character_saves\" WHERE name=$n COLLATE NOCASE AND deleted_utc IS NULL", ("$n", charName));
+            var saveRows = ReadRows(db, "SELECT * FROM \"main\".\"character_saves\" WHERE name=$n COLLATE NOCASE AND deleted_utc IS NULL LIMIT 2", ("$n", charName));
+            Require(saveRows.Count <= 1, "Multiple active character saves match the same character name.");
             var saveRow = saveRows.Count > 0 ? saveRows[0] : null;
             long? saveId = null;
             if (saveRow is not null)
@@ -1323,7 +1357,7 @@ public static class AccountStore
 
     static string Encode(JsonObject obj) => obj.ToJsonString(CompactAsciiJson);
 
-    static void ApplyChange(SqliteConnection db, List<LoadedAccount> accounts, AccountDataRequest request, string root)
+    static void ApplyChange(SqliteConnection db, List<LoadedAccount> accounts, AccountDataRequest request, string root, SchemaInfo? schemaInfo = null)
     {
         string action = request.Action ?? "";
         Require(action is "Rename" or "Password" or "Duplicate" or "Delete", "Unknown account action.");
@@ -1350,7 +1384,9 @@ public static class AccountStore
             hashes = ComputeCredentials(request.Password);
         }
 
-        string authSchema = IsSplit(db) ? "auth" : "main";
+        bool isSplitDb = schemaInfo?.IsSplit ?? IsSplit(db);
+        bool isRelDb = schemaInfo?.IsRelational ?? IsRelational(db);
+        string authSchema = isSplitDb ? "auth" : "main";
         if (action == "Password")
         {
             var updated = (JsonObject)account.Data.DeepClone();
@@ -1361,9 +1397,9 @@ public static class AccountStore
             return;
         }
 
-        if (IsRelational(db))
+        if (isRelDb)
         {
-            ChangeRelational(db, account, action, request, oldName, now, newName, hashes);
+            ChangeRelational(db, account, action, request, oldName, now, newName, hashes, schemaInfo);
             return;
         }
 
@@ -1390,7 +1426,10 @@ public static class AccountStore
                 Require(archivedAfter == archivedBefore + archivedExpected, "Could not archive character progress before deletion.");
             }
             Execute(db, "DELETE FROM \"main\".\"account_characters\" WHERE account_id=$id", ("$id", account.Id));
-            if (Scalar(db, "SELECT 1 FROM main.sqlite_master WHERE type='table' AND name='account_friends'") is not null)
+            bool hasFriends = schemaInfo is not null
+                ? schemaInfo.Tables["main"].Contains("account_friends")
+                : Scalar(db, "SELECT 1 FROM main.sqlite_master WHERE type='table' AND name='account_friends'") is not null;
+            if (hasFriends)
                 Execute(db, "DELETE FROM \"main\".\"account_friends\" WHERE owner=$id OR friend=$id", ("$id", account.Id));
             var stashKeys = account.Stashes.Concat(account.Tabs).Select(r => r["account"]?.ToString() ?? "").ToHashSet(StringComparer.Ordinal);
             foreach (string key in stashKeys)
@@ -1488,7 +1527,7 @@ public static class AccountStore
         }
     }
 
-    static void ChangeRelational(
+    internal static void ChangeRelational(
         SqliteConnection db,
         LoadedAccount account,
         string action,
@@ -1496,10 +1535,13 @@ public static class AccountStore
         string oldName,
         string now,
         string? newName,
-        (string Salt, string Hash, string ClientDigest)? hashes)
+        (string Salt, string Hash, string ClientDigest)? hashes,
+        SchemaInfo? schemaInfo = null)
     {
-        var tables = TableNames(db, "main");
-        var layout = DiscoverRelationalTables(db, tables, IsSplit(db));
+        bool isSplit = schemaInfo?.IsSplit ?? IsSplit(db);
+        var tables = schemaInfo?.Tables["main"] ?? TableNames(db, "main");
+        var colCache = schemaInfo?.ColCache ?? new Dictionary<(string Schema, string Table), List<ColumnInfo>>();
+        var layout = schemaInfo?.RelLayout ?? DiscoverRelationalTables(db, tables, isSplit, colCache);
 
         if (action == "Delete")
         {
@@ -1526,7 +1568,7 @@ public static class AccountStore
             }
             foreach (var spec in layout.AccountLeague)
                 Execute(db, $"DELETE FROM {Ident(spec.Table)} WHERE account=$o COLLATE NOCASE", ("$o", oldName));
-            string authSchema = IsSplit(db) ? "auth" : "main";
+            string authSchema = isSplit ? "auth" : "main";
             int deleted = ExecuteCount(db, $"DELETE FROM {Ident(authSchema)}.\"accounts\" WHERE id=$id", ("$id", account.Id));
             Require(deleted == 1, "The selected account no longer exists. Refresh the account list.");
             return;
@@ -1582,8 +1624,8 @@ public static class AccountStore
 
             if (includeCharacters)
             {
-                var acCols = TableColumns(db, "main", "account_characters").Select(c => c.Name).ToList();
-                var csCols = TableColumns(db, "main", "character_saves").Select(c => c.Name).Where(c => c != "id").ToList();
+                var acCols = TableColumns(db, "main", "account_characters", colCache).Select(c => c.Name).ToList();
+                var csCols = TableColumns(db, "main", "character_saves", colCache).Select(c => c.Name).Where(c => c != "id").ToList();
                 foreach (var ch in account.Characters)
                 {
                     string charId = Guid.NewGuid().ToString("D");
@@ -1598,15 +1640,15 @@ public static class AccountStore
                             : ch.SaveRow[c]).ToList();
                         long newSaveId = InsertRow(db, "character_saves", csCols, csVals);
                         foreach (var child in layout.CharChildren)
-                            CloneChildRows(db, child, oldSaveId, newSaveId);
-                        CloneItems(db, tables, "character", oldSaveId, newSaveId, layout.ItemChildren);
+                            CloneChildRows(db, child, oldSaveId, newSaveId, colCache);
+                        CloneItems(db, tables, "character", oldSaveId, newSaveId, layout.ItemChildren, colCache);
                     }
                 }
             }
 
             if (includeStash)
             {
-                var ssCols = TableColumns(db, "main", "stash_saves").Select(c => c.Name).Where(c => c != "id").ToList();
+                var ssCols = TableColumns(db, "main", "stash_saves", colCache).Select(c => c.Name).Where(c => c != "id").ToList();
                 foreach (var stash in account.Stashes)
                 {
                     string oldKey = stash["account"]?.ToString() ?? "";
@@ -1615,12 +1657,12 @@ public static class AccountStore
                     var ssVals = ssCols.Select(c => c == "account" ? (object?)dest : stash[c]).ToList();
                     long newStashId = InsertRow(db, "stash_saves", ssCols, ssVals);
                     foreach (var child in layout.StashChildren)
-                        CloneChildRows(db, child, oldStashId, newStashId);
-                    CloneItems(db, tables, "stash", oldStashId, newStashId, layout.ItemChildren);
+                        CloneChildRows(db, child, oldStashId, newStashId, colCache);
+                    CloneItems(db, tables, "stash", oldStashId, newStashId, layout.ItemChildren, colCache);
                 }
                 foreach (var spec in layout.AccountLeague)
                 {
-                    var vCols = TableColumns(db, "main", spec.Table).Select(c => c.Name).Where(c => c != spec.SurrogatePk).ToList();
+                    var vCols = TableColumns(db, "main", spec.Table, colCache).Select(c => c.Name).Where(c => c != spec.SurrogatePk).ToList();
                     foreach (var vRow in ReadRows(db, $"SELECT * FROM {Ident(spec.Table)} WHERE account=$o COLLATE NOCASE", ("$o", oldName)))
                     {
                         var vVals = vCols.Select(c => c == "account" ? (object?)newName! : vRow[c]).ToList();
@@ -1645,9 +1687,14 @@ public static class AccountStore
         }
     }
 
-    static void CloneChildRows(SqliteConnection db, ChildTableSpec spec, long oldId, long newId)
+    static void CloneChildRows(
+        SqliteConnection db,
+        ChildTableSpec spec,
+        long oldId,
+        long newId,
+        Dictionary<(string Schema, string Table), List<ColumnInfo>>? colCache = null)
     {
-        var cols = TableColumns(db, "main", spec.Table).Select(c => c.Name).Where(c => c != spec.SurrogatePk).ToList();
+        var cols = TableColumns(db, "main", spec.Table, colCache).Select(c => c.Name).Where(c => c != spec.SurrogatePk).ToList();
         foreach (var crow in ReadRows(db, $"SELECT * FROM {Ident(spec.Table)} WHERE {Ident(spec.FkCol)}=$id", ("$id", oldId)))
         {
             var vals = cols.Select(c => c == spec.FkCol ? (object?)newId : crow[c]).ToList();
@@ -1655,10 +1702,17 @@ public static class AccountStore
         }
     }
 
-    static void CloneItems(SqliteConnection db, HashSet<string> tables, string ownerCol, long oldOwnerId, long newOwnerId, List<ChildTableSpec> itemChildren)
+    static void CloneItems(
+        SqliteConnection db,
+        HashSet<string> tables,
+        string ownerCol,
+        long oldOwnerId,
+        long newOwnerId,
+        List<ChildTableSpec> itemChildren,
+        Dictionary<(string Schema, string Table), List<ColumnInfo>>? colCache = null)
     {
         if (!tables.Contains("items")) return;
-        var itemCols = TableColumns(db, "main", "items").Select(c => c.Name).Where(c => c != "id").ToList();
+        var itemCols = TableColumns(db, "main", "items", colCache).Select(c => c.Name).Where(c => c != "id").ToList();
         var remaining = ReadRows(db, $"SELECT * FROM items WHERE {Ident(ownerCol)}=$id ORDER BY CASE WHEN parent IS NULL THEN 0 ELSE 1 END, id", ("$id", oldOwnerId));
         if (remaining.Count == 0) return;
 
@@ -1688,7 +1742,7 @@ public static class AccountStore
         }
         foreach (var child in itemChildren)
             foreach (var (oldItemId, newItemId) in idMap)
-                CloneChildRows(db, child, oldItemId, newItemId);
+                CloneChildRows(db, child, oldItemId, newItemId, colCache);
     }
 
     static long InsertRow(SqliteConnection db, string table, List<string> cols, List<object?> values)
