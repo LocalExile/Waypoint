@@ -236,17 +236,7 @@ public static class AccountStore
     }
 
     // Match SQLite's built-in NOCASE, which folds ASCII rather than Unicode.
-    static string Fold(string value)
-    {
-        return string.Create(value.Length, value, static (span, src) =>
-        {
-            for (int i = 0; i < src.Length; i++)
-            {
-                char c = src[i];
-                span[i] = c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
-            }
-        });
-    }
+    static string Fold(string value) => AccountTools.Fold(value);
 
     internal static string AssertPhysical(string path)
     {
@@ -310,34 +300,9 @@ public static class AccountStore
         return ("", key);
     }
 
-    static bool IsReservedServerStashKey(string key)
-    {
-        string trimmed = key.TrimEnd(' ');
-        string fk = Fold(trimmed);
-        if (fk == "__guilds__" || (fk.StartsWith("__guilds__ (", StringComparison.Ordinal) && trimmed.EndsWith(')')))
-            return true;
-        if (fk.StartsWith("guild-hideout:", StringComparison.Ordinal) || fk.StartsWith("league:", StringComparison.Ordinal))
-            return true;
-        if (fk.StartsWith("guild:g:", StringComparison.Ordinal))
-        {
-            string rest = trimmed["guild:g:".Length..];
-            if (AccountTools.IsCanonicalGuildId(rest))
-                return true;
-            if (rest.EndsWith(')'))
-            {
-                int sp = rest.IndexOf(" (", StringComparison.Ordinal);
-                if (sp > 0 && AccountTools.IsCanonicalGuildId(rest[..sp]))
-                    return true;
-            }
-        }
-        return false;
-    }
+    static bool IsReservedServerStashKey(string key) => AccountTools.IsReservedServerStashKey(key);
 
-    static bool IsReservedAccountName(string name) =>
-        IsReservedServerStashKey(name)
-        || IsReservedServerStashKey("guild:" + name)
-        || IsReservedServerStashKey(name + " (x)")
-        || IsReservedServerStashKey("guild:" + name + " (x)");
+    static bool IsReservedAccountName(string name) => AccountTools.IsReservedName(name);
 
     static string StashTargetResolved(string key, string oldName, string newName, bool isLiteral)
     {

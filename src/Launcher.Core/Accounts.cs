@@ -24,16 +24,28 @@ public sealed record AccountDataRequest(string Action, string AccountId, string 
 public static class AccountTools
 {
     public static bool ValidName(string name, int maximum = 32) => Regex.IsMatch(name, @"\A[A-Za-z0-9_-]{3," + maximum + @"}\z");
-    public static bool IsReservedName(string name)
+    // Match SQLite's built-in NOCASE, which folds ASCII rather than Unicode.
+    internal static string Fold(string value)
     {
-        string trimmed = name.TrimEnd(' ');
-        if (string.Equals(trimmed, "__guilds__", StringComparison.OrdinalIgnoreCase)
-            || (trimmed.StartsWith("__guilds__ (", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(')')))
+        return string.Create(value.Length, value, static (span, src) =>
+        {
+            for (int i = 0; i < src.Length; i++)
+            {
+                char c = src[i];
+                span[i] = c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+            }
+        });
+    }
+
+    internal static bool IsReservedServerStashKey(string key)
+    {
+        string trimmed = key.TrimEnd(' ');
+        string fk = Fold(trimmed);
+        if (fk == "__guilds__" || (fk.StartsWith("__guilds__ (", StringComparison.Ordinal) && trimmed.EndsWith(')')))
             return true;
-        if (trimmed.StartsWith("guild-hideout:", StringComparison.OrdinalIgnoreCase)
-            || trimmed.StartsWith("league:", StringComparison.OrdinalIgnoreCase))
+        if (fk.StartsWith("guild-hideout:", StringComparison.Ordinal) || fk.StartsWith("league:", StringComparison.Ordinal))
             return true;
-        if (trimmed.StartsWith("guild:g:", StringComparison.OrdinalIgnoreCase))
+        if (fk.StartsWith("guild:g:", StringComparison.Ordinal))
         {
             string rest = trimmed["guild:g:".Length..];
             if (IsCanonicalGuildId(rest))
@@ -47,6 +59,12 @@ public static class AccountTools
         }
         return false;
     }
+
+    public static bool IsReservedName(string name) =>
+        IsReservedServerStashKey(name)
+        || IsReservedServerStashKey("guild:" + name)
+        || IsReservedServerStashKey(name + " (x)")
+        || IsReservedServerStashKey("guild:" + name + " (x)");
 
     internal static bool IsCanonicalGuildId(string text)
     {

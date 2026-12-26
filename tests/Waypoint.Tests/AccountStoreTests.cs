@@ -4087,16 +4087,40 @@ public class AccountStoreTests : IDisposable
             Id = id, Name = name, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
         });
 
-        // (0) Registration reserved-name guard parity.
-        Assert.True(AccountTools.IsReservedName("__guilds__"));
-        Assert.True(AccountTools.IsReservedName("__GUILDS__"));
-        Assert.True(AccountTools.IsReservedName("guild-hideout:1"));
-        Assert.True(AccountTools.IsReservedName("league:Standard"));
-        Assert.True(AccountTools.IsReservedName("guild:g:42"));
-        Assert.False(AccountTools.IsReservedName("guild:g:007"));
-        Assert.False(AccountTools.IsReservedName("guild:g:solo"));
-        Assert.False(AccountTools.IsReservedName("guild:g:Alpha"));
-        Assert.False(AccountTools.IsReservedName("Alice"));
+        // (0) Registration reserved-name guard parity (including guild: / (x) wrappers and ASCII-only folding).
+        foreach (var (candidate, expected) in new[]
+        {
+            ("__guilds__", true),
+            ("__GUILDS__", true),
+            ("__guilds__ (x)", true),
+            ("__GUILDS__ (Standard) ", true),
+            ("guild-hideout:1", true),
+            ("GUILD-HIDEOUT:1", true),
+            ("league:Standard", true),
+            ("LEAGUE:Hardcore", true),
+            ("guild:g:42", true),
+            ("guild:g:42 ", true),
+            ("guild:g:1 (Standard)", true),
+            ("g:1", true),
+            ("G:1", true),
+            ("g:1 ", true),
+            ("g:1 (Standard)", true),
+            ("g:007", false),
+            ("g:solo", false),
+            ("g:18446744073709551616", false),
+            ("guild:g:007", false),
+            ("guild:g:solo", false),
+            ("guild:g:Alpha", false),
+            ("Alice", false),
+            // Non-ASCII case-folding must NOT match SQLite NOCASE (ASCII-only Fold).
+            ("__guild\u017f__", false),
+            ("__guild\u017f__ (x)", false),
+            ("gu\u0131ld:g:1", false),
+            ("gu\u0130ld-hideout:1", false),
+        })
+        {
+            Assert.Equal(expected, AccountTools.IsReservedName(candidate));
+        }
         Assert.NotNull(LocalExileReleases.AccountProblem("__guilds__", "pw1234", "pw1234"));
 
         // (1) guild-hideout:1, league:Standard, guild:g:42, __guilds__ are reserved.

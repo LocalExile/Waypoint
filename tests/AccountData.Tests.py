@@ -4215,7 +4215,7 @@ class RelationalLayoutTests(unittest.TestCase):
             with connect(c_copy) as db:
                 self.assertEqual([r[0] for r in db.execute("SELECT account FROM stash_saves")], ["RenamedEmpty (Hardcore)"])
 
-        # (3) Canonical guild-ID parser boundary parity.
+        # (3) Canonical guild-ID parser boundary and reserved-name parity (including guild: / (x) wrappers and ASCII-only folding).
         for gid, expected in (
             ("0", True),
             ("18446744073709551615", True),
@@ -4224,6 +4224,35 @@ class RelationalLayoutTests(unittest.TestCase):
             ("42\x00", False),
         ):
             self.assertEqual(data.is_reserved_server_stash_key("guild:g:" + gid), expected, gid)
+        for candidate, expected in (
+            ("__guilds__", True),
+            ("__GUILDS__", True),
+            ("__guilds__ (x)", True),
+            ("__GUILDS__ (Standard) ", True),
+            ("guild-hideout:1", True),
+            ("GUILD-HIDEOUT:1", True),
+            ("league:Standard", True),
+            ("LEAGUE:Hardcore", True),
+            ("guild:g:42", True),
+            ("guild:g:42 ", True),
+            ("guild:g:1 (Standard)", True),
+            ("g:1", True),
+            ("G:1", True),
+            ("g:1 ", True),
+            ("g:1 (Standard)", True),
+            ("g:007", False),
+            ("g:solo", False),
+            ("g:18446744073709551616", False),
+            ("guild:g:007", False),
+            ("guild:g:solo", False),
+            ("guild:g:Alpha", False),
+            ("Alice", False),
+            ("__guild\u017f__", False),
+            ("__guild\u017f__ (x)", False),
+            ("gu\u0131ld:g:1", False),
+            ("gu\u0130ld-hideout:1", False),
+        ):
+            self.assertEqual(data.is_reserved_account_name(candidate), expected, repr(candidate))
 
         # (4) Duplicate non-PK stash_saves.id=1 (2 owned rows AND 1 owned + 1 unowned) -> no crash, exact StashTabs.
         for second_owner in ("trade:Alpha", "Orphan"):
