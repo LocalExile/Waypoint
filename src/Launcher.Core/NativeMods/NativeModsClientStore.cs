@@ -280,17 +280,26 @@ public static class NativeModsClientStore
     }
 
     /// <summary>Syncs enable state into <c>Client/Mods/.client-mod-state.json</c> and rebuilds <c>.merged-cache/</c> when a mod with merged-cache patches toggles.</summary>
-    public static MergedCacheOutcome? OnModEnabledChanged(string root, string modId, bool enabled, string? modFolder = null)
+    public static MergedCacheOutcome? OnModEnabledChanged(string root, string modId, bool enabled, string? modFolder = null) =>
+        OnModsEnabledChanged(root, [(modId, enabled)], modFolder);
+
+    /// <summary>Syncs enable state for multiple mods into <c>Client/Mods/.client-mod-state.json</c> and rebuilds <c>.merged-cache/</c> at most once.</summary>
+    public static MergedCacheOutcome? OnModsEnabledChanged(string root, IReadOnlyList<(string Id, bool Enabled)> changes, string? modFolder = null)
     {
-        if (LeceBridgeInvoker.IsLinkedClient(root)) return null;
+        if (changes.Count == 0 || LeceBridgeInvoker.IsLinkedClient(root)) return null;
 
         var ledger = WaypointModInstaller.ReadLedger(root);
-        var record = ledger.Mods.FirstOrDefault(m => m.Id.Equals(modId, StringComparison.OrdinalIgnoreCase));
-        if (record is null) return null;
-
-        WriteClientModState(root, record.Id, enabled);
-
-        if (!HasMergedCacheContent(record)) return null;
+        bool anyWritten = false;
+        bool needsRebuild = false;
+        foreach (var (modId, enabled) in changes)
+        {
+            var record = ledger.Mods.FirstOrDefault(m => m.Id.Equals(modId, StringComparison.OrdinalIgnoreCase));
+            if (record is null) continue;
+            WriteClientModState(root, record.Id, enabled);
+            anyWritten = true;
+            if (HasMergedCacheContent(record)) needsRebuild = true;
+        }
+        if (!anyWritten || !needsRebuild) return null;
 
         return RebuildMergedCacheForEnabledMods(root, modFolder);
     }

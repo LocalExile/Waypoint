@@ -305,6 +305,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_044006a3fc33" xml:space="preserve">
     <value>The servers or the game are running. They stop before the update: a running Gateway would rebuild halfway through it.</value>
   </data>
+  <data name="Text_0448389888f0" xml:space="preserve">
+    <value>Install &amp; enable</value>
+  </data>
   <data name="Text_045923f3710f" xml:space="preserve">
     <value>Sort areas</value>
   </data>
@@ -412,6 +415,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0618ad02b1e1" xml:space="preserve">
     <value>Plunder sunken treasures and harness the power of the Allflame. Ruthless: extreme item scarcity. A character killed moves to Ruthless Allflame.</value>
+  </data>
+  <data name="Text_061cce76c7fc" xml:space="preserve">
+    <value>{0} disabled mod(s) depend on {1}. Removing it will leave them missing a required dependency.</value>
   </data>
   <data name="Text_0621957af20f" xml:space="preserve">
     <value>Crucible's Ash also on influenced, synthesised and fractured items</value>
@@ -1220,6 +1226,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_111928cd0b2c" xml:space="preserve">
     <value>Missing managed host bundle in Client/{0}/.</value>
   </data>
+  <data name="Text_112c2e1c1af4" xml:space="preserve">
+    <value>Missing or inactive required dependencies: {0}</value>
+  </data>
   <data name="Text_112d64cc9b85" xml:space="preserve">
     <value>Fetching …</value>
   </data>
@@ -1303,6 +1312,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_1220c4aab045" xml:space="preserve">
     <value>Scales what Empowerment does to an enemy. Per point of Empowerment the enemy gains 1% monster toughness, 0.5% damage, 1% item rarity, 0.5% item quantity and 1% experience. These amounts are estimates, not retail values.</value>
+  </data>
+  <data name="Text_1229cfae7d77" xml:space="preserve">
+    <value>{0} requires {1} to be enabled to work. Disabling {1} will also disable {0}.</value>
   </data>
   <data name="Text_122b49fe8f4e" xml:space="preserve">
     <value>Appearance saved.</value>
@@ -1649,6 +1661,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_1709305c9fa9" xml:space="preserve">
     <value>Level</value>
   </data>
+  <data name="Text_171cc6e12866" xml:space="preserve">
+    <value>{0} requires {1} disabled dependencies to be enabled to work. Enable them as well?</value>
+  </data>
   <data name="Text_1723a89c9f51" xml:space="preserve">
     <value>{0:0.0} of {1:0.0} GB</value>
   </data>
@@ -1699,6 +1714,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_17eb3c0168d0" xml:space="preserve">
     <value>disabled</value>
+  </data>
+  <data name="Text_17edf4631d87" xml:space="preserve">
+    <value>{0} update(s) will be skipped due to missing or incompatible dependencies. Continue with the remaining {1} update(s)?</value>
   </data>
   <data name="Text_17f32fa1f4b5" xml:space="preserve">
     <value>Find your LocalExile checkout</value>
@@ -2124,6 +2142,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_1e39a6c63b70" xml:space="preserve">
     <value>Allow Cross-Slot Replacement When Capacity Permits</value>
   </data>
+  <data name="Text_1e5ab9179829" xml:space="preserve">
+    <value>{0} (requires {1}, unavailable)</value>
+  </data>
   <data name="Text_1e690b5815be" xml:space="preserve">
     <value>Unlinked</value>
   </data>
@@ -2304,6 +2325,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_210c94b4b726" xml:space="preserve">
     <value>Game settings:</value>
   </data>
+  <data name="Text_210ddabba40a" xml:space="preserve">
+    <value>Update required</value>
+  </data>
   <data name="Text_2116693c448c" xml:space="preserve">
     <value>This league is ended or does not allow new characters. Module choices are read-only.</value>
   </data>
@@ -2339,6 +2363,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_217526d30143" xml:space="preserve">
     <value>Building / restarting</value>
+  </data>
+  <data name="Text_2197f69ed0be" xml:space="preserve">
+    <value>disabled · will enable</value>
   </data>
   <data name="Text_2199e82af3a9" xml:space="preserve">
     <value>Ritual</value>
@@ -2508,6 +2535,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_2356b1c2b6ca" xml:space="preserve">
     <value>A modifier is as likely as the most common unique that has it drops (NoMoreT0's weights included). Off: every one alike.</value>
   </data>
+  <data name="Text_235ef03ebd36" xml:space="preserve">
+    <value>Depends on skipped update: {0}</value>
+  </data>
   <data name="Text_23692cec52ca" xml:space="preserve">
     <value>Send a chat message whenever an unowned unique drops. / 当未拥有的传奇掉落时在聊天栏发送提醒。</value>
   </data>
@@ -2531,6 +2561,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_238a4a8d158c" xml:space="preserve">
     <value>The attribute switches also count for gems. Private build only: elsewhere the server still turns a gem's skill off when the attribute is short.</value>
+  </data>
+  <data name="Text_23961b7b5182" xml:space="preserve">
+    <value>These updates require additional changes before finishing.</value>
   </data>
   <data name="Text_239be899f024" xml:space="preserve">
     <value>Import patch (.nmimp)</value>
@@ -2983,6 +3016,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_294f085ed9d0" xml:space="preserve">
     <value>This copy stays on the LocalExile made for {0}: the newest one needs a {1} client.</value>
   </data>
+  <data name="Text_295073a8cdab" xml:space="preserve">
+    <value>{0} (missing, requires {1})</value>
+  </data>
   <data name="Text_2951c4e2bb30" xml:space="preserve">
     <value>Stopping: a step that writes the client or the keys finishes first.</value>
   </data>
@@ -3030,6 +3066,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_29e3aac6aeaa" xml:space="preserve">
     <value>When on (or whenever auto-remove hidden loot is on), auto-stash only picks up currency, fragments, scarabs, and divination cards shown by your active loot filter, leaving hidden items for auto-remove to cull.</value>
+  </data>
+  <data name="Text_29e5be1d1d04" xml:space="preserve">
+    <value>Disabled · will enable</value>
   </data>
   <data name="Text_29f2cb4814a9" xml:space="preserve">
     <value>Prepare the client</value>
@@ -3616,6 +3655,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_3253dba2c477" xml:space="preserve">
     <value>Switch and build</value>
   </data>
+  <data name="Text_325497eea6b1" xml:space="preserve">
+    <value>Requires {0} ({1} → {2})</value>
+  </data>
   <data name="Text_3259626af713" xml:space="preserve">
     <value>That does not look like a Steam account name. It is the name you sign in with, not your profile's display name.</value>
   </data>
@@ -3751,6 +3793,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_348e16b56997" xml:space="preserve">
     <value>Waypoint (built from source)</value>
+  </data>
+  <data name="Text_34929f0b50ca" xml:space="preserve">
+    <value>{0} mod(s) depend on {1} ({2} currently enabled). Removing it will leave them dependency blocked unless they are disabled.</value>
   </data>
   <data name="Text_3495e757855a" xml:space="preserve">
     <value>White</value>
@@ -3913,6 +3958,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_369a124cef05" xml:space="preserve">
     <value>Merciless Labyrinth</value>
+  </data>
+  <data name="Text_36a162277139" xml:space="preserve">
+    <value>In catalog</value>
   </data>
   <data name="Text_36cc574e08cb" xml:space="preserve">
     <value>Uber bosses</value>
@@ -4259,6 +4307,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3b9437e4ad70" xml:space="preserve">
     <value>Orb of Implicit Siphoning minimum area level</value>
   </data>
+  <data name="Text_3b9cce326484" xml:space="preserve">
+    <value>No updates could be applied because required dependencies are unavailable or incompatible.</value>
+  </data>
   <data name="Text_3ba823456276" xml:space="preserve">
     <value>Affliction Relics</value>
   </data>
@@ -4337,6 +4388,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3cdb8050a820" xml:space="preserve">
     <value>Possible monsters: {0}</value>
+  </data>
+  <data name="Text_3cdfb519ef47" xml:space="preserve">
+    <value>{0} (unavailable)</value>
   </data>
   <data name="Text_3ce7fd4ef727" xml:space="preserve">
     <value>Rare items above this item level skip the lowest custom implicit tier (Tier 1) whenever higher tiers can roll. 0: allow all tiers.</value>
@@ -4560,6 +4614,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_404314b1f4bd" xml:space="preserve">
     <value>hours</value>
   </data>
+  <data name="Text_4048c251287c" xml:space="preserve">
+    <value>Apply all ({0})</value>
+  </data>
   <data name="Text_4053c080bbec" xml:space="preserve">
     <value>Any two of its thirteen shrines</value>
   </data>
@@ -4571,6 +4628,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_408cd73d260b" xml:space="preserve">
     <value>One per line: a name, a colon, then stats (Stats.dat Ids) with their values, separated by commas. A pair gets one at random; changing a line changes the pairs that already carry that name.</value>
+  </data>
+  <data name="Text_408e255abcd2" xml:space="preserve">
+    <value>Enable anyway</value>
   </data>
   <data name="Text_40bb50da160c" xml:space="preserve">
     <value>Move down</value>
@@ -4604,6 +4664,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_411aa8a7f208" xml:space="preserve">
     <value>LocalExile needs these ports, and Windows itself is using one of them, so Waypoint will not end it. Look at what uses it, free the port, and try again.</value>
+  </data>
+  <data name="Text_412134ae58b2" xml:space="preserve">
+    <value>Disable all ({0})</value>
   </data>
   <data name="Text_4121a29eae79" xml:space="preserve">
     <value>Red / 红色</value>
@@ -4883,6 +4946,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_45bbe2938c80" xml:space="preserve">
     <value>UpsideDownHouse / 倒屋</value>
+  </data>
+  <data name="Text_45cd4035349e" xml:space="preserve">
+    <value>Enable all ({0})</value>
   </data>
   <data name="Text_45cf984577af" xml:space="preserve">
     <value>Chance in % that each gold drop is replaced by the amount below. 0 = off (untouched).</value>
@@ -5820,6 +5886,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_533c239a1a7b" xml:space="preserve">
     <value>When true, a stored Prefix may replace a Suffix (or vice versa) if the target item still stays within its Prefix/Suffix caps.</value>
   </data>
+  <data name="Text_5342e09f2729" xml:space="preserve">
+    <value>Enable</value>
+  </data>
   <data name="Text_5355e8288662" xml:space="preserve">
     <value>Missing DLL</value>
   </data>
@@ -6299,6 +6368,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   <data name="Text_5a56864947f6" xml:space="preserve">
     <value>No leagues</value>
   </data>
+  <data name="Text_5a58604e6245" xml:space="preserve">
+    <value>{0} (missing)</value>
+  </data>
   <data name="Text_5a624ed29811" xml:space="preserve">
     <value>Load / refresh list</value>
   </data>
@@ -6322,6 +6394,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_5a9ca4fbd7bb" xml:space="preserve">
     <value>Mark exciting items</value>
+  </data>
+  <data name="Text_5aa0220f9cd8" xml:space="preserve">
+    <value>Show mod relationships inline on Overview</value>
   </data>
   <data name="Text_5aadedac23ef" xml:space="preserve">
     <value>Choose Game client in the folder list to change it.</value>
@@ -6370,6 +6445,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_5b76f62e1ba0" xml:space="preserve">
     <value>Exclude</value>
+  </data>
+  <data name="Text_5b83c3fc5404" xml:space="preserve">
+    <value>Resolve required ({0})</value>
   </data>
   <data name="Text_5b8c94f7fd17" xml:space="preserve">
     <value>WHAT EACH LINE BECOMES</value>
@@ -6557,6 +6635,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   <data name="Text_5ec6014cb5f6" xml:space="preserve">
     <value>The game is still running</value>
   </data>
+  <data name="Text_5eea90795f75" xml:space="preserve">
+    <value>Install, update, or enable required dependencies first, or choose Install mod + required.</value>
+  </data>
   <data name="Text_5ef5ef0364b6" xml:space="preserve">
     <value>all</value>
   </data>
@@ -6628,6 +6709,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   </data>
   <data name="Text_5fb3160f1860" xml:space="preserve">
     <value>Attention indicators</value>
+  </data>
+  <data name="Text_5fb88e6c7094" xml:space="preserve">
+    <value>Enable and disable conflicts</value>
   </data>
   <data name="Text_5fc165254f4f" xml:space="preserve">
     <value>Moon</value>
@@ -6911,6 +6995,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   <data name="Text_639bb1b21dff" xml:space="preserve">
     <value>stack: rolls independently as a second layer on top of .env weather. countAsWeather: counts as the area's weather slot (either .env weather OR .ao particles, using Weather chance).</value>
   </data>
+  <data name="Text_63a16c03cbca" xml:space="preserve">
+    <value>Missing or incompatible dependency: {0}</value>
+  </data>
   <data name="Text_63a1fa7ec176" xml:space="preserve">
     <value>Oldest rates</value>
   </data>
@@ -7060,8 +7147,14 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_653f9db67e4b" xml:space="preserve">
     <value>Expedition excavations and rewards.</value>
   </data>
+  <data name="Text_654b4183d2b3" xml:space="preserve">
+    <value>Enable compact mod headers, the Commands tab, and expandable version changelogs.</value>
+  </data>
   <data name="Text_654cf2f053de" xml:space="preserve">
     <value>Standalone version</value>
+  </data>
+  <data name="Text_65607aa635d1" xml:space="preserve">
+    <value>Update and disable conflicts</value>
   </data>
   <data name="Text_6561a8925313" xml:space="preserve">
     <value>Branches and pull requests</value>
@@ -7189,6 +7282,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_66edbbb64cee" xml:space="preserve">
     <value>Tainted Orb of Fusing</value>
   </data>
+  <data name="Text_66ef14442ec4" xml:space="preserve">
+    <value>Dependencies for {0}</value>
+  </data>
   <data name="Text_66f77bd49259" xml:space="preserve">
     <value>Unused exit</value>
   </data>
@@ -7239,6 +7335,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_677ef2f865ee" xml:space="preserve">
     <value>Client {0}</value>
+  </data>
+  <data name="Text_678a08b02fd2" xml:space="preserve">
+    <value>These updates require installing, updating, or enabling additional dependencies.</value>
   </data>
   <data name="Text_6793e075df11" xml:space="preserve">
     <value>The Azurite Mine and Delve progression.</value>
@@ -7296,6 +7395,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_681927e34b77" xml:space="preserve">
     <value>Staff</value>
+  </data>
+  <data name="Text_681bf81aba87" xml:space="preserve">
+    <value>Used by</value>
   </data>
   <data name="Text_682fb6eacde7" xml:space="preserve">
     <value>Don't back up</value>
@@ -8188,6 +8290,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_76900f1bfd16" xml:space="preserve">
     <value>Back</value>
   </data>
+  <data name="Text_76955e239626" xml:space="preserve">
+    <value>Required by {0}.</value>
+  </data>
   <data name="Text_76a37b2e6ab8" xml:space="preserve">
     <value>{0} declares client assembly {1}, but no client project was found in Mods/Source/{2}/Client.</value>
   </data>
@@ -8359,6 +8464,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_78f253f7422a" xml:space="preserve">
     <value>login keys (step 4)</value>
   </data>
+  <data name="Text_78f7e568f47c" xml:space="preserve">
+    <value>Uninstall only</value>
+  </data>
   <data name="Text_79051ea72b0c" xml:space="preserve">
     <value>Random min / max</value>
   </data>
@@ -8395,6 +8503,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7982db2ffc3a" xml:space="preserve">
     <value>Clones LocalExile with git into a folder you choose and sets it up, for branches and pull requests</value>
   </data>
+  <data name="Text_7987cf3c10b6" xml:space="preserve">
+    <value>{0} (installed {1}, requires {2})</value>
+  </data>
   <data name="Text_7989d0faa17f" xml:space="preserve">
     <value>GameServer.Gateway commands: the built Gateway's list</value>
   </data>
@@ -8421,6 +8532,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_79cf5f351815" xml:space="preserve">
     <value>When you Cast a Spell</value>
+  </data>
+  <data name="Text_79d2bdcc9f73" xml:space="preserve">
+    <value>Disable {0}?</value>
   </data>
   <data name="Text_79ebcb2fc0a8" xml:space="preserve">
     <value>When you use a Flask</value>
@@ -9157,6 +9271,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_849335f979c6" xml:space="preserve">
     <value>{0:g} · {1:N0} KB · {2}</value>
   </data>
+  <data name="Text_849c2419092b" xml:space="preserve">
+    <value>One or more required mods do not have a compatible version in your configured repositories.</value>
+  </data>
   <data name="Text_84a907169eb8" xml:space="preserve">
     <value>Avg ms</value>
   </data>
@@ -9208,6 +9325,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8550dd056667" xml:space="preserve">
     <value>No release for Linux is published yet, so LocalExile is set up from its source code.</value>
   </data>
+  <data name="Text_85752a46aa46" xml:space="preserve">
+    <value>Relationships</value>
+  </data>
   <data name="Text_85844ae2a812" xml:space="preserve">
     <value>Orb of Awakening</value>
   </data>
@@ -9243,6 +9363,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8624ca0fcb3c" xml:space="preserve">
     <value>Brush</value>
+  </data>
+  <data name="Text_86510f4cf5f7" xml:space="preserve">
+    <value>Requires {0}; latest available {1}.</value>
   </data>
   <data name="Text_865c62766f6b" xml:space="preserve">
     <value>Guarantee at least one Filled Coffin drops when slaying a map or act boss.</value>
@@ -9886,6 +10009,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8fb4068a4190" xml:space="preserve">
     <value>Item classes a pair is made of</value>
   </data>
+  <data name="Text_8fbdc5820b79" xml:space="preserve">
+    <value>Active conflicts with updated mods:</value>
+  </data>
   <data name="Text_8fc69fdf44c7" xml:space="preserve">
     <value>Of the Idols that drop. 0: never.</value>
   </data>
@@ -10120,6 +10246,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_934125e5bec1" xml:space="preserve">
     <value>Could not prepare the map viewer.
 {0}</value>
+  </data>
+  <data name="Text_9345808c614e" xml:space="preserve">
+    <value>Uninstall {0}?</value>
   </data>
   <data name="Text_934ac1cc5cfa" xml:space="preserve">
     <value>The Cruel Labyrinth</value>
@@ -10358,6 +10487,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_96390d79e507" xml:space="preserve">
     <value>RARITY</value>
   </data>
+  <data name="Text_9642ab9e0782" xml:space="preserve">
+    <value>{0} requires {1} to be enabled to work. Enable {1} as well?</value>
+  </data>
   <data name="Text_964311c3f3ef" xml:space="preserve">
     <value>{0}
 {1} · {2}
@@ -10373,6 +10505,9 @@ Dependencies: {3}
   </data>
   <data name="Text_9657fa1701fe" xml:space="preserve">
     <value>Only a {0} client was found, so Waypoint sets up {1}, the last LocalExile made for it.</value>
+  </data>
+  <data name="Text_965e9cab7eeb" xml:space="preserve">
+    <value>{0} (unavailable, requires {1})</value>
   </data>
   <data name="Text_966898f15b65" xml:space="preserve">
     <value>Hideout decorations per drop: at most</value>
@@ -11383,6 +11518,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a46403b71ed5" xml:space="preserve">
     <value>Deleted {0} branch(es).</value>
   </data>
+  <data name="Text_a471d0ed5002" xml:space="preserve">
+    <value>Update + enable</value>
+  </data>
   <data name="Text_a47fdf6415fc" xml:space="preserve">
     <value>Helmet</value>
   </data>
@@ -11641,6 +11779,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a7626cdbe094" xml:space="preserve">
     <value>Binary-only mod</value>
   </data>
+  <data name="Text_a76416ee6c33" xml:space="preserve">
+    <value>Enable both</value>
+  </data>
   <data name="Text_a769ffad7e7f" xml:space="preserve">
     <value>Choose a LocalExile folder that is already on this PC: a release, or a copy of its source. Waypoint opens it and keeps it in this list.</value>
   </data>
@@ -11697,6 +11838,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a8242a0b2aa0" xml:space="preserve">
     <value>Missing dependency: {0}</value>
+  </data>
+  <data name="Text_a8483a491ce2" xml:space="preserve">
+    <value>Could not find {0} in configured repositories.</value>
   </data>
   <data name="Text_a86bfd7816e2" xml:space="preserve">
     <value>Upstream live.ps1</value>
@@ -11904,6 +12048,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_abb39b8adf1f" xml:space="preserve">
     <value>Diagnostic report</value>
+  </data>
+  <data name="Text_abb4b2e32710" xml:space="preserve">
+    <value>{0} has missing, incompatible, or unbuilt required dependencies. It may not load until they are resolved.</value>
   </data>
   <data name="Text_abb81632b517" xml:space="preserve">
     <value>Merges two Rare items into an 8-mod item (4 prefixes, 4 suffixes) with both implicit sets and zero brick risk.</value>
@@ -12840,6 +12987,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b90cef41dc45" xml:space="preserve">
     <value>GitHub API rate limit reached (resets at {0:t}). Add a GitHub token in Settings → Advanced → GitHub to raise the limit.</value>
   </data>
+  <data name="Text_b913a025fa0b" xml:space="preserve">
+    <value>Uninstall and disable dependents</value>
+  </data>
   <data name="Text_b924d6462f15" xml:space="preserve">
     <value>Choose Vaal corruption above before picking a corruption implicit. Volatile Vaal Orb does not use a chosen corruption implicit.</value>
   </data>
@@ -12968,6 +13118,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_bad2b893e5a4" xml:space="preserve">
     <value>Season</value>
+  </data>
+  <data name="Text_bad4c6cc8587" xml:space="preserve">
+    <value>One or more required dependencies for this optional mod are unavailable.</value>
   </data>
   <data name="Text_bad5657579d9" xml:space="preserve">
     <value>Failed to apply .nmimp patch to Game.patched.exe: {0}</value>
@@ -13112,6 +13265,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_bcb29a2d0427" xml:space="preserve">
     <value>Forbidden Orb of Siphoning drop sources</value>
+  </data>
+  <data name="Text_bcc3868f1a21" xml:space="preserve">
+    <value>Requires {0}.</value>
   </data>
   <data name="Text_bceb715785be" xml:space="preserve">
     <value>Also how far past the base's own most the jewel may go.</value>
@@ -13365,6 +13521,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_c0a394371e3c" xml:space="preserve">
     <value>Invalid default for setting: {0}</value>
   </data>
+  <data name="Text_c0a7f647c17d" xml:space="preserve">
+    <value>Version unavailable</value>
+  </data>
   <data name="Text_c0adcac645f4" xml:space="preserve">
     <value>Start empty</value>
   </data>
@@ -13575,6 +13734,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_c3963aedaac6" xml:space="preserve">
     <value>Memory</value>
   </data>
+  <data name="Text_c3c2a31bfebc" xml:space="preserve">
+    <value>{0} ({1} → {2})</value>
+  </data>
   <data name="Text_c3f1bcead690" xml:space="preserve">
     <value>On the right of the screen, as for a league challenge reward: "New cosmetic: &lt;name&gt; (Complete)" and "&lt;name&gt; unlocked!" with its icon. Needs the game's challenge notifications on in its options.</value>
   </data>
@@ -13658,6 +13820,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_c53e89986e05" xml:space="preserve">
     <value>Changes apply immediately to this flag's frame in Waypoint only. The native game artwork stays unchanged.</value>
+  </data>
+  <data name="Text_c540224cf848" xml:space="preserve">
+    <value>Move Required, Recommended, Used by, Known Incompatibilities, and Feature Overlap from the Relationships tab to the top of Overview.</value>
   </data>
   <data name="Text_c54387284052" xml:space="preserve">
     <value>The Microsoft Store's python shortcut answered, not a Python. Install Python 3.9 or newer from python.org and tick 'Add python.exe to PATH'.</value>
@@ -14655,6 +14820,9 @@ Client: {2}</value>
   <data name="Text_d4a64eb66e6c" xml:space="preserve">
     <value>Detach the recorder now. Capture starts again with the next Play while the option is enabled.</value>
   </data>
+  <data name="Text_d4a6ccfa978a" xml:space="preserve">
+    <value>{0} enabled mods require {1} to be enabled to work. Disabling {1} will also disable them.</value>
+  </data>
   <data name="Text_d4a9af8b6322" xml:space="preserve">
     <value>{0} imbued support(s) were left out: this save can't hold them until LocalExile has started once. Start it, stop it, then import again.</value>
   </data>
@@ -14928,6 +15096,9 @@ Client: {2}</value>
   <data name="Text_d8831332ef86" xml:space="preserve">
     <value>{0} local/fetched branches ready. Loading GitHub PRs…</value>
   </data>
+  <data name="Text_d8918719ed79" xml:space="preserve">
+    <value>Conflicts detected for {0}</value>
+  </data>
   <data name="Text_d8a7d882ec55" xml:space="preserve">
     <value>You can go on with the standard folders for now, and the choice is kept. Or quit, and start again once the folder is back.</value>
   </data>
@@ -15133,6 +15304,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_dbb7746cb50c" xml:space="preserve">
     <value>Build cannot be imported</value>
+  </data>
+  <data name="Text_dbbf6b0b0be2" xml:space="preserve">
+    <value>Disable conflicting mod(s)</value>
   </data>
   <data name="Text_dbcd5e7bb7a0" xml:space="preserve">
     <value>Light</value>
@@ -15412,6 +15586,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_dfc4319d6032" xml:space="preserve">
     <value>Abyss jewels (Murderous Eye Jewel...) and others can be added.</value>
+  </data>
+  <data name="Text_dfd4180532ec" xml:space="preserve">
+    <value>Enabling {0} conflicts with {1} currently enabled mod(s).</value>
   </data>
   <data name="Text_dfe308f69da2" xml:space="preserve">
     <value>{0} installed · {1} updates</value>
@@ -15819,6 +15996,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_e5839f96c2e3" xml:space="preserve">
     <value>Tell me in chat</value>
   </data>
+  <data name="Text_e589f362a90f" xml:space="preserve">
+    <value>{0} (not built)</value>
+  </data>
   <data name="Text_e5997acfabd7" xml:space="preserve">
     <value>The game is running: Waypoint waits here and comes back when the game closes.</value>
   </data>
@@ -15953,6 +16133,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e75ba15efa68" xml:space="preserve">
     <value>Waypoint moves its files only while nothing runs. Press Stop playing, then try again.</value>
+  </data>
+  <data name="Text_e75db63a5608" xml:space="preserve">
+    <value>Review required dependencies and compatibility for {0}.</value>
   </data>
   <data name="Text_e79eb8b4707f" xml:space="preserve">
     <value>Frida is optional and not installed; normal play is available.</value>
@@ -16164,6 +16347,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_ea2b8a878841" xml:space="preserve">
     <value>Background</value>
   </data>
+  <data name="Text_ea32e55c0469" xml:space="preserve">
+    <value>Required dependencies to install, update, or enable:</value>
+  </data>
   <data name="Text_ea33b310381a" xml:space="preserve">
     <value>Tier 1 weight (item level 1+)</value>
   </data>
@@ -16233,6 +16419,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_eb010acd9b5b" xml:space="preserve">
     <value>{0} requires LECE (LocalExile Client Extender), which does not support client build {1} (supported: 3.29.3c, 3.29.3d).</value>
   </data>
+  <data name="Text_eb14f698a982" xml:space="preserve">
+    <value>{0} requires {1} missing or outdated dependency mod(s) to work. Install/update and enable them first?</value>
+  </data>
   <data name="Text_eb1a70e39274" xml:space="preserve">
     <value>Discard</value>
   </data>
@@ -16290,6 +16479,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_eb9a7331b71c" xml:space="preserve">
     <value>Player bots</value>
   </data>
+  <data name="Text_ebc2f3bca03e" xml:space="preserve">
+    <value>Enable {0}?</value>
+  </data>
   <data name="Text_ebd8e04d9bc4" xml:space="preserve">
     <value>Could not read mod.json for {0}: {1}</value>
   </data>
@@ -16298,6 +16490,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_ebe5edf8b686" xml:space="preserve">
     <value>Cartographer's Pendulum: the tier 17 maps</value>
+  </data>
+  <data name="Text_ebf2d32c37f7" xml:space="preserve">
+    <value>Disable both</value>
   </data>
   <data name="Text_ebf30f3177ff" xml:space="preserve">
     <value>Show running window</value>
@@ -16556,6 +16751,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_eff9ac412061" xml:space="preserve">
     <value>Chance for 2 Ascendancy nodes</value>
+  </data>
+  <data name="Text_effa65337cea" xml:space="preserve">
+    <value>Requires {0}; installed {1}, latest available {2}.</value>
   </data>
   <data name="Text_effc63c77c66" xml:space="preserve">
     <value>Your own sounds (.mp3 or .wav) go in {0}.</value>
@@ -17276,6 +17474,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fac267dd4e02" xml:space="preserve">
     <value>Circle / 圆形</value>
+  </data>
+  <data name="Text_fac2d97bf0d3" xml:space="preserve">
+    <value>Requires {0}; installed {1}.</value>
   </data>
   <data name="Text_fac527da85f5" xml:space="preserve">
     <value>Choose leagues for this module</value>

@@ -1220,7 +1220,8 @@ click **Source…**. Check the owner, repository, branch and numeric IDs before 
 This only selects future updates. It does not download, enable or replace the mod. Another publisher or branch
 cannot install into the same slot. Uninstall first to switch to an unrelated source or to replace it from a folder.
 A transfer, reused name or change to the installed release or asset requires review in Browse. The official
-shortcut accepts only the original LocalExile repository and owner. Dependencies remain informational.
+shortcut accepts only the original LocalExile repository and owner. Dependencies are resolved through the
+configured repositories, each keeping its own publisher checks.
 Update all, Versions and Reinstall use the same source checks. Disabled choices and data/mods settings survive updates.
 
 Each mod in **Browse** shows the total downloads of its release ZIPs from the selected repository. A mod's page also
@@ -1245,7 +1246,7 @@ the mod's folder on GitHub), its shared settings editor
 and a running Gateway reloads the mod), and its releases (Versions, each installable). When **Settings → Mods → Advanced modding UI** (off by default) is enabled, a mod page also reveals:
 
 - **Commands**: shown beside **Overview** whenever the installed `mod.json` or repository `mods.json` declares an optional `"commands"` array (object entries `{"command": "/foo", "description": "…"}` or plain string shorthands, capped at 256). Lists each command with a search filter (`Filter commands…`), description, and a **Copy** button.
-- **Enhanced Versions**: adds an update summary banner when a newer version is available (`Update available: <installed> → <latest> (<n> newer version(s))`), `Latest` / `Installed` badges, single-line summaries, and expandable Markdown changelogs (`ModChangelog`) resolved from each GitHub release's body or, when blank, the mod's `CHANGELOG.md` (remote or local, up to 256 KB). With **Advanced modding UI** off, **Versions** keeps its compact non-expanding rows and **Commands** stays hidden.
+- **Enhanced Versions**: adds an update summary banner when a newer version is available (`Update available: <installed> → <latest> (<n> newer version(s))`), `Latest` / `Installed` badges, single-line summaries, and expandable Markdown changelogs (`ModChangelog`) resolved from each GitHub release's body or, when blank, the mod's `CHANGELOG.md` (remote or local, up to 256 KB). With **Advanced modding UI** off, **Versions** keeps its compact non-expanding rows, mod pages keep their expanded header tags, and **Commands** stays hidden.
 
 The page scrolls as one, its heading
 and tabs with it; the back button stays above it, and the settings' Save bar below it on the Settings tab. Right-clicking a
@@ -1258,17 +1259,31 @@ with the incompatibility warning under them when there is one. A checked enable 
 presented as a live load; **Check live status** stays in My Mods' ⋮ menu. An up-to-date package is text rather than a
 disabled action button.
 
-Mod manifests (`mod.json`) and repository indexes (`mods.json`) may also carry optional relationship metadata beside
-`depends`: `dependencyReasons`, `recommended` (or `optionalDepends`), `incompatibleWith`, and `overlapsWith`
-(`ModCompatibilityResolver`). By default (`Settings.AdvancedModdingUi` off), **My Mods** and **Browse** rows, single-click
-installs, and mod pages keep the simple layout. Turning on **Settings → Mods → Advanced modding UI** enables the
-pre-install dependency and compatibility dialog (`ModInstallDialog`, offering **Install mod only**, **Install mod +
-required**, **Install all**, and disabling conflicting mods when installing a single mod; **Update all** stays
-non-interactive), active conflict and overlap alert banners on the mod page, and the four-section compatibility view
-(**Required Mods**, **Optional & Recommended**, **Known Incompatibilities**, **Feature Overlap**, showing a green
-checkmark box beside entries enabled in this checkout or an empty box otherwise, with clickable mod links and quick
-**Install** / **Disable** actions). **Show mod compatibility inline on Overview** moves those sections
-from the **Compatibility** tab to the top of **Overview**.
+Mod manifests (`mod.json`) and repository indexes (`mods.json`) may carry optional dependency and relationship metadata
+beside `depends` (`"depends"` itself remains an array of plain mod ID strings so LocalExile's Gateway and the community
+catalogue stay compatible): `dependencyVersions` (map of dependency ID to a minimum SemVer such as `"1.2.0"` or a SemVer
+range such as `">=1.2.0 <2.0.0"`), `dependencyReasons`, `recommended` (or `optionalDepends`, where object entries also
+accept `minVersion` / `version`), `incompatibleWith`, and `overlapsWith` (`ModCompatibilityResolver`). The dependency and
+relationship system is always active (independent of **Settings → Mods → Advanced modding UI**):
+
+- Installing or updating a mod from **Browse** or its mod page opens `ModInstallDialog` whenever required dependencies are
+  missing, outdated, disabled, unbuilt, or unavailable, recommended companions are available, or active conflicts/overlaps
+  exist. It installs/updates required dependencies first (picking the newest satisfying release from history when version
+  constraints are present), enables disabled required dependencies for fresh installs and enabled updates (while leaving a
+  disabled mod's dependencies off on update), and optionally disables conflicting mods. Blocking dependencies stop the
+  install; unconfigured custom repositories are loaded automatically when a dependency is missing.
+- **Update all** runs dependency-aware (`ModsText.PlanUpdateAll`), skipping updates whose required dependencies cannot be
+  satisfied (and anything depending on them), installing newly required dependencies first, ordering updates
+  dependencies-first, and reporting active conflicts.
+- **Install from folder…** resolves missing/outdated/disabled required dependencies and active conflicts after staging
+  the folder mod.
+- Toggling a mod **on** checks required dependencies and offers to install, update, or enable them together (and checks
+  active conflicts); toggling a mod **off** warns if other enabled mods require it (cascade-disabling them together on
+  confirmation). **Uninstall** similarly warns if installed mods depend on the mod being removed.
+- Every mod page shows active conflict, dependency-issue, and overlap banners plus a CKAN-style **Relationships** tab
+  (**Required Mods**, **Optional & Recommended**, **Used by**, **Known Incompatibilities**, and **Feature Overlap**) with
+  clickable mod links, version notes, and quick **Install** / **Update** / **Enable** / **Build** / **Disable** actions.
+  **Settings → Mods → Show mod relationships inline on Overview** moves those sections to the top of **Overview**.
 
 **Settings** remains visible so an uninstalled mod, an installed package without a declaration, a release without support,
 an empty declaration and a read/validation failure each have an explanation. Missing declarations do not imply that the mod

@@ -305,6 +305,9 @@
   <data name="Text_044006a3fc33" xml:space="preserve">
     <value>服务器或游戏正在运行。更新前会先将其停止：否则正在运行的 Gateway 会在更新进行到一半时重新构建。</value>
   </data>
+  <data name="Text_0448389888f0" xml:space="preserve">
+    <value>安装并启用</value>
+  </data>
   <data name="Text_045923f3710f" xml:space="preserve">
     <value>区域排序</value>
   </data>
@@ -412,6 +415,9 @@
   </data>
   <data name="Text_0618ad02b1e1" xml:space="preserve">
     <value>搜寻沉没的宝藏，掌控不灭之火的力量。残酷模式下物品极为稀缺。角色死亡后会转移到残酷不灭之火联盟。</value>
+  </data>
+  <data name="Text_061cce76c7fc" xml:space="preserve">
+    <value>有 {0} 个已禁用的模组依赖 {1}。卸载后它们将缺少必需依赖。</value>
   </data>
   <data name="Text_0621957af20f" xml:space="preserve">
     <value>熔炉余灰也可用于势力、综合和分裂物品</value>
@@ -1220,6 +1226,9 @@
   <data name="Text_111928cd0b2c" xml:space="preserve">
     <value>Client/{0}/ 中缺少托管宿主文件。</value>
   </data>
+  <data name="Text_112c2e1c1af4" xml:space="preserve">
+    <value>缺失或未启用的必需依赖：{0}</value>
+  </data>
   <data name="Text_112d64cc9b85" xml:space="preserve">
     <value>正在获取…</value>
   </data>
@@ -1303,6 +1312,9 @@
   </data>
   <data name="Text_1220c4aab045" xml:space="preserve">
     <value>调整强化对敌人的影响。每点强化使怪物的坚韧提高 1%、伤害提高 0.5%、物品稀有度提高 1%、物品数量提高 0.5%、经验值提高 1%。这些数值均为估算值，官方服的实际数值可能不同。</value>
+  </data>
+  <data name="Text_1229cfae7d77" xml:space="preserve">
+    <value>{0} 需要启用 {1} 才能正常工作。禁用 {1} 也会同时禁用 {0}。</value>
   </data>
   <data name="Text_122b49fe8f4e" xml:space="preserve">
     <value>外观已保存。</value>
@@ -1649,6 +1661,9 @@
   <data name="Text_1709305c9fa9" xml:space="preserve">
     <value>等级</value>
   </data>
+  <data name="Text_171cc6e12866" xml:space="preserve">
+    <value>{0} 需要启用 {1} 个已禁用的依赖项才能正常工作。是否同时启用它们？</value>
+  </data>
   <data name="Text_1723a89c9f51" xml:space="preserve">
     <value>{0:0.0} / {1:0.0} GB</value>
   </data>
@@ -1699,6 +1714,9 @@
   </data>
   <data name="Text_17eb3c0168d0" xml:space="preserve">
     <value>已禁用</value>
+  </data>
+  <data name="Text_17edf4631d87" xml:space="preserve">
+    <value>由于依赖缺失或不兼容，将跳过 {0} 个更新。是否继续应用其余 {1} 个更新？</value>
   </data>
   <data name="Text_17f32fa1f4b5" xml:space="preserve">
     <value>查找你的 LocalExile 源码副本</value>
@@ -2124,6 +2142,9 @@
   <data name="Text_1e39a6c63b70" xml:space="preserve">
     <value>容量允许时可跨类型替换词缀</value>
   </data>
+  <data name="Text_1e5ab9179829" xml:space="preserve">
+    <value>{0}（需要 {1}，不可用）</value>
+  </data>
   <data name="Text_1e690b5815be" xml:space="preserve">
     <value>无连接</value>
   </data>
@@ -2304,6 +2325,9 @@
   <data name="Text_210c94b4b726" xml:space="preserve">
     <value>游戏设置：</value>
   </data>
+  <data name="Text_210ddabba40a" xml:space="preserve">
+    <value>需要更新</value>
+  </data>
   <data name="Text_2116693c448c" xml:space="preserve">
     <value>此联盟已结束或不允许创建新角色。模块选择为只读。</value>
   </data>
@@ -2339,6 +2363,9 @@
   </data>
   <data name="Text_217526d30143" xml:space="preserve">
     <value>构建中 / 重启中</value>
+  </data>
+  <data name="Text_2197f69ed0be" xml:space="preserve">
+    <value>已禁用 · 将启用</value>
   </data>
   <data name="Text_2199e82af3a9" xml:space="preserve">
     <value>仪式</value>
@@ -2508,6 +2535,9 @@
   <data name="Text_2356b1c2b6ca" xml:space="preserve">
     <value>词缀权重取拥有该词缀的最常见传奇物品的掉落权重，包含 NoMoreT0 的调整。关闭后所有词缀等概率。</value>
   </data>
+  <data name="Text_235ef03ebd36" xml:space="preserve">
+    <value>依赖已跳过的更新：{0}</value>
+  </data>
   <data name="Text_23692cec52ca" xml:space="preserve">
     <value>每当尚未收藏的传奇物品掉落时，在聊天栏发送提醒。</value>
   </data>
@@ -2531,6 +2561,9 @@
   </data>
   <data name="Text_238a4a8d158c" xml:space="preserve">
     <value>将属性开关应用于宝石。仅专用版本支持，其他版本属性不足时服务端仍会停用宝石技能。</value>
+  </data>
+  <data name="Text_23961b7b5182" xml:space="preserve">
+    <value>完成这些更新需要执行额外更改。</value>
   </data>
   <data name="Text_239be899f024" xml:space="preserve">
     <value>导入表补丁（.nmimp）</value>
@@ -2983,6 +3016,9 @@
   <data name="Text_294f085ed9d0" xml:space="preserve">
     <value>此副本保留为 {0} 制作的 LocalExile：最新版本需要 {1} 客户端。</value>
   </data>
+  <data name="Text_295073a8cdab" xml:space="preserve">
+    <value>{0}（缺失，需要 {1}）</value>
+  </data>
   <data name="Text_2951c4e2bb30" xml:space="preserve">
     <value>正在停止：正在写入客户端或密钥的步骤会先完成。</value>
   </data>
@@ -3030,6 +3066,9 @@
   </data>
   <data name="Text_29e3aac6aeaa" xml:space="preserve">
     <value>开启本项或自动移除隐藏掉落时，自动存仓只拾取当前过滤器显示的通货、碎片、圣甲虫和命运卡，隐藏物品留给自动移除功能处理。</value>
+  </data>
+  <data name="Text_29e5be1d1d04" xml:space="preserve">
+    <value>已禁用 · 将启用</value>
   </data>
   <data name="Text_29f2cb4814a9" xml:space="preserve">
     <value>准备客户端</value>
@@ -3616,6 +3655,9 @@
   <data name="Text_3253dba2c477" xml:space="preserve">
     <value>切换并构建</value>
   </data>
+  <data name="Text_325497eea6b1" xml:space="preserve">
+    <value>需要 {0}（{1} → {2}）</value>
+  </data>
   <data name="Text_3259626af713" xml:space="preserve">
     <value>这看起来不像 Steam 账号名。应填写登录时使用的名称，而不是个人资料的显示名称。</value>
   </data>
@@ -3751,6 +3793,9 @@
   </data>
   <data name="Text_348e16b56997" xml:space="preserve">
     <value>Waypoint（从源码构建）</value>
+  </data>
+  <data name="Text_34929f0b50ca" xml:space="preserve">
+    <value>有 {0} 个模组依赖 {1}（当前已启用 {2} 个）。卸载后若不禁用它们，这些模组将因缺少依赖而被阻塞。</value>
   </data>
   <data name="Text_3495e757855a" xml:space="preserve">
     <value>白色</value>
@@ -3913,6 +3958,9 @@
   </data>
   <data name="Text_369a124cef05" xml:space="preserve">
     <value>无情迷宫</value>
+  </data>
+  <data name="Text_36a162277139" xml:space="preserve">
+    <value>目录中</value>
   </data>
   <data name="Text_36cc574e08cb" xml:space="preserve">
     <value>超级首领</value>
@@ -4259,6 +4307,9 @@
   <data name="Text_3b9437e4ad70" xml:space="preserve">
     <value>固定词缀虹吸石最低区域等级</value>
   </data>
+  <data name="Text_3b9cce326484" xml:space="preserve">
+    <value>由于必需依赖不可用或不兼容，无法应用任何更新。</value>
+  </data>
   <data name="Text_3ba823456276" xml:space="preserve">
     <value>荒林遗物</value>
   </data>
@@ -4337,6 +4388,9 @@
   </data>
   <data name="Text_3cdb8050a820" xml:space="preserve">
     <value>可能出现的怪物：{0}</value>
+  </data>
+  <data name="Text_3cdfb519ef47" xml:space="preserve">
+    <value>{0}（不可用）</value>
   </data>
   <data name="Text_3ce7fd4ef727" xml:space="preserve">
     <value>超过此物品等级的稀有物品只要能获得更高阶，就会跳过最低阶（第 1 阶）自定义固定词缀。0 允许所有阶级。</value>
@@ -4560,6 +4614,9 @@
   <data name="Text_404314b1f4bd" xml:space="preserve">
     <value>小时</value>
   </data>
+  <data name="Text_4048c251287c" xml:space="preserve">
+    <value>应用全部（{0}）</value>
+  </data>
   <data name="Text_4053c080bbec" xml:space="preserve">
     <value>从 13 种神殿中任选两种</value>
   </data>
@@ -4571,6 +4628,9 @@
   </data>
   <data name="Text_408cd73d260b" xml:space="preserve">
     <value>每行填写名称、冒号以及用逗号分隔的属性（Stats.dat ID）和数值。每套随机获得一种共鸣，修改后同名共鸣的现有套装也会更新。</value>
+  </data>
+  <data name="Text_408e255abcd2" xml:space="preserve">
+    <value>仍然启用</value>
   </data>
   <data name="Text_40bb50da160c" xml:space="preserve">
     <value>下移</value>
@@ -4604,6 +4664,9 @@
   </data>
   <data name="Text_411aa8a7f208" xml:space="preserve">
     <value>LocalExile 需要这些端口，而 Windows 本身正在使用其中一个，因此 Waypoint 不会结束它。请查看是什么在使用该端口，释放端口后重试。</value>
+  </data>
+  <data name="Text_412134ae58b2" xml:space="preserve">
+    <value>全部禁用（{0}）</value>
   </data>
   <data name="Text_4121a29eae79" xml:space="preserve">
     <value>红色</value>
@@ -4883,6 +4946,9 @@
   </data>
   <data name="Text_45bbe2938c80" xml:space="preserve">
     <value>倒置房屋</value>
+  </data>
+  <data name="Text_45cd4035349e" xml:space="preserve">
+    <value>全部启用（{0}）</value>
   </data>
   <data name="Text_45cf984577af" xml:space="preserve">
     <value>每次金币掉落时使用下方数量的几率（%）。设为 0 时保留原样。</value>
@@ -5820,6 +5886,9 @@
   <data name="Text_533c239a1a7b" xml:space="preserve">
     <value>开启后，已储存的前缀可以替换后缀，后缀也可以替换前缀，但替换后不能超过目标物品的前缀或后缀上限。</value>
   </data>
+  <data name="Text_5342e09f2729" xml:space="preserve">
+    <value>启用</value>
+  </data>
   <data name="Text_5355e8288662" xml:space="preserve">
     <value>缺少 DLL</value>
   </data>
@@ -6299,6 +6368,9 @@
   <data name="Text_5a56864947f6" xml:space="preserve">
     <value>无联盟</value>
   </data>
+  <data name="Text_5a58604e6245" xml:space="preserve">
+    <value>{0}（缺失）</value>
+  </data>
   <data name="Text_5a624ed29811" xml:space="preserve">
     <value>加载 / 刷新列表</value>
   </data>
@@ -6322,6 +6394,9 @@
   </data>
   <data name="Text_5a9ca4fbd7bb" xml:space="preserve">
     <value>标记惊喜装备</value>
+  </data>
+  <data name="Text_5aa0220f9cd8" xml:space="preserve">
+    <value>在概览顶部内联显示模组依赖关系</value>
   </data>
   <data name="Text_5aadedac23ef" xml:space="preserve">
     <value>要更换它，请在文件夹列表中选择“游戏客户端”。</value>
@@ -6370,6 +6445,9 @@
   </data>
   <data name="Text_5b76f62e1ba0" xml:space="preserve">
     <value>排除项</value>
+  </data>
+  <data name="Text_5b83c3fc5404" xml:space="preserve">
+    <value>处理必需项（{0}）</value>
   </data>
   <data name="Text_5b8c94f7fd17" xml:space="preserve">
     <value>每行的识别结果</value>
@@ -6557,6 +6635,9 @@
   <data name="Text_5ec6014cb5f6" xml:space="preserve">
     <value>游戏仍在运行</value>
   </data>
+  <data name="Text_5eea90795f75" xml:space="preserve">
+    <value>请先安装、更新或启用必需依赖，或选择「安装模组及必需项」。</value>
+  </data>
   <data name="Text_5ef5ef0364b6" xml:space="preserve">
     <value>全部</value>
   </data>
@@ -6628,6 +6709,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_5fb3160f1860" xml:space="preserve">
     <value>警示指示器</value>
+  </data>
+  <data name="Text_5fb88e6c7094" xml:space="preserve">
+    <value>启用并禁用冲突项</value>
   </data>
   <data name="Text_5fc165254f4f" xml:space="preserve">
     <value>月亮</value>
@@ -6911,6 +6995,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_639bb1b21dff" xml:space="preserve">
     <value>叠加模式在 .env 天气之上独立判定第二层效果。计入天气模式下，按天气出现几率在 .env 天气和 .ao 粒子中二选一。</value>
   </data>
+  <data name="Text_63a16c03cbca" xml:space="preserve">
+    <value>缺失或不兼容的依赖：{0}</value>
+  </data>
   <data name="Text_63a1fa7ec176" xml:space="preserve">
     <value>最长报价时效</value>
   </data>
@@ -7060,8 +7147,14 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_653f9db67e4b" xml:space="preserve">
     <value>探险挖掘及奖励。</value>
   </data>
+  <data name="Text_654b4183d2b3" xml:space="preserve">
+    <value>启用紧凑模组标题栏、「命令」标签页以及可展开的版本更新日志。</value>
+  </data>
   <data name="Text_654cf2f053de" xml:space="preserve">
     <value>独立版</value>
+  </data>
+  <data name="Text_65607aa635d1" xml:space="preserve">
+    <value>更新并禁用冲突项</value>
   </data>
   <data name="Text_6561a8925313" xml:space="preserve">
     <value>分支和拉取请求</value>
@@ -7189,6 +7282,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_66edbbb64cee" xml:space="preserve">
     <value>玷污的链结石</value>
   </data>
+  <data name="Text_66ef14442ec4" xml:space="preserve">
+    <value>{0} 的依赖项</value>
+  </data>
   <data name="Text_66f77bd49259" xml:space="preserve">
     <value>未使用的出口</value>
   </data>
@@ -7239,6 +7335,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_677ef2f865ee" xml:space="preserve">
     <value>客户端 {0}</value>
+  </data>
+  <data name="Text_678a08b02fd2" xml:space="preserve">
+    <value>这些更新需要安装、更新或启用额外的依赖项。</value>
   </data>
   <data name="Text_6793e075df11" xml:space="preserve">
     <value>蓝晶矿坑与挖矿进度。</value>
@@ -7296,6 +7395,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_681927e34b77" xml:space="preserve">
     <value>长杖</value>
+  </data>
+  <data name="Text_681bf81aba87" xml:space="preserve">
+    <value>被依赖</value>
   </data>
   <data name="Text_682fb6eacde7" xml:space="preserve">
     <value>不备份</value>
@@ -8188,6 +8290,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_76900f1bfd16" xml:space="preserve">
     <value>返回</value>
   </data>
+  <data name="Text_76955e239626" xml:space="preserve">
+    <value>被 {0} 依赖。</value>
+  </data>
   <data name="Text_76a37b2e6ab8" xml:space="preserve">
     <value>{0} 声明了客户端程序集 {1}，但在 Mods/Source/{2}/Client 中未找到客户端项目。</value>
   </data>
@@ -8359,6 +8464,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_78f253f7422a" xml:space="preserve">
     <value>登录密钥（第 4 步）</value>
   </data>
+  <data name="Text_78f7e568f47c" xml:space="preserve">
+    <value>仅卸载</value>
+  </data>
   <data name="Text_79051ea72b0c" xml:space="preserve">
     <value>随机数量下限 / 上限</value>
   </data>
@@ -8395,6 +8503,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7982db2ffc3a" xml:space="preserve">
     <value>用 git 将 LocalExile 克隆到你选择的文件夹并完成设置，可用于分支和拉取请求</value>
   </data>
+  <data name="Text_7987cf3c10b6" xml:space="preserve">
+    <value>{0}（已安装 {1}，需要 {2}）</value>
+  </data>
   <data name="Text_7989d0faa17f" xml:space="preserve">
     <value>GameServer.Gateway 命令：来自已构建的 Gateway 的列表</value>
   </data>
@@ -8421,6 +8532,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_79cf5f351815" xml:space="preserve">
     <value>施放法术时</value>
+  </data>
+  <data name="Text_79d2bdcc9f73" xml:space="preserve">
+    <value>禁用 {0}？</value>
   </data>
   <data name="Text_79ebcb2fc0a8" xml:space="preserve">
     <value>使用药剂时</value>
@@ -9157,6 +9271,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_849335f979c6" xml:space="preserve">
     <value>{0:g} · {1:N0} KB · {2}</value>
   </data>
+  <data name="Text_849c2419092b" xml:space="preserve">
+    <value>一个或多个必需模组在已配置的仓库中没有兼容版本。</value>
+  </data>
   <data name="Text_84a907169eb8" xml:space="preserve">
     <value>平均毫秒</value>
   </data>
@@ -9208,6 +9325,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8550dd056667" xml:space="preserve">
     <value>尚未发布适用于 Linux 的发行版，因此将从源代码安装 LocalExile。</value>
   </data>
+  <data name="Text_85752a46aa46" xml:space="preserve">
+    <value>依赖关系</value>
+  </data>
   <data name="Text_85844ae2a812" xml:space="preserve">
     <value>觉醒石</value>
   </data>
@@ -9243,6 +9363,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_8624ca0fcb3c" xml:space="preserve">
     <value>画笔</value>
+  </data>
+  <data name="Text_86510f4cf5f7" xml:space="preserve">
+    <value>需要 {0}；最新可用 {1}。</value>
   </data>
   <data name="Text_865c62766f6b" xml:space="preserve">
     <value>击杀地图或章节首领时至少掉落 1 个装有尸体的棺柩。</value>
@@ -9886,6 +10009,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8fb4068a4190" xml:space="preserve">
     <value>可配对的物品类别</value>
   </data>
+  <data name="Text_8fbdc5820b79" xml:space="preserve">
+    <value>与更新模组存在活跃冲突：</value>
+  </data>
   <data name="Text_8fc69fdf44c7" xml:space="preserve">
     <value>按掉落的神像计算，0 表示从不。</value>
   </data>
@@ -10120,6 +10246,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_934125e5bec1" xml:space="preserve">
     <value>无法准备地图查看器。
 {0}</value>
+  </data>
+  <data name="Text_9345808c614e" xml:space="preserve">
+    <value>卸载 {0}？</value>
   </data>
   <data name="Text_934ac1cc5cfa" xml:space="preserve">
     <value>残酷帝王迷宫</value>
@@ -10358,6 +10487,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_96390d79e507" xml:space="preserve">
     <value>稀有度</value>
   </data>
+  <data name="Text_9642ab9e0782" xml:space="preserve">
+    <value>{0} 需要启用 {1} 才能正常工作。是否同时启用 {1}？</value>
+  </data>
   <data name="Text_964311c3f3ef" xml:space="preserve">
     <value>{0}
 {1} · {2}
@@ -10373,6 +10505,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9657fa1701fe" xml:space="preserve">
     <value>只找到了 {0} 客户端，因此 Waypoint 会安装 {1}，即为它制作的最后一个 LocalExile。</value>
+  </data>
+  <data name="Text_965e9cab7eeb" xml:space="preserve">
+    <value>{0}（不可用，需要 {1}）</value>
   </data>
   <data name="Text_966898f15b65" xml:space="preserve">
     <value>每次掉落藏身处装饰物的最多数量</value>
@@ -11383,6 +11518,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a46403b71ed5" xml:space="preserve">
     <value>已删除 {0} 个分支。</value>
   </data>
+  <data name="Text_a471d0ed5002" xml:space="preserve">
+    <value>更新并启用</value>
+  </data>
   <data name="Text_a47fdf6415fc" xml:space="preserve">
     <value>头盔</value>
   </data>
@@ -11641,6 +11779,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a7626cdbe094" xml:space="preserve">
     <value>仅二进制模组</value>
   </data>
+  <data name="Text_a76416ee6c33" xml:space="preserve">
+    <value>全部启用</value>
+  </data>
   <data name="Text_a769ffad7e7f" xml:space="preserve">
     <value>选择这台电脑上已有的 LocalExile 文件夹：发布版，或其源代码的副本。Waypoint 会打开它，并将其保留在此列表中。</value>
   </data>
@@ -11697,6 +11838,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a8242a0b2aa0" xml:space="preserve">
     <value>缺少依赖项：{0}</value>
+  </data>
+  <data name="Text_a8483a491ce2" xml:space="preserve">
+    <value>在已配置的仓库中找不到 {0}。</value>
   </data>
   <data name="Text_a86bfd7816e2" xml:space="preserve">
     <value>上游 live.ps1</value>
@@ -11904,6 +12048,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_abb39b8adf1f" xml:space="preserve">
     <value>诊断报告</value>
+  </data>
+  <data name="Text_abb4b2e32710" xml:space="preserve">
+    <value>{0} 存在缺失、不兼容或未构建的必需依赖。在解决之前可能无法加载。</value>
   </data>
   <data name="Text_abb81632b517" xml:space="preserve">
     <value>将两件稀有物品合成为一件 8 词缀物品（4 前缀、4 后缀），保留双方固定词缀，无失败风险。</value>
@@ -12840,6 +12987,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b90cef41dc45" xml:space="preserve">
     <value>已达到 GitHub API 速率限制（将在 {0:t} 重置）。可在 设置 → 高级 → GitHub 中添加 GitHub 令牌以提高限额。</value>
   </data>
+  <data name="Text_b913a025fa0b" xml:space="preserve">
+    <value>卸载并禁用依赖模组</value>
+  </data>
   <data name="Text_b924d6462f15" xml:space="preserve">
     <value>请先在上方选择“瓦尔污染”再挑选已污染固定词缀。“不稳定的瓦尔宝珠”不使用所选的已污染固定词缀。</value>
   </data>
@@ -12968,6 +13118,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_bad2b893e5a4" xml:space="preserve">
     <value>赛季</value>
+  </data>
+  <data name="Text_bad4c6cc8587" xml:space="preserve">
+    <value>此可选模组的一个或多个必需依赖不可用。</value>
   </data>
   <data name="Text_bad5657579d9" xml:space="preserve">
     <value>无法对 Game.patched.exe 应用 .nmimp 补丁：{0}</value>
@@ -13112,6 +13265,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_bcb29a2d0427" xml:space="preserve">
     <value>禁忌虹吸石掉落来源</value>
+  </data>
+  <data name="Text_bcc3868f1a21" xml:space="preserve">
+    <value>需要 {0}。</value>
   </data>
   <data name="Text_bceb715785be" xml:space="preserve">
     <value>同时决定珠宝可超出底材原上限的数量。</value>
@@ -13365,6 +13521,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_c0a394371e3c" xml:space="preserve">
     <value>设置的默认值无效：{0}</value>
   </data>
+  <data name="Text_c0a7f647c17d" xml:space="preserve">
+    <value>版本不可用</value>
+  </data>
   <data name="Text_c0adcac645f4" xml:space="preserve">
     <value>从空白开始</value>
   </data>
@@ -13575,6 +13734,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_c3963aedaac6" xml:space="preserve">
     <value>内存</value>
   </data>
+  <data name="Text_c3c2a31bfebc" xml:space="preserve">
+    <value>{0}（{1} → {2}）</value>
+  </data>
   <data name="Text_c3f1bcead690" xml:space="preserve">
     <value>在屏幕右侧显示带图标的联盟挑战奖励式通知：“新外观：&lt;name&gt;（完成）”和“已解锁 &lt;name&gt;！”。需在游戏选项中启用挑战通知。</value>
   </data>
@@ -13658,6 +13820,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_c53e89986e05" xml:space="preserve">
     <value>更改会立即应用于 Waypoint 中此旗帜的边框。原始游戏素材保持不变。</value>
+  </data>
+  <data name="Text_c540224cf848" xml:space="preserve">
+    <value>将必需、推荐、被依赖、已知不兼容和功能重叠从「依赖关系」标签页移至概览顶部。</value>
   </data>
   <data name="Text_c54387284052" xml:space="preserve">
     <value>回应的是 Microsoft Store 的 python 快捷方式，而不是 Python。请从 python.org 安装 Python 3.9 或更高版本，并勾选“Add python.exe to PATH”。</value>
@@ -14655,6 +14820,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d4a64eb66e6c" xml:space="preserve">
     <value>立即断开采集器。该选项启用期间，下次“开始游戏”时会重新开始采集。</value>
   </data>
+  <data name="Text_d4a6ccfa978a" xml:space="preserve">
+    <value>有 {0} 个已启用的模组需要 {1} 才能正常工作。禁用 {1} 也会同时禁用它们。</value>
+  </data>
   <data name="Text_d4a9af8b6322" xml:space="preserve">
     <value>已略去 {0} 个灌注辅助：LocalExile 启动过一次后，此存档才能保存它们。请启动后再停止，然后重新导入。</value>
   </data>
@@ -14928,6 +15096,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d8831332ef86" xml:space="preserve">
     <value>{0} 个本地/已获取分支已就绪。正在加载 GitHub PR…</value>
   </data>
+  <data name="Text_d8918719ed79" xml:space="preserve">
+    <value>检测到 {0} 的冲突</value>
+  </data>
   <data name="Text_d8a7d882ec55" xml:space="preserve">
     <value>可以暂时使用默认文件夹继续，您的选择会保留。也可以退出，待文件夹恢复后重新启动。</value>
   </data>
@@ -15133,6 +15304,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_dbb7746cb50c" xml:space="preserve">
     <value>无法导入构筑</value>
+  </data>
+  <data name="Text_dbbf6b0b0be2" xml:space="preserve">
+    <value>禁用冲突的模组</value>
   </data>
   <data name="Text_dbcd5e7bb7a0" xml:space="preserve">
     <value>浅色</value>
@@ -15412,6 +15586,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_dfc4319d6032" xml:space="preserve">
     <value>可添加深渊珠宝（如 Murderous Eye Jewel）等底材。</value>
+  </data>
+  <data name="Text_dfd4180532ec" xml:space="preserve">
+    <value>启用 {0} 与 {1} 个当前已启用的模组冲突。</value>
   </data>
   <data name="Text_dfe308f69da2" xml:space="preserve">
     <value>已安装 {0} 个 · {1} 个更新</value>
@@ -15819,6 +15996,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e5839f96c2e3" xml:space="preserve">
     <value>在聊天中通知</value>
   </data>
+  <data name="Text_e589f362a90f" xml:space="preserve">
+    <value>{0}（未构建）</value>
+  </data>
   <data name="Text_e5997acfabd7" xml:space="preserve">
     <value>游戏正在运行：Waypoint 会在此等待，并在游戏关闭后返回。</value>
   </data>
@@ -15953,6 +16133,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e75ba15efa68" xml:space="preserve">
     <value>Waypoint 只会在没有运行任何内容时移动文件。请点击“停止游戏”，然后再试一次。</value>
+  </data>
+  <data name="Text_e75db63a5608" xml:space="preserve">
+    <value>请检查 {0} 的必需依赖项和兼容性。</value>
   </data>
   <data name="Text_e79eb8b4707f" xml:space="preserve">
     <value>Frida 是可选组件，尚未安装；仍可正常游戏。</value>
@@ -16164,6 +16347,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ea2b8a878841" xml:space="preserve">
     <value>背景</value>
   </data>
+  <data name="Text_ea32e55c0469" xml:space="preserve">
+    <value>需要安装、更新或启用的必需依赖：</value>
+  </data>
   <data name="Text_ea33b310381a" xml:space="preserve">
     <value>第 1 阶权重（物品等级 1+）</value>
   </data>
@@ -16233,6 +16419,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_eb010acd9b5b" xml:space="preserve">
     <value>{0} 需要 LECE（LocalExile 客户端扩展），但它不支持客户端版本 {1}（支持：3.29.3c、3.29.3d）。</value>
   </data>
+  <data name="Text_eb14f698a982" xml:space="preserve">
+    <value>{0} 需要 {1} 个缺失或过期的依赖模组才能正常工作。是否先安装/更新并启用它们？</value>
+  </data>
   <data name="Text_eb1a70e39274" xml:space="preserve">
     <value>放弃更改</value>
   </data>
@@ -16290,6 +16479,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_eb9a7331b71c" xml:space="preserve">
     <value>机器人玩家</value>
   </data>
+  <data name="Text_ebc2f3bca03e" xml:space="preserve">
+    <value>启用 {0}？</value>
+  </data>
   <data name="Text_ebd8e04d9bc4" xml:space="preserve">
     <value>无法读取 {0} 的 mod.json：{1}</value>
   </data>
@@ -16298,6 +16490,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_ebe5edf8b686" xml:space="preserve">
     <value>制图师摆锤：17 阶地图列表</value>
+  </data>
+  <data name="Text_ebf2d32c37f7" xml:space="preserve">
+    <value>全部禁用</value>
   </data>
   <data name="Text_ebf30f3177ff" xml:space="preserve">
     <value>显示正在运行的窗口</value>
@@ -16556,6 +16751,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_eff9ac412061" xml:space="preserve">
     <value>获得 2 个升华节点的几率</value>
+  </data>
+  <data name="Text_effa65337cea" xml:space="preserve">
+    <value>需要 {0}；已安装 {1}，最新可用 {2}。</value>
   </data>
   <data name="Text_effc63c77c66" xml:space="preserve">
     <value>将您自己的声音（.mp3 或 .wav）放入 {0}。</value>
@@ -17276,6 +17474,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fac267dd4e02" xml:space="preserve">
     <value>圆形</value>
+  </data>
+  <data name="Text_fac2d97bf0d3" xml:space="preserve">
+    <value>需要 {0}；已安装 {1}。</value>
   </data>
   <data name="Text_fac527da85f5" xml:space="preserve">
     <value>选择使用此模块的联盟</value>

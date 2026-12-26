@@ -317,6 +317,276 @@ public class ModCompatibilityTests : IDisposable
     }
 
     [Fact]
+    public void Version_constraints_and_diamond_dependency_resolution_work()
+    {
+        // Bare versions normalize to minimum (>=); SemVer ranges evaluate properly.
+        Assert.True(ModVersionConstraint.TryParse("1.2.0", out var minBare));
+        Assert.Equal(">=1.2.0", minBare!.Expression);
+        Assert.True(minBare.IsSatisfiedBy("1.2.0"));
+        Assert.True(minBare.IsSatisfiedBy("2.0.0"));
+        Assert.False(minBare.IsSatisfiedBy("1.1.9"));
+
+        Assert.True(ModVersionConstraint.TryParse("v1.5.0-beta.1", out var minPre));
+        Assert.Equal(">=1.5.0-beta.1", minPre!.Expression);
+        Assert.True(minPre.IsSatisfiedBy("1.5.0-beta.2"));
+        Assert.True(minPre.IsSatisfiedBy("1.5.0"));
+        Assert.False(minPre.IsSatisfiedBy("1.5.0-alpha.1"));
+
+        Assert.True(ModVersionConstraint.TryParse(">=1.2.0 <2.0.0", out var bounded));
+        Assert.True(bounded!.IsSatisfiedBy("1.9.0"));
+        Assert.False(bounded.IsSatisfiedBy("2.0.0"));
+
+        Assert.False(ModVersionConstraint.TryParse("", out _));
+        Assert.False(ModVersionConstraint.TryParse("not-a-version", out _));
+        Assert.False(ModVersionConstraint.Satisfies("preview build", ">=1.0.0"));
+        Assert.Equal("1.5.0", ModVersionConstraint.PickBestVersion(["2.0.0", "1.5.0", "1.2.0", "1.0.0"], [">=1.2.0", "<2.0.0"]));
+        Assert.Null(ModVersionConstraint.PickBestVersion(["2.0.0", "1.0.0"], [">=1.2.0", "<2.0.0"]));
+
+        // Diamond dependency: pack -> (branch-a needs lib >=1.2.0, branch-b needs lib <2.0.0).
+        var installed = new[]
+        {
+            Entry("lib", enabled: true) with { Version = "1.0.0" },
+        };
+        var catalog = new Dictionary<string, ModCatalogOffer>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["pack"] = new(Listing("pack", depends: ["branch-a", "branch-b"]), "1.0.0"),
+            ["branch-a"] = new(Listing("branch-a", depends: ["lib"]) with
+            {
+                DependencyVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["lib"] = ">=1.2.0" },
+            }, "1.0.0"),
+            ["branch-b"] = new(Listing("branch-b", depends: ["lib"]) with
+            {
+                DependencyVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["lib"] = "<2.0.0" },
+            }, "1.0.0"),
+            ["lib"] = new(Listing("lib") with { Version = "2.0.0" }, "2.0.0", AvailableVersions: ["2.0.0", "1.5.0", "1.2.0", "1.0.0"]),
+        };
+
+        var report = ModCompatibilityResolver.Resolve("pack", installed, catalog);
+        var libDep = report.Required.Single(r => r.Id == "lib");
+        Assert.Equal(ModRelationStatus.UpdateAvailable, libDep.Status);
+        Assert.Equal("1.0.0", libDep.InstalledVersion);
+        Assert.Equal("1.5.0", libDep.TargetVersion);
+        Assert.Equal(">=1.2.0, <2.0.0", libDep.RequiredVersion);
+        Assert.Equal(2, libDep.RequiredBy.Count);
+
+        // Incompatible diamond constraints yield VersionUnavailable.
+        var impossibleCatalog = new Dictionary<string, ModCatalogOffer>(catalog, StringComparer.OrdinalIgnoreCase)
+        {
+            ["branch-b"] = new(Listing("branch-b", depends: ["lib"]) with
+            {
+                DependencyVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["lib"] = ">=3.0.0" },
+            }, "1.0.0"),
+        };
+        var blockedReport = ModCompatibilityResolver.Resolve("pack", installed, impossibleCatalog);
+        Assert.Equal(ModRelationStatus.VersionUnavailable, blockedReport.Required.Single(r => r.Id == "lib").Status);
+    }
+
+    [Fact]
+    public void Dependency_versions_round_trip_across_catalog_repository_community_cache_and_write_choices()
+    {
+        string modsDir = Path.Combine(_root, "Mods", "Binaries");
+        Directory.CreateDirectory(Path.Combine(modsDir, "corelib"));
+        Directory.CreateDirectory(Path.Combine(modsDir, "addon"));
+        File.WriteAllText(Path.Combine(modsDir, "corelib", "corelib.dll"), "dll");
+        File.WriteAllText(Path.Combine(modsDir, "corelib", "mod.json"), """{"id":"corelib","version":"1.0.0"}""");
+        File.WriteAllText(Path.Combine(modsDir, "addon", "addon.dll"), "dll");
+        File.WriteAllText(Path.Combine(modsDir, "addon", "mod.json"), """
+            {
+              "id": "addon",
+              "version": "1.0.0",
+              "depends": ["corelib"],
+              "dependencyVersions": { "corelib": "1.2.0" },
+              "recommended": [{ "id": "bonus", "reason": "Nice", "minVersion": "2.0.0" }]
+            }
+            """);
+
+        var snap = new RuntimeSnapshot(_root, "test", "", "", "", "", [], [], [], ModEnvironment: new(true, modsDir, true));
+        var entries = ModCatalog.Read(snap).ToDictionary(e => e.Id, StringComparer.Ordinal);
+        Assert.Equal(">=1.2.0", entries["addon"].DependencyVersions["corelib"]);
+        Assert.Equal(">=2.0.0", entries["addon"].Recommended[0].Version);
+        Assert.Equal("Dependency blocked", entries["addon"].Status);
+        Assert.Equal("Needs: corelib (>=1.2.0)", entries["addon"].Detail);
+
+        // Upgrading corelib clears the version block.
+        File.WriteAllText(Path.Combine(modsDir, "corelib", "mod.json"), """{"id":"corelib","version":"1.2.0"}""");
+        entries = ModCatalog.Read(snap).ToDictionary(e => e.Id, StringComparer.Ordinal);
+        Assert.NotEqual("Dependency blocked", entries["addon"].Status);
+
+        // Atomic batch WriteChoices preserves unrelated entries and rejects invalid IDs without modifying the file.
+        File.WriteAllText(Path.Combine(modsDir, "mod-state.txt"), "other on\ncorelib off\n");
+        Assert.Throws<ArgumentException>(() => ModCatalog.WriteChoices(modsDir, [("addon", true), ("../bad", false)]));
+        Assert.False(ModCatalog.ReadChoices(modsDir)["corelib"]);
+        ModCatalog.WriteChoices(modsDir, [("corelib", true), ("addon", true), ("corelib", false)]);
+        var choices = ModCatalog.ReadChoices(modsDir);
+        Assert.True(choices["other"]);
+        Assert.False(choices["corelib"]);
+        Assert.True(choices["addon"]);
+
+        // Index, Community catalogue, and ModViewCache round-trip & validate DependencyVersions / ModRelation.Version.
+        string indexJson = """
+            {
+              "version": 1,
+              "mods": [
+                {
+                  "id": "pack",
+                  "path": "mods/pack",
+                  "depends": ["corelib"],
+                  "dependencyVersions": { "corelib": "^1.2.0" },
+                  "recommended": [{ "id": "qol", "reason": "QoL", "version": "1.1.0" }]
+                }
+              ]
+            }
+            """;
+        var parsedIndex = ModRepository.ParseIndex(indexJson);
+        Assert.Equal("^1.2.0", parsedIndex[0].DependencyVersions["corelib"]);
+        Assert.Equal(">=1.1.0", parsedIndex[0].Recommended[0].Version);
+
+        string rawComm = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Catalogue", "catalogue.json"));
+        var commJson = JsonNode.Parse(rawComm)!.AsObject();
+        commJson["mods"]![0]!["dependencyVersions"] = new JsonObject { ["Game"] = ">=1.0.0" };
+        var parsedComm = CommunityCatalogue.Parse(commJson.ToJsonString());
+        Assert.Equal(">=1.0.0", parsedComm.Mods[0].Listing.DependencyVersions["Game"]);
+
+        var cache = new ModViewCache(Path.Combine(_root, "dv-cache"));
+        var publisher = new ModPublisher(ModPublisher.OfficialRepositoryId, ModPublisher.OfficialOwnerId, ModSource.Official);
+        cache.SaveView(ModSource.Official, new ModRepositoryView(ModSource.Official, parsedIndex, new Dictionary<string, IReadOnlyList<ModRelease>>(), DateTimeOffset.UtcNow)
+        {
+            Publisher = publisher,
+        });
+        var loaded = cache.TryLoadView(ModSource.Official);
+        Assert.NotNull(loaded);
+        Assert.Equal("^1.2.0", loaded!.Mods[0].DependencyVersions["corelib"]);
+        Assert.Equal(">=1.1.0", loaded.Mods[0].Recommended[0].Version);
+
+        // Corrupt DependencyVersions and corrupt ModRelation.Version are rejected.
+        string cacheFile = Directory.GetFiles(Path.Combine(_root, "dv-cache"), "repo-*.json").Single();
+        string original = File.ReadAllText(cacheFile);
+        var badDv = JsonNode.Parse(original)!.AsObject();
+        badDv["Mods"]![0]!["DependencyVersions"] = new JsonObject { ["corelib"] = "not-a-range" };
+        File.WriteAllText(cacheFile, badDv.ToJsonString());
+        Assert.Null(cache.TryLoadView(ModSource.Official));
+
+        var badRelVer = JsonNode.Parse(original)!.AsObject();
+        badRelVer["Mods"]![0]!["Recommended"]![0]!["Version"] = "invalid!!";
+        File.WriteAllText(cacheFile, badRelVer.ToJsonString());
+        Assert.Null(cache.TryLoadView(ModSource.Official));
+    }
+
+    [Fact]
+    public void Disabled_dependencies_reverse_dependents_install_steps_and_update_all_plan_work()
+    {
+        var installed = new[]
+        {
+            Entry("core", enabled: false) with { Name = "Core Library", Version = "1.0.0" },
+            Entry("mid", enabled: true, depends: ["core"]) with { Name = "Mid Layer", Version = "1.0.0" },
+            Entry("pack", enabled: true, depends: ["mid"]) with { Name = "Mod Pack", Version = "1.0.0" },
+            Entry("disabled-pack", enabled: false, depends: ["core"]) with { Name = "Disabled Pack", Version = "1.0.0" },
+            Entry("conflict-x", enabled: true) with { Name = "Conflict X", Version = "1.0.0" },
+        };
+
+        // Transitive UsedBy on core lists installed enabled first, then disabled, then catalog-only.
+        var catalog = new Dictionary<string, ModCatalogOffer>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["core"] = new(Listing("core", name: "Core Library") with { Version = "1.5.0" }, "1.5.0", AvailableVersions: ["1.5.0", "1.0.0"]),
+            ["mid"] = new(Listing("mid", depends: ["core"], name: "Mid Layer") with { Version = "1.0.0" }, "1.0.0"),
+            ["pack"] = new(Listing("pack", depends: ["mid"], name: "Mod Pack") with { Version = "2.0.0" }, "2.0.0"),
+            ["cat-user"] = new(Listing("cat-user", depends: ["core"], name: "Catalog User") with
+            {
+                // Bare version passed directly on a ModListing must still normalize to ">=1.2.0" in UsedBy.
+                DependencyVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["core"] = "1.2.0" },
+            }, "1.0.0"),
+            ["new-mod"] = new(Listing("new-mod", depends: ["core"], name: "New Mod") with
+            {
+                DependencyVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["core"] = ">=1.2.0" },
+                Recommended = [new ModRelation("blocked-opt")],
+            }, "1.0.0"),
+            ["blocked-opt"] = new(Listing("blocked-opt", depends: ["nonexistent"]), "1.0.0"),
+            ["bad-update"] = new(Listing("bad-update", depends: ["nonexistent"], name: "Bad Update") with { Version = "2.0.0" }, "2.0.0"),
+            ["depends-on-bad"] = new(Listing("depends-on-bad", depends: ["bad-update"], name: "Depends On Bad") with { Version = "2.0.0" }, "2.0.0"),
+            ["good-update"] = new(Listing("good-update", depends: ["core"], name: "Good Update") with
+            {
+                Version = "2.0.0",
+                DependencyVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["core"] = ">=1.2.0" },
+                IncompatibleWith = [new ModRelation("conflict-x")],
+            }, "2.0.0"),
+        };
+
+        var coreReport = ModCompatibilityResolver.Resolve("core", installed, catalog);
+        Assert.Equal(["mid", "disabled-pack", "cat-user", "good-update", "new-mod"], coreReport.UsedBy.Select(u => u.Id).ToArray());
+        Assert.Equal(">=1.2.0", coreReport.UsedBy.Single(u => u.Id == "cat-user").RequiredVersion);
+
+        // Disabled required dependency prompts for fresh install, NOT for targetIsDisabledUpdate.
+        var freshPlan = ModCompatibilityResolver.BuildInstallPlan("new-mod", installed, catalog);
+        Assert.True(freshPlan.NeedsPrompt);
+        Assert.Single(freshPlan.UpdatableRequired);
+        var disabledCoreOnly = new[] { Entry("core", enabled: false) with { Version = "1.5.0" } };
+        var freshDisabledPlan = ModCompatibilityResolver.BuildInstallPlan("new-mod", disabledCoreOnly, catalog, targetIsDisabledUpdate: false);
+        Assert.True(freshDisabledPlan.HasDisabledRequired);
+        Assert.True(freshDisabledPlan.NeedsPrompt);
+        var disabledUpdatePlan = ModCompatibilityResolver.BuildInstallPlan("new-mod", disabledCoreOnly, catalog, targetIsDisabledUpdate: true);
+        Assert.False(disabledUpdatePlan.HasDisabledRequired);
+
+        // BuildDependencyInstallSteps preserves TargetVersion, marks NeedsEnable, and skips blocked recommended mods.
+        var steps = ModBrowser.BuildDependencyInstallSteps("new-mod", freshPlan, ["blocked-opt"], installed, catalog);
+        Assert.Equal(2, steps.Count);
+        Assert.Equal("core", steps[0].Id);
+        Assert.Equal("1.5.0", steps[0].TargetVersion);
+        Assert.True(steps[0].NeedsPackageInstall);
+        Assert.True(steps[0].NeedsEnable);
+        Assert.Equal("new-mod", steps[1].Id);
+        Assert.True(steps[1].IsTarget);
+
+        // Reverse / forward graph helpers.
+        var enabledDependents = ModCompatibilityResolver.FindInstalledDependents("core", installed, enabledOnly: true);
+        Assert.Equal(["pack", "mid"], enabledDependents.Select(e => e.Id).ToArray());
+        var allDependents = ModCompatibilityResolver.FindInstalledDependents("core", installed, enabledOnly: false);
+        Assert.Contains(allDependents, e => e.Id == "disabled-pack");
+        var disabledDeps = ModCompatibilityResolver.FindInstalledRequiredDependencies("pack", installed, disabledOnly: true);
+        Assert.Equal(["core"], disabledDeps.Select(e => e.Id).ToArray());
+
+        // Cascade prompt wording.
+        var disableOne = ModsText.DisableCascadePrompt(installed[0], [installed[1]]);
+        Assert.Contains("Mid Layer requires Core Library to be enabled to work. Disabling Core Library will also disable Mid Layer.", disableOne.Message);
+        var enableOne = ModsText.EnableDependenciesPrompt(installed[1], [installed[0]]);
+        Assert.Contains("Mid Layer requires Core Library to be enabled to work.", enableOne.Message);
+
+        // PlanUpdateAll orders dependencies first, collects extra required steps, detects conflicts, and propagates skips.
+        var withUpdateInstalled = installed.Concat([
+            Entry("bad-update", enabled: true) with { Version = "1.0.0", Name = "Bad Update" },
+            Entry("depends-on-bad", enabled: true, depends: ["bad-update"]) with { Version = "1.0.0", Name = "Depends On Bad" },
+            Entry("good-update", enabled: true) with { Version = "1.0.0", Name = "Good Update" },
+        ]).ToArray();
+        BrowseItem MakeOffer(string id) => new(ModSource.Official, catalog[id].Listing, null, withUpdateInstalled.FirstOrDefault(e => e.Id == id));
+        var updatePlan = ModsText.PlanUpdateAll(
+            [MakeOffer("depends-on-bad"), MakeOffer("bad-update"), MakeOffer("good-update"), MakeOffer("core")],
+            withUpdateInstalled, catalog, new HashSet<string> { "Game" });
+        Assert.Equal(["core", "good-update"], updatePlan.OrderedUpdates.Select(u => u.Listing.Id).ToArray());
+        Assert.Equal(["depends-on-bad", "bad-update"], updatePlan.Skipped.Select(s => s.Item.Listing.Id).ToArray());
+        Assert.Empty(updatePlan.ExtraRequiredSteps);
+        Assert.Equal(["core"], updatePlan.ResolvedEnableIds);
+        Assert.Single(updatePlan.ActiveConflicts);
+        Assert.Equal("conflict-x", updatePlan.ActiveConflicts[0].Id);
+
+        // Skipped updates must not leak their exclusive extra dependencies, enables, or conflicts into the plan.
+        var leakCatalog = new Dictionary<string, ModCatalogOffer>(catalog, StringComparer.OrdinalIgnoreCase)
+        {
+            ["exclusive-extra"] = new(Listing("exclusive-extra") with { Version = "1.0.0" }, "1.0.0"),
+            ["bad-update"] = new(Listing("bad-update", depends: ["nonexistent", "exclusive-extra"], name: "Bad Update") with
+            {
+                Version = "2.0.0",
+                IncompatibleWith = [new ModRelation("mid")],
+            }, "2.0.0"),
+        };
+        var leakPlan = ModsText.PlanUpdateAll(
+            [MakeOffer("depends-on-bad"), MakeOffer("bad-update")],
+            withUpdateInstalled, leakCatalog, new HashSet<string> { "Game" });
+        Assert.Empty(leakPlan.OrderedUpdates);
+        Assert.Empty(leakPlan.ExtraRequiredSteps);
+        Assert.Empty(leakPlan.ResolvedEnableIds);
+        Assert.Empty(leakPlan.ActiveConflicts);
+    }
+
+    [Fact]
     public void Compatibility_summary_and_settings_toggles_work_as_expected()
     {
         var enabled = Entry("mod-a", enabled: true, incompatibleWith: [new ModRelation("mod-b")], overlapsWith: [new ModRelation("mod-c")]);
