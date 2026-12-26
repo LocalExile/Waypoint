@@ -395,6 +395,7 @@ sealed record InstalledRow(ModEntry Entry, BrowseItem? Offer)
     /// <summary>Under the name: the installed version, and a problem when there is one.</summary>
     public string Subtitle => string.Join(" · ", new[] { Entry.Version, Entry.IsScript ? L.Text("Script mod") : "", Problem }.Where(t => t.Length > 0));
     public string Problem => Unused ? L.Text("No league uses it") : Failed ? L.Text("Failed to load: {0}", LoadError)
+        : Entry.Status == "Dependency blocked" && Entry.Detail.Length > 0 ? L.Text("Dependency blocked") + " · " + Entry.DisplayDetail
         : Entry.Status is "Missing DLL" or "Not built" or "Dependency blocked" or "Mods disabled globally" || Entry.Status.StartsWith("Invalid", StringComparison.Ordinal)
         || (Entry.Enabled && Entry.Status == "Load failed") ? L.Text(Entry.Status)
         : Entry.Enabled && MissingClientPayload
@@ -942,6 +943,63 @@ sealed class ModBrowser(Shared shared) : IDisposable
         return listings;
     }
 
+    public IReadOnlyDictionary<string, ModCatalogOffer> CatalogOffers(
+        IReadOnlyList<ModEntry> installed,
+        ModSource? preferredSource = null,
+        ModListing? targetOverride = null,
+        bool onlyInstallable = false,
+        ModPublisher? preferredPublisher = null)
+    {
+        var offers = new Dictionary<string, ModCatalogOffer>(StringComparer.OrdinalIgnoreCase);
+        bool canBuildSource = CannotInstallSource(shared.Workspace.Latest) is null;
+        foreach (var (id, item) in CatalogItems(installed, preferredSource, preferredPublisher))
+        {
+            if (onlyInstallable && item.Installed is null && item.Trust != ModTrust.Ready)
+                continue;
+            bool canAct = item.Trust == ModTrust.Ready && (!item.NeedsBuild || canBuildSource);
+            var availableVersions = BuildAvailableVersions(item);
+            offers[id] = new ModCatalogOffer(item.Listing, item.Latest, CanInstall: canAct, CanUpdate: canAct, AvailableVersions: availableVersions);
+        }
+        if (targetOverride is not null)
+        {
+            var versions = !string.IsNullOrWhiteSpace(targetOverride.Version) ? new[] { targetOverride.Version } : [];
+            offers[targetOverride.Id] = new ModCatalogOffer(targetOverride, targetOverride.Version, CanInstall: true, CanUpdate: true, AvailableVersions: versions);
+        }
+        return offers;
+    }
+
+    IReadOnlyList<string> BuildAvailableVersions(BrowseItem item)
+    {
+        var history = HistoryFor(item);
+        if (history.Count > 0)
+            return history.Select(r => r.Version.ToString()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return !string.IsNullOrWhiteSpace(item.Latest) ? [item.Latest] : [];
+    }
+
+    /// <summary>Returns <paramref name="item"/> pointing at the release matching <paramref name="targetVersion"/> when present in history.</summary>
+    public BrowseItem ResolveReleaseForVersion(BrowseItem item, string? targetVersion)
+    {
+        if (string.IsNullOrWhiteSpace(targetVersion)
+            || string.Equals(item.Release?.Version.ToString(), targetVersion, StringComparison.OrdinalIgnoreCase))
+            return item;
+        var matched = HistoryFor(item).FirstOrDefault(r => string.Equals(r.Version.ToString(), targetVersion, StringComparison.OrdinalIgnoreCase));
+        return matched is null ? item : item with { Release = matched };
+    }
+
+    /// <summary>Loads any configured custom repositories that have not been fetched yet when a plan has blocking required dependencies.</summary>
+    public async Task<bool> EnsureRepositoriesLoadedForPlanAsync(ModInstallPlan plan)
+    {
+        if (!plan.HasBlockingRequired) return false;
+        bool loadedAny = false;
+        foreach (var source in Sources.Skip(1).ToArray())
+        {
+            if (HasLoaded(source) || Error(source) is not null) continue;
+            await ReadAsync(source, again: false);
+            if (HasLoaded(source)) loadedAny = true;
+        }
+        return loadedAny;
+    }
+
     public ModCompatibilityReport ResolveCompatibility(
         string modId,
         IReadOnlyList<ModEntry> installed,
@@ -949,10 +1007,15 @@ sealed class ModBrowser(Shared shared) : IDisposable
         ModListing? targetOverride = null,
         bool preferInstalled = false,
         ModPublisher? preferredPublisher = null) =>
-        ModCompatibilityResolver.Resolve(modId, installed, CatalogListings(installed, preferredSource, targetOverride, preferredPublisher: preferredPublisher), BuiltInModules(), preferInstalled);
+        ModCompatibilityResolver.Resolve(modId, installed, CatalogOffers(installed, preferredSource, targetOverride, preferredPublisher: preferredPublisher), BuiltInModules(), preferInstalled);
 
     public ModInstallPlan BuildInstallPlan(BrowseItem item, IReadOnlyList<ModEntry> installed) =>
-        ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, installed, CatalogListings(installed, item.BrowseSource, item.Listing, onlyInstallable: true, preferredPublisher: item.Publisher), BuiltInModules());
+        ModCompatibilityResolver.BuildInstallPlan(
+            item.Listing.Id,
+            installed,
+            CatalogOffers(installed, item.BrowseSource, item.Listing, onlyInstallable: true, preferredPublisher: item.Publisher),
+            BuiltInModules(),
+            targetIsDisabledUpdate: item.Installed is { Enabled: false });
 
     /// <summary>Orders required dependencies first, then target, then selected optional mods (with any missing available dependencies of those optional mods).</summary>
     public static IReadOnlyList<string> BuildDependencyInstallOrder(
@@ -963,26 +1026,83 @@ sealed class ModBrowser(Shared shared) : IDisposable
         IReadOnlyDictionary<string, ModListing> catalog,
         IReadOnlySet<string>? builtInModules = null)
     {
-        var installedIds = new HashSet<string>(installed.Select(e => e.Id), StringComparer.OrdinalIgnoreCase);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var order = new List<string>();
-        void AddIfMissing(string id)
+        var wrapped = catalog.ToDictionary(
+            kv => kv.Key,
+            kv => new ModCatalogOffer(kv.Value, kv.Value.Version, CanInstall: true, CanUpdate: true,
+                AvailableVersions: !string.IsNullOrWhiteSpace(kv.Value.Version) ? [kv.Value.Version] : []),
+            StringComparer.OrdinalIgnoreCase);
+        return BuildDependencyInstallSteps(targetId, plan, selectedOptionalIds, installed, wrapped, builtInModules, includeTarget: true)
+            .Where(s => s.NeedsPackageInstall)
+            .Select(s => s.Id)
+            .ToArray();
+    }
+
+    /// <summary>Produces an ordered list of install/update/enable steps for a target mod, its required dependencies, and any selected optional mods.</summary>
+    public static IReadOnlyList<ModInstallStep> BuildDependencyInstallSteps(
+        string targetId,
+        ModInstallPlan plan,
+        IReadOnlyList<string> selectedOptionalIds,
+        IReadOnlyList<ModEntry> installed,
+        IReadOnlyDictionary<string, ModCatalogOffer> catalog,
+        IReadOnlySet<string>? builtInModules = null,
+        bool includeTarget = true)
+    {
+        var steps = new List<ModInstallStep>();
+        var indexById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        void AddOrMerge(ModInstallStep step)
         {
-            if (!installedIds.Contains(id) && seen.Add(id))
-                order.Add(id);
+            if (indexById.TryGetValue(step.Id, out int idx))
+            {
+                var existing = steps[idx];
+                steps[idx] = existing with
+                {
+                    TargetVersion = !string.IsNullOrEmpty(existing.TargetVersion) ? existing.TargetVersion : step.TargetVersion,
+                    IsTarget = existing.IsTarget || step.IsTarget,
+                    IsRequired = existing.IsRequired || step.IsRequired,
+                    NeedsPackageInstall = existing.NeedsPackageInstall || step.NeedsPackageInstall,
+                    NeedsEnable = existing.NeedsEnable || step.NeedsEnable,
+                };
+            }
+            else
+            {
+                indexById[step.Id] = steps.Count;
+                steps.Add(step);
+            }
         }
-        foreach (var req in plan.AvailableMissingRequired)
-            AddIfMissing(req.Id);
-        if (seen.Add(targetId))
-            order.Add(targetId);
+
+        foreach (var req in plan.ActionableRequired)
+        {
+            bool needsPackage = req.Status is ModRelationStatus.Available or ModRelationStatus.UpdateAvailable;
+            bool needsEnable = !plan.TargetIsDisabledUpdate && !req.IsEnabled;
+            AddOrMerge(new ModInstallStep(req.Id, req.TargetVersion.Length > 0 ? req.TargetVersion : null,
+                IsTarget: false, IsRequired: true, NeedsPackageInstall: needsPackage, NeedsEnable: needsEnable));
+        }
+
+        if (includeTarget)
+        {
+            AddOrMerge(new ModInstallStep(targetId, null, IsTarget: true, IsRequired: true, NeedsPackageInstall: true, NeedsEnable: false));
+        }
+
         foreach (var optId in selectedOptionalIds)
         {
+            if (string.Equals(optId, targetId, StringComparison.OrdinalIgnoreCase)) continue;
             var optPlan = ModCompatibilityResolver.BuildInstallPlan(optId, installed, catalog, builtInModules);
-            foreach (var dep in optPlan.AvailableMissingRequired)
-                AddIfMissing(dep.Id);
-            AddIfMissing(optId);
+            if (optPlan.HasBlockingRequired) continue;
+            foreach (var dep in optPlan.ActionableRequired)
+            {
+                bool depNeedsPackage = dep.Status is ModRelationStatus.Available or ModRelationStatus.UpdateAvailable;
+                AddOrMerge(new ModInstallStep(dep.Id, dep.TargetVersion.Length > 0 ? dep.TargetVersion : null,
+                    IsTarget: false, IsRequired: false, NeedsPackageInstall: depNeedsPackage, NeedsEnable: !dep.IsEnabled));
+            }
+            var optInfo = plan.Report.Recommended.FirstOrDefault(r => string.Equals(r.Id, optId, StringComparison.OrdinalIgnoreCase));
+            bool optNeedsPackage = optInfo is null || optInfo.Status is ModRelationStatus.Available or ModRelationStatus.UpdateAvailable;
+            bool optNeedsEnable = optInfo is null || !optInfo.IsEnabled;
+            AddOrMerge(new ModInstallStep(optId, optInfo?.TargetVersion is { Length: > 0 } tv ? tv : null,
+                IsTarget: false, IsRequired: false, NeedsPackageInstall: optNeedsPackage, NeedsEnable: optNeedsEnable));
         }
-        return order;
+
+        return steps;
     }
 
     /// <summary>Release history shown on a mod's Versions tab.</summary>
@@ -1151,34 +1271,52 @@ sealed class ModBrowser(Shared shared) : IDisposable
 
     /// <summary>Turns an installed mod on or off: its line in the server's mod-state.txt, at once (no backup, no client).
     /// For dual-side LECE mods, also syncs client mod state and rebuilds <c>Client/Mods/.merged-cache/</c>.</summary>
-    public Task<bool> SetEnabledAsync(ModEntry mod, bool enabled) => shared.RunExclusiveAsync(L.Text("Save mod choice"), async () =>
+    public Task<bool> SetEnabledAsync(ModEntry mod, bool enabled) => SetEnabledBatchAsync([mod], enabled);
+
+    /// <summary>Turns multiple installed mods on or off atomically in <c>mod-state.txt</c> under one workspace lock,
+    /// validating LECE requirements for every mod before writing and rebuilding <c>.merged-cache/</c> at most once.</summary>
+    public Task<bool> SetEnabledBatchAsync(IReadOnlyList<ModEntry> mods, bool enabled)
     {
-        if (shared.Workspace.Latest is { EditConflicts.Length: > 0 } state) throw new InvalidOperationException(string.Join("\n", state.EditConflicts));
-        if (shared.Workspace.Latest?.ModEnvironment is not { Supported: true } environment) throw new InvalidOperationException(L.Text("This revision does not have a supported mod host."));
-        if (enabled && RequiredExtenderError(mod.DisplayTitle, mod.NativeClient?.Required == true,
-            NativeModsExtender.IsInstalledOnDisk(Environment.CurrentDirectory), NativeModsEnabled) is { } leceError)
-            throw new InvalidOperationException(leceError);
-        if (enabled && MissingBridgeError(Environment.CurrentDirectory, mod.NativeClient, IsLeceReady) is { } missingBridge)
-            throw new InvalidOperationException(missingBridge);
-        if (enabled && mod.NativeClient is { Required: true } reqNc && IsLeceReady &&
-            !NativeModsSdkCompatibility.IsInstalledVersionSatisfied(Environment.CurrentDirectory, reqNc.SdkVersionRange))
-            throw new InvalidOperationException(OutdatedExtenderError(
-                mod.DisplayTitle, reqNc.SdkVersionRange, WaypointExtenderManager.ReadState(Environment.CurrentDirectory)?.ExtenderVersion));
-        ModCatalog.WriteChoice(environment.Folder, mod.Id, enabled);
-        if (mod.HasNativeClient)
+        var unique = mods.Where(m => !string.IsNullOrEmpty(m.Id)).DistinctBy(m => m.Id, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (unique.Length == 0) return Task.FromResult(true);
+        return shared.RunExclusiveAsync(L.Text("Save mod choice"), async () =>
         {
-            string root = Environment.CurrentDirectory;
-            var cache = await Task.Run(() => NativeModsClientStore.OnModEnabledChanged(root, mod.Id, enabled, modFolder: environment.Folder));
-            if (cache is { Rebuilt: true })
-                shared.Logs.Write($"[nativemods] rebuilt .merged-cache ({cache.MergedTables.Count} tables, digest {cache.Digest}).", Severity.Info);
-            else if (!string.IsNullOrWhiteSpace(cache?.Diagnostic))
-                shared.Logs.Write($"[nativemods] {cache.Diagnostic}", Severity.Warning);
-            else if (cache is { Removed: true })
-                shared.Logs.Write("[nativemods] cleared .merged-cache (no enabled mods need it).", Severity.Info);
-            NativeModsLaunch.NotifyStateChanged();
-        }
-        NoteRestart(mod.RestartToApply);
-    });
+            if (shared.Workspace.Latest is { EditConflicts.Length: > 0 } state) throw new InvalidOperationException(string.Join("\n", state.EditConflicts));
+            if (shared.Workspace.Latest?.ModEnvironment is not { Supported: true } environment) throw new InvalidOperationException(L.Text("This revision does not have a supported mod host."));
+            if (enabled)
+            {
+                bool leceInstalled = NativeModsExtender.IsInstalledOnDisk(Environment.CurrentDirectory);
+                bool leceEnabled = NativeModsEnabled;
+                bool leceReady = leceEnabled && leceInstalled;
+                foreach (var mod in unique)
+                {
+                    if (RequiredExtenderError(mod.DisplayTitle, mod.NativeClient?.Required == true, leceInstalled, leceEnabled) is { } leceError)
+                        throw new InvalidOperationException(leceError);
+                    if (MissingBridgeError(Environment.CurrentDirectory, mod.NativeClient, leceReady) is { } missingBridge)
+                        throw new InvalidOperationException(missingBridge);
+                    if (mod.NativeClient is { Required: true } reqNc && leceReady &&
+                        !NativeModsSdkCompatibility.IsInstalledVersionSatisfied(Environment.CurrentDirectory, reqNc.SdkVersionRange))
+                        throw new InvalidOperationException(OutdatedExtenderError(
+                            mod.DisplayTitle, reqNc.SdkVersionRange, WaypointExtenderManager.ReadState(Environment.CurrentDirectory)?.ExtenderVersion));
+                }
+            }
+            ModCatalog.WriteChoices(environment.Folder, unique.Select(m => (m.Id, enabled)).ToArray());
+            var nativeChanges = unique.Where(m => m.HasNativeClient).Select(m => (m.Id, enabled)).ToArray();
+            if (nativeChanges.Length > 0)
+            {
+                string root = Environment.CurrentDirectory;
+                var cache = await Task.Run(() => NativeModsClientStore.OnModsEnabledChanged(root, nativeChanges, modFolder: environment.Folder));
+                if (cache is { Rebuilt: true })
+                    shared.Logs.Write($"[nativemods] rebuilt .merged-cache ({cache.MergedTables.Count} tables, digest {cache.Digest}).", Severity.Info);
+                else if (!string.IsNullOrWhiteSpace(cache?.Diagnostic))
+                    shared.Logs.Write($"[nativemods] {cache.Diagnostic}", Severity.Warning);
+                else if (cache is { Removed: true })
+                    shared.Logs.Write("[nativemods] cleared .merged-cache (no enabled mods need it).", Severity.Info);
+                NativeModsLaunch.NotifyStateChanged();
+            }
+            NoteRestart(unique.Any(m => m.RestartToApply));
+        });
+    }
 
     /// <summary>Uninstalls a mod: the adapter's UninstallMod archives its folders, and updates LECE ledger/.merged-cache.</summary>
     public async Task<BridgeResult?> UninstallAsync(ModEntry mod)
@@ -1885,6 +2023,11 @@ sealed class ModBrowser(Shared shared) : IDisposable
 
     /// <summary>Installs a mod folder from the player's disk: a project's source is installed, not built.</summary>
     public async Task<BridgeResult?> InstallFolderAsync(string folder, Func<InstallAuditReport, bool>? confirmAudit = null,
+        Func<ModSdkRequirement, Action<string>, Task<bool>>? ensureExtender = null) =>
+        (await InstallFolderWithIdAsync(folder, confirmAudit, ensureExtender)).Result;
+
+    /// <summary>Installs a mod folder from the player's disk and returns its validated mod ID alongside the bridge result.</summary>
+    public async Task<(BridgeResult? Result, string? InstalledId)> InstallFolderWithIdAsync(string folder, Func<InstallAuditReport, bool>? confirmAudit = null,
         Func<ModSdkRequirement, Action<string>, Task<bool>>? ensureExtender = null)
     {
         RequireModernMods();
@@ -1899,8 +2042,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
                 throw new InvalidOperationException(L.Text("Uninstall {0} before installing another copy from a folder. Your settings will be kept.", staged.Id));
             if (staged.Target == "Source" && CannotInstallSource(shared.Workspace.Latest) is { } reason) throw new InvalidOperationException(reason);
             var job = Begin(staged.Id, L.Text("Installing…"));
-            if (job is null) return null;
-            try { return await InstallStagedAsync(job, staged, L.Text("Install mod"), confirmAudit, ensureExtender); }
+            if (job is null) return (null, null);
+            try { return (await InstallStagedAsync(job, staged, L.Text("Install mod"), confirmAudit, ensureExtender), staged.Id); }
             catch { End(job); throw; }
         }
         finally { ModRepository.Discard(staged); }
@@ -2104,6 +2247,20 @@ sealed class ModBrowser(Shared shared) : IDisposable
     {
         if (Repo.LegacyReleaseMods) throw new InvalidOperationException(L.Text("This release does not declare compatibility with downloadable mods. Use a current source checkout to install or update mods."));
     }
+}
+
+/// <summary>One ordered step produced when resolving dependencies for installing or updating a mod.</summary>
+sealed record ModInstallStep(string Id, string? TargetVersion, bool IsTarget, bool IsRequired, bool NeedsPackageInstall, bool NeedsEnable);
+
+/// <summary>Dependency-aware execution plan for <c>Update all</c>.</summary>
+sealed record UpdateAllPlan(
+    IReadOnlyList<BrowseItem> OrderedUpdates,
+    IReadOnlyList<ModInstallStep> ExtraRequiredSteps,
+    IReadOnlyList<(BrowseItem Item, string Reason)> Skipped,
+    IReadOnlyList<ResolvedModRelation> ActiveConflicts,
+    IReadOnlyList<string>? EnableIds = null)
+{
+    public IReadOnlyList<string> ResolvedEnableIds => EnableIds ?? [];
 }
 
 /// <summary>The Mods section's text and form reading, the same in both apps' views.</summary>
@@ -2363,7 +2520,11 @@ static class ModsText
         if (item?.Publisher is { } publisher && (entry is null || item.Trust != ModTrust.Ready)) lines.Add(publisher.Details);
         if (item is { Trust: not ModTrust.Ready }) lines.Add(item.SourceStatus);
         if ((entry?.Depends ?? item?.Listing.Depends) is { Length: > 0 } dependencies)
-            lines.Add(L.Text("Dependencies: {0}", string.Join(", ", dependencies)));
+        {
+            var versions = entry?.DependencyVersions is { Count: > 0 } ev ? ev : item?.Listing.DependencyVersions ?? ModRelationParser.EmptyVersions;
+            lines.Add(L.Text("Dependencies: {0}", string.Join(", ", dependencies.Select(d =>
+                versions.TryGetValue(d, out var v) && v.Length > 0 ? $"{d} ({v})" : d))));
+        }
         return string.Join("\n", lines);
     }
 
@@ -2474,6 +2635,253 @@ static class ModsText
             _ => null,
         };
         return (conflicts.Length, overlaps.Length, missingRequired, conflictTip, overlapTip, combinedTip);
+    }
+
+    public static (string? Text, bool IsError) DependencyBanner(ModCompatibilityReport report, ModEntry? entry)
+    {
+        bool isActive = entry is null || entry.Enabled;
+        var summary = CompatibilitySummary(report, isActive);
+        if (summary.ConflictTip is { } conflictTip)
+            return (conflictTip, true);
+
+        if (entry is { Enabled: true })
+        {
+            var issues = new List<string>();
+            foreach (var dep in report.Required)
+            {
+                if (dep.IsSatisfied) continue;
+                string label = dep.Status switch
+                {
+                    ModRelationStatus.Available => dep.RequiredVersion.Length > 0
+                        ? L.Text("{0} (missing, requires {1})", dep.Title, dep.RequiredVersion)
+                        : L.Text("{0} (missing)", dep.Title),
+                    ModRelationStatus.UpdateAvailable => L.Text("{0} ({1} → {2})", dep.Title, dep.InstalledVersion, dep.TargetVersion),
+                    ModRelationStatus.VersionUnavailable => dep.InstalledVersion.Length > 0
+                        ? L.Text("{0} (installed {1}, requires {2})", dep.Title, dep.InstalledVersion, dep.RequiredVersion)
+                        : L.Text("{0} (requires {1}, unavailable)", dep.Title, dep.RequiredVersion),
+                    ModRelationStatus.Installed when !dep.IsBuilt => L.Text("{0} (not built)", dep.Title),
+                    ModRelationStatus.Installed when !dep.IsEnabled => L.Text("{0} (disabled)", dep.Title),
+                    _ => dep.RequiredVersion.Length > 0
+                        ? L.Text("{0} (unavailable, requires {1})", dep.Title, dep.RequiredVersion)
+                        : L.Text("{0} (unavailable)", dep.Title),
+                };
+                issues.Add(label);
+            }
+            if (issues.Count > 0)
+                return (L.Text("Missing or inactive required dependencies: {0}", string.Join(", ", issues)), true);
+        }
+
+        if (summary.OverlapTip is { } overlapTip)
+            return (overlapTip, false);
+
+        return (null, false);
+    }
+
+    public static (string Title, string Message, string Details, string ConfirmButton) DisableCascadePrompt(
+        ModEntry target, IReadOnlyList<ModEntry> dependents)
+    {
+        if (dependents.Count == 1)
+        {
+            var dep = dependents[0];
+            return (
+                L.Text("Disable {0}?", target.DisplayTitle),
+                L.Text("{0} requires {1} to be enabled to work. Disabling {1} will also disable {0}.", dep.DisplayTitle, target.DisplayTitle),
+                "",
+                L.Text("Disable both"));
+        }
+        return (
+            L.Text("Disable {0}?", target.DisplayTitle),
+            L.Text("{0} enabled mods require {1} to be enabled to work. Disabling {1} will also disable them.", dependents.Count, target.DisplayTitle),
+            string.Join("\n", dependents.Select(d => "• " + d.DisplayTitle)),
+            L.Text("Disable all ({0})", dependents.Count + 1));
+    }
+
+    public static (string Title, string Message, string Details, string ConfirmButton) EnableDependenciesPrompt(
+        ModEntry target, IReadOnlyList<ModEntry> disabledDeps)
+    {
+        if (disabledDeps.Count == 1)
+        {
+            var dep = disabledDeps[0];
+            return (
+                L.Text("Enable {0}?", target.DisplayTitle),
+                L.Text("{0} requires {1} to be enabled to work. Enable {1} as well?", target.DisplayTitle, dep.DisplayTitle),
+                "",
+                L.Text("Enable both"));
+        }
+        return (
+            L.Text("Enable {0}?", target.DisplayTitle),
+            L.Text("{0} requires {1} disabled dependencies to be enabled to work. Enable them as well?", target.DisplayTitle, disabledDeps.Count),
+            string.Join("\n", disabledDeps.Select(d => "• " + d.DisplayTitle)),
+            L.Text("Enable all ({0})", disabledDeps.Count + 1));
+    }
+
+    public static (string Title, string Message, string Details) UninstallDependentsPrompt(
+        ModEntry target, IReadOnlyList<ModEntry> dependents)
+    {
+        bool anyEnabled = dependents.Any(d => d.Enabled);
+        string message = anyEnabled
+            ? L.Text("{0} mod(s) depend on {1} ({2} currently enabled). Removing it will leave them dependency blocked unless they are disabled.",
+                dependents.Count, target.DisplayTitle, dependents.Count(d => d.Enabled))
+            : L.Text("{0} disabled mod(s) depend on {1}. Removing it will leave them missing a required dependency.",
+                dependents.Count, target.DisplayTitle);
+        string details = string.Join("\n", dependents.Select(d => "• " + d.DisplayTitle + (d.Enabled ? "" : $" ({L.Text("disabled")})")));
+        return (L.Text("Uninstall {0}?", target.DisplayTitle), message, details);
+    }
+
+    public static UpdateAllPlan PlanUpdateAll(
+        IReadOnlyList<BrowseItem> updates,
+        IReadOnlyList<ModEntry> installed,
+        IReadOnlyDictionary<string, ModCatalogOffer> catalogOffers,
+        IReadOnlySet<string> builtInModules)
+    {
+        if (updates.Count == 0)
+            return new UpdateAllPlan([], [], [], []);
+
+        var updateById = new Dictionary<string, BrowseItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in updates)
+            updateById.TryAdd(item.Listing.Id, item);
+
+        // Simulate post-update versions and metadata for all queued updates so mutual upgrades resolve accurately.
+        var simulatedInstalled = installed.Select(e =>
+        {
+            if (!updateById.TryGetValue(e.Id, out var upd)) return e;
+            return e with
+            {
+                Version = upd.Latest,
+                Depends = upd.Listing.Depends,
+                DependencyReasons = upd.Listing.DependencyReasons,
+                DependencyVersions = upd.Listing.DependencyVersions,
+                Recommended = upd.Listing.Recommended,
+                IncompatibleWith = upd.Listing.IncompatibleWith,
+                OverlapsWith = upd.Listing.OverlapsWith,
+            };
+        }).ToList();
+
+        var orderedIds = new List<string>();
+        var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var skipped = new List<(BrowseItem Item, string Reason)>();
+        var skippedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var extraSteps = new List<ModInstallStep>();
+        var extraIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var conflictsById = new Dictionary<string, ResolvedModRelation>(StringComparer.OrdinalIgnoreCase);
+
+        void AddExtra(ModInstallStep step)
+        {
+            if (updateById.ContainsKey(step.Id)) return;
+            if (extraIndex.TryGetValue(step.Id, out int idx))
+            {
+                var existing = extraSteps[idx];
+                extraSteps[idx] = existing with
+                {
+                    TargetVersion = !string.IsNullOrEmpty(existing.TargetVersion) ? existing.TargetVersion : step.TargetVersion,
+                    NeedsPackageInstall = existing.NeedsPackageInstall || step.NeedsPackageInstall,
+                    NeedsEnable = existing.NeedsEnable || step.NeedsEnable,
+                };
+            }
+            else
+            {
+                extraIndex[step.Id] = extraSteps.Count;
+                extraSteps.Add(step);
+            }
+        }
+
+        // Pass 1: find updates with direct blocking required dependencies.
+        var plansById = new Dictionary<string, ModInstallPlan>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in updates)
+        {
+            bool targetDisabled = item.Installed is { Enabled: false };
+            var plan = ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, simulatedInstalled, catalogOffers, builtInModules, targetDisabled);
+            plansById[item.Listing.Id] = plan;
+            if (plan.HasBlockingRequired)
+            {
+                var blockers = plan.UnavailableMissingRequired
+                    .Concat(plan.VersionUnavailableRequired)
+                    .Select(b => b.RequiredVersion.Length > 0 ? $"{b.Title} ({b.RequiredVersion})" : b.Title)
+                    .ToArray();
+                skipped.Add((item, L.Text("Missing or incompatible dependency: {0}", string.Join(", ", blockers))));
+                skippedIds.Add(item.Listing.Id);
+            }
+        }
+
+        // Propagate skips when a valid update depends on a skipped update.
+        bool changed;
+        do
+        {
+            changed = false;
+            foreach (var item in updates)
+            {
+                if (skippedIds.Contains(item.Listing.Id)) continue;
+                var badDep = item.Listing.Depends.FirstOrDefault(d => skippedIds.Contains(d));
+                if (badDep is not null)
+                {
+                    skippedIds.Add(item.Listing.Id);
+                    skipped.Add((item, L.Text("Depends on skipped update: {0}", badDep)));
+                    changed = true;
+                }
+            }
+        } while (changed);
+
+        // Pass 2: collect extra required deps, enables (including disabled updated deps), and conflicts ONLY from non-skipped updates.
+        var enableIds = new List<string>();
+        var enableSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void AddEnable(string id)
+        {
+            if (enableSet.Add(id))
+                enableIds.Add(id);
+        }
+
+        foreach (var item in updates)
+        {
+            if (skippedIds.Contains(item.Listing.Id)) continue;
+            bool targetDisabled = item.Installed is { Enabled: false };
+            var plan = plansById[item.Listing.Id];
+            foreach (var req in plan.ActionableRequired)
+            {
+                if (updateById.ContainsKey(req.Id))
+                {
+                    if (!targetDisabled && !req.IsEnabled)
+                        AddEnable(req.Id);
+                    continue;
+                }
+                bool needsPackage = req.Status is ModRelationStatus.Available or ModRelationStatus.UpdateAvailable;
+                bool needsEnable = !targetDisabled && !req.IsEnabled;
+                AddExtra(new ModInstallStep(req.Id, req.TargetVersion.Length > 0 ? req.TargetVersion : null,
+                    IsTarget: false, IsRequired: true, NeedsPackageInstall: needsPackage, NeedsEnable: needsEnable));
+                if (needsEnable)
+                    AddEnable(req.Id);
+            }
+            if (!targetDisabled)
+            {
+                foreach (var conflict in plan.ActiveConflicts)
+                {
+                    if (!conflictsById.ContainsKey(conflict.Id))
+                        conflictsById[conflict.Id] = conflict;
+                }
+            }
+        }
+
+        // Order valid updates dependencies-first.
+        void VisitUpdate(string id)
+        {
+            if (skippedIds.Contains(id) || visited.Contains(id) || visiting.Contains(id)) return;
+            if (!updateById.TryGetValue(id, out var item)) return;
+            visiting.Add(id);
+            foreach (string dep in item.Listing.Depends)
+            {
+                if (updateById.ContainsKey(dep) && !skippedIds.Contains(dep))
+                    VisitUpdate(dep);
+            }
+            visiting.Remove(id);
+            if (visited.Add(id))
+                orderedIds.Add(id);
+        }
+
+        foreach (var item in updates)
+            VisitUpdate(item.Listing.Id);
+
+        var orderedUpdates = orderedIds.Select(id => updateById[id]).ToArray();
+        return new UpdateAllPlan(orderedUpdates, extraSteps, skipped, conflictsById.Values.ToArray(), enableIds);
     }
 
     public static string VersionsUpdateBanner(BrowseItem? item, ModEntry? entry, IReadOnlyList<ModRelease> history)

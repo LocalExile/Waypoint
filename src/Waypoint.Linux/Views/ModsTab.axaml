@@ -214,7 +214,7 @@
                             <StackPanel x:Name="OverviewPanel" />
                         </StackPanel>
                     </DockPanel></TabItem>
-                    <TabItem x:Name="ModCompatibilityPage" Header="{l:Loc 'Compatibility'}" IsVisible="False">
+                    <TabItem x:Name="ModCompatibilityPage" Header="{l:Loc 'Relationships'}" IsVisible="False">
                         <StackPanel x:Name="CompatibilityPanel" Margin="0,12,0,0" />
                     </TabItem>
                     <TabItem x:Name="ModCommandsPage" Header="{l:Loc 'Commands'}"><DockPanel Margin="0,12,0,0">

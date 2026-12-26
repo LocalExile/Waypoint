@@ -76,8 +76,8 @@ partial class SettingsTab : UserControl
         KeepUpToDate.IsChecked = S.KeepUpToDate;
         AdvancedModdingUi.IsChecked = S.AdvancedModdingUi;
         ShowModCompatibilityInline.IsChecked = S.ShowModCompatibilityInline;
-        ShowModCompatibilityInline.IsEnabled = S.AdvancedModdingUi;
-        ShowModCompatibilityInline.IsVisible = S.AdvancedModdingUi;
+        ShowModCompatibilityInline.IsEnabled = true;
+        ShowModCompatibilityInline.IsVisible = true;
         UseProfile.IsChecked = S.UseLocalProfile;
         DeveloperMode.IsChecked = S.Developer;
         // Versions of the game come from Steam for a release (ClientVersionsWindow), where the tool for it runs.
@@ -130,9 +130,9 @@ partial class SettingsTab : UserControl
         UpdatesHeading.Text = L.Text("Updates");
         ModsHeading.Text = L.Text("Mods");
         AdvancedModdingUi.Content = L.Text("Advanced modding UI");
-        ToolTip.SetTip(AdvancedModdingUi, L.Text("Enable pre-install dependency/compatibility prompts, the Compatibility tab, conflict notices, mod commands, and expandable version changelogs."));
-        ShowModCompatibilityInline.Content = L.Text("Show mod compatibility inline on Overview");
-        ToolTip.SetTip(ShowModCompatibilityInline, L.Text("Move Required, Optional / Recommended, Known Incompatibilities, and Feature Overlap from the Compatibility tab to the top of Overview."));
+        ToolTip.SetTip(AdvancedModdingUi, L.Text("Enable compact mod headers, the Commands tab, and expandable version changelogs."));
+        ShowModCompatibilityInline.Content = L.Text("Show mod relationships inline on Overview");
+        ToolTip.SetTip(ShowModCompatibilityInline, L.Text("Move Required, Recommended, Used by, Known Incompatibilities, and Feature Overlap from the Relationships tab to the top of Overview."));
         CheckUpdatesButton.Content = L.Text("Check for updates");
         ToolTip.SetTip(CheckUpdatesButton, L.Text("Look for a newer Waypoint release on GitHub"));
         CheckAtStart.Content = L.Text("Look for updates at start");
@@ -233,8 +233,6 @@ partial class SettingsTab : UserControl
     {
         if (_loading || _shared is null) return;
         S.AdvancedModdingUi = AdvancedModdingUi.IsChecked == true;
-        ShowModCompatibilityInline.IsEnabled = S.AdvancedModdingUi;
-        ShowModCompatibilityInline.IsVisible = S.AdvancedModdingUi;
         S.Save();
         AdvancedModdingUiChanged?.Invoke();
     }

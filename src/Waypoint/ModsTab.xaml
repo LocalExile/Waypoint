@@ -263,7 +263,7 @@
                         <StackPanel x:Name="InlineCompatibilityPanel" DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="Collapsed" />
                         <FlowDocumentScrollViewer x:Name="Overview" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" IsToolBarVisible="False" />
                     </DockPanel></TabItem>
-                    <TabItem x:Name="ModCompatibilityPage" Header="{l:Loc 'Compatibility'}" Visibility="Collapsed">
+                    <TabItem x:Name="ModCompatibilityPage" Header="{l:Loc 'Relationships'}" Visibility="Collapsed">
                         <StackPanel x:Name="CompatibilityPanel" Margin="0,12,0,0" />
                     </TabItem>
                     <TabItem x:Name="ModCommandsPage" Header="{l:Loc 'Commands'}"><DockPanel Margin="0,12,0,0">

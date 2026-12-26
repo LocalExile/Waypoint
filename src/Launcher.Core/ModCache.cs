@@ -72,7 +72,8 @@ public sealed class ModViewCache
                 if (!ValidRelations(mod.Recommended, mod.Id)
                     || !ValidRelations(mod.IncompatibleWith, mod.Id)
                     || !ValidRelations(mod.OverlapsWith, mod.Id)
-                    || !ValidReasons(mod.DependencyReasons))
+                    || !ValidReasons(mod.DependencyReasons)
+                    || !ValidVersions(mod.DependencyVersions))
                     return null;
             }
             string expectedDownloadPrefix = $"https://github.com/{pubSource.Key}/releases/download/";
@@ -193,6 +194,7 @@ public sealed class ModViewCache
             if (rel is null || !ModCatalog.ValidId(rel.Id)
                 || string.Equals(rel.Id, selfId, StringComparison.OrdinalIgnoreCase)
                 || rel.Reason is null || rel.Reason.Length > ModRelationParser.MaxReasonLength
+                || rel.Version is null || (rel.Version.Length > 0 && !ModVersionConstraint.TryParse(rel.Version, out _))
                 || !seen.Add(rel.Id))
                 return false;
         }
@@ -208,6 +210,20 @@ public sealed class ModViewCache
         foreach (var (id, reason) in reasons)
         {
             if (!ModCatalog.ValidId(id) || reason is null || reason.Length > ModRelationParser.MaxReasonLength || !seen.Add(id))
+                return false;
+        }
+        return true;
+    }
+
+    static bool ValidVersions(IReadOnlyDictionary<string, string>? versions)
+    {
+        if (versions is null) return false;
+        if (versions.Count == 0) return true;
+        if (versions.Count > ModRelationParser.MaxEntries) return false;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (id, constraint) in versions)
+        {
+            if (!ModCatalog.ValidId(id) || string.IsNullOrEmpty(constraint) || !ModVersionConstraint.TryParse(constraint, out _) || !seen.Add(id))
                 return false;
         }
         return true;
