@@ -408,7 +408,8 @@ class AccountDataTests(unittest.TestCase):
 
     def test_non_text_account_character_and_stash_owner_rejected(self):
         cases = (
-            ("UPDATE accounts SET account = X'010203' WHERE id = '" + self.account + "'", "accounts"),
+            ("UPDATE accounts SET account = X'010203' WHERE id = '" + self.account + "'", "accounts.account"),
+            ("UPDATE accounts SET id = X'010203' WHERE id = '" + self.account + "'", "accounts.id"),
             ("UPDATE account_characters SET character = X'010203' WHERE id = '" + self.char + "'", "account_characters"),
             ("UPDATE stashes SET account = X'010203' WHERE account = 'Alpha'", "stashes"),
             ("UPDATE stash_tabs SET account = X'010203' WHERE account = 'Alpha'", "stash_tabs"),
@@ -987,6 +988,137 @@ class RelationalLayoutTests(unittest.TestCase):
             db.execute("CREATE VIEW accounts AS SELECT '' AS id, '' AS name, '{}' AS account WHERE 0")
         with self.assertRaisesRegex(data.AccountError, "layout is not supported"):
             self.run_request({"Action": "List"})
+
+    def test_relational_accounts_fk_blocks_delete_and_preserves_other_account(self):
+        # Single-file relational DB where accounts.name has ON DELETE CASCADE to account_characters(name).
+        single = self.root / "data/single-rel-fk.db"
+        alpha_id, beta_id = str(uuid.uuid4()), str(uuid.uuid4())
+        alpha_char, beta_char = str(uuid.uuid4()), str(uuid.uuid4())
+        with connect(single) as db:
+            db.executescript(RELATIONAL_CHARACTERS_SCHEMA +
+                             "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                             "CREATE TABLE accounts(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE REFERENCES account_characters(name) ON DELETE CASCADE, account TEXT NOT NULL) STRICT;")
+            for cid, aid, cname in ((alpha_char, alpha_id, "Alpha"), (beta_char, beta_id, "Beta")):
+                db.execute("INSERT INTO account_characters VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                           (cid, aid, cname, 3, 10, "Standard", "1_1_1",
+                            "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "1_1_town", 0, 0, None, None, None))
+            for aid, aname in ((alpha_id, "Alpha"), (beta_id, "Beta")):
+                rec = {"Id": aid, "Name": aname, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (aid, aname, json.dumps(rec)))
+        view = data.run(single, self.root, {"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertFalse(view["CanRegister"])
+        alpha = next(a for a in view["Accounts"] if a["Id"] == alpha_id)
+        with self.assertRaises(data.AccountError):
+            data.run(single, self.root, {"Action": "Delete", "AccountId": alpha_id, "ExpectedRevision": alpha["Revision"], "Name": "Alpha"})
+        with connect(single) as db:
+            self.assertEqual([r[0] for r in db.execute("SELECT name FROM accounts ORDER BY name")], ["Alpha", "Beta"])
+
+    def test_relational_delete_accounts_rowcount_guard_rolls_back(self):
+        # Exercise change_relational directly when the DELETE FROM accounts affects 0 rows.
+        with closing(data.open_saves(self.characters, self.auth, write=True)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                accounts, writable = data.snapshot(db)
+                self.assertTrue(writable)
+                alpha = next(a for a in accounts if a["id"] == self.account)
+                db.execute('DELETE FROM "auth"."accounts" WHERE id=?', (self.account,))
+                with self.assertRaisesRegex(data.AccountError, "no longer exists"):
+                    data.change_relational(db, alpha, "Delete", {"Name": "Alpha"}, "Alpha", "2026-06-01T00:00:00Z", None, None)
+            finally:
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
+        with connect(self.auth) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM accounts").fetchone()[0], 2)
+        with connect(self.characters) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM account_characters").fetchone()[0], 1)
+
+    def test_relational_non_text_account_id_character_fields_and_stash_owner_rejected(self):
+        # BLOB accounts.id in relational layout (recreate non-STRICT so SQLite stores the BLOB).
+        with tempfile.TemporaryDirectory(prefix="waypoint-rel-blob-acct-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            c_copy.write_bytes(self.characters.read_bytes())
+            a_copy.write_bytes(self.auth.read_bytes())
+            with connect(a_copy) as db:
+                rows = db.execute("SELECT * FROM accounts").fetchall()
+                db.executescript("DROP TABLE accounts; CREATE TABLE accounts(id, name, account);")
+                db.executemany("INSERT INTO accounts VALUES(?,?,?)", rows)
+                db.execute("UPDATE accounts SET id = X'010203' WHERE id = ?", (self.account,))
+            with self.assertRaisesRegex(data.AccountError, "not text"):
+                data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+
+        non_strict_ac = """
+            DROP TABLE account_characters;
+            CREATE TABLE account_characters(id, account_id, name, class, level, league, area_id, created_utc, last_played_utc, last_town, portrait, portrait_frame, hardcore_death_league, hardcore_death_utc, hardcore_death_permanent);
+        """
+        for col, value in (
+            ("name", "NULL"),
+            ("name", "X'010203'"),
+            ("id", "X'010203'"),
+            ("account_id", "X'010203'"),
+            ("league", "X'010203'"),
+            ("created_utc", "X'010203'"),
+            ("last_played_utc", "X'010203'"),
+            ("area_id", "NULL"),
+            ("area_id", "X'010203'"),
+        ):
+            with self.subTest(col=col, value=value):
+                with tempfile.TemporaryDirectory(prefix="waypoint-rel-ac-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    c_copy.write_bytes(self.characters.read_bytes())
+                    a_copy.write_bytes(self.auth.read_bytes())
+                    with connect(c_copy) as db:
+                        rows = db.execute("SELECT * FROM account_characters").fetchall()
+                        db.executescript(non_strict_ac)
+                        db.executemany("INSERT INTO account_characters VALUES(" + ",".join("?" for _ in rows[0]) + ")", rows)
+                        db.execute(f"UPDATE account_characters SET {col} = {value}")
+                    with self.assertRaisesRegex(data.AccountError, "not text"):
+                        data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+
+        # BLOB stash_saves.account in relational layout (recreate non-STRICT so SQLite stores the BLOB).
+        with tempfile.TemporaryDirectory(prefix="waypoint-rel-stash-owner-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            c_copy.write_bytes(self.characters.read_bytes())
+            a_copy.write_bytes(self.auth.read_bytes())
+            with connect(c_copy) as db:
+                db.execute("PRAGMA foreign_keys=OFF")
+                rows = db.execute("SELECT * FROM stash_saves").fetchall()
+                db.executescript("DROP TABLE stash_saves; CREATE TABLE stash_saves(id, account, last_tab, next_item_id, gold);")
+                db.executemany("INSERT INTO stash_saves VALUES(?,?,?,?,?)", rows)
+                db.execute("UPDATE stash_saves SET account = X'010203' WHERE account = 'Alpha'")
+            with self.assertRaisesRegex(data.AccountError, "not text"):
+                data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+
+    def test_relational_non_integer_character_saves_and_stash_saves_id_rejected(self):
+        for table, remake_sql, bad_val in (
+            ("character_saves",
+             "CREATE TABLE character_saves(id, name, deleted_utc, has_inventories, vitals_character, vitals_session, vitals_retired, future_col);",
+             "NULL"),
+            ("character_saves",
+             "CREATE TABLE character_saves(id, name, deleted_utc, has_inventories, vitals_character, vitals_session, vitals_retired, future_col);",
+             "'abc'"),
+            ("stash_saves",
+             "CREATE TABLE stash_saves(id, account, last_tab, next_item_id, gold);",
+             "NULL"),
+            ("stash_saves",
+             "CREATE TABLE stash_saves(id, account, last_tab, next_item_id, gold);",
+             "'abc'"),
+        ):
+            with self.subTest(table=table, bad_val=bad_val):
+                with tempfile.TemporaryDirectory(prefix="waypoint-rel-bad-id-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    c_copy.write_bytes(self.characters.read_bytes())
+                    a_copy.write_bytes(self.auth.read_bytes())
+                    with connect(c_copy) as db:
+                        db.execute("PRAGMA foreign_keys=OFF")
+                        rows = db.execute(f'SELECT * FROM "{table}"').fetchall()
+                        db.executescript(f'DROP TABLE "{table}"; {remake_sql}')
+                        db.executemany(f'INSERT INTO "{table}" VALUES(' + ",".join("?" for _ in rows[0]) + ")", rows)
+                        db.execute(f'UPDATE "{table}" SET id = {bad_val}')
+                    with self.assertRaisesRegex(data.AccountError, "not an integer"):
+                        data.run(c_copy, self.root, {"Action": "List"}, a_copy)
 
     def test_relational_meta_null_or_blob_keys_do_not_crash(self):
         # Recreate meta non-STRICT so NULL/BLOB keys can exist in a real SQLite table.

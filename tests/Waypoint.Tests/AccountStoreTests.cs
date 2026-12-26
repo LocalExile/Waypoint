@@ -928,7 +928,8 @@ public class AccountStoreTests : IDisposable
     }
 
     [Theory]
-    [InlineData("accounts", "UPDATE accounts SET account = X'010203'")]
+    [InlineData("accounts_account", "UPDATE accounts SET account = X'010203'")]
+    [InlineData("accounts_id", "UPDATE accounts SET id = X'010203'")]
     [InlineData("account_characters", "UPDATE account_characters SET character = X'010203'")]
     [InlineData("stashes", "UPDATE stashes SET account = X'010203'")]
     [InlineData("stash_tabs", "UPDATE stash_tabs SET account = X'010203'")]
@@ -1018,5 +1019,156 @@ public class AccountStoreTests : IDisposable
             Exec(db, RelationalCharactersDdl + $"DROP TABLE \"{table}\"; {badDdl};");
         var error = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("List", "", ""), auth));
         Assert.Contains("layout is not supported", error.Message);
+    }
+
+    [Fact]
+    public void Relational_accounts_fk_marks_read_only_and_preserves_other_account()
+    {
+        string root = Path.Combine(_temp, "rel-acct-fk");
+        Directory.CreateDirectory(root);
+        string dbPath = Path.Combine(root, "saves.db");
+        string alphaId = Guid.NewGuid().ToString("D");
+        string betaId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(dbPath))
+        {
+            Exec(db, RelationalCharactersDdl +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE REFERENCES account_characters(name) ON DELETE CASCADE,account TEXT NOT NULL) STRICT;");
+            foreach (var (cid, aid, cname) in new[] { (Guid.NewGuid().ToString("D"), alphaId, "Alpha"), (Guid.NewGuid().ToString("D"), betaId, "Beta") })
+            {
+                Exec(db, "INSERT INTO account_characters VALUES($id,$aid,$n,3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL)",
+                    ("$id", cid), ("$aid", aid), ("$n", cname));
+            }
+            foreach (var (aid, aname) in new[] { (alphaId, "Alpha"), (betaId, "Beta") })
+            {
+                Exec(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", aid), ("$n", aname), ("$a", JsonSerializer.Serialize(new
+                {
+                    Id = aid, Name = aname, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+                })));
+            }
+        }
+        var view = AccountStore.Run(dbPath, root, new("List", "", ""));
+        Assert.False(view.Writable);
+        Assert.False(view.CanRegister);
+        var alpha = view.Accounts.Single(a => a.Id == alphaId);
+        Assert.Throws<AccountStoreException>(() => AccountStore.Run(dbPath, root, new("Delete", alphaId, alpha.Revision, Name: "Alpha")));
+        using (var db = OpenRaw(dbPath))
+            Assert.Equal(2L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM accounts")));
+    }
+
+    [Theory]
+    [InlineData("name", "NULL")]
+    [InlineData("name", "X'010203'")]
+    [InlineData("id", "X'010203'")]
+    [InlineData("account_id", "X'010203'")]
+    [InlineData("league", "X'010203'")]
+    [InlineData("created_utc", "X'010203'")]
+    [InlineData("last_played_utc", "X'010203'")]
+    [InlineData("area_id", "NULL")]
+    [InlineData("area_id", "X'010203'")]
+    public void Relational_non_text_character_fields_are_rejected(string column, string valueSql)
+    {
+        string root = Path.Combine(_temp, "rel-nontext-" + column + "-" + valueSql.Length);
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        string charId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, RelationalCharactersDdl +
+                "DROP TABLE account_characters;" +
+                "CREATE TABLE account_characters(id,account_id,name,class,level,league,area_id,created_utc,last_played_utc,last_town,portrait,portrait_frame,hardcore_death_league,hardcore_death_utc,hardcore_death_permanent);");
+            Exec(db, "INSERT INTO account_characters VALUES($id,$aid,'Hero',3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL)",
+                ("$id", charId), ("$aid", acctId));
+            Exec(db, $"UPDATE account_characters SET {column} = {valueSql}");
+        }
+        var error = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("List", "", ""), auth));
+        Assert.Contains("not text", error.Message);
+    }
+
+    [Fact]
+    public void Relational_blob_account_id_and_stash_owner_are_rejected()
+    {
+        string root = Path.Combine(_temp, "rel-blob-ids");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, RelationalCharactersDdl +
+                "PRAGMA foreign_keys=OFF;" +
+                "DROP TABLE stash_saves; CREATE TABLE stash_saves(id,account,last_tab,next_item_id,gold);" +
+                "INSERT INTO stash_saves VALUES(1,X'010203',0,1,0);");
+        }
+        var stashErr = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("List", "", ""), auth));
+        Assert.Contains("not text", stashErr.Message);
+
+        using (var db = OpenRaw(chars)) Exec(db, "UPDATE stash_saves SET account = 'Alpha'");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, "DROP TABLE accounts; CREATE TABLE accounts(id,name,account);");
+            Exec(db, "INSERT INTO accounts VALUES(X'010203','Alpha',$a)", ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        var acctErr = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("List", "", ""), auth));
+        Assert.Contains("not text", acctErr.Message);
+    }
+
+    [Theory]
+    [InlineData("character_saves", "CREATE TABLE character_saves(id,name,deleted_utc,has_inventories,vitals_character,vitals_session,vitals_retired,future_col);", "NULL")]
+    [InlineData("character_saves", "CREATE TABLE character_saves(id,name,deleted_utc,has_inventories,vitals_character,vitals_session,vitals_retired,future_col);", "'abc'")]
+    [InlineData("stash_saves", "CREATE TABLE stash_saves(id,account,last_tab,next_item_id,gold);", "NULL")]
+    [InlineData("stash_saves", "CREATE TABLE stash_saves(id,account,last_tab,next_item_id,gold);", "'abc'")]
+    public void Relational_non_integer_save_and_stash_ids_are_rejected(string table, string remakeSql, string badValue)
+    {
+        string root = Path.Combine(_temp, "rel-bad-id-" + table + "-" + badValue.Length);
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        string charId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, RelationalCharactersDdl);
+            Exec(db, "INSERT INTO account_characters VALUES($id,$aid,'Hero',3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL)",
+                ("$id", charId), ("$aid", acctId));
+            Exec(db, "INSERT INTO character_saves(name,deleted_utc,has_inventories) VALUES('Hero',NULL,1);");
+            Exec(db, "INSERT INTO stash_saves(account,last_tab,next_item_id,gold) VALUES('Alpha',0,1,0);");
+            Exec(db, $"PRAGMA foreign_keys=OFF; DROP TABLE \"{table}\"; {remakeSql}");
+            if (table == "character_saves")
+                Exec(db, $"INSERT INTO character_saves VALUES({badValue},'Hero',NULL,1,NULL,NULL,NULL,NULL)");
+            else
+                Exec(db, $"INSERT INTO stash_saves VALUES({badValue},'Alpha',0,1,0)");
+        }
+        var error = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("List", "", ""), auth));
+        Assert.Contains("not an integer", error.Message);
     }
 }
