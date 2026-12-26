@@ -647,4 +647,223 @@ public class AccountStoreTests : IDisposable
         using (var db = OpenRaw(dbPath))
             Assert.Equal("Hero", Scalar(db, "SELECT name FROM deleted_characters"));
     }
+
+    (string Root, string Chars, string Auth, string AcctId, string CharId) CreateSplitJsonFixture(string name, bool withCharacter = true)
+    {
+        string root = Path.Combine(_temp, name);
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        string charId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, SplitJsonCharactersDdl + "INSERT INTO meta VALUES('accounts_imported','fixture');");
+            if (withCharacter)
+            {
+                Exec(db, "INSERT INTO account_characters VALUES($id,$aid,'Hero','2026-01-01T00:00:00Z',$c)",
+                    ("$id", charId), ("$aid", acctId), ("$c", JsonSerializer.Serialize(new
+                    {
+                        Id = charId, AccountId = acctId, Name = "Hero", Class = 3, Level = 12, League = "Standard",
+                        AreaId = "1_1_1", CreatedUtc = "2026-01-01T00:00:00Z", LastPlayedUtc = "2026-01-02T00:00:00Z",
+                    })));
+                Exec(db, "INSERT INTO characters VALUES('Hero','{}')");
+            }
+        }
+        return (root, chars, auth, acctId, charId);
+    }
+
+    [Theory]
+    [InlineData("characters", "CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE, other TEXT) STRICT")]
+    [InlineData("account_characters", "CREATE TABLE account_characters(id TEXT PRIMARY KEY, account_id TEXT NOT NULL, name TEXT NOT NULL, created_utc TEXT NOT NULL, league TEXT NOT NULL) STRICT")]
+    public void Misplaced_main_table_missing_required_column_is_rejected_even_with_zero_characters(string table, string badDdl)
+    {
+        var (root, chars, auth, _, _) = CreateSplitJsonFixture("misplaced-bad-" + table, withCharacter: false);
+        using (var db = OpenRaw(chars)) Exec(db, $"DROP TABLE \"{table}\"");
+        using (var db = OpenRaw(auth)) Exec(db, badDdl);
+        var error = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("List", "", ""), auth));
+        Assert.Contains("layout is not supported", error.Message);
+    }
+
+    [Theory]
+    [InlineData("main_accounts_table", null, "CREATE TABLE Accounts(id TEXT PRIMARY KEY, name TEXT, account TEXT) STRICT")]
+    [InlineData("main_accounts_view", null, "CREATE VIEW accounts AS SELECT '' AS id, '' AS name, '{}' AS account WHERE 0")]
+    [InlineData("main_characters_view", "characters", "CREATE VIEW characters AS SELECT '' AS name, '{}' AS save WHERE 0")]
+    [InlineData("main_account_characters_case", "account_characters", "CREATE TABLE Account_Characters(id TEXT PRIMARY KEY, account_id TEXT, name TEXT, created_utc TEXT, character TEXT) STRICT")]
+    public void Shadowing_view_or_case_variant_is_rejected(string name, string? moveTable, string mainDdl)
+    {
+        var (root, chars, auth, _, _) = CreateSplitJsonFixture("shadow-" + name);
+        if (moveTable is not null)
+        {
+            string origDdl;
+            List<object?[]> rows = [];
+            using (var db = OpenRaw(chars))
+            {
+                origDdl = Scalar(db, "SELECT sql FROM sqlite_master WHERE type='table' AND name=$t", ("$t", moveTable))!.ToString()!;
+                using (var cmd = db.CreateCommand())
+                {
+                    cmd.CommandText = $"SELECT * FROM \"{moveTable}\"";
+                    using var r = cmd.ExecuteReader();
+                    while (r.Read())
+                    {
+                        var vals = new object?[r.FieldCount];
+                        r.GetValues(vals);
+                        rows.Add(vals);
+                    }
+                }
+                Exec(db, $"DROP TABLE \"{moveTable}\"");
+            }
+            using (var db = OpenRaw(auth))
+            {
+                Exec(db, origDdl);
+                foreach (var row in rows)
+                {
+                    using var cmd = db.CreateCommand();
+                    cmd.CommandText = $"INSERT INTO \"{moveTable}\" VALUES({string.Join(",", Enumerable.Range(0, row.Length).Select(i => $"$p{i}"))})";
+                    for (int i = 0; i < row.Length; i++) cmd.Parameters.AddWithValue($"$p{i}", row[i] ?? DBNull.Value);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+        using (var db = OpenRaw(chars)) Exec(db, mainDdl);
+        var error = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("List", "", ""), auth));
+        Assert.Contains("layout is not supported", error.Message);
+    }
+
+    [Fact]
+    public void Sqlite_prefix_user_table_is_not_ignored_as_internal()
+    {
+        var (root, chars, auth, _, _) = CreateSplitJsonFixture("sqlite-prefix");
+        using (var db = OpenRaw(chars)) Exec(db, "CREATE TABLE sqliteAudit(id INTEGER PRIMARY KEY)");
+        var mainView = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(mainView.Writable);
+        Assert.True(mainView.CanRegister);
+
+        using (var db = OpenRaw(chars)) Exec(db, "DROP TABLE sqliteAudit");
+        using (var db = OpenRaw(auth)) Exec(db, "CREATE TABLE sqliteAudit(id INTEGER PRIMARY KEY)");
+        var authView = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(authView.Writable);
+        Assert.False(authView.CanRegister);
+    }
+
+    [Fact]
+    public void Meta_missing_key_column_degrades_to_read_only()
+    {
+        var (root, chars, auth, _, _) = CreateSplitJsonFixture("meta-no-key");
+        using (var db = OpenRaw(chars)) Exec(db, "DROP TABLE meta; CREATE TABLE meta(other TEXT NOT NULL) STRICT;");
+        byte[] beforeChars = File.ReadAllBytes(chars);
+        byte[] beforeAuth = File.ReadAllBytes(auth);
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(view.Writable);
+        Assert.False(view.CanRegister);
+        Assert.Single(view.Accounts);
+        Assert.Equal(beforeChars, File.ReadAllBytes(chars));
+        Assert.Equal(beforeAuth, File.ReadAllBytes(auth));
+    }
+
+    [Theory]
+    [InlineData("stashes", "CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE) STRICT")]
+    [InlineData("stash_tabs", "CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE, tab INTEGER NOT NULL) STRICT")]
+    [InlineData("stash_tabs", "CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE, items TEXT NOT NULL) STRICT")]
+    public void Stashes_missing_required_column_raises_account_store_exception(string table, string badDdl)
+    {
+        var (root, chars, auth, _, _) = CreateSplitJsonFixture("stash-bad-" + table + "-" + badDdl.Length);
+        using (var db = OpenRaw(chars)) Exec(db, $"DROP TABLE \"{table}\"; {badDdl};");
+        var error = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("List", "", ""), auth));
+        Assert.Contains("layout is not supported", error.Message);
+    }
+
+    [Fact]
+    public void Ignored_archive_insert_aborts_delete_and_preserves_live_save()
+    {
+        string root = Path.Combine(_temp, "archive-ignore");
+        Directory.CreateDirectory(root);
+        string dbPath = Path.Combine(root, "saves.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        string charId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(dbPath))
+        {
+            Exec(db, """
+                CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT UNIQUE COLLATE NOCASE,account TEXT);
+                CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT,name TEXT UNIQUE COLLATE NOCASE,created_utc TEXT,character TEXT);
+                CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT);
+                CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT);
+                CREATE TABLE stash_tabs(account TEXT COLLATE NOCASE,tab INTEGER,items TEXT,PRIMARY KEY(account,tab));
+                CREATE TABLE deleted_characters(name TEXT,deleted_utc TEXT,save TEXT,UNIQUE(name) ON CONFLICT IGNORE);
+                CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT);
+                INSERT INTO meta VALUES('accounts_imported','fixture');
+                INSERT INTO deleted_characters VALUES('Hero','2025-01-01T00:00:00Z','{}');
+                """);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+            Exec(db, "INSERT INTO account_characters VALUES($id,$aid,'Hero','2026-01-01T00:00:00Z',$c)",
+                ("$id", charId), ("$aid", acctId), ("$c", JsonSerializer.Serialize(new
+                {
+                    Id = charId, AccountId = acctId, Name = "Hero", Class = 3, Level = 12, League = "Standard",
+                    AreaId = "1_1_1", CreatedUtc = "2026-01-01T00:00:00Z", LastPlayedUtc = "2026-01-02T00:00:00Z",
+                })));
+            Exec(db, "INSERT INTO characters VALUES('Hero','{\"keep\":true}')");
+        }
+        var view = AccountStore.Run(dbPath, root, new("List", "", ""));
+        Assert.True(view.Writable);
+        var error = Assert.Throws<AccountStoreException>(() =>
+            AccountStore.Run(dbPath, root, new("Delete", acctId, view.Accounts[0].Revision, Name: "Alpha")));
+        Assert.Contains("Could not archive character progress", error.Message);
+        using (var db = OpenRaw(dbPath))
+        {
+            Assert.Equal(1L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM accounts")));
+            Assert.Equal(1L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM account_characters")));
+            Assert.Equal("{\"keep\":true}", Scalar(db, "SELECT save FROM characters WHERE name='Hero'"));
+        }
+    }
+
+    [Theory]
+    [InlineData("UPDATE characters SET save = X'010203'", "not text")]
+    [InlineData("UPDATE characters SET save = 123", "not an object")]
+    [InlineData("DROP TABLE characters; CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE, save ANY); INSERT INTO characters VALUES('Hero', 123);", "not text")]
+    public void Non_text_save_value_is_rejected_and_not_coerced_to_null(string updateSql, string expectedMessage)
+    {
+        string root = Path.Combine(_temp, "nontext-save-" + updateSql.Length);
+        Directory.CreateDirectory(root);
+        string dbPath = Path.Combine(root, "saves.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        string charId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(dbPath))
+        {
+            Exec(db, """
+                CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT UNIQUE COLLATE NOCASE,account TEXT);
+                CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT,name TEXT UNIQUE COLLATE NOCASE,created_utc TEXT,character TEXT);
+                CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT);
+                CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT);
+                CREATE TABLE stash_tabs(account TEXT COLLATE NOCASE,tab INTEGER,items TEXT,PRIMARY KEY(account,tab));
+                CREATE TABLE deleted_characters(name TEXT,deleted_utc TEXT,save TEXT);
+                CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT);
+                INSERT INTO meta VALUES('accounts_imported','fixture');
+                """);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+            Exec(db, "INSERT INTO account_characters VALUES($id,$aid,'Hero','2026-01-01T00:00:00Z',$c)",
+                ("$id", charId), ("$aid", acctId), ("$c", JsonSerializer.Serialize(new
+                {
+                    Id = charId, AccountId = acctId, Name = "Hero", Class = 3, Level = 12, League = "Standard",
+                    AreaId = "1_1_1", CreatedUtc = "2026-01-01T00:00:00Z", LastPlayedUtc = "2026-01-02T00:00:00Z",
+                })));
+            Exec(db, "INSERT INTO characters VALUES('Hero','{}')");
+            Exec(db, updateSql);
+        }
+        var error = Assert.Throws<AccountStoreException>(() => AccountStore.Run(dbPath, root, new("List", "", "")));
+        Assert.Contains(expectedMessage, error.Message);
+    }
 }

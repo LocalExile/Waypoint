@@ -338,6 +338,35 @@ class AccountDataTests(unittest.TestCase):
         with self.assertRaisesRegex(data.AccountError, "disagree"):
             self.query()
 
+    def test_ignored_archive_insert_aborts_delete_and_preserves_live_save(self):
+        with connect(self.path) as db:
+            db.executescript("""
+                DROP TABLE deleted_characters;
+                CREATE TABLE deleted_characters(name TEXT, deleted_utc TEXT, save TEXT, UNIQUE(name) ON CONFLICT IGNORE);
+                INSERT INTO deleted_characters VALUES('OriginalHero', '2025-01-01T00:00:00Z', '{}');
+            """)
+        self.assertTrue(self.query()["Writable"])
+        before = self.logical()
+        with self.assertRaisesRegex(data.AccountError, "Could not archive character progress"):
+            self.change("Delete", Name="Alpha")
+        self.assertEqual(before, self.logical())
+
+    def test_non_text_save_blob_rejected(self):
+        with connect(self.path) as db:
+            db.execute("UPDATE characters SET save = X'010203'")
+        with self.assertRaisesRegex(data.AccountError, "not text"):
+            self.query()
+        # In SQLite TEXT affinity, numeric literal 123 is stored as text "123" (not a JSON object).
+        with connect(self.path) as db:
+            db.execute("UPDATE characters SET save = 123")
+        with self.assertRaisesRegex(data.AccountError, "not an object"):
+            self.query()
+        # With INTEGER affinity (no TEXT coercion), numeric 123 is rejected as non-text.
+        with connect(self.path) as db:
+            db.executescript("DROP TABLE characters; CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE, save ANY); INSERT INTO characters VALUES('OriginalHero', 123);")
+        with self.assertRaisesRegex(data.AccountError, "not text"):
+            self.query()
+
     def test_symlink_database_is_rejected(self):
         alias = self.root / "alias.db"
         try:
@@ -540,6 +569,118 @@ class SplitLayoutTests(unittest.TestCase):
         self.assertFalse(view["Writable"])
         self.assertTrue(view["CanRegister"])
         self.assertEqual(before, (self.characters.read_bytes(), self.auth.read_bytes()))
+
+    def test_misplaced_main_table_missing_required_column_rejected_even_with_zero_characters(self):
+        with connect(self.characters) as db:
+            db.execute("DELETE FROM account_characters")
+            db.execute("DELETE FROM characters")
+        for table, ddl in (
+            ("characters", "CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE, other TEXT) STRICT"),
+            ("account_characters", "CREATE TABLE account_characters(id TEXT PRIMARY KEY, account_id TEXT NOT NULL, name TEXT NOT NULL, created_utc TEXT NOT NULL, league TEXT NOT NULL) STRICT"),
+        ):
+            with self.subTest(table=table):
+                with connect(self.characters) as db:
+                    orig_ddl = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+                    db.execute('DROP TABLE "' + table + '"')
+                with connect(self.auth) as db:
+                    db.execute(ddl)
+                try:
+                    with self.assertRaisesRegex(data.AccountError, "layout is not supported"):
+                        self.run_request({"Action": "List"})
+                finally:
+                    with connect(self.auth) as db:
+                        db.execute('DROP TABLE "' + table + '"')
+                    with connect(self.characters) as db:
+                        db.execute(orig_ddl)
+
+    def test_shadowing_view_or_case_variant_rejected(self):
+        cases = (
+            ("main_accounts_table", None,
+             "CREATE TABLE Accounts(id TEXT PRIMARY KEY, name TEXT, account TEXT) STRICT",
+             "DROP TABLE Accounts"),
+            ("main_accounts_view", None,
+             "CREATE VIEW accounts AS SELECT '' AS id, '' AS name, '{}' AS account WHERE 0",
+             "DROP VIEW accounts"),
+            ("main_characters_view_shadowing_auth", "characters",
+             "CREATE VIEW characters AS SELECT '' AS name, '{}' AS save WHERE 0",
+             "DROP VIEW characters"),
+            ("main_account_characters_case_variant_shadowing_auth", "account_characters",
+             "CREATE TABLE Account_Characters(id TEXT PRIMARY KEY, account_id TEXT, name TEXT, created_utc TEXT, character TEXT) STRICT",
+             "DROP TABLE Account_Characters"),
+        )
+        for label, move_table, main_ddl, main_drop in cases:
+            with self.subTest(case=label):
+                orig_ddl, rows = None, []
+                if move_table:
+                    with connect(self.characters) as db:
+                        orig_ddl = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (move_table,)).fetchone()[0]
+                        rows = db.execute('SELECT * FROM "' + move_table + '"').fetchall()
+                        db.execute('DROP TABLE "' + move_table + '"')
+                    with connect(self.auth) as db:
+                        db.execute(orig_ddl)
+                        if rows:
+                            db.executemany('INSERT INTO "' + move_table + '" VALUES(' + ",".join("?" for _ in rows[0]) + ')', rows)
+                with connect(self.characters) as db:
+                    db.execute(main_ddl)
+                try:
+                    with self.assertRaisesRegex(data.AccountError, "layout is not supported"):
+                        self.run_request({"Action": "List"})
+                finally:
+                    with connect(self.characters) as db:
+                        db.execute(main_drop)
+                    if move_table:
+                        with connect(self.auth) as db:
+                            db.execute('DROP TABLE "' + move_table + '"')
+                        with connect(self.characters) as db:
+                            db.execute(orig_ddl)
+                            if rows:
+                                db.executemany('INSERT INTO "' + move_table + '" VALUES(' + ",".join("?" for _ in rows[0]) + ')', rows)
+
+    def test_sqlite_prefix_user_table_is_not_ignored_as_internal(self):
+        with connect(self.characters) as db:
+            db.execute("CREATE TABLE sqliteAudit(id INTEGER PRIMARY KEY)")
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertTrue(view["CanRegister"])
+        with connect(self.characters) as db:
+            db.execute("DROP TABLE sqliteAudit")
+        with connect(self.auth) as db:
+            db.execute("CREATE TABLE sqliteAudit(id INTEGER PRIMARY KEY)")
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertFalse(view["CanRegister"])
+
+    def test_meta_missing_key_column_degrades_to_read_only(self):
+        with connect(self.characters) as db:
+            db.executescript("DROP TABLE meta; CREATE TABLE meta(other TEXT NOT NULL) STRICT;")
+        before = (self.characters.read_bytes(), self.auth.read_bytes())
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertFalse(view["CanRegister"])
+        self.assertEqual(len(view["Accounts"]), 2)
+        self.assertEqual(before, (self.characters.read_bytes(), self.auth.read_bytes()))
+
+    def test_stashes_missing_required_column_raises_account_error(self):
+        for table, bad_ddl in (
+            ("stashes", "CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE) STRICT"),
+            ("stash_tabs", "CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE, tab INTEGER NOT NULL) STRICT"),
+            ("stash_tabs", "CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE, items TEXT NOT NULL) STRICT"),
+        ):
+            with self.subTest(table=table, ddl=bad_ddl):
+                with connect(self.characters) as db:
+                    orig_ddl = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+                    rows = db.execute('SELECT * FROM "' + table + '"').fetchall()
+                    db.execute('DROP TABLE "' + table + '"')
+                    db.execute(bad_ddl)
+                try:
+                    with self.assertRaisesRegex(data.AccountError, "layout is not supported"):
+                        self.run_request({"Action": "List"})
+                finally:
+                    with connect(self.characters) as db:
+                        db.execute('DROP TABLE "' + table + '"')
+                        db.execute(orig_ddl)
+                        if rows:
+                            db.executemany('INSERT INTO "' + table + '" VALUES(' + ",".join("?" for _ in rows[0]) + ')', rows)
 
 
 RELATIONAL_CHARACTERS_SCHEMA = UPDATES + '''
@@ -769,6 +910,27 @@ class RelationalLayoutTests(unittest.TestCase):
         bad_auth = self.run_request({"Action": "List"})
         self.assertFalse(bad_auth["Writable"])
         self.assertFalse(bad_auth["CanRegister"])
+
+        # Tables starting with 'sqlite' without the reserved 'sqlite_' prefix are also unfamiliar.
+        with connect(self.auth) as db:
+            db.execute("DROP TABLE future_auth")
+        with connect(self.characters) as db:
+            db.execute("DROP TABLE future_unknown")
+            db.execute("CREATE TABLE sqliteAudit(id INTEGER PRIMARY KEY)")
+        sq_main = self.run_request({"Action": "List"})
+        self.assertFalse(sq_main["Writable"])
+        self.assertTrue(sq_main["CanRegister"])
+        with connect(self.characters) as db:
+            db.execute("DROP TABLE sqliteAudit")
+            db.executescript("DROP TABLE meta; CREATE TABLE meta(other TEXT NOT NULL) STRICT;")
+        no_key = self.run_request({"Action": "List"})
+        self.assertFalse(no_key["Writable"])
+        self.assertFalse(no_key["CanRegister"])
+        with connect(self.characters) as db:
+            db.executescript("DROP TABLE meta; CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT; INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');")
+            db.execute("CREATE VIEW accounts AS SELECT '' AS id, '' AS name, '{}' AS account WHERE 0")
+        with self.assertRaisesRegex(data.AccountError, "layout is not supported"):
+            self.run_request({"Action": "List"})
 
     def test_relational_village_tables_list_duplicate_rename_delete_and_collisions(self):
         village_ddl = '''

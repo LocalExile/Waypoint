@@ -352,16 +352,44 @@ public static class AccountStore
         return list;
     }
 
+    static bool HasColumn(SqliteConnection db, string schema, string table, string column) =>
+        TableColumns(db, schema, table).Any(c => c.Name == column);
+
     static HashSet<string> TableNames(SqliteConnection db, string schema, bool excludeSqliteInternal = true)
     {
         var set = new HashSet<string>(StringComparer.Ordinal);
         using var cmd = db.CreateCommand();
         cmd.CommandText = excludeSqliteInternal
-            ? $"SELECT name FROM {Ident(schema)}.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            ? $"SELECT name FROM {Ident(schema)}.sqlite_master WHERE type='table' AND substr(name,1,7) != 'sqlite_'"
             : $"SELECT name FROM {Ident(schema)}.sqlite_master WHERE type='table'";
         using var r = cmd.ExecuteReader();
         while (r.Read()) set.Add(r.GetString(0));
         return set;
+    }
+
+    static HashSet<string> RelationNames(SqliteConnection db, string schema)
+    {
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = $"SELECT name FROM {Ident(schema)}.sqlite_master WHERE type IN ('table','view') AND substr(name,1,7) != 'sqlite_'";
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) set.Add(r.GetString(0));
+        return set;
+    }
+
+    static string ResolveCoreTableSchema(
+        string[] schemas,
+        Dictionary<string, HashSet<string>> tables,
+        Dictionary<string, HashSet<string>> relations,
+        string table)
+    {
+        var matches = new List<(string Schema, string Name)>();
+        foreach (string s in schemas)
+            foreach (string n in relations[s])
+                if (Fold(n) == table) matches.Add((s, n));
+        Require(matches.Count == 1 && matches[0].Name == table && tables[matches[0].Schema].Contains(table),
+            "The account storage layout is not supported.");
+        return matches[0].Schema;
     }
 
     static bool HasTriggersOrViews(SqliteConnection db, string schema) =>
@@ -535,12 +563,14 @@ public static class AccountStore
         bool isSplit = IsSplit(db);
         string authSchema = isSplit ? "auth" : "main";
         var authTables = TableNames(db, authSchema);
+        var authRelations = RelationNames(db, authSchema);
         Require(authTables.Contains("accounts"),
             "This database has no supported account tables. Use Create account to initialize LocalExile's account store.");
+        Require(!authRelations.Any(n => Fold(n) == "accounts" && n != "accounts"), "The account storage layout is not supported.");
         if (isSplit)
         {
-            var mainTables = TableNames(db, "main");
-            Require(!mainTables.Contains("accounts"), "The account storage layout is not supported.");
+            var mainRelations = RelationNames(db, "main");
+            Require(!mainRelations.Any(n => Fold(n) == "accounts"), "The account storage layout is not supported.");
         }
         var info = TableColumns(db, authSchema, "accounts");
         Require(Schema["accounts"].All(c => info.Any(i => i.Name == c)), "The account storage layout is not supported.");
@@ -560,7 +590,9 @@ public static class AccountStore
         if (!InspectAuthSchema(db)) return false;
         if (accounts.Count == 0) return true;
         var mainTables = TableNames(db, "main");
-        return mainTables.Contains("meta") && Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported'") is not null;
+        return mainTables.Contains("meta")
+            && HasColumn(db, "main", "meta", "key")
+            && Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported'") is not null;
     }
 
     static bool InspectSchema(SqliteConnection db, bool checkImport = true)
@@ -568,6 +600,7 @@ public static class AccountStore
         bool isSplit = IsSplit(db);
         string[] schemas = isSplit ? ["main", "auth"] : ["main"];
         var tables = schemas.ToDictionary(s => s, s => TableNames(db, s), StringComparer.Ordinal);
+        var relations = schemas.ToDictionary(s => s, s => RelationNames(db, s), StringComparer.Ordinal);
         var allTables = tables.Values.SelectMany(x => x).ToHashSet(StringComparer.Ordinal);
 
         if (IsRelational(db))
@@ -575,6 +608,8 @@ public static class AccountStore
             Require(allTables.IsSupersetOf(["accounts", "account_characters", "character_saves"]),
                 "This database has no supported account tables. Use Create account to initialize LocalExile's account store.");
             bool compatible = InspectAuthSchema(db);
+            foreach (string coreTable in new[] { "accounts", "account_characters", "character_saves" })
+                ResolveCoreTableSchema(schemas, tables, relations, coreTable);
             var relLayout = DiscoverRelationalTables(db, tables["main"], isSplit);
             compatible &= relLayout.Unknown.Count == 0;
             // In a single database InspectAuthSchema has checked it.
@@ -600,7 +635,7 @@ public static class AccountStore
             if (checkImport)
             {
                 var metaKeys = new HashSet<string>(StringComparer.Ordinal);
-                if (tables["main"].Contains("meta"))
+                if (tables["main"].Contains("meta") && HasColumn(db, "main", "meta", "key"))
                 {
                     using var cmd = db.CreateCommand();
                     cmd.CommandText = "SELECT key FROM main.meta";
@@ -635,8 +670,13 @@ public static class AccountStore
 
         Require(allTables.IsSupersetOf(["accounts", "account_characters", "characters"]),
             "This database has no supported account tables. Use Create account to initialize LocalExile's account store.");
-        Require(!expectedLayout.ContainsKey("auth") || (tables["auth"].Contains("accounts") && !tables["main"].Contains("accounts")),
+        Require(!expectedLayout.ContainsKey("auth") || (tables["auth"].Contains("accounts") && !relations["main"].Any(n => Fold(n) == "accounts")),
             "The account storage layout is not supported.");
+        var coreSchemas = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string coreTable in new[] { "accounts", "account_characters", "characters" })
+            coreSchemas[coreTable] = ResolveCoreTableSchema(schemas, tables, relations, coreTable);
+        if (expectedLayout.ContainsKey("auth"))
+            Require(coreSchemas["accounts"] == "auth", "The account storage layout is not supported.");
 
         bool ok = schemas.All(s => KnownUpdatesVerified(db, s, tables[s]));
         // Only from the database split on: a single JSON saves.db never had it.
@@ -646,7 +686,16 @@ public static class AccountStore
         {
             foreach (var (table, expectedCols) in expectedTables)
             {
-                if (!tables[schemaName].Contains(table)) { ok = false; continue; }
+                if (!tables[schemaName].Contains(table))
+                {
+                    ok = false;
+                    if (table is "account_characters" or "characters")
+                    {
+                        var actualInfo = TableColumns(db, coreSchemas[table], table);
+                        Require(expectedCols.All(c => actualInfo.Any(i => i.Name == c)), "The account storage layout is not supported.");
+                    }
+                    continue;
+                }
                 var info = TableColumns(db, schemaName, table);
                 if (table is "accounts" or "account_characters" or "characters")
                     Require(expectedCols.All(c => info.Any(i => i.Name == c)), "The account storage layout is not supported.");
@@ -654,7 +703,9 @@ public static class AccountStore
             }
             ok &= !HasTriggersOrViews(db, schemaName);
         }
-        bool imported = tables["main"].Contains("meta") && Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported'") is not null;
+        bool imported = tables["main"].Contains("meta")
+            && HasColumn(db, "main", "meta", "key")
+            && Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported'") is not null;
         if (checkImport) ok &= imported;
         return ok;
     }
@@ -662,10 +713,15 @@ public static class AccountStore
     static (List<LoadedAccount> Accounts, bool Writable) Snapshot(SqliteConnection db)
     {
         bool writable = InspectSchema(db);
+        bool isSplit = IsSplit(db);
+        string[] schemas = isSplit ? ["main", "auth"] : ["main"];
+        var tablesBySchema = schemas.ToDictionary(s => s, s => TableNames(db, s), StringComparer.Ordinal);
+        var relationsBySchema = schemas.ToDictionary(s => s, s => RelationNames(db, s), StringComparer.Ordinal);
+        string accountsSchema = ResolveCoreTableSchema(schemas, tablesBySchema, relationsBySchema, "accounts");
         var accounts = new List<LoadedAccount>();
         using (var cmd = db.CreateCommand())
         {
-            cmd.CommandText = "SELECT id,name,account FROM accounts ORDER BY name COLLATE NOCASE,id LIMIT 2001";
+            cmd.CommandText = $"SELECT id,name,account FROM {Ident(accountsSchema)}.\"accounts\" ORDER BY name COLLATE NOCASE,id LIMIT 2001";
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
@@ -691,7 +747,9 @@ public static class AccountStore
         if (IsRelational(db))
             return SnapshotRelational(db, accounts, owners, byName, writable);
 
-        var chars = ReadRows(db, "SELECT id,account_id,name,created_utc,character FROM account_characters ORDER BY created_utc,id LIMIT 48001");
+        string accountCharsSchema = ResolveCoreTableSchema(schemas, tablesBySchema, relationsBySchema, "account_characters");
+        string charsSchema = ResolveCoreTableSchema(schemas, tablesBySchema, relationsBySchema, "characters");
+        var chars = ReadRows(db, $"SELECT id,account_id,name,created_utc,character FROM {Ident(accountCharsSchema)}.\"account_characters\" ORDER BY created_utc,id LIMIT 48001");
         Require(chars.Count <= 48000, "Too many characters for this version of the account manager.");
         foreach (var row in chars)
         {
@@ -707,7 +765,9 @@ public static class AccountStore
                 && string.Equals(data["Name"]?.GetValue<string>(), charName, StringComparison.Ordinal),
                 "Character identity columns and JSON disagree.");
             writable &= data.All(kv => CharacterFields.Contains(kv.Key));
-            string? saveJson = Scalar(db, "SELECT save FROM characters WHERE name=$n", ("$n", charName)) as string;
+            object? rawSave = Scalar(db, $"SELECT save FROM {Ident(charsSchema)}.\"characters\" WHERE name=$n", ("$n", charName));
+            Require(rawSave is null or DBNull or string, "An account or save record is not text.");
+            string? saveJson = rawSave as string;
             var progress = saveJson is not null ? ParseRecord(saveJson) : new JsonObject();
             owner!.Characters.Add(new LoadedCharacter
             {
@@ -727,7 +787,10 @@ public static class AccountStore
         foreach (var (table, isTabs) in new[] { ("stashes", false), ("stash_tabs", true) })
         {
             if (!mainTables.Contains(table)) continue;
-            string sql = $"SELECT * FROM {Ident(table)} ORDER BY account" + (isTabs ? ",tab" : "");
+            var cols = TableColumns(db, "main", table).Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
+            string[] requiredCols = isTabs ? ["account", "tab", "items"] : ["account", "save"];
+            Require(cols.IsSupersetOf(requiredCols), "The account storage layout is not supported.");
+            string sql = $"SELECT * FROM \"main\".{Ident(table)} ORDER BY account" + (isTabs ? ",tab" : "");
             foreach (var row in ReadRows(db, sql))
             {
                 string key = row["account"]?.ToString() ?? "";
@@ -735,7 +798,9 @@ public static class AccountStore
                 if (match is null) continue;
                 if (!isTabs)
                 {
-                    ParseRecord(row["save"]?.ToString());
+                    string? saveText = row["save"] as string;
+                    Require(saveText is not null, "An account or save record is not text.");
+                    ParseRecord(saveText);
                     match.Stashes.Add(row);
                 }
                 else
@@ -782,7 +847,7 @@ public static class AccountStore
     {
         var tables = TableNames(db, "main");
         var layout = DiscoverRelationalTables(db, tables, IsSplit(db));
-        var chars = ReadRows(db, "SELECT * FROM account_characters ORDER BY created_utc,id LIMIT 48001");
+        var chars = ReadRows(db, "SELECT * FROM \"main\".\"account_characters\" ORDER BY created_utc,id LIMIT 48001");
         Require(chars.Count <= 48000, "Too many characters for this version of the account manager.");
         bool hasAsc = tables.Contains("character_ascendancies");
         bool hasItems = tables.Contains("items");
@@ -810,14 +875,14 @@ public static class AccountStore
                 ["PortraitFrame"] = ToJsonNode(row.GetValueOrDefault("portrait_frame") ?? 0L),
             };
 
-            var saveRows = ReadRows(db, "SELECT * FROM character_saves WHERE name=$n COLLATE NOCASE AND deleted_utc IS NULL", ("$n", charName));
+            var saveRows = ReadRows(db, "SELECT * FROM \"main\".\"character_saves\" WHERE name=$n COLLATE NOCASE AND deleted_utc IS NULL", ("$n", charName));
             var saveRow = saveRows.Count > 0 ? saveRows[0] : null;
             long? saveId = saveRow is not null ? Convert.ToInt64(saveRow["id"], CultureInfo.InvariantCulture) : null;
 
             var progress = new JsonObject();
             if (hasAsc && saveId is { } sid)
             {
-                var ascRows = ReadRows(db, "SELECT family, ascendancy FROM character_ascendancies WHERE save=$s", ("$s", sid));
+                var ascRows = ReadRows(db, "SELECT family, ascendancy FROM \"main\".\"character_ascendancies\" WHERE save=$s", ("$s", sid));
                 if (ascRows.Count > 0 && ascRows[0]["ascendancy"] is string ascId && ascId.Length > 0)
                 {
                     progress["MainAscendancy"] = new JsonObject
@@ -832,7 +897,7 @@ public static class AccountStore
             }
 
             long itemCount = hasItems && saveId is { } itemSid
-                ? Convert.ToInt64(Scalar(db, "SELECT count(*) FROM items WHERE character=$s", ("$s", itemSid)) ?? 0L, CultureInfo.InvariantCulture)
+                ? Convert.ToInt64(Scalar(db, "SELECT count(*) FROM \"main\".\"items\" WHERE character=$s", ("$s", itemSid)) ?? 0L, CultureInfo.InvariantCulture)
                 : 0L;
 
             owner!.Characters.Add(new LoadedCharacter
@@ -853,7 +918,7 @@ public static class AccountStore
         if (tables.Contains("stash_saves"))
         {
             bool hasHeaders = tables.Contains("stash_tab_headers");
-            foreach (var row in ReadRows(db, "SELECT * FROM stash_saves ORDER BY account"))
+            foreach (var row in ReadRows(db, "SELECT * FROM \"main\".\"stash_saves\" ORDER BY account"))
             {
                 string key = row["account"]?.ToString() ?? "";
                 var match = MatchStashOwner(key, byName);
@@ -862,14 +927,14 @@ public static class AccountStore
                 if (hasHeaders)
                 {
                     long stashId = Convert.ToInt64(row["id"], CultureInfo.InvariantCulture);
-                    match.Tabs.AddRange(ReadRows(db, "SELECT * FROM stash_tab_headers WHERE stash=$s ORDER BY tab", ("$s", stashId)));
+                    match.Tabs.AddRange(ReadRows(db, "SELECT * FROM \"main\".\"stash_tab_headers\" WHERE stash=$s ORDER BY tab", ("$s", stashId)));
                 }
             }
         }
 
         foreach (var spec in layout.AccountLeague)
         {
-            foreach (var row in ReadRows(db, $"SELECT * FROM {Ident(spec.Table)}"))
+            foreach (var row in ReadRows(db, $"SELECT * FROM \"main\".{Ident(spec.Table)}"))
             {
                 if (row.GetValueOrDefault("account") is not string acctName) continue;
                 if (byName.TryGetValue(Fold(acctName), out var owner))
@@ -1107,13 +1172,14 @@ public static class AccountStore
             hashes = ComputeCredentials(request.Password);
         }
 
+        string authSchema = IsSplit(db) ? "auth" : "main";
         if (action == "Password")
         {
             var updated = (JsonObject)account.Data.DeepClone();
             updated["PasswordSalt"] = hashes!.Value.Salt;
             updated["PasswordHash"] = hashes.Value.Hash;
             updated["ClientDigestHash"] = hashes.Value.ClientDigest;
-            Execute(db, "UPDATE accounts SET account=$a WHERE id=$id", ("$a", Encode(updated)), ("$id", account.Id));
+            Execute(db, $"UPDATE {Ident(authSchema)}.\"accounts\" SET account=$a WHERE id=$id", ("$a", Encode(updated)), ("$id", account.Id));
             return;
         }
 
@@ -1129,19 +1195,23 @@ public static class AccountStore
             foreach (var ch in account.Characters)
             {
                 if (ch.RawSaveJson is not null)
-                    Execute(db, "INSERT INTO deleted_characters VALUES($n,$t,$s)", ("$n", ch.Name), ("$t", now), ("$s", ch.RawSaveJson));
-                Execute(db, "DELETE FROM characters WHERE name=$n", ("$n", ch.Name));
+                {
+                    int archived = ExecuteCount(db, "INSERT INTO \"main\".\"deleted_characters\" VALUES($n,$t,$s)",
+                        ("$n", ch.Name), ("$t", now), ("$s", ch.RawSaveJson));
+                    Require(archived == 1, "Could not archive character progress before deletion.");
+                }
+                Execute(db, "DELETE FROM \"main\".\"characters\" WHERE name=$n", ("$n", ch.Name));
             }
-            Execute(db, "DELETE FROM account_characters WHERE account_id=$id", ("$id", account.Id));
+            Execute(db, "DELETE FROM \"main\".\"account_characters\" WHERE account_id=$id", ("$id", account.Id));
             if (Scalar(db, "SELECT 1 FROM main.sqlite_master WHERE type='table' AND name='account_friends'") is not null)
-                Execute(db, "DELETE FROM account_friends WHERE owner=$id OR friend=$id", ("$id", account.Id));
+                Execute(db, "DELETE FROM \"main\".\"account_friends\" WHERE owner=$id OR friend=$id", ("$id", account.Id));
             var stashKeys = account.Stashes.Concat(account.Tabs).Select(r => r["account"]?.ToString() ?? "").ToHashSet(StringComparer.Ordinal);
             foreach (string key in stashKeys)
             {
-                Execute(db, "DELETE FROM stashes WHERE account=$k", ("$k", key));
-                Execute(db, "DELETE FROM stash_tabs WHERE account=$k", ("$k", key));
+                Execute(db, "DELETE FROM \"main\".\"stashes\" WHERE account=$k", ("$k", key));
+                Execute(db, "DELETE FROM \"main\".\"stash_tabs\" WHERE account=$k", ("$k", key));
             }
-            Execute(db, "DELETE FROM accounts WHERE id=$id", ("$id", account.Id));
+            Execute(db, $"DELETE FROM {Ident(authSchema)}.\"accounts\" WHERE id=$id", ("$id", account.Id));
             return;
         }
 
@@ -1460,13 +1530,16 @@ public static class AccountStore
         return list;
     }
 
-    static void Execute(SqliteConnection db, string sql, params (string Name, object Value)[] parameters)
+    static int ExecuteCount(SqliteConnection db, string sql, params (string Name, object Value)[] parameters)
     {
         using var cmd = db.CreateCommand();
         cmd.CommandText = sql;
         foreach (var (name, value) in parameters) cmd.Parameters.AddWithValue(name, value);
-        cmd.ExecuteNonQuery();
+        return cmd.ExecuteNonQuery();
     }
+
+    static void Execute(SqliteConnection db, string sql, params (string Name, object Value)[] parameters) =>
+        _ = ExecuteCount(db, sql, parameters);
 
     static object? Scalar(SqliteConnection db, string sql, params (string Name, object Value)[] parameters)
     {
