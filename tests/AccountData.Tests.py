@@ -1252,6 +1252,7 @@ class RelationalLayoutTests(unittest.TestCase):
                             rec = {"Id": aid, "Name": aname, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}
                             db.execute("INSERT INTO accounts VALUES(?,?,?)", (aid, aname, json.dumps(rec)))
                     with connect(c_copy) as db:
+                        db.execute("PRAGMA foreign_keys=OFF")
                         db.executescript(
                             RELATIONAL_CHARACTERS_SCHEMA
                             + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
@@ -1264,14 +1265,12 @@ class RelationalLayoutTests(unittest.TestCase):
                         db.execute("INSERT INTO stash_saves(id,account,last_tab,next_item_id,gold) VALUES(101,'Alpha',0,1,10),(7,'Beta',0,1,77)")
                         db.execute("INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(101,101,NULL,1,'placed',NULL,0,100),(102,NULL,101,0,'placed',NULL,0,200)")
                         if table == "stash_saves":
-                            db.execute("PRAGMA foreign_keys=OFF")
                             db.executescript(
                                 "DROP TABLE stash_saves;"
                                 "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,account TEXT NOT NULL UNIQUE COLLATE NOCASE,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0);"
                                 "INSERT INTO stash_saves VALUES(101,'Alpha',0,1,10),(7,'Beta',0,1,77);"
                             )
                         elif table == "character_saves":
-                            db.execute("PRAGMA foreign_keys=OFF")
                             db.executescript(
                                 "DROP TABLE character_saves;"
                                 "CREATE TABLE character_saves(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,name TEXT NOT NULL COLLATE NOCASE,deleted_utc TEXT,has_inventories INTEGER NOT NULL DEFAULT 1,vitals_character TEXT,vitals_session TEXT,vitals_retired INTEGER,future_col TEXT);"
@@ -1279,7 +1278,6 @@ class RelationalLayoutTests(unittest.TestCase):
                                 "INSERT INTO character_saves(id,name,deleted_utc,has_inventories) VALUES(101,'Hero',NULL,1),(7,'BetaHero',NULL,1);"
                             )
                         else:
-                            db.execute("PRAGMA foreign_keys=OFF")
                             db.executescript(
                                 "DROP TABLE items;"
                                 "CREATE TABLE items(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7,character INTEGER REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,CHECK((character IS NULL)<>(stash IS NULL)));"
@@ -1355,8 +1353,63 @@ class RelationalLayoutTests(unittest.TestCase):
                 "INSERT INTO meta VALUES('ACCOUNTS_IMPORTED','fixture'),('relational_saves','1');"
             )
         view = self.run_request({"Action": "List"})
-        self.assertFalse(view["Writable"])
+        # Uniform SaveDatabase.GetMeta collation rule: clean schema is both Writable and CanRegister.
+        self.assertTrue(view["Writable"], view["Notice"])
         self.assertTrue(view["CanRegister"])
+        # With an unfamiliar main table, Writable is False while CanRegister stays True.
+        with connect(self.characters) as db:
+            db.execute("CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT")
+        ro = self.run_request({"Action": "List"})
+        self.assertFalse(ro["Writable"])
+        self.assertTrue(ro["CanRegister"])
+
+    def test_relational_meta_ambiguous_and_non_utf8_and_empty_store(self):
+        # Unrelated non-UTF-8 TEXT value in meta.value must never fail browsing or writes.
+        with connect(self.characters) as db:
+            db.execute("INSERT INTO meta VALUES('other', CAST(X'80' AS TEXT))")
+        ok = self.run_request({"Action": "List"})
+        self.assertTrue(ok["Writable"], ok["Notice"])
+        self.assertTrue(ok["CanRegister"])
+
+        # Ambiguous relational_saves with retained legacy rows rejects writes.
+        with connect(self.characters) as db:
+            db.executescript(
+                "INSERT INTO characters VALUES('LegacyHero','{}');"
+                "DROP TABLE meta;"
+                "CREATE TABLE meta(key TEXT COLLATE NOCASE, value TEXT, PRIMARY KEY(key COLLATE BINARY)) STRICT;"
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('RELATIONAL_SAVES',NULL),('Relational_Saves','1');"
+            )
+        ambig_rel = self.run_request({"Action": "List"})
+        self.assertFalse(ambig_rel["Writable"])
+        self.assertTrue(ambig_rel["CanRegister"])
+
+        # Ambiguous accounts_imported rejects both writes and registration.
+        with connect(self.characters) as db:
+            db.executescript(
+                "DELETE FROM meta;"
+                "INSERT INTO meta VALUES('ACCOUNTS_IMPORTED',NULL),('Accounts_Imported','fixture'),('relational_saves','1');"
+            )
+        ambig_imp = self.run_request({"Action": "List"})
+        self.assertFalse(ambig_imp["Writable"])
+        self.assertFalse(ambig_imp["CanRegister"])
+
+        # Empty accounts table + unreadable meta (missing value or unavailable collation) disables CanRegister.
+        with connect(self.auth) as db:
+            db.execute("DELETE FROM accounts")
+        with connect(self.characters) as db:
+            db.execute("DELETE FROM account_characters")
+        for setup_fn in (
+            lambda db: db.executescript("DROP TABLE meta; CREATE TABLE meta(key TEXT PRIMARY KEY) STRICT; INSERT INTO meta VALUES('accounts_imported');"),
+            lambda db: (
+                db.create_collation("CUSTOM_MISSING", lambda a, b: (a > b) - (a < b)),
+                db.executescript("DROP TABLE meta; CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING, value TEXT NOT NULL) STRICT, WITHOUT ROWID; INSERT INTO meta VALUES('accounts_imported','fixture');"),
+            ),
+        ):
+            with connect(self.characters) as db:
+                setup_fn(db)
+            empty_view = self.run_request({"Action": "List"})
+            self.assertFalse(empty_view["Writable"])
+            self.assertFalse(empty_view["CanRegister"])
 
     def test_relational_meta_nocase_null_or_missing_value_disables_write_and_register(self):
         for ddl in (
@@ -1374,18 +1427,91 @@ class RelationalLayoutTests(unittest.TestCase):
                     self.run_request({"Action": "Rename", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Gamma"})
 
     def test_relational_meta_unavailable_custom_collation_preserves_read_only_browsing(self):
-        with connect(self.characters) as db:
-            db.create_collation("CUSTOM_MISSING", lambda a, b: (a > b) - (a < b))
-            db.executescript(
-                "DROP TABLE meta;"
-                "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING, value TEXT NOT NULL) STRICT;"
-                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
-            )
-        # Reopen without registering CUSTOM_MISSING: browsing must succeed read-only.
-        view = self.run_request({"Action": "List"})
-        self.assertFalse(view["Writable"])
-        self.assertFalse(view["CanRegister"])
-        self.assertEqual(len(view["Accounts"]), 2)
+        for suffix in ("STRICT", "STRICT, WITHOUT ROWID"):
+            with self.subTest(suffix=suffix):
+                with connect(self.characters) as db:
+                    db.create_collation("CUSTOM_MISSING", lambda a, b: (a > b) - (a < b))
+                    db.executescript(
+                        "DROP TABLE meta;"
+                        f"CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING, value TEXT NOT NULL) {suffix};"
+                        "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    )
+                # Reopen without registering CUSTOM_MISSING: browsing must succeed read-only.
+                view = self.run_request({"Action": "List"})
+                self.assertFalse(view["Writable"])
+                self.assertFalse(view["CanRegister"])
+                self.assertEqual(len(view["Accounts"]), 2)
+
+    def test_rename_collision_under_binary_name_and_conflict_policy_rejected(self):
+        for policy in ("REPLACE", "IGNORE"):
+            with self.subTest(policy=policy):
+                with tempfile.TemporaryDirectory(prefix=f"waypoint-rename-col-{policy.lower()}-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    alpha_id, beta_id = str(uuid.uuid4()), str(uuid.uuid4())
+                    with connect(a_copy) as db:
+                        db.executescript(
+                            UPDATES
+                            + f"CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL COLLATE BINARY,account TEXT NOT NULL,UNIQUE(name COLLATE NOCASE) ON CONFLICT {policy}) STRICT;"
+                        )
+                        for aid, aname in ((alpha_id, "Alpha"), (beta_id, "Beta")):
+                            rec = {"Id": aid, "Name": aname, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}
+                            db.execute("INSERT INTO accounts VALUES(?,?,?)", (aid, aname, json.dumps(rec)))
+                    with connect(c_copy) as db:
+                        db.executescript(
+                            RELATIONAL_CHARACTERS_SCHEMA
+                            + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                            + "INSERT INTO stash_saves(account,last_tab,next_item_id,gold) VALUES('Alpha',0,1,10);"
+                        )
+                    view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+                    alpha = next(a for a in view["Accounts"] if a["Id"] == alpha_id)
+                    with self.assertRaisesRegex(data.AccountError, "already in use"):
+                        data.run(c_copy, self.root, {"Action": "Rename", "AccountId": alpha_id, "ExpectedRevision": alpha["Revision"], "Name": "beta"}, a_copy)
+                    with connect(a_copy) as db:
+                        self.assertEqual(db.execute("SELECT name FROM accounts ORDER BY name").fetchall(), [("Alpha",), ("Beta",)])
+                    with connect(c_copy) as db:
+                        self.assertEqual(db.execute("SELECT account, gold FROM stash_saves").fetchall(), [("Alpha", 10)])
+
+    def test_relational_delete_aborts_on_character_saves_conflict_policy(self):
+        for policy in ("IGNORE", "REPLACE"):
+            with self.subTest(policy=policy):
+                with tempfile.TemporaryDirectory(prefix=f"waypoint-del-cs-conflict-{policy.lower()}-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    alpha_id = str(uuid.uuid4())
+                    with connect(a_copy) as db:
+                        db.executescript(AUTH_SCHEMA)
+                        rec = {"Id": alpha_id, "Name": "Alpha", "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"}
+                        db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", json.dumps(rec)))
+                    with connect(c_copy) as db:
+                        db.execute("PRAGMA foreign_keys=OFF")
+                        db.executescript(
+                            RELATIONAL_CHARACTERS_SCHEMA
+                            + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                            + "DROP TABLE character_saves;"
+                            + f"CREATE TABLE character_saves(id INTEGER PRIMARY KEY,name TEXT NOT NULL COLLATE NOCASE,deleted_utc TEXT,has_inventories INTEGER NOT NULL DEFAULT 1,vitals_character TEXT,vitals_session TEXT,vitals_retired INTEGER,future_col TEXT,UNIQUE(deleted_utc) ON CONFLICT {policy}) STRICT;"
+                            + "CREATE UNIQUE INDEX character_saves_name ON character_saves(name) WHERE deleted_utc IS NULL;"
+                        )
+                        for cname in ("HeroOne", "HeroTwo"):
+                            db.execute(
+                                "INSERT INTO account_characters VALUES(?,?,?,3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL)",
+                                (str(uuid.uuid4()), alpha_id, cname),
+                            )
+                            db.execute("INSERT INTO character_saves(name,deleted_utc,has_inventories) VALUES(?,NULL,1)", (cname,))
+                    real_dt = data.dt.datetime
+                    class FrozenDatetime(real_dt):
+                        @classmethod
+                        def now(cls, tz=None):
+                            return real_dt(2026, 6, 1, 12, 0, 0, tzinfo=tz or data.dt.timezone.utc)
+                    view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+                    alpha = next(a for a in view["Accounts"] if a["Id"] == alpha_id)
+                    from unittest import mock
+                    with mock.patch.object(data.dt, "datetime", FrozenDatetime):
+                        with self.assertRaisesRegex(sqlite3.IntegrityError, "UNIQUE constraint failed"):
+                            data.run(c_copy, self.root, {"Action": "Delete", "AccountId": alpha_id, "ExpectedRevision": alpha["Revision"], "Name": "Alpha"}, a_copy)
+                    with connect(a_copy) as db:
+                        self.assertEqual(db.execute("SELECT count(*) FROM accounts").fetchone()[0], 1)
+                    with connect(c_copy) as db:
+                        self.assertEqual(db.execute("SELECT count(*) FROM character_saves WHERE deleted_utc IS NULL").fetchone()[0], 2)
+                        self.assertEqual(db.execute("SELECT count(*) FROM account_characters").fetchone()[0], 2)
 
     def test_relational_meta_nocase_relational_saves_with_legacy_rows(self):
         with connect(self.characters) as db:

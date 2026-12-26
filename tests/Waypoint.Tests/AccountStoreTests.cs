@@ -1554,8 +1554,78 @@ public class AccountStoreTests : IDisposable
                 "INSERT INTO meta VALUES('ACCOUNTS_IMPORTED','fixture'),('relational_saves','1');");
         }
         var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
-        Assert.False(view.Writable);
+        // Uniform SaveDatabase.GetMeta collation rule: clean schema is both Writable and CanRegister.
+        Assert.True(view.Writable);
         Assert.True(view.CanRegister);
+        using (var db = OpenRaw(chars))
+            Exec(db, "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;");
+        var ro = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(ro.Writable);
+        Assert.True(ro.CanRegister);
+    }
+
+    [Fact]
+    public void Relational_meta_ambiguous_and_non_utf8_and_empty_store()
+    {
+        string root = Path.Combine(_temp, "rel-meta-ambig");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, RelationalCharactersDdl +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1'),('other',CAST(X'80' AS TEXT));");
+        }
+        var ok = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.True(ok.Writable);
+        Assert.True(ok.CanRegister);
+
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, "INSERT INTO characters VALUES('LegacyHero','{}');" +
+                "DROP TABLE meta;" +
+                "CREATE TABLE meta(key TEXT COLLATE NOCASE,value TEXT,PRIMARY KEY(key COLLATE BINARY)) STRICT;" +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('RELATIONAL_SAVES',NULL),('Relational_Saves','1');");
+        }
+        var ambigRel = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(ambigRel.Writable);
+        Assert.True(ambigRel.CanRegister);
+
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, "DELETE FROM meta;" +
+                "INSERT INTO meta VALUES('ACCOUNTS_IMPORTED',NULL),('Accounts_Imported','fixture'),('relational_saves','1');");
+        }
+        var ambigImp = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(ambigImp.Writable);
+        Assert.False(ambigImp.CanRegister);
+
+        // Empty accounts + unreadable meta disables CanRegister.
+        using (var db = OpenRaw(auth))
+            Exec(db, "DELETE FROM accounts;");
+        using (var db = OpenRaw(chars))
+            Exec(db, "DROP TABLE meta; CREATE TABLE meta(key TEXT PRIMARY KEY) STRICT; INSERT INTO meta VALUES('accounts_imported');");
+        var emptyMissingVal = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(emptyMissingVal.Writable);
+        Assert.False(emptyMissingVal.CanRegister);
+
+        using (var db = OpenRaw(chars))
+        {
+            db.CreateCollation("CUSTOM_MISSING", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
+            Exec(db, "DROP TABLE meta; CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING,value TEXT NOT NULL) STRICT, WITHOUT ROWID; INSERT INTO meta VALUES('accounts_imported','fixture');");
+        }
+        var emptyBadCol = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(emptyBadCol.Writable);
+        Assert.False(emptyBadCol.CanRegister);
     }
 
     [Theory]
@@ -1585,10 +1655,12 @@ public class AccountStoreTests : IDisposable
         Assert.Contains("Account changes are disabled", err.Message);
     }
 
-    [Fact]
-    public void Relational_meta_unavailable_custom_collation_preserves_read_only_browsing()
+    [Theory]
+    [InlineData("STRICT")]
+    [InlineData("STRICT, WITHOUT ROWID")]
+    public void Relational_meta_unavailable_custom_collation_preserves_read_only_browsing(string suffix)
     {
-        string root = Path.Combine(_temp, "rel-meta-custom-col");
+        string root = Path.Combine(_temp, "rel-meta-custom-col-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         string chars = Path.Combine(root, "characters.db");
         string auth = Path.Combine(root, "auth.db");
@@ -1606,13 +1678,106 @@ public class AccountStoreTests : IDisposable
             db.CreateCollation("CUSTOM_MISSING", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
             Exec(db, RelationalCharactersDdl +
                 "DROP TABLE meta;" +
-                "CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING,value TEXT NOT NULL) STRICT;" +
+                $"CREATE TABLE meta(key TEXT PRIMARY KEY COLLATE CUSTOM_MISSING,value TEXT NOT NULL) {suffix};" +
                 "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');");
         }
         var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
         Assert.False(view.Writable);
         Assert.False(view.CanRegister);
         Assert.Single(view.Accounts);
+    }
+
+    [Theory]
+    [InlineData("REPLACE")]
+    [InlineData("IGNORE")]
+    public void Rename_collision_under_binary_name_and_conflict_policy_is_rejected(string policy)
+    {
+        string root = Path.Combine(_temp, "rename-col-" + policy);
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string alphaId = Guid.NewGuid().ToString("D");
+        string betaId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, UpdatesDdl + $"CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL COLLATE BINARY,account TEXT NOT NULL,UNIQUE(name COLLATE NOCASE) ON CONFLICT {policy}) STRICT;");
+            foreach (var (aid, aname) in new[] { (alphaId, "Alpha"), (betaId, "Beta") })
+            {
+                Exec(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", aid), ("$n", aname), ("$a", JsonSerializer.Serialize(new
+                {
+                    Id = aid, Name = aname, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+                })));
+            }
+        }
+        using (var db = OpenRaw(chars))
+            Exec(db, RelationalCharactersDdl + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');INSERT INTO stash_saves(account,last_tab,next_item_id,gold) VALUES('Alpha',0,1,10);");
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        var alpha = view.Accounts.Single(a => a.Id == alphaId);
+        var err = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("Rename", alphaId, alpha.Revision, Name: "beta"), auth));
+        Assert.Contains("already in use", err.Message);
+        using (var db = OpenRaw(auth))
+            Assert.Equal(2L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM accounts")));
+        using (var db = OpenRaw(chars))
+            Assert.Equal("Alpha", Scalar(db, "SELECT account FROM stash_saves"));
+    }
+
+    [Theory]
+    [InlineData("IGNORE")]
+    [InlineData("REPLACE")]
+    public void Relational_delete_aborts_on_character_saves_conflict_policy(string policy)
+    {
+        string root = Path.Combine(_temp, "rel-del-cs-" + policy);
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string alphaId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", alphaId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = alphaId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, "PRAGMA foreign_keys=OFF;" + RelationalCharactersDdl +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                "DROP TABLE character_saves;" +
+                $"CREATE TABLE character_saves(id INTEGER PRIMARY KEY,name TEXT NOT NULL COLLATE NOCASE,deleted_utc TEXT,has_inventories INTEGER NOT NULL DEFAULT 1,vitals_character TEXT,vitals_session TEXT,vitals_retired INTEGER,future_col TEXT,UNIQUE(deleted_utc) ON CONFLICT {policy}) STRICT;" +
+                "CREATE UNIQUE INDEX character_saves_name ON character_saves(name) WHERE deleted_utc IS NULL;");
+            foreach (string cname in new[] { "HeroOne", "HeroTwo" })
+            {
+                Exec(db, "INSERT INTO account_characters VALUES($id,$aid,$n,3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL)",
+                    ("$id", Guid.NewGuid().ToString("D")), ("$aid", alphaId), ("$n", cname));
+                Exec(db, "INSERT INTO character_saves(name,deleted_utc,has_inventories) VALUES($n,NULL,1)", ("$n", cname));
+            }
+        }
+        using (var db = AccountStore.OpenSaves(chars, auth, write: true))
+        {
+            Exec(db, "PRAGMA foreign_keys=ON");
+            Exec(db, "BEGIN IMMEDIATE");
+            try
+            {
+                var (accounts, writable, schemaInfo) = AccountStore.Snapshot(db);
+                Assert.True(writable);
+                var alpha = accounts.Single(a => a.Id == alphaId);
+                var err = Assert.Throws<SqliteException>(() =>
+                    AccountStore.ChangeRelational(db, alpha, "Delete", new("Delete", alphaId, alpha.Revision, Name: "Alpha"), "Alpha", "2026-06-01T12:00:00Z", null, null, schemaInfo));
+                Assert.Contains("UNIQUE constraint failed", err.Message);
+            }
+            finally
+            {
+                try { Exec(db, "ROLLBACK"); } catch (SqliteException) { }
+            }
+        }
+        using (var db = OpenRaw(auth))
+            Assert.Equal(1L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM accounts")));
+        using (var db = OpenRaw(chars))
+        {
+            Assert.Equal(2L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM character_saves WHERE deleted_utc IS NULL")));
+            Assert.Equal(2L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM account_characters")));
+        }
     }
 
     [Fact]

@@ -695,6 +695,45 @@ public static class AccountStore
         return compatible;
     }
 
+    /// <summary>Read migration markers from main.meta without decoding arbitrary values.
+    /// A marker is satisfied iff SQLite finds exactly one matching row and its value storage class is 'text'.</summary>
+    static (bool AccountsImported, bool RelationalSaves, bool MetaUnreadable) ReadMetaMarkers(
+        SqliteConnection db,
+        HashSet<string> mainTables,
+        Dictionary<(string Schema, string Table), List<ColumnInfo>>? colCache,
+        bool includeRelational)
+    {
+        if (!mainTables.Contains("meta"))
+            return (false, false, false);
+        if (!HasColumn(db, "main", "meta", "key", colCache) || !HasColumn(db, "main", "meta", "value", colCache))
+            return (false, false, true);
+        string sql = includeRelational
+            ? "SELECT "
+                + "(SELECT COUNT(*) FROM main.meta WHERE key = 'accounts_imported'), "
+                + "(SELECT typeof(value) FROM main.meta WHERE key = 'accounts_imported' LIMIT 1), "
+                + "(SELECT COUNT(*) FROM main.meta WHERE key = 'relational_saves'), "
+                + "(SELECT typeof(value) FROM main.meta WHERE key = 'relational_saves' LIMIT 1)"
+            : "SELECT "
+                + "(SELECT COUNT(*) FROM main.meta WHERE key = 'accounts_imported'), "
+                + "(SELECT typeof(value) FROM main.meta WHERE key = 'accounts_imported' LIMIT 1)";
+        try
+        {
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = sql;
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return (false, false, true);
+            bool imported = !r.IsDBNull(0) && r.GetInt64(0) == 1 && !r.IsDBNull(1) && string.Equals(r.GetString(1), "text", StringComparison.Ordinal);
+            bool relSaves = includeRelational && !r.IsDBNull(2) && r.GetInt64(2) == 1 && !r.IsDBNull(3) && string.Equals(r.GetString(3), "text", StringComparison.Ordinal);
+            return (imported, relSaves, false);
+        }
+        catch (SqliteException ex) when (
+            ex.Message.Contains("no such collation", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("no query solution", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, false, true);
+        }
+    }
+
     internal static bool CanRegisterAccounts(SqliteConnection db, List<LoadedAccount> accounts, bool writable, SchemaInfo? schemaInfo = null)
     {
         if (writable) return true;
@@ -702,7 +741,7 @@ public static class AccountStore
         Dictionary<(string Schema, string Table), List<ColumnInfo>>? colCache;
         if (schemaInfo is not null)
         {
-            if (!schemaInfo.AuthCompatible) return false;
+            if (!schemaInfo.AuthCompatible || schemaInfo.MetaUnreadable) return false;
             if (accounts.Count == 0) return true;
             if (schemaInfo.AccountsImported is { } cachedImported) return cachedImported;
             mainTables = schemaInfo.Tables["main"];
@@ -711,20 +750,13 @@ public static class AccountStore
         else
         {
             if (!InspectAuthSchema(db)) return false;
-            if (accounts.Count == 0) return true;
             mainTables = TableNames(db, "main");
             colCache = null;
         }
-        if (!mainTables.Contains("meta") || !HasColumn(db, "main", "meta", "key", colCache) || !HasColumn(db, "main", "meta", "value", colCache))
-            return false;
-        try
-        {
-            return Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported' AND typeof(value)='text' LIMIT 1") is not null;
-        }
-        catch (SqliteException ex) when (ex.Message.Contains("no such collation", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
+        var (imported, _, metaUnreadable) = ReadMetaMarkers(db, mainTables, colCache, includeRelational: false);
+        if (metaUnreadable) return false;
+        if (accounts.Count == 0) return true;
+        return imported;
     }
 
     internal sealed record SchemaInfo(
@@ -739,7 +771,8 @@ public static class AccountStore
         bool IsRelational,
         RelationalLayout? RelLayout,
         bool AuthCompatible,
-        bool? AccountsImported);
+        bool? AccountsImported,
+        bool MetaUnreadable);
 
     static (bool Compatible, SchemaInfo Info) InspectSchema(SqliteConnection db, bool checkImport = true)
     {
@@ -805,46 +838,17 @@ public static class AccountStore
             }
             foreach (string s in schemas) compatible &= !hasTv[s];
             bool? accountsImported = null;
+            bool metaUnreadable = false;
             if (checkImport)
             {
-                var metaKeys = new HashSet<string>(StringComparer.Ordinal);
-                bool hasImported = false;
-                bool hasRelationalSaves = false;
-                if (tables["main"].Contains("meta")
-                    && HasColumn(db, "main", "meta", "key", colCache)
-                    && HasColumn(db, "main", "meta", "value", colCache))
-                {
-                    try
-                    {
-                        using var cmd = db.CreateCommand();
-                        cmd.CommandText = "SELECT key, value, "
-                            + "CASE WHEN key = 'accounts_imported' AND typeof(value) = 'text' THEN 1 ELSE 0 END, "
-                            + "CASE WHEN key = 'relational_saves' AND typeof(value) = 'text' THEN 1 ELSE 0 END "
-                            + "FROM main.meta";
-                        using var r = cmd.ExecuteReader();
-                        while (r.Read())
-                        {
-                            if (!r.IsDBNull(0) && r.GetValue(0) is string key)
-                            {
-                                if (!r.IsDBNull(1) && r.GetValue(1) is string) metaKeys.Add(key);
-                                if (!r.IsDBNull(2) && r.GetInt32(2) == 1) hasImported = true;
-                                if (!r.IsDBNull(3) && r.GetInt32(3) == 1) hasRelationalSaves = true;
-                            }
-                        }
-                    }
-                    catch (SqliteException ex) when (ex.Message.Contains("no such collation", StringComparison.OrdinalIgnoreCase))
-                    {
-                        metaKeys.Clear();
-                        hasImported = false;
-                        hasRelationalSaves = false;
-                    }
-                }
-                bool hasLegacyRows = !hasRelationalSaves && RelationalLegacyTables.Any(t =>
+                var (hasImported, hasRelationalSaves, unreadable) = ReadMetaMarkers(db, tables["main"], colCache, includeRelational: true);
+                metaUnreadable = unreadable;
+                bool hasLegacyRows = !metaUnreadable && !hasRelationalSaves && RelationalLegacyTables.Any(t =>
                     tables["main"].Contains(t) && Scalar(db, $"SELECT 1 FROM main.{Ident(t)} LIMIT 1") is not null);
                 accountsImported = hasImported;
-                compatible &= metaKeys.Contains("accounts_imported") && (hasRelationalSaves || !hasLegacyRows);
+                compatible &= !metaUnreadable && hasImported && (hasRelationalSaves || !hasLegacyRows);
             }
-            return (compatible, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, relCoreSchemas, IsRelational: true, relLayout, authCompatible, accountsImported));
+            return (compatible, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, relCoreSchemas, IsRelational: true, relLayout, authCompatible, accountsImported, metaUnreadable));
         }
 
         var expectedLayout = isSplit
@@ -924,22 +928,9 @@ public static class AccountStore
                 tables["auth"].Where(t => t != "updates_verified").ToHashSet(StringComparer.Ordinal).SetEquals(["accounts", "updates"])
                 && KnownShape(TableColumns(db, "auth", "updates", colCache), "updates", UpdatesCols)))
             && !hasTv[authSchemaName]);
-        bool imported = false;
-        if (tables["main"].Contains("meta")
-            && HasColumn(db, "main", "meta", "key", colCache)
-            && HasColumn(db, "main", "meta", "value", colCache))
-        {
-            try
-            {
-                imported = Scalar(db, "SELECT 1 FROM main.meta WHERE key='accounts_imported' AND typeof(value)='text' LIMIT 1") is not null;
-            }
-            catch (SqliteException ex) when (ex.Message.Contains("no such collation", StringComparison.OrdinalIgnoreCase))
-            {
-                imported = false;
-            }
-        }
-        if (checkImport) ok &= imported;
-        return (ok, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, coreSchemas, IsRelational: false, null, authOk, imported));
+        var (imported, _, metaUnreadableNonRel) = ReadMetaMarkers(db, tables["main"], colCache, includeRelational: false);
+        if (checkImport) ok &= !metaUnreadableNonRel && imported;
+        return (ok, new SchemaInfo(isSplit, schemas, tables, relations, hasTv, colCache, fkCache, coreSchemas, IsRelational: false, null, authOk, imported, metaUnreadableNonRel));
     }
 
     internal static (List<LoadedAccount> Accounts, bool Writable, SchemaInfo Info) Snapshot(SqliteConnection db)
@@ -1452,11 +1443,16 @@ public static class AccountStore
         string? newName = null;
         (string Salt, string Hash, string ClientDigest)? hashes = null;
 
+        bool isSplitDb = schemaInfo?.IsSplit ?? IsSplit(db);
+        bool isRelDb = schemaInfo?.IsRelational ?? IsRelational(db);
+        string authSchema = isSplitDb ? "auth" : "main";
         if (action is "Rename" or "Duplicate")
         {
             newName = RequireTargetName(request.Name);
             string excludeId = action == "Rename" ? account.Id : "";
-            Require(Scalar(db, "SELECT 1 FROM accounts WHERE name=$n AND id<>$id", ("$n", newName), ("$id", excludeId)) is null,
+            Require(!accounts.Any(other => string.Equals(Fold(other.Name), Fold(newName), StringComparison.Ordinal) && !string.Equals(other.Id, excludeId, StringComparison.Ordinal)),
+                "The new account name is already in use.");
+            Require(Scalar(db, $"SELECT 1 FROM {Ident(authSchema)}.\"accounts\" WHERE name=$n COLLATE NOCASE AND id<>$id", ("$n", newName), ("$id", excludeId)) is null,
                 "The new account name is already in use.");
         }
         if (action is "Password" or "Duplicate")
@@ -1465,16 +1461,14 @@ public static class AccountStore
             hashes = ComputeCredentials(request.Password);
         }
 
-        bool isSplitDb = schemaInfo?.IsSplit ?? IsSplit(db);
-        bool isRelDb = schemaInfo?.IsRelational ?? IsRelational(db);
-        string authSchema = isSplitDb ? "auth" : "main";
         if (action == "Password")
         {
             var updated = (JsonObject)account.Data.DeepClone();
             updated["PasswordSalt"] = hashes!.Value.Salt;
             updated["PasswordHash"] = hashes.Value.Hash;
             updated["ClientDigestHash"] = hashes.Value.ClientDigest;
-            Execute(db, $"UPDATE {Ident(authSchema)}.\"accounts\" SET account=$a WHERE id=$id", ("$a", Encode(updated)), ("$id", account.Id));
+            Require(ExecuteCount(db, $"UPDATE OR ABORT {Ident(authSchema)}.\"accounts\" SET account=$a WHERE id=$id", ("$a", Encode(updated)), ("$id", account.Id)) == 1,
+                "The selected account no longer exists. Refresh the account list.");
             return;
         }
 
@@ -1546,7 +1540,7 @@ public static class AccountStore
         {
             string dest = StashTarget(key, oldName, newName!);
             if (!cloning && Fold(dest) == Fold(key)) continue;
-            Require(Scalar(db, "SELECT 1 FROM stashes WHERE account=$d UNION ALL SELECT 1 FROM stash_tabs WHERE account=$d", ("$d", dest)) is null,
+            Require(Scalar(db, "SELECT 1 FROM stashes WHERE account=$d COLLATE NOCASE UNION ALL SELECT 1 FROM stash_tabs WHERE account=$d COLLATE NOCASE", ("$d", dest)) is null,
                 "The new account name has retained stash data. Choose another name.");
         }
 
@@ -1586,7 +1580,9 @@ public static class AccountStore
         {
             var renamed = (JsonObject)account.Data.DeepClone();
             renamed["Name"] = newName;
-            Execute(db, "UPDATE accounts SET name=$n,account=$a WHERE id=$id", ("$n", newName!), ("$a", Encode(renamed)), ("$id", account.Id));
+            Require(ExecuteCount(db, $"UPDATE OR ABORT {Ident(authSchema)}.\"accounts\" SET name=$n,account=$a WHERE id=$id",
+                ("$n", newName!), ("$a", Encode(renamed)), ("$id", account.Id)) == 1,
+                "Could not rename account without conflict.");
         }
 
         if (includeStash)
@@ -1596,14 +1592,16 @@ public static class AccountStore
                 string oldKey = row["account"]?.ToString() ?? "";
                 string dest = StashTarget(oldKey, oldName, newName!);
                 if (cloning) InsertOne(db, "INSERT OR ABORT INTO stashes VALUES($a,$s)", ("$a", dest), ("$s", row["save"] ?? DBNull.Value));
-                else Execute(db, "UPDATE stashes SET account=$d WHERE account=$o", ("$d", dest), ("$o", oldKey));
+                else Require(ExecuteCount(db, "UPDATE OR ABORT stashes SET account=$d WHERE account=$o", ("$d", dest), ("$o", oldKey)) == 1,
+                    "Could not rename stash without conflict.");
             }
             foreach (var row in account.Tabs)
             {
                 string oldKey = row["account"]?.ToString() ?? "";
                 string dest = StashTarget(oldKey, oldName, newName!);
                 if (cloning) InsertOne(db, "INSERT OR ABORT INTO stash_tabs VALUES($a,$t,$i)", ("$a", dest), ("$t", row["tab"] ?? DBNull.Value), ("$i", row["items"] ?? DBNull.Value));
-                else Execute(db, "UPDATE stash_tabs SET account=$d WHERE account=$o AND tab=$t", ("$d", dest), ("$o", oldKey), ("$t", row["tab"] ?? DBNull.Value));
+                else Require(ExecuteCount(db, "UPDATE OR ABORT stash_tabs SET account=$d WHERE account=$o AND tab=$t", ("$d", dest), ("$o", oldKey), ("$t", row["tab"] ?? DBNull.Value)) == 1,
+                    "Could not rename stash tab without conflict.");
             }
         }
     }
@@ -1627,9 +1625,19 @@ public static class AccountStore
         if (action == "Delete")
         {
             Require(string.Equals(request.Name, oldName, StringComparison.Ordinal), "Enter the exact account name to confirm deletion.");
+            int archiveExpected = account.Characters.Count(ch => ch.SaveId is not null);
+            long archivedBefore = archiveExpected > 0
+                ? Convert.ToInt64(Scalar(db, "SELECT count(*) FROM \"main\".\"character_saves\" WHERE deleted_utc IS NOT NULL"), CultureInfo.InvariantCulture)
+                : 0L;
             foreach (var ch in account.Characters)
                 if (ch.SaveId is { } sid)
-                    Execute(db, "UPDATE character_saves SET deleted_utc=$t WHERE id=$id", ("$t", now), ("$id", sid));
+                    Require(ExecuteCount(db, "UPDATE OR ABORT character_saves SET deleted_utc=$t WHERE id=$id AND deleted_utc IS NULL", ("$t", now), ("$id", sid)) == 1,
+                        "Could not archive character progress before deletion.");
+            if (archiveExpected > 0)
+            {
+                long archivedAfter = Convert.ToInt64(Scalar(db, "SELECT count(*) FROM \"main\".\"character_saves\" WHERE deleted_utc IS NOT NULL"), CultureInfo.InvariantCulture);
+                Require(archivedAfter == archivedBefore + archiveExpected, "Could not archive character progress before deletion.");
+            }
             Execute(db, "DELETE FROM account_characters WHERE account_id=$id", ("$id", account.Id));
             if (tables.Contains("account_friends"))
                 Execute(db, "DELETE FROM account_friends WHERE owner=$id OR friend=$id", ("$id", account.Id));
@@ -1678,7 +1686,7 @@ public static class AccountStore
                 string oldKey = stash["account"]?.ToString() ?? "";
                 string dest = StashTarget(oldKey, oldName, newName!);
                 if (!cloning && Fold(dest) == Fold(oldKey)) continue;
-                Require(Scalar(db, "SELECT 1 FROM stash_saves WHERE account=$d", ("$d", dest)) is null,
+                Require(Scalar(db, "SELECT 1 FROM stash_saves WHERE account=$d COLLATE NOCASE", ("$d", dest)) is null,
                     "The new account name has retained stash data. Choose another name.");
             }
             if (cloning || Fold(newName!) != Fold(oldName))
@@ -1754,17 +1762,25 @@ public static class AccountStore
         }
         else
         {
+            string authSchema = isSplit ? "auth" : "main";
             var renamed = (JsonObject)account.Data.DeepClone();
             renamed["Name"] = newName;
-            Execute(db, "UPDATE accounts SET name=$n,account=$a WHERE id=$id", ("$n", newName!), ("$a", Encode(renamed)), ("$id", account.Id));
+            Require(ExecuteCount(db, $"UPDATE OR ABORT {Ident(authSchema)}.\"accounts\" SET name=$n,account=$a WHERE id=$id",
+                ("$n", newName!), ("$a", Encode(renamed)), ("$id", account.Id)) == 1,
+                "Could not rename account without conflict.");
             foreach (var stash in account.Stashes)
             {
                 string oldKey = stash["account"]?.ToString() ?? "";
                 string dest = StashTarget(oldKey, oldName, newName!);
-                Execute(db, "UPDATE stash_saves SET account=$d WHERE id=$id", ("$d", dest), ("$id", stash["id"]!));
+                Require(ExecuteCount(db, "UPDATE OR ABORT stash_saves SET account=$d WHERE id=$id", ("$d", dest), ("$id", stash["id"]!)) == 1,
+                    "Could not rename stash without conflict.");
             }
             foreach (var spec in layout.AccountLeague)
-                Execute(db, $"UPDATE {Ident(spec.Table)} SET account=$n WHERE account=$o COLLATE NOCASE", ("$n", newName!), ("$o", oldName));
+            {
+                long expected = Convert.ToInt64(Scalar(db, $"SELECT count(*) FROM {Ident(spec.Table)} WHERE account=$o COLLATE NOCASE", ("$o", oldName)), CultureInfo.InvariantCulture);
+                int updated = ExecuteCount(db, $"UPDATE OR ABORT {Ident(spec.Table)} SET account=$n WHERE account=$o COLLATE NOCASE", ("$n", newName!), ("$o", oldName));
+                Require(updated == expected, "Could not rename village data without conflict.");
+            }
         }
     }
 

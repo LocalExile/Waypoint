@@ -409,11 +409,45 @@ def inspect_auth_schema(db, is_split=None, tables=None, relations=None, has_trig
     return bool(compatible)
 
 
+def read_meta_markers(db, main_tables, col_cache=None, include_relational=False):
+    """Read migration markers from main.meta without decoding arbitrary values.
+
+    Returns (accounts_imported, relational_saves, meta_unreadable).
+    A marker is satisfied iff SQLite finds exactly one matching row and its value storage class is 'text'.
+    """
+    if "meta" not in main_tables:
+        return False, False, False
+    if not has_column(db, "main", "meta", "key", col_cache) or not has_column(db, "main", "meta", "value", col_cache):
+        return False, False, True
+    sql = (
+        "SELECT "
+        "(SELECT COUNT(*) FROM main.meta WHERE key = 'accounts_imported'), "
+        "(SELECT typeof(value) FROM main.meta WHERE key = 'accounts_imported' LIMIT 1), "
+        "(SELECT COUNT(*) FROM main.meta WHERE key = 'relational_saves'), "
+        "(SELECT typeof(value) FROM main.meta WHERE key = 'relational_saves' LIMIT 1)"
+        if include_relational
+        else
+        "SELECT "
+        "(SELECT COUNT(*) FROM main.meta WHERE key = 'accounts_imported'), "
+        "(SELECT typeof(value) FROM main.meta WHERE key = 'accounts_imported' LIMIT 1)"
+    )
+    try:
+        row = db.execute(sql).fetchone()
+    except sqlite3.OperationalError as err:
+        msg = str(err).lower()
+        if "no such collation" in msg or "no query solution" in msg:
+            return False, False, True
+        raise
+    imported = row[0] == 1 and row[1] == "text"
+    rel_saves = include_relational and row[2] == 1 and row[3] == "text"
+    return imported, rel_saves, False
+
+
 def can_register_accounts(db, accounts, writable, schema_info=None):
     if writable:
         return True
     if schema_info is not None:
-        if not schema_info["auth_compatible"]:
+        if not schema_info["auth_compatible"] or schema_info.get("meta_unreadable"):
             return False
         if not accounts:
             return True
@@ -424,18 +458,14 @@ def can_register_accounts(db, accounts, writable, schema_info=None):
     else:
         if not inspect_auth_schema(db):
             return False
-        if not accounts:
-            return True
         main_tables = table_names(db, "main")
         col_cache = None
-    if "meta" not in main_tables or not has_column(db, "main", "meta", "key", col_cache) or not has_column(db, "main", "meta", "value", col_cache):
+    imported, _, meta_unreadable = read_meta_markers(db, main_tables, col_cache, include_relational=False)
+    if meta_unreadable:
         return False
-    try:
-        return bool(db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported' AND typeof(value)='text' LIMIT 1").fetchone())
-    except sqlite3.OperationalError as err:
-        if "no such collation" in str(err).lower():
-            return False
-        raise
+    if not accounts:
+        return True
+    return imported
 
 
 def _inspect_schema(db, check_import=True):
@@ -489,42 +519,21 @@ def _inspect_schema(db, check_import=True):
         for schema in schemas:
             compatible &= not has_tv[schema]
         accounts_imported = None
+        meta_unreadable = False
         if check_import:
-            meta_keys = set()
-            accounts_imported = False
-            relational_saves = False
-            if ("meta" in tables["main"]
-                    and has_column(db, "main", "meta", "key", col_cache)
-                    and has_column(db, "main", "meta", "value", col_cache)):
-                try:
-                    for key, val, is_imported, is_rel in db.execute(
-                        "SELECT key, value, "
-                        "CASE WHEN key = 'accounts_imported' AND typeof(value) = 'text' THEN 1 ELSE 0 END, "
-                        "CASE WHEN key = 'relational_saves' AND typeof(value) = 'text' THEN 1 ELSE 0 END "
-                        "FROM main.meta"
-                    ):
-                        if isinstance(key, str):
-                            if isinstance(val, str):
-                                meta_keys.add(key)
-                            if is_imported == 1:
-                                accounts_imported = True
-                            if is_rel == 1:
-                                relational_saves = True
-                except sqlite3.OperationalError as err:
-                    if "no such collation" not in str(err).lower():
-                        raise
-                    meta_keys.clear()
-                    accounts_imported = False
-                    relational_saves = False
-            has_legacy_rows = (not relational_saves) and any(
+            accounts_imported, relational_saves, meta_unreadable = read_meta_markers(
+                db, tables["main"], col_cache, include_relational=True
+            )
+            has_legacy_rows = (not meta_unreadable) and (not relational_saves) and any(
                 table in tables["main"] and db.execute('SELECT 1 FROM main."' + table + '" LIMIT 1').fetchone() is not None
                 for table in RELATIONAL_LEGACY_TABLES
             )
-            compatible &= ("accounts_imported" in meta_keys) and (relational_saves or not has_legacy_rows)
+            compatible &= (not meta_unreadable) and accounts_imported and (relational_saves or not has_legacy_rows)
         info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
                     "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache,
                     "core_schemas": core_schemas, "is_relational": True, "rel_layout": rel_layout,
-                    "auth_compatible": bool(auth_compatible), "accounts_imported": accounts_imported}
+                    "auth_compatible": bool(auth_compatible), "accounts_imported": accounts_imported,
+                    "meta_unreadable": meta_unreadable}
         return bool(compatible), info_out
 
     layout = SPLIT if is_split else {"main": SCHEMA}
@@ -577,22 +586,14 @@ def _inspect_schema(db, check_import=True):
         ))
         and not has_tv[auth_schema]
     )
-    imported = False
-    if ("meta" in tables["main"]
-            and has_column(db, "main", "meta", "key", col_cache)
-            and has_column(db, "main", "meta", "value", col_cache)):
-        try:
-            imported = bool(db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported' AND typeof(value)='text' LIMIT 1").fetchone())
-        except sqlite3.OperationalError as err:
-            if "no such collation" not in str(err).lower():
-                raise
-            imported = False
+    imported, _, meta_unreadable = read_meta_markers(db, tables["main"], col_cache, include_relational=False)
     if check_import:
-        compatible &= imported
+        compatible &= (not meta_unreadable) and imported
     info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
                 "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache,
                 "core_schemas": core_schemas, "is_relational": False, "rel_layout": None,
-                "auth_compatible": bool(auth_compatible), "accounts_imported": imported}
+                "auth_compatible": bool(auth_compatible), "accounts_imported": imported,
+                "meta_unreadable": meta_unreadable}
     return bool(compatible), info_out
 
 
@@ -925,9 +926,15 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
         layout = discover_relational_tables(db, tables, is_split, col_cache)
     if action == "Delete":
         require(request.get("Name") == old, "Enter the exact account name to confirm deletion.")
+        archive_expected = sum(1 for ch in a["characters"] if ch["save_id"] is not None)
+        archived_before = db.execute('SELECT count(*) FROM "main"."character_saves" WHERE deleted_utc IS NOT NULL').fetchone()[0] if archive_expected else 0
         for ch in a["characters"]:
             if ch["save_id"] is not None:
-                db.execute("UPDATE character_saves SET deleted_utc=? WHERE id=?", (now, ch["save_id"]))
+                cur = db.execute("UPDATE OR ABORT character_saves SET deleted_utc=? WHERE id=? AND deleted_utc IS NULL", (now, ch["save_id"]))
+                require(cur.rowcount == 1, "Could not archive character progress before deletion.")
+        if archive_expected:
+            archived_after = db.execute('SELECT count(*) FROM "main"."character_saves" WHERE deleted_utc IS NOT NULL').fetchone()[0]
+            require(archived_after == archived_before + archive_expected, "Could not archive character progress before deletion.")
         db.execute("DELETE FROM account_characters WHERE account_id=?", (a["id"],))
         if "account_friends" in tables:
             db.execute("DELETE FROM account_friends WHERE owner=? OR friend=?", (a["id"], a["id"]))
@@ -967,7 +974,7 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
             dest = stash_target(stash["account"], old, name)
             if not cloning and fold(dest) == fold(stash["account"]):
                 continue
-            require(not db.execute("SELECT 1 FROM stash_saves WHERE account=?", (dest,)).fetchone(),
+            require(not db.execute("SELECT 1 FROM stash_saves WHERE account=? COLLATE NOCASE", (dest,)).fetchone(),
                     "The new account name has retained stash data. Choose another name.")
         if cloning or fold(name) != fold(old):
             for table, _ in layout["account_league"]:
@@ -1019,12 +1026,18 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
                     vvals = [name if c == "account" else vrow[c] for c in vcols]
                     insert_one(db, "INSERT OR ABORT INTO " + ident(table) + "(" + v_sql + ") VALUES(" + v_qs + ")", vvals)
     else:
-        db.execute("UPDATE accounts SET name=?,account=? WHERE id=?", (name, encode(dict(a["data"], Name=name)), a["id"]))
+        auth_schema = "auth" if is_split else "main"
+        cur = db.execute("UPDATE OR ABORT " + ident(auth_schema) + '."accounts" SET name=?,account=? WHERE id=?',
+                         (name, encode(dict(a["data"], Name=name)), a["id"]))
+        require(cur.rowcount == 1, "Could not rename account without conflict.")
         for stash in a["stashes"]:
             dest = stash_target(stash["account"], old, name)
-            db.execute("UPDATE stash_saves SET account=? WHERE id=?", (dest, stash["id"]))
+            cur = db.execute("UPDATE OR ABORT stash_saves SET account=? WHERE id=?", (dest, stash["id"]))
+            require(cur.rowcount == 1, "Could not rename stash without conflict.")
         for table, _ in layout["account_league"]:
-            db.execute("UPDATE " + ident(table) + " SET account=? WHERE account=? COLLATE NOCASE", (name, old))
+            expected = db.execute("SELECT count(*) FROM " + ident(table) + " WHERE account=? COLLATE NOCASE", (old,)).fetchone()[0]
+            cur = db.execute("UPDATE OR ABORT " + ident(table) + " SET account=? WHERE account=? COLLATE NOCASE", (name, old))
+            require(cur.rowcount == expected, "Could not rename village data without conflict.")
 
 
 def change(db, accounts, request, root, schema_info=None):
@@ -1042,14 +1055,18 @@ def change(db, accounts, request, root, schema_info=None):
     auth_schema = "auth" if is_split_db else "main"
     if action in ("Rename", "Duplicate"):
         name = target_name(request.get("Name"))
-        require(not db.execute("SELECT 1 FROM accounts WHERE name=? AND id<>?", (name, a["id"] if action == "Rename" else "")).fetchone(),
+        exclude_id = a["id"] if action == "Rename" else ""
+        require(not any(fold(other["name"]) == fold(name) and other["id"] != exclude_id for other in accounts),
+                "The new account name is already in use.")
+        require(not db.execute("SELECT 1 FROM " + ident(auth_schema) + '."accounts" WHERE name=? COLLATE NOCASE AND id<>?', (name, exclude_id)).fetchone(),
                 "The new account name is already in use.")
     if action in ("Password", "Duplicate"):
         check_credentials_contract(root)
         hashes = credentials(request.get("Password"))
     if action == "Password":
         data = dict(a["data"], **hashes)
-        db.execute("UPDATE " + ident(auth_schema) + '."accounts" SET account=? WHERE id=?', (encode(data), a["id"]))
+        cur = db.execute("UPDATE OR ABORT " + ident(auth_schema) + '."accounts" SET account=? WHERE id=?', (encode(data), a["id"]))
+        require(cur.rowcount == 1, "The selected account no longer exists. Refresh the account list.")
     elif is_rel_db:
         change_relational(db, a, action, request, old, now, name, hashes, schema_info)
     elif action == "Delete":
@@ -1092,7 +1109,7 @@ def change(db, accounts, request, root, schema_info=None):
             dest = stash_target(key, old, name)
             if not cloning and fold(dest) == fold(key):
                 continue
-            require(not db.execute("SELECT 1 FROM stashes WHERE account=? UNION ALL SELECT 1 FROM stash_tabs WHERE account=?", (dest, dest)).fetchone(),
+            require(not db.execute("SELECT 1 FROM stashes WHERE account=? COLLATE NOCASE UNION ALL SELECT 1 FROM stash_tabs WHERE account=? COLLATE NOCASE", (dest, dest)).fetchone(),
                     "The new account name has retained stash data. Choose another name.")
         if cloning:
             new_id = str(uuid.uuid4())
@@ -1109,7 +1126,9 @@ def change(db, accounts, request, root, schema_info=None):
                             progress["VitalsOwner"] = None
                         insert_one(db, "INSERT OR ABORT INTO characters VALUES(?,?)", (char_name, encode(progress)))
         else:
-            db.execute("UPDATE accounts SET name=?,account=? WHERE id=?", (name, encode(dict(a["data"], Name=name)), a["id"]))
+            cur = db.execute("UPDATE OR ABORT " + ident(auth_schema) + '."accounts" SET name=?,account=? WHERE id=?',
+                             (name, encode(dict(a["data"], Name=name)), a["id"]))
+            require(cur.rowcount == 1, "Could not rename account without conflict.")
         for table, rows, columns in (("stashes", a["stashes"], ("account", "save")), ("stash_tabs", a["tabs"], ("account", "tab", "items"))):
             if not include_stash:
                 continue
@@ -1119,9 +1138,11 @@ def change(db, accounts, request, root, schema_info=None):
                     values = [dest] + [row[c] for c in columns[1:]]
                     insert_one(db, 'INSERT OR ABORT INTO "' + table + '" VALUES(' + ','.join('?' for _ in values) + ')', values)
                 elif table == "stashes":
-                    db.execute("UPDATE stashes SET account=? WHERE account=?", (dest, row["account"]))
+                    cur = db.execute("UPDATE OR ABORT stashes SET account=? WHERE account=?", (dest, row["account"]))
+                    require(cur.rowcount == 1, "Could not rename stash without conflict.")
                 else:
-                    db.execute("UPDATE stash_tabs SET account=? WHERE account=? AND tab=?", (dest, row["account"], row["tab"]))
+                    cur = db.execute("UPDATE OR ABORT stash_tabs SET account=? WHERE account=? AND tab=?", (dest, row["account"], row["tab"]))
+                    require(cur.rowcount == 1, "Could not rename stash tab without conflict.")
 
 
 def run(path, root, request, auth=None):
