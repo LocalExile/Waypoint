@@ -170,6 +170,16 @@ def table_columns(db, schema, table, cache=None):
     return cols
 
 
+def table_xinfo(db, schema, table, cache=None):
+    key = (schema, table)
+    if cache is not None and key in cache:
+        return cache[key]
+    cols = list(db.execute('PRAGMA ' + ident(schema) + '.table_xinfo(' + ident(table) + ')'))
+    if cache is not None:
+        cache[key] = cols
+    return cols
+
+
 def foreign_keys(db, schema, table, cache=None):
     key = (schema, table)
     if cache is not None and key in cache:
@@ -211,10 +221,10 @@ def index_xinfo(db, schema, idx_name, cache=None):
 
 
 def read_schema_catalog(db, schema):
-    tables, relations = set(), set()
+    tables, relations, table_sql = set(), set(), {}
     has_triggers_or_views = False
-    for obj_type, name in db.execute(
-        'SELECT type, name FROM ' + ident(schema) + ".sqlite_master WHERE type IN ('table','view','trigger')"
+    for obj_type, name, sql in db.execute(
+        'SELECT type, name, sql FROM ' + ident(schema) + ".sqlite_master WHERE type IN ('table','view','trigger')"
     ):
         if obj_type in ("trigger", "view"):
             has_triggers_or_views = True
@@ -223,6 +233,8 @@ def read_schema_catalog(db, schema):
         if obj_type == "table":
             tables.add(name)
             relations.add(name)
+            if sql is not None:
+                table_sql[name] = sql
         elif obj_type == "view":
             relations.add(name)
     without_rowid, strict_tables = set(), set()
@@ -232,7 +244,7 @@ def read_schema_catalog(db, schema):
                 without_rowid.add(row[1])
             if len(row) > 5 and row[5] == 1:
                 strict_tables.add(row[1])
-    return tables, relations, without_rowid, strict_tables, has_triggers_or_views
+    return tables, relations, without_rowid, strict_tables, has_triggers_or_views, table_sql
 
 
 def table_names(db, schema, exclude_sqlite_internal=True):
@@ -404,7 +416,7 @@ def inspect_auth_schema(db, is_split=None, tables=None, relations=None, has_trig
         auth_has_tv = has_triggers_or_views[auth_schema]
         main_relations = relations["main"] if is_split else set()
     else:
-        auth_tables, auth_relations, _, _, auth_has_tv = read_schema_catalog(db, auth_schema)
+        auth_tables, auth_relations, _, _, auth_has_tv, _ = read_schema_catalog(db, auth_schema)
         main_relations = read_schema_catalog(db, "main")[1] if is_split else set()
     require("accounts" in auth_tables,
             "This database has no supported account tables. Use Create account to initialize LocalExile's account store.")
@@ -427,28 +439,117 @@ def inspect_auth_schema(db, is_split=None, tables=None, relations=None, has_trig
     return bool(compatible)
 
 
-BUILTIN_COLLATIONS = {"BINARY", "NOCASE", "RTRIM"}
+BUILTIN_COLLATIONS = {"binary", "nocase", "rtrim"}
 
 
-def meta_has_unique_key(db, meta_table, cols, key_col, val_col, is_strict, is_without_rowid, idx_cache=None, idx_xinfo_cache=None):
+def is_null_default(dflt):
+    if dflt is None:
+        return True
+    if not isinstance(dflt, str):
+        return False
+    s = dflt.strip()
+    while len(s) >= 2 and s[0] == "(" and s[-1] == ")":
+        depth = 0
+        wraps = True
+        for ch in s[:-1]:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    wraps = False
+                    break
+        if not wraps:
+            break
+        s = s[1:-1].strip()
+    return fold(s) == "null"
+
+
+def sql_tokens(sql):
+    tokens = []
+    i, n = 0, len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch.isspace():
+            i += 1
+        elif ch == "-" and i + 1 < n and sql[i + 1] == "-":
+            i += 2
+            while i < n and sql[i] != "\n":
+                i += 1
+        elif ch == "/" and i + 1 < n and sql[i + 1] == "*":
+            end = sql.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+        elif ch in ("'", '"', "`"):
+            quote = ch
+            i += 1
+            buf = []
+            while i < n:
+                if sql[i] == quote:
+                    if i + 1 < n and sql[i + 1] == quote:
+                        buf.append(quote)
+                        i += 2
+                    else:
+                        i += 1
+                        break
+                else:
+                    buf.append(sql[i])
+                    i += 1
+            tokens.append(("string" if quote == "'" else "quoted", "".join(buf)))
+        elif ch == "[":
+            end = sql.find("]", i + 1)
+            if end < 0:
+                tokens.append(("quoted", sql[i + 1:]))
+                i = n
+            else:
+                tokens.append(("quoted", sql[i + 1:end]))
+                i = end + 1
+        elif ch.isascii() and (ch.isalpha() or ch == "_"):
+            start = i
+            i += 1
+            while i < n and sql[i].isascii() and (sql[i].isalnum() or sql[i] in ("_", "$")):
+                i += 1
+            tokens.append(("word", sql[start:i]))
+        else:
+            tokens.append(("sym", ch))
+            i += 1
+    return tokens
+
+
+def has_custom_collation(sql):
+    if not sql:
+        return False
+    tokens = sql_tokens(sql)
+    for idx, (kind, val) in enumerate(tokens):
+        if kind == "word" and fold(val) == "collate":
+            if idx + 1 >= len(tokens):
+                return True
+            next_kind, next_val = tokens[idx + 1]
+            if next_kind not in ("word", "quoted", "string") or fold(next_val) not in BUILTIN_COLLATIONS:
+                return True
+    return False
+
+
+def meta_has_unique_key(db, meta_table, xcols, key_col, val_col, is_strict, is_without_rowid, idx_cache=None, idx_xinfo_cache=None):
     key_fold, val_fold = fold(key_col), fold(val_col)
-    for r in cols:
-        name_fold, col_type, notnull, dflt, pk = fold(r[1]), r[2].upper(), r[3], r[4], r[5]
+    for r in xcols:
+        name_fold, col_type, notnull, dflt, pk, hidden = fold(r[1]), fold(r[2]), r[3], r[4], r[5], r[6]
         if name_fold == key_fold:
-            if pk == 1 and col_type == "INTEGER" and not is_without_rowid:
+            if pk == 1 and col_type == "integer" and not is_without_rowid:
                 return False
-            if is_strict and col_type not in ("TEXT", "ANY"):
+            if is_strict and col_type not in ("text", "any"):
                 return False
         elif name_fold == val_fold:
-            if is_strict and col_type not in ("TEXT", "ANY"):
+            if pk == 1 and col_type == "integer" and not is_without_rowid:
                 return False
-        elif notnull == 1 and dflt is None:
+            if is_strict and col_type not in ("text", "any"):
+                return False
+        elif notnull == 1 and (hidden in (2, 3) or is_null_default(dflt)):
             return False
     found_unique = False
     for idx in index_list(db, "main", meta_table, idx_cache):
         xinfo = index_xinfo(db, "main", idx[1], idx_xinfo_cache)
         key_entries = [r for r in xinfo if r[5] == 1]
-        if any((r[4] or "").upper() not in BUILTIN_COLLATIONS for r in key_entries):
+        if any(fold(r[4] or "") not in BUILTIN_COLLATIONS for r in key_entries):
             return False
         if idx[2] == 1 and idx[4] == 0:
             if len(key_entries) == 1 and key_entries[0][2] is not None and fold(key_entries[0][2]) == key_fold:
@@ -457,31 +558,43 @@ def meta_has_unique_key(db, meta_table, cols, key_col, val_col, is_strict, is_wi
 
 
 def read_meta_markers(db, main_tables, main_relations, col_cache=None, include_relational=False,
-                      idx_cache=None, fk_cache=None, without_rowid=None, strict_tables=None, idx_xinfo_cache=None):
+                      idx_cache=None, fk_cache=None, without_rowid=None, strict_tables=None,
+                      idx_xinfo_cache=None, xcol_cache=None, table_sql_map=None):
     """Read migration markers from main.meta without decoding arbitrary values.
 
-    Returns (accounts_imported, relational_saves, meta_unreadable).
+    Returns (accounts_imported, relational_saves, meta_unreadable, rel_ambiguous, meta_init_ok).
     A marker is satisfied iff SQLite finds exactly one matching row and its value storage class is 'text'.
-    Ambiguous relational_saves disables direct writes (rel_saves=False) without marking meta unreadable.
+    Ambiguous relational_saves is reported separately so direct writes stay disabled even when legacy tables
+    are empty, while registration remains available when accounts_imported is valid.
+    meta_init_ok reflects SetMeta compatibility on unimported stores (outgoing FKs, unique key, extra NOT NULL
+    or generated columns, and EXPLAIN upsert probe); already-imported valid markers keep registration enabled.
     """
     matches = [n for n in main_relations if fold(n) == "meta"]
     if not matches:
-        return False, False, False
+        return False, False, False, False, True
     if len(matches) != 1 or matches[0] not in main_tables:
-        return False, False, True
+        return False, False, True, False, False
     meta_table = matches[0]
-    if foreign_keys(db, "main", meta_table, fk_cache):
-        return False, False, True
+    meta_has_fk = bool(foreign_keys(db, "main", meta_table, fk_cache))
     cols = table_columns(db, "main", meta_table, col_cache)
     key_cols = [r[1] for r in cols if fold(r[1]) == "key"]
     val_cols = [r[1] for r in cols if fold(r[1]) == "value"]
     if len(key_cols) != 1 or len(val_cols) != 1:
-        return False, False, True
+        return False, False, True, False, False
     key_col, val_col = key_cols[0], val_cols[0]
+    if table_sql_map is not None:
+        meta_sql = table_sql_map.get(meta_table, "")
+    else:
+        sql_row = db.execute("SELECT sql FROM main.sqlite_master WHERE type='table' AND name=?", (meta_table,)).fetchone()
+        meta_sql = sql_row[0] if sql_row is not None and isinstance(sql_row[0], str) else ""
+    if has_custom_collation(meta_sql):
+        return False, False, True, False, False
     is_wr = without_rowid is not None and meta_table in without_rowid
     is_strict = strict_tables is not None and meta_table in strict_tables
-    if not meta_has_unique_key(db, meta_table, cols, key_col, val_col, is_strict, is_wr, idx_cache, idx_xinfo_cache):
-        return False, False, True
+    xcols = table_xinfo(db, "main", meta_table, xcol_cache)
+    meta_init_ok = (not meta_has_fk) and meta_has_unique_key(
+        db, meta_table, xcols, key_col, val_col, is_strict, is_wr, idx_cache, idx_xinfo_cache
+    )
     t_sql, k_sql, v_sql = ident(meta_table), ident(key_col), ident(val_col)
     sql = (
         f"SELECT "
@@ -500,13 +613,27 @@ def read_meta_markers(db, main_tables, main_relations, col_cache=None, include_r
     except sqlite3.OperationalError as err:
         msg = str(err).lower()
         if "no such collation" in msg or "no query solution" in msg:
-            return False, False, True
+            return False, False, True, False, False
         raise
     if row[0] > 1:
-        return False, False, True
+        return False, False, True, False, False
+    try:
+        db.execute(
+            f"EXPLAIN INSERT INTO main.{t_sql}({k_sql},{v_sql}) VALUES('','') "
+            f"ON CONFLICT({k_sql}) DO UPDATE SET {v_sql}=excluded.{v_sql}"
+        ).fetchall()
+    except sqlite3.Error as err:
+        msg = str(err).lower()
+        if "no such collation" in msg or "no query solution" in msg:
+            return False, False, True, False, False
+        if any(k in msg for k in ("on conflict", "constraint", "generated", "cannot store", "datatype mismatch")):
+            meta_init_ok = False
+        else:
+            raise
     imported = row[0] == 1 and row[1] == "text"
+    rel_ambiguous = include_relational and row[2] > 1
     rel_saves = include_relational and row[2] == 1 and row[3] == "text"
-    return imported, rel_saves, False
+    return imported, rel_saves, False, rel_ambiguous, meta_init_ok
 
 
 def can_register_accounts(db, accounts, writable, schema_info=None):
@@ -516,47 +643,54 @@ def can_register_accounts(db, accounts, writable, schema_info=None):
         if not schema_info["auth_compatible"] or schema_info.get("meta_unreadable"):
             return False
         if schema_info.get("accounts_imported") is not None:
-            return (not accounts) or bool(schema_info["accounts_imported"])
+            if schema_info["accounts_imported"]:
+                return True
+            return (not accounts) and bool(schema_info.get("meta_init_ok", False))
         main_tables = schema_info["tables"]["main"]
         main_relations = schema_info["relations"]["main"]
         col_cache = schema_info["col_cache"]
+        xcol_cache = schema_info.get("xcol_cache")
         fk_cache = schema_info.get("fk_cache")
         idx_cache = schema_info.get("idx_cache")
         idx_xinfo_cache = schema_info.get("idx_xinfo_cache")
         without_rowid_main = schema_info.get("without_rowid", {}).get("main")
         strict_main = schema_info.get("strict_tables", {}).get("main")
+        table_sql_main = schema_info.get("table_sql", {}).get("main")
         rel_flag = schema_info["is_relational"]
     else:
         if not inspect_auth_schema(db):
             return False
-        main_tables, main_relations, without_rowid_main, strict_main, _ = read_schema_catalog(db, "main")
+        main_tables, main_relations, without_rowid_main, strict_main, _, table_sql_main = read_schema_catalog(db, "main")
         col_cache = None
+        xcol_cache = None
         fk_cache = None
         idx_cache = None
         idx_xinfo_cache = None
         rel_flag = is_relational(db, main_tables, col_cache)
-    imported, _, meta_unreadable = read_meta_markers(
+    imported, _, meta_unreadable, _, meta_init_ok = read_meta_markers(
         db, main_tables, main_relations, col_cache, include_relational=rel_flag,
         idx_cache=idx_cache, fk_cache=fk_cache, without_rowid=without_rowid_main,
         strict_tables=strict_main, idx_xinfo_cache=idx_xinfo_cache,
+        xcol_cache=xcol_cache, table_sql_map=table_sql_main,
     )
     if meta_unreadable:
         return False
-    return (not accounts) or imported
+    return imported or ((not accounts) and meta_init_ok)
 
 
 def _inspect_schema(db, check_import=True):
     is_split = split(db)
     schemas = ("main", "auth") if is_split else ("main",)
-    tables, relations, without_rowid, strict_tables, has_tv = {}, {}, {}, {}, {}
+    tables, relations, without_rowid, strict_tables, has_tv, table_sql = {}, {}, {}, {}, {}, {}
     for schema in schemas:
-        t, r, wr, st, tv = read_schema_catalog(db, schema)
+        t, r, wr, st, tv, tsql = read_schema_catalog(db, schema)
         tables[schema] = t
         relations[schema] = r
         without_rowid[schema] = wr
         strict_tables[schema] = st
         has_tv[schema] = tv
-    col_cache, fk_cache, idx_cache, idx_info_cache, idx_xinfo_cache = {}, {}, {}, {}, {}
+        table_sql[schema] = tsql
+    col_cache, xcol_cache, fk_cache, idx_cache, idx_info_cache, idx_xinfo_cache = {}, {}, {}, {}, {}, {}
     all_tables = set().union(*tables.values())
     if is_relational(db, tables["main"], col_cache):
         require({"accounts", "account_characters", "character_saves"} <= all_tables,
@@ -592,38 +726,49 @@ def _inspect_schema(db, check_import=True):
             if table in ("character_saves", "stash_saves", "items"):
                 compatible &= (
                     table not in without_rowid["main"]
-                    and any(r[1] == "id" and r[2].upper() == "INTEGER" and r[5] == 1 for r in info)
+                    and any(r[1] == "id" and fold(r[2]) == "integer" and r[5] == 1 for r in info)
                     and not any(idx[3] == "pk" for idx in index_list(db, "main", table, idx_cache))
                 )
-            if table == "character_saves":
+            if table in ("character_saves", "stash_saves", "account_characters"):
                 compatible &= not foreign_keys(db, "main", table, fk_cache)
             elif table == "items":
-                for fk in foreign_keys(db, "main", table, fk_cache):
+                item_fks = foreign_keys(db, "main", table, fk_cache)
+                fk_id_counts = {}
+                for fk in item_fks:
+                    fk_id_counts[fk[0]] = fk_id_counts.get(fk[0], 0) + 1
+                for fk in item_fks:
                     target = (fold(fk[3]), fold(fk[2]), fold(fk[4]) if fk[4] is not None else "id")
-                    if target not in allowed_item_fks:
+                    if (fk[1] != 0 or fk_id_counts[fk[0]] != 1
+                            or target not in allowed_item_fks
+                            or fold(fk[5] or "") != "no action"
+                            or fold(fk[6] or "") not in ("no action", "restrict")):
                         compatible = False
         for schema in schemas:
             compatible &= not has_tv[schema]
         accounts_imported = None
         meta_unreadable = False
+        rel_ambiguous = False
+        meta_init_ok = True
         if check_import:
-            accounts_imported, relational_saves, meta_unreadable = read_meta_markers(
+            accounts_imported, relational_saves, meta_unreadable, rel_ambiguous, meta_init_ok = read_meta_markers(
                 db, tables["main"], relations["main"], col_cache, include_relational=True,
                 idx_cache=idx_cache, fk_cache=fk_cache, without_rowid=without_rowid["main"],
                 strict_tables=strict_tables["main"], idx_xinfo_cache=idx_xinfo_cache,
+                xcol_cache=xcol_cache, table_sql_map=table_sql["main"],
             )
-            has_legacy_rows = (not meta_unreadable) and (not relational_saves) and any(
+            has_legacy_rows = (not meta_unreadable) and (not rel_ambiguous) and (not relational_saves) and any(
                 table in tables["main"] and db.execute('SELECT 1 FROM main."' + table + '" LIMIT 1').fetchone() is not None
                 for table in RELATIONAL_LEGACY_TABLES
             )
-            compatible &= (not meta_unreadable) and accounts_imported and (relational_saves or not has_legacy_rows)
+            compatible &= (not meta_unreadable) and (not rel_ambiguous) and meta_init_ok and accounts_imported and (relational_saves or not has_legacy_rows)
         info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
-                    "without_rowid": without_rowid, "strict_tables": strict_tables,
-                    "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache,
-                    "idx_cache": idx_cache, "idx_info_cache": idx_info_cache, "idx_xinfo_cache": idx_xinfo_cache,
-                    "core_schemas": core_schemas, "is_relational": True, "rel_layout": rel_layout,
-                    "auth_compatible": bool(auth_compatible), "accounts_imported": accounts_imported,
-                    "meta_unreadable": meta_unreadable}
+                    "without_rowid": without_rowid, "strict_tables": strict_tables, "table_sql": table_sql,
+                    "has_triggers_or_views": has_tv, "col_cache": col_cache, "xcol_cache": xcol_cache,
+                    "fk_cache": fk_cache, "idx_cache": idx_cache, "idx_info_cache": idx_info_cache,
+                    "idx_xinfo_cache": idx_xinfo_cache, "core_schemas": core_schemas, "is_relational": True,
+                    "rel_layout": rel_layout, "auth_compatible": bool(auth_compatible),
+                    "accounts_imported": accounts_imported, "meta_unreadable": meta_unreadable,
+                    "rel_ambiguous": rel_ambiguous, "meta_init_ok": meta_init_ok}
         return bool(compatible), info_out
 
     layout = SPLIT if is_split else {"main": SCHEMA}
@@ -676,20 +821,22 @@ def _inspect_schema(db, check_import=True):
         ))
         and not has_tv[auth_schema]
     )
-    imported, _, meta_unreadable = read_meta_markers(
+    imported, _, meta_unreadable, _, meta_init_ok = read_meta_markers(
         db, tables["main"], relations["main"], col_cache, include_relational=False,
         idx_cache=idx_cache, fk_cache=fk_cache, without_rowid=without_rowid["main"],
         strict_tables=strict_tables["main"], idx_xinfo_cache=idx_xinfo_cache,
+        xcol_cache=xcol_cache, table_sql_map=table_sql["main"],
     )
     if check_import:
-        compatible &= (not meta_unreadable) and imported
+        compatible &= (not meta_unreadable) and meta_init_ok and imported
     info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
-                "without_rowid": without_rowid, "strict_tables": strict_tables,
-                "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache,
-                "idx_cache": idx_cache, "idx_info_cache": idx_info_cache, "idx_xinfo_cache": idx_xinfo_cache,
-                "core_schemas": core_schemas, "is_relational": False, "rel_layout": None,
-                "auth_compatible": bool(auth_compatible), "accounts_imported": imported,
-                "meta_unreadable": meta_unreadable}
+                "without_rowid": without_rowid, "strict_tables": strict_tables, "table_sql": table_sql,
+                "has_triggers_or_views": has_tv, "col_cache": col_cache, "xcol_cache": xcol_cache,
+                "fk_cache": fk_cache, "idx_cache": idx_cache, "idx_info_cache": idx_info_cache,
+                "idx_xinfo_cache": idx_xinfo_cache, "core_schemas": core_schemas, "is_relational": False,
+                "rel_layout": None, "auth_compatible": bool(auth_compatible),
+                "accounts_imported": imported, "meta_unreadable": meta_unreadable,
+                "rel_ambiguous": False, "meta_init_ok": meta_init_ok}
     return bool(compatible), info_out
 
 
@@ -741,31 +888,30 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
             "LastPlayedUtc": ch["last_played_utc"], "LastTown": ch.get("last_town"), "Portrait": ch.get("portrait", 0),
             "PortraitFrame": ch.get("portrait_frame", 0),
         }
-        save_rows_nocase = db.execute('SELECT * FROM "main"."character_saves" WHERE name=? COLLATE NOCASE AND deleted_utc IS NULL LIMIT 2', (ch["name"],)).fetchall()
         save_rows_decl = db.execute('SELECT * FROM "main"."character_saves" WHERE name=? AND deleted_utc IS NULL LIMIT 2', (ch["name"],)).fetchall()
+        save_rows_nocase = db.execute('SELECT id FROM "main"."character_saves" WHERE name=? COLLATE NOCASE AND deleted_utc IS NULL LIMIT 2', (ch["name"],)).fetchall()
         require(len(save_rows_nocase) <= 1 and len(save_rows_decl) <= 1, "Multiple active character saves match the same character name.")
-        nocase_row = save_rows_nocase[0] if save_rows_nocase else None
         decl_row = save_rows_decl[0] if save_rows_decl else None
-        nocase_id = None
-        if nocase_row is not None:
-            nid = nocase_row["id"]
-            require(isinstance(nid, int) and not isinstance(nid, bool), "A character or stash identifier is not an integer.")
-            nocase_id = nid
+        nocase_row = save_rows_nocase[0] if save_rows_nocase else None
         decl_id = None
         if decl_row is not None:
             did = decl_row["id"]
             require(isinstance(did, int) and not isinstance(did, bool), "A character or stash identifier is not an integer.")
             decl_id = did
+        nocase_id = None
+        if nocase_row is not None:
+            nid = nocase_row["id"]
+            require(isinstance(nid, int) and not isinstance(nid, bool), "A character or stash identifier is not an integer.")
+            nocase_id = nid
         if nocase_id != decl_id:
             writable = False
-        for matched_id in {x for x in (nocase_id, decl_id) if x is not None}:
+        for matched_id in {x for x in (decl_id, nocase_id) if x is not None}:
             if matched_id in save_owners:
                 writable = False
             else:
                 save_owners[matched_id] = ch["account_id"]
-        save_row = nocase_row if nocase_row is not None else decl_row
-        ch["save_id"] = nocase_id if nocase_row is not None else decl_id
-        ch["save"] = dict(save_row) if save_row is not None else None
+        ch["save_id"] = decl_id
+        ch["save"] = dict(decl_row) if decl_row is not None else None
         asc_row = (db.execute('SELECT family, ascendancy FROM "main"."character_ascendancies" WHERE save=?', (ch["save_id"],)).fetchone()
                    if has_asc and ch["save_id"] is not None else None)
         ch["progress"] = ({"MainAscendancy": {"Selection": {"Family": asc_row["family"], "Id": asc_row["ascendancy"]}}}
@@ -850,19 +996,34 @@ def _snapshot(db):
         require(ch["data"].get("Id") == ch["id"] and ch["data"].get("AccountId") == ch["account_id"]
                 and ch["data"].get("Name") == ch["name"], "Character identity columns and JSON disagree.")
         writable &= set(ch["data"]) <= CHARACTER_FIELDS
-        saved_decl = db.execute('SELECT rowid, save FROM ' + ident(chars_schema) + '."characters" WHERE name=? LIMIT 2', (ch["name"],)).fetchall()
-        saved_nocase = db.execute('SELECT rowid, save FROM ' + ident(chars_schema) + '."characters" WHERE name=? COLLATE NOCASE LIMIT 2', (ch["name"],)).fetchall()
-        decl_ids = {r[0] for r in saved_decl}
-        nocase_ids = {r[0] for r in saved_nocase}
-        if decl_ids != nocase_ids or len(decl_ids) > 1 or len(nocase_ids) > 1:
-            writable = False
-        for rid in decl_ids | nocase_ids:
-            if rid in char_save_owners:
+        if not writable:
+            saved = db.execute('SELECT save FROM ' + ident(chars_schema) + '."characters" WHERE name=? LIMIT 1', (ch["name"],)).fetchone()
+            ch["save"] = saved[0] if saved else None
+        else:
+            saved_decl = db.execute('SELECT name, save FROM ' + ident(chars_schema) + '."characters" WHERE name=? LIMIT 2', (ch["name"],)).fetchall()
+            saved_nocase = db.execute('SELECT name FROM ' + ident(chars_schema) + '."characters" WHERE name=? COLLATE NOCASE LIMIT 2', (ch["name"],)).fetchall()
+            if len(saved_decl) > 1 or len(saved_nocase) > 1:
                 writable = False
-            else:
-                char_save_owners[rid] = ch["account_id"]
-        saved = saved_decl[0] if saved_decl else None
-        ch["save"] = saved[1] if saved else None
+            decl_names = set()
+            for r in saved_decl:
+                if isinstance(r[0], str):
+                    decl_names.add(r[0])
+                else:
+                    writable = False
+            nocase_names = set()
+            for r in saved_nocase:
+                if isinstance(r[0], str):
+                    nocase_names.add(r[0])
+                else:
+                    writable = False
+            if decl_names != nocase_names:
+                writable = False
+            for mname in decl_names | nocase_names:
+                if mname in char_save_owners:
+                    writable = False
+                else:
+                    char_save_owners[mname] = ch["account_id"]
+            ch["save"] = saved_decl[0][1] if saved_decl else None
         ch["progress"] = record(ch["save"]) if ch["save"] is not None else {}
         owners[ch["account_id"]]["characters"].append(ch)
     for table, collection in (("stashes", "stashes"), ("stash_tabs", "tabs")):
@@ -1037,6 +1198,18 @@ def clone_items(db, tables, owner_col, old_owner_id, new_owner_id, item_children
             clone_child_rows(db, child_table, fk_col, old_item_id, new_item_id, surrogate_pk, col_cache)
 
 
+def check_rewritten_stash_keys_unique(keys, old_name, new_name):
+    seen_folded, seen_trimmed = set(), set()
+    for key in keys:
+        dest = stash_target(key, old_name, new_name)
+        df = fold(dest)
+        dtf = fold(dest.rstrip(" "))
+        require(df not in seen_folded and dtf not in seen_trimmed,
+                "Multiple source stash entries would map to the same destination name.")
+        seen_folded.add(df)
+        seen_trimmed.add(dtf)
+
+
 def has_destination_stash(db, table, dest_name, cloning, own_keys):
     guild_dest = "guild:" + dest_name
     for row in db.execute(
@@ -1131,6 +1304,7 @@ def change_relational(db, a, action, request, old, now, name, hashes, schema_inf
         require(not has_destination_stash(db, "stash_saves", name, cloning, own_stash_keys),
                 "The new account name has retained stash data. Choose another name.")
         if include_stash:
+            check_rewritten_stash_keys_unique([stash["account"] for stash in a["stashes"]], old, name)
             for stash in a["stashes"]:
                 dest = stash_target(stash["account"], old, name)
                 for row in db.execute("SELECT account FROM stash_saves WHERE (account=? OR account=? COLLATE NOCASE)", (dest, dest)):
@@ -1275,6 +1449,8 @@ def change(db, accounts, request, root, schema_info=None):
             require(not has_destination_stash(db, table_name, name, cloning, own_keys),
                     "The new account name has retained stash data. Choose another name.")
         if include_stash:
+            check_rewritten_stash_keys_unique([r["account"] for r in a["stashes"]], old, name)
+            check_rewritten_stash_keys_unique(list({r["account"] for r in a["tabs"]}), old, name)
             for key in own_keys:
                 dest = stash_target(key, old, name)
                 for row in db.execute(
@@ -1340,6 +1516,7 @@ def run(path, root, request, auth=None):
                 change(db, accounts, request, root, schema_info)
                 require(db.execute("PRAGMA quick_check").fetchone()[0] == "ok", "The changed database failed its integrity check.")
                 accounts, writable, schema_info = _snapshot(db)
+                require(writable, "The requested change would create conflicting or unsupported account data.")
             result = catalog(accounts, writable, root, can_register_accounts(db, accounts, writable, schema_info))
             db.execute("COMMIT")
             return result

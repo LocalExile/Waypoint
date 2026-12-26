@@ -138,7 +138,7 @@ public static class AccountStore
     }
 
     internal sealed record ColumnInfo(int Cid, string Name, string Type, int NotNull, object? DefaultValue, int Pk);
-    internal sealed record ForeignKeyInfo(int Id, int Seq, string Table, string From, string? To);
+    internal sealed record ForeignKeyInfo(int Id, int Seq, string Table, string From, string? To, string OnUpdate, string OnDelete);
     internal sealed record IndexInfo(int Seq, string Name, int Unique, string Origin, int Partial);
     internal sealed record ChildTableSpec(string Table, string FkCol, string? SurrogatePk);
     internal sealed record AccountLeagueSpec(string Table, string? SurrogatePk);
@@ -214,6 +214,7 @@ public static class AccountStore
                 ApplyChange(db, accounts, request, root, schemaInfo);
                 Require(string.Equals(Scalar(db, "PRAGMA quick_check")?.ToString(), "ok", StringComparison.Ordinal), "The changed database failed its integrity check.");
                 (accounts, writable, schemaInfo) = Snapshot(db);
+                Require(writable, "The requested change would create conflicting or unsupported account data.");
             }
             bool canRegister = CanRegisterAccounts(db, accounts, writable, schemaInfo);
             var result = BuildCatalog(accounts, writable, root, canRegister);
@@ -347,18 +348,20 @@ public static class AccountStore
         HashSet<string> Relations,
         HashSet<string> WithoutRowId,
         HashSet<string> StrictTables,
-        bool HasTriggersOrViews);
+        bool HasTriggersOrViews,
+        Dictionary<string, string> TableSql);
 
     static SchemaCatalog ReadSchemaCatalog(SqliteConnection db, string schema)
     {
         var tables = new HashSet<string>(StringComparer.Ordinal);
         var relations = new HashSet<string>(StringComparer.Ordinal);
+        var tableSql = new Dictionary<string, string>(StringComparer.Ordinal);
         var withoutRowId = new HashSet<string>(StringComparer.Ordinal);
         var strictTables = new HashSet<string>(StringComparer.Ordinal);
         bool hasTriggersOrViews = false;
         using (var cmd = db.CreateCommand())
         {
-            cmd.CommandText = $"SELECT type, name FROM {Ident(schema)}.sqlite_master WHERE type IN ('table','view','trigger')";
+            cmd.CommandText = $"SELECT type, name, sql FROM {Ident(schema)}.sqlite_master WHERE type IN ('table','view','trigger')";
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
@@ -370,6 +373,7 @@ public static class AccountStore
                 {
                     tables.Add(name);
                     relations.Add(name);
+                    if (!r.IsDBNull(2)) tableSql[name] = r.GetString(2);
                 }
                 else if (objType == "view")
                 {
@@ -389,7 +393,27 @@ public static class AccountStore
                 if (r.FieldCount > 5 && r.GetInt32(5) == 1) strictTables.Add(tbl);
             }
         }
-        return new(tables, relations, withoutRowId, strictTables, hasTriggersOrViews);
+        return new(tables, relations, withoutRowId, strictTables, hasTriggersOrViews, tableSql);
+    }
+
+    internal sealed record ColumnXInfo(int Cid, string Name, string Type, int NotNull, object? DefaultValue, int Pk, int Hidden);
+
+    static List<ColumnXInfo> TableXInfo(
+        SqliteConnection db,
+        string schema,
+        string table,
+        Dictionary<(string Schema, string Table), List<ColumnXInfo>>? cache = null)
+    {
+        if (cache is not null && cache.TryGetValue((schema, table), out var cached))
+            return cached;
+        var list = new List<ColumnXInfo>();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = $"PRAGMA {Ident(schema)}.table_xinfo({Ident(table)})";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+            list.Add(new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.IsDBNull(4) ? null : r.GetValue(4), r.GetInt32(5), r.GetInt32(6)));
+        if (cache is not null) cache[(schema, table)] = list;
+        return list;
     }
 
     static List<ColumnInfo> TableColumns(
@@ -423,7 +447,14 @@ public static class AccountStore
         cmd.CommandText = $"PRAGMA {Ident(schema)}.foreign_key_list({Ident(table)})";
         using var r = cmd.ExecuteReader();
         while (r.Read())
-            fks.Add(new(r.GetInt32(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4)));
+            fks.Add(new(
+                r.GetInt32(0),
+                r.GetInt32(1),
+                r.GetString(2),
+                r.GetString(3),
+                r.IsDBNull(4) ? null : r.GetString(4),
+                r.IsDBNull(5) ? "" : r.GetString(5),
+                r.IsDBNull(6) ? "" : r.GetString(6)));
         if (cache is not null) cache[(schema, table)] = fks;
         return fks;
     }
@@ -724,12 +755,136 @@ public static class AccountStore
         return compatible;
     }
 
-    static readonly HashSet<string> BuiltinCollations = new(StringComparer.OrdinalIgnoreCase) { "BINARY", "NOCASE", "RTRIM" };
+    static readonly HashSet<string> BuiltinCollations = new(StringComparer.Ordinal) { "binary", "nocase", "rtrim" };
+
+    static bool IsNullDefault(object? dflt)
+    {
+        if (dflt is null or DBNull) return true;
+        if (dflt is not string raw) return false;
+        string s = raw.Trim();
+        while (s.Length >= 2 && s[0] == '(' && s[^1] == ')')
+        {
+            int depth = 0;
+            bool wraps = true;
+            for (int i = 0; i < s.Length - 1; i++)
+            {
+                if (s[i] == '(') depth++;
+                else if (s[i] == ')')
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        wraps = false;
+                        break;
+                    }
+                }
+            }
+            if (!wraps) break;
+            s = s[1..^1].Trim();
+        }
+        return string.Equals(Fold(s), "null", StringComparison.Ordinal);
+    }
+
+    static List<(string Kind, string Value)> SqlTokens(string sql)
+    {
+        var tokens = new List<(string, string)>();
+        int i = 0, n = sql.Length;
+        while (i < n)
+        {
+            char ch = sql[i];
+            if (char.IsWhiteSpace(ch))
+            {
+                i++;
+            }
+            else if (ch == '-' && i + 1 < n && sql[i + 1] == '-')
+            {
+                i += 2;
+                while (i < n && sql[i] != '\n') i++;
+            }
+            else if (ch == '/' && i + 1 < n && sql[i + 1] == '*')
+            {
+                int end = sql.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                i = end < 0 ? n : end + 2;
+            }
+            else if (ch is '\'' or '"' or '`')
+            {
+                char quote = ch;
+                i++;
+                var sb = new StringBuilder();
+                while (i < n)
+                {
+                    if (sql[i] == quote)
+                    {
+                        if (i + 1 < n && sql[i + 1] == quote)
+                        {
+                            sb.Append(quote);
+                            i += 2;
+                        }
+                        else
+                        {
+                            i++;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        sb.Append(sql[i]);
+                        i++;
+                    }
+                }
+                tokens.Add((quote == '\'' ? "string" : "quoted", sb.ToString()));
+            }
+            else if (ch == '[')
+            {
+                int end = sql.IndexOf(']', i + 1);
+                if (end < 0)
+                {
+                    tokens.Add(("quoted", sql[(i + 1)..]));
+                    i = n;
+                }
+                else
+                {
+                    tokens.Add(("quoted", sql[(i + 1)..end]));
+                    i = end + 1;
+                }
+            }
+            else if (char.IsAsciiLetter(ch) || ch == '_')
+            {
+                int start = i;
+                i++;
+                while (i < n && (char.IsAsciiLetterOrDigit(sql[i]) || sql[i] is '_' or '$')) i++;
+                tokens.Add(("word", sql[start..i]));
+            }
+            else
+            {
+                tokens.Add(("sym", ch.ToString()));
+                i++;
+            }
+        }
+        return tokens;
+    }
+
+    static bool HasCustomCollation(string? sql)
+    {
+        if (string.IsNullOrEmpty(sql)) return false;
+        var tokens = SqlTokens(sql);
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind == "word" && string.Equals(Fold(tokens[i].Value), "collate", StringComparison.Ordinal))
+            {
+                if (i + 1 >= tokens.Count) return true;
+                var next = tokens[i + 1];
+                if (next.Kind is not ("word" or "quoted" or "string") || !BuiltinCollations.Contains(Fold(next.Value)))
+                    return true;
+            }
+        }
+        return false;
+    }
 
     static bool MetaHasUniqueKey(
         SqliteConnection db,
         string metaTable,
-        List<ColumnInfo> cols,
+        List<ColumnXInfo> xcols,
         string keyCol,
         string valCol,
         bool isStrict,
@@ -739,20 +894,21 @@ public static class AccountStore
     {
         string keyFold = Fold(keyCol);
         string valFold = Fold(valCol);
-        foreach (var c in cols)
+        foreach (var c in xcols)
         {
             string nf = Fold(c.Name);
-            string ct = c.Type.ToUpperInvariant();
+            string ct = Fold(c.Type);
             if (nf == keyFold)
             {
-                if (c.Pk == 1 && ct == "INTEGER" && !isWithoutRowId) return false;
-                if (isStrict && ct is not ("TEXT" or "ANY")) return false;
+                if (c.Pk == 1 && ct == "integer" && !isWithoutRowId) return false;
+                if (isStrict && ct is not ("text" or "any")) return false;
             }
             else if (nf == valFold)
             {
-                if (isStrict && ct is not ("TEXT" or "ANY")) return false;
+                if (c.Pk == 1 && ct == "integer" && !isWithoutRowId) return false;
+                if (isStrict && ct is not ("text" or "any")) return false;
             }
-            else if (c.NotNull == 1 && c.DefaultValue is null)
+            else if (c.NotNull == 1 && (c.Hidden is 2 or 3 || IsNullDefault(c.DefaultValue)))
             {
                 return false;
             }
@@ -762,7 +918,7 @@ public static class AccountStore
         {
             var xinfo = IndexXInfo(db, "main", idx.Name, idxXInfoCache);
             var keyEntries = xinfo.Where(r => r.Key == 1).ToList();
-            if (keyEntries.Any(r => !BuiltinCollations.Contains(r.Coll))) return false;
+            if (keyEntries.Any(r => !BuiltinCollations.Contains(Fold(r.Coll)))) return false;
             if (idx.Unique == 1 && idx.Partial == 0
                 && keyEntries.Count == 1
                 && keyEntries[0].Name is string col
@@ -776,8 +932,11 @@ public static class AccountStore
 
     /// <summary>Read migration markers from main.meta without decoding arbitrary values.
     /// A marker is satisfied iff SQLite finds exactly one matching row and its value storage class is 'text'.
-    /// Ambiguous relational_saves disables direct writes without marking meta unreadable.</summary>
-    static (bool AccountsImported, bool RelationalSaves, bool MetaUnreadable) ReadMetaMarkers(
+    /// Ambiguous relational_saves is reported separately so direct writes stay disabled even when legacy tables
+    /// are empty, while registration remains available when accounts_imported is valid.
+    /// MetaInitOk reflects SetMeta compatibility on unimported stores (outgoing FKs, unique key, extra NOT NULL
+    /// or generated columns, and EXPLAIN upsert probe); already-imported valid markers keep registration enabled.</summary>
+    static (bool AccountsImported, bool RelationalSaves, bool MetaUnreadable, bool RelAmbiguous, bool MetaInitOk) ReadMetaMarkers(
         SqliteConnection db,
         HashSet<string> mainTables,
         HashSet<string> mainRelations,
@@ -787,27 +946,35 @@ public static class AccountStore
         Dictionary<(string Schema, string Table), List<ForeignKeyInfo>>? fkCache = null,
         HashSet<string>? withoutRowId = null,
         HashSet<string>? strictTables = null,
-        Dictionary<(string Schema, string Index), List<(string? Name, string Coll, int Key)>>? idxXInfoCache = null)
+        Dictionary<(string Schema, string Index), List<(string? Name, string Coll, int Key)>>? idxXInfoCache = null,
+        Dictionary<(string Schema, string Table), List<ColumnXInfo>>? xcolCache = null,
+        Dictionary<string, string>? tableSqlMap = null)
     {
         var matches = mainRelations.Where(n => Fold(n) == "meta").ToList();
         if (matches.Count == 0)
-            return (false, false, false);
+            return (false, false, false, false, true);
         if (matches.Count != 1 || !mainTables.Contains(matches[0]))
-            return (false, false, true);
+            return (false, false, true, false, false);
         string metaTable = matches[0];
-        if (ForeignKeys(db, "main", metaTable, fkCache).Count > 0)
-            return (false, false, true);
+        bool metaHasFk = ForeignKeys(db, "main", metaTable, fkCache).Count > 0;
         var cols = TableColumns(db, "main", metaTable, colCache);
         var keyCols = cols.Where(c => Fold(c.Name) == "key").Select(c => c.Name).ToList();
         var valCols = cols.Where(c => Fold(c.Name) == "value").Select(c => c.Name).ToList();
         if (keyCols.Count != 1 || valCols.Count != 1)
-            return (false, false, true);
+            return (false, false, true, false, false);
         string keyCol = keyCols[0];
         string valCol = valCols[0];
+        string metaSql;
+        if (tableSqlMap is not null)
+            metaSql = tableSqlMap.GetValueOrDefault(metaTable, "");
+        else
+            metaSql = Scalar(db, "SELECT sql FROM main.sqlite_master WHERE type='table' AND name=$n", ("$n", metaTable)) as string ?? "";
+        if (HasCustomCollation(metaSql))
+            return (false, false, true, false, false);
         bool isWr = withoutRowId is not null && withoutRowId.Contains(metaTable);
         bool isStrict = strictTables is not null && strictTables.Contains(metaTable);
-        if (!MetaHasUniqueKey(db, metaTable, cols, keyCol, valCol, isStrict, isWr, idxCache, idxXInfoCache))
-            return (false, false, true);
+        var xcols = TableXInfo(db, "main", metaTable, xcolCache);
+        bool metaInitOk = !metaHasFk && MetaHasUniqueKey(db, metaTable, xcols, keyCol, valCol, isStrict, isWr, idxCache, idxXInfoCache);
         string tSql = Ident(metaTable);
         string kSql = Ident(keyCol);
         string vSql = Ident(valCol);
@@ -820,25 +987,57 @@ public static class AccountStore
             : "SELECT "
                 + $"(SELECT COUNT(*) FROM main.{tSql} WHERE {kSql} = 'accounts_imported'), "
                 + $"(SELECT typeof({vSql}) FROM main.{tSql} WHERE {kSql} = 'accounts_imported' LIMIT 1)";
+        long impCount;
+        string? impType;
+        long relCount = 0;
+        string? relType = null;
         try
         {
             using var cmd = db.CreateCommand();
             cmd.CommandText = sql;
             using var r = cmd.ExecuteReader();
-            if (!r.Read()) return (false, false, true);
-            long impCount = r.IsDBNull(0) ? 0 : r.GetInt64(0);
-            if (impCount > 1) return (false, false, true);
-            long relCount = includeRelational && !r.IsDBNull(2) ? r.GetInt64(2) : 0;
-            bool imported = impCount == 1 && !r.IsDBNull(1) && string.Equals(r.GetString(1), "text", StringComparison.Ordinal);
-            bool relSaves = includeRelational && relCount == 1 && !r.IsDBNull(3) && string.Equals(r.GetString(3), "text", StringComparison.Ordinal);
-            return (imported, relSaves, false);
+            if (!r.Read()) return (false, false, true, false, false);
+            impCount = r.IsDBNull(0) ? 0 : r.GetInt64(0);
+            impType = r.IsDBNull(1) ? null : r.GetString(1);
+            if (includeRelational)
+            {
+                relCount = r.IsDBNull(2) ? 0 : r.GetInt64(2);
+                relType = r.IsDBNull(3) ? null : r.GetString(3);
+            }
         }
         catch (SqliteException ex) when (
             ex.Message.Contains("no such collation", StringComparison.OrdinalIgnoreCase)
             || ex.Message.Contains("no query solution", StringComparison.OrdinalIgnoreCase))
         {
-            return (false, false, true);
+            return (false, false, true, false, false);
         }
+        if (impCount > 1) return (false, false, true, false, false);
+        try
+        {
+            using var probe = db.CreateCommand();
+            probe.CommandText = $"EXPLAIN INSERT INTO main.{tSql}({kSql},{vSql}) VALUES('','') ON CONFLICT({kSql}) DO UPDATE SET {vSql}=excluded.{vSql}";
+            using var pr = probe.ExecuteReader();
+            while (pr.Read()) { }
+        }
+        catch (SqliteException ex) when (
+            ex.Message.Contains("no such collation", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("no query solution", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, false, true, false, false);
+        }
+        catch (SqliteException ex) when (
+            ex.Message.Contains("on conflict", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("constraint", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("generated", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("cannot store", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("datatype mismatch", StringComparison.OrdinalIgnoreCase))
+        {
+            metaInitOk = false;
+        }
+        bool imported = impCount == 1 && string.Equals(impType, "text", StringComparison.Ordinal);
+        bool relAmbiguous = includeRelational && relCount > 1;
+        bool relSaves = includeRelational && relCount == 1 && string.Equals(relType, "text", StringComparison.Ordinal);
+        return (imported, relSaves, false, relAmbiguous, metaInitOk);
     }
 
     internal static bool CanRegisterAccounts(SqliteConnection db, List<LoadedAccount> accounts, bool writable, SchemaInfo? schemaInfo = null)
@@ -848,7 +1047,9 @@ public static class AccountStore
         HashSet<string> mainRelations;
         HashSet<string>? withoutRowIdMain;
         HashSet<string>? strictMain;
+        Dictionary<string, string>? tableSqlMain;
         Dictionary<(string Schema, string Table), List<ColumnInfo>>? colCache;
+        Dictionary<(string Schema, string Table), List<ColumnXInfo>>? xcolCache;
         Dictionary<(string Schema, string Table), List<ForeignKeyInfo>>? fkCache;
         Dictionary<(string Schema, string Table), List<IndexInfo>>? idxCache;
         Dictionary<(string Schema, string Index), List<(string? Name, string Coll, int Key)>>? idxXInfoCache;
@@ -856,12 +1057,15 @@ public static class AccountStore
         if (schemaInfo is not null)
         {
             if (!schemaInfo.AuthCompatible || schemaInfo.MetaUnreadable) return false;
-            if (schemaInfo.AccountsImported is { } cachedImported) return accounts.Count == 0 || cachedImported;
+            if (schemaInfo.AccountsImported is { } cachedImported)
+                return cachedImported || (accounts.Count == 0 && schemaInfo.MetaInitOk);
             mainTables = schemaInfo.Tables["main"];
             mainRelations = schemaInfo.Relations["main"];
             withoutRowIdMain = schemaInfo.WithoutRowId.GetValueOrDefault("main");
             strictMain = schemaInfo.StrictTables.GetValueOrDefault("main");
+            tableSqlMain = schemaInfo.TableSql.GetValueOrDefault("main");
             colCache = schemaInfo.ColCache;
+            xcolCache = schemaInfo.XColCache;
             fkCache = schemaInfo.FkCache;
             idxCache = schemaInfo.IdxCache;
             idxXInfoCache = schemaInfo.IdxXInfoCache;
@@ -875,15 +1079,19 @@ public static class AccountStore
             mainRelations = cat.Relations;
             withoutRowIdMain = cat.WithoutRowId;
             strictMain = cat.StrictTables;
+            tableSqlMain = cat.TableSql;
             colCache = null;
+            xcolCache = null;
             fkCache = null;
             idxCache = null;
             idxXInfoCache = null;
             relFlag = IsRelational(db, mainTables, colCache);
         }
-        var (imported, _, metaUnreadable) = ReadMetaMarkers(db, mainTables, mainRelations, colCache, includeRelational: relFlag, idxCache, fkCache, withoutRowIdMain, strictMain, idxXInfoCache);
+        var (imported, _, metaUnreadable, _, metaInitOk) = ReadMetaMarkers(
+            db, mainTables, mainRelations, colCache, includeRelational: relFlag, idxCache, fkCache,
+            withoutRowIdMain, strictMain, idxXInfoCache, xcolCache, tableSqlMain);
         if (metaUnreadable) return false;
-        return accounts.Count == 0 || imported;
+        return imported || (accounts.Count == 0 && metaInitOk);
     }
 
     internal sealed record SchemaInfo(
@@ -893,8 +1101,10 @@ public static class AccountStore
         Dictionary<string, HashSet<string>> Relations,
         Dictionary<string, HashSet<string>> WithoutRowId,
         Dictionary<string, HashSet<string>> StrictTables,
+        Dictionary<string, Dictionary<string, string>> TableSql,
         Dictionary<string, bool> HasTriggersOrViews,
         Dictionary<(string Schema, string Table), List<ColumnInfo>> ColCache,
+        Dictionary<(string Schema, string Table), List<ColumnXInfo>> XColCache,
         Dictionary<(string Schema, string Table), List<ForeignKeyInfo>> FkCache,
         Dictionary<(string Schema, string Table), List<IndexInfo>> IdxCache,
         Dictionary<(string Schema, string Index), List<string?>> IdxInfoCache,
@@ -904,7 +1114,9 @@ public static class AccountStore
         RelationalLayout? RelLayout,
         bool AuthCompatible,
         bool? AccountsImported,
-        bool MetaUnreadable);
+        bool MetaUnreadable,
+        bool RelAmbiguous,
+        bool MetaInitOk);
 
     internal static (bool Compatible, SchemaInfo Info) InspectSchema(SqliteConnection db, bool checkImport = true)
     {
@@ -914,6 +1126,7 @@ public static class AccountStore
         var relations = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var withoutRowId = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var strictTables = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var tableSql = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         var hasTv = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (string schema in schemas)
         {
@@ -922,9 +1135,11 @@ public static class AccountStore
             relations[schema] = cat.Relations;
             withoutRowId[schema] = cat.WithoutRowId;
             strictTables[schema] = cat.StrictTables;
+            tableSql[schema] = cat.TableSql;
             hasTv[schema] = cat.HasTriggersOrViews;
         }
         var colCache = new Dictionary<(string Schema, string Table), List<ColumnInfo>>();
+        var xcolCache = new Dictionary<(string Schema, string Table), List<ColumnXInfo>>();
         var fkCache = new Dictionary<(string Schema, string Table), List<ForeignKeyInfo>>();
         var idxCache = new Dictionary<(string Schema, string Table), List<IndexInfo>>();
         var idxInfoCache = new Dictionary<(string Schema, string Index), List<string?>>();
@@ -974,33 +1189,47 @@ public static class AccountStore
                 if (table is "character_saves" or "stash_saves" or "items")
                 {
                     compatible &= !withoutRowId["main"].Contains(table)
-                        && info.Any(c => c.Name == "id" && c.Type.Equals("INTEGER", StringComparison.OrdinalIgnoreCase) && c.Pk == 1)
+                        && info.Any(c => c.Name == "id" && string.Equals(Fold(c.Type), "integer", StringComparison.Ordinal) && c.Pk == 1)
                         && !IndexList(db, "main", table, idxCache).Any(idx => string.Equals(idx.Origin, "pk", StringComparison.Ordinal));
                 }
-                if (table == "character_saves")
+                if (table is "character_saves" or "stash_saves" or "account_characters")
                     compatible &= ForeignKeys(db, "main", table, fkCache).Count == 0;
                 else if (table == "items")
                 {
-                    foreach (var fk in ForeignKeys(db, "main", table, fkCache))
+                    var itemFks = ForeignKeys(db, "main", table, fkCache);
+                    var fkIdCounts = new Dictionary<int, int>();
+                    foreach (var fk in itemFks)
+                        fkIdCounts[fk.Id] = fkIdCounts.GetValueOrDefault(fk.Id) + 1;
+                    foreach (var fk in itemFks)
                     {
                         var target = (Fold(fk.From), Fold(fk.Table), fk.To is null ? "id" : Fold(fk.To));
-                        if (!allowedItemFks.Contains(target)) compatible = false;
+                        if (fk.Seq != 0 || fkIdCounts[fk.Id] != 1
+                            || !allowedItemFks.Contains(target)
+                            || !string.Equals(Fold(fk.OnUpdate), "no action", StringComparison.Ordinal)
+                            || Fold(fk.OnDelete) is not ("no action" or "restrict"))
+                            compatible = false;
                     }
                 }
             }
             foreach (string s in schemas) compatible &= !hasTv[s];
             bool? accountsImported = null;
             bool metaUnreadable = false;
+            bool relAmbiguous = false;
+            bool metaInitOk = true;
             if (checkImport)
             {
-                var (hasImported, hasRelationalSaves, unreadable) = ReadMetaMarkers(db, tables["main"], relations["main"], colCache, includeRelational: true, idxCache, fkCache, withoutRowId["main"], strictTables["main"], idxXInfoCache);
+                var (hasImported, hasRelationalSaves, unreadable, ambiguous, initOk) = ReadMetaMarkers(
+                    db, tables["main"], relations["main"], colCache, includeRelational: true, idxCache, fkCache,
+                    withoutRowId["main"], strictTables["main"], idxXInfoCache, xcolCache, tableSql["main"]);
                 metaUnreadable = unreadable;
-                bool hasLegacyRows = !metaUnreadable && !hasRelationalSaves && RelationalLegacyTables.Any(t =>
+                relAmbiguous = ambiguous;
+                metaInitOk = initOk;
+                bool hasLegacyRows = !metaUnreadable && !relAmbiguous && !hasRelationalSaves && RelationalLegacyTables.Any(t =>
                     tables["main"].Contains(t) && Scalar(db, $"SELECT 1 FROM main.{Ident(t)} LIMIT 1") is not null);
                 accountsImported = hasImported;
-                compatible &= !metaUnreadable && hasImported && (hasRelationalSaves || !hasLegacyRows);
+                compatible &= !metaUnreadable && !relAmbiguous && metaInitOk && hasImported && (hasRelationalSaves || !hasLegacyRows);
             }
-            return (compatible, new SchemaInfo(isSplit, schemas, tables, relations, withoutRowId, strictTables, hasTv, colCache, fkCache, idxCache, idxInfoCache, idxXInfoCache, relCoreSchemas, IsRelational: true, relLayout, authCompatible, accountsImported, metaUnreadable));
+            return (compatible, new SchemaInfo(isSplit, schemas, tables, relations, withoutRowId, strictTables, tableSql, hasTv, colCache, xcolCache, fkCache, idxCache, idxInfoCache, idxXInfoCache, relCoreSchemas, IsRelational: true, relLayout, authCompatible, accountsImported, metaUnreadable, relAmbiguous, metaInitOk));
         }
 
         var expectedLayout = isSplit
@@ -1080,9 +1309,11 @@ public static class AccountStore
                 tables["auth"].Where(t => t != "updates_verified").ToHashSet(StringComparer.Ordinal).SetEquals(["accounts", "updates"])
                 && KnownShape(TableColumns(db, "auth", "updates", colCache), "updates", UpdatesCols)))
             && !hasTv[authSchemaName]);
-        var (imported, _, metaUnreadableNonRel) = ReadMetaMarkers(db, tables["main"], relations["main"], colCache, includeRelational: false, idxCache, fkCache, withoutRowId["main"], strictTables["main"], idxXInfoCache);
-        if (checkImport) ok &= !metaUnreadableNonRel && imported;
-        return (ok, new SchemaInfo(isSplit, schemas, tables, relations, withoutRowId, strictTables, hasTv, colCache, fkCache, idxCache, idxInfoCache, idxXInfoCache, coreSchemas, IsRelational: false, null, authOk, imported, metaUnreadableNonRel));
+        var (imported, _, metaUnreadableNonRel, _, metaInitOkNonRel) = ReadMetaMarkers(
+            db, tables["main"], relations["main"], colCache, includeRelational: false, idxCache, fkCache,
+            withoutRowId["main"], strictTables["main"], idxXInfoCache, xcolCache, tableSql["main"]);
+        if (checkImport) ok &= !metaUnreadableNonRel && metaInitOkNonRel && imported;
+        return (ok, new SchemaInfo(isSplit, schemas, tables, relations, withoutRowId, strictTables, tableSql, hasTv, colCache, xcolCache, fkCache, idxCache, idxInfoCache, idxXInfoCache, coreSchemas, IsRelational: false, null, authOk, imported, metaUnreadableNonRel, RelAmbiguous: false, metaInitOkNonRel));
     }
 
     internal static (List<LoadedAccount> Accounts, bool Writable, SchemaInfo Info) Snapshot(SqliteConnection db)
@@ -1128,7 +1359,7 @@ public static class AccountStore
         string charsSchema = schemaInfo.CoreSchemas["characters"];
         var chars = ReadRows(db, $"SELECT id,account_id,name,created_utc,character FROM {Ident(accountCharsSchema)}.\"account_characters\" ORDER BY created_utc,id LIMIT 48001");
         Require(chars.Count <= 48000, "Too many characters for this version of the account manager.");
-        var charSaveOwners = new Dictionary<long, string>();
+        var charSaveOwners = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in chars)
         {
             string? idVal = row["id"] as string;
@@ -1151,16 +1382,36 @@ public static class AccountStore
                 && string.Equals(data["Name"]?.GetValue<string>(), charName, StringComparison.Ordinal),
                 "Character identity columns and JSON disagree.");
             writable &= data.All(kv => CharacterFields.Contains(kv.Key));
-            var savedDecl = ReadRows(db, $"SELECT rowid AS rid, save FROM {Ident(charsSchema)}.\"characters\" WHERE name=$n LIMIT 2", ("$n", charName));
-            var savedNoCase = ReadRows(db, $"SELECT rowid AS rid, save FROM {Ident(charsSchema)}.\"characters\" WHERE name=$n COLLATE NOCASE LIMIT 2", ("$n", charName));
-            var declIds = savedDecl.Select(r => Convert.ToInt64(r["rid"], CultureInfo.InvariantCulture)).ToHashSet();
-            var nocaseIds = savedNoCase.Select(r => Convert.ToInt64(r["rid"], CultureInfo.InvariantCulture)).ToHashSet();
-            if (!declIds.SetEquals(nocaseIds) || declIds.Count > 1 || nocaseIds.Count > 1)
-                writable = false;
-            foreach (long rid in declIds.Union(nocaseIds))
-                if (!charSaveOwners.TryAdd(rid, accountId))
+            object? rawSave;
+            if (!writable)
+            {
+                rawSave = Scalar(db, $"SELECT save FROM {Ident(charsSchema)}.\"characters\" WHERE name=$n LIMIT 1", ("$n", charName));
+            }
+            else
+            {
+                var savedDecl = ReadRows(db, $"SELECT name, save FROM {Ident(charsSchema)}.\"characters\" WHERE name=$n LIMIT 2", ("$n", charName));
+                var savedNoCase = ReadRows(db, $"SELECT name FROM {Ident(charsSchema)}.\"characters\" WHERE name=$n COLLATE NOCASE LIMIT 2", ("$n", charName));
+                if (savedDecl.Count > 1 || savedNoCase.Count > 1)
                     writable = false;
-            object? rawSave = savedDecl.Count > 0 ? savedDecl[0]["save"] : null;
+                var declNames = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var r in savedDecl)
+                {
+                    if (r.GetValueOrDefault("name") is string nm) declNames.Add(nm);
+                    else writable = false;
+                }
+                var nocaseNames = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var r in savedNoCase)
+                {
+                    if (r.GetValueOrDefault("name") is string nm) nocaseNames.Add(nm);
+                    else writable = false;
+                }
+                if (!declNames.SetEquals(nocaseNames))
+                    writable = false;
+                foreach (string nm in declNames.Union(nocaseNames))
+                    if (!charSaveOwners.TryAdd(nm, accountId))
+                        writable = false;
+                rawSave = savedDecl.Count > 0 ? savedDecl[0]["save"] : null;
+            }
             Require(rawSave is null or DBNull or string, "An account or save record is not text.");
             string? saveJson = rawSave as string;
             var progress = saveJson is not null ? ParseRecord(saveJson) : new JsonObject();
@@ -1271,8 +1522,6 @@ public static class AccountStore
         var chars = ReadRows(db, "SELECT * FROM \"main\".\"account_characters\" ORDER BY created_utc,id LIMIT 48001");
         Require(chars.Count <= 48000, "Too many characters for this version of the account manager.");
         var saveOwners = new Dictionary<long, string>();
-
-        var charSaveOwners = new Dictionary<long, string>();
         foreach (var row in chars)
         {
             string? idVal = row["id"] as string;
@@ -1316,28 +1565,28 @@ public static class AccountStore
                 ["PortraitFrame"] = ToJsonNode(row.GetValueOrDefault("portrait_frame") ?? 0L),
             };
 
-            var saveRowsNoCase = ReadRows(db, "SELECT * FROM \"main\".\"character_saves\" WHERE name=$n COLLATE NOCASE AND deleted_utc IS NULL LIMIT 2", ("$n", charName));
             var saveRowsDecl = ReadRows(db, "SELECT * FROM \"main\".\"character_saves\" WHERE name=$n AND deleted_utc IS NULL LIMIT 2", ("$n", charName));
+            var saveRowsNoCase = ReadRows(db, "SELECT id FROM \"main\".\"character_saves\" WHERE name=$n COLLATE NOCASE AND deleted_utc IS NULL LIMIT 2", ("$n", charName));
             Require(saveRowsNoCase.Count <= 1 && saveRowsDecl.Count <= 1, "Multiple active character saves match the same character name.");
-            var nocaseRow = saveRowsNoCase.Count > 0 ? saveRowsNoCase[0] : null;
             var declRow = saveRowsDecl.Count > 0 ? saveRowsDecl[0] : null;
-            long? nocaseId = null;
-            if (nocaseRow is not null)
-            {
-                Require(nocaseRow.TryGetValue("id", out object? rawNid) && rawNid is long, "A character or stash identifier is not an integer.");
-                nocaseId = (long)rawNid!;
-            }
+            var nocaseRow = saveRowsNoCase.Count > 0 ? saveRowsNoCase[0] : null;
             long? declId = null;
             if (declRow is not null)
             {
                 Require(declRow.TryGetValue("id", out object? rawDid) && rawDid is long, "A character or stash identifier is not an integer.");
                 declId = (long)rawDid!;
             }
+            long? nocaseId = null;
+            if (nocaseRow is not null)
+            {
+                Require(nocaseRow.TryGetValue("id", out object? rawNid) && rawNid is long, "A character or stash identifier is not an integer.");
+                nocaseId = (long)rawNid!;
+            }
             if (nocaseId != declId) writable = false;
-            if (nocaseId is { } nid && !saveOwners.TryAdd(nid, accountId)) writable = false;
-            if (declId is { } did && did != nocaseId && !saveOwners.TryAdd(did, accountId)) writable = false;
-            var saveRow = nocaseRow ?? declRow;
-            long? saveId = nocaseRow is not null ? nocaseId : declId;
+            if (declId is { } did && !saveOwners.TryAdd(did, accountId)) writable = false;
+            if (nocaseId is { } nid && nid != declId && !saveOwners.TryAdd(nid, accountId)) writable = false;
+            var saveRow = declRow;
+            long? saveId = declId;
 
             var progress = new JsonObject();
             if (hasAsc && saveId is { } sid)
@@ -1717,6 +1966,8 @@ public static class AccountStore
             "The new account name has retained stash data. Choose another name.");
         if (includeStash)
         {
+            CheckRewrittenStashKeysUnique(account.Stashes.Select(r => r["account"]?.ToString() ?? ""), oldName, newName!);
+            CheckRewrittenStashKeysUnique(account.Tabs.Select(r => r["account"]?.ToString() ?? "").Distinct(StringComparer.Ordinal), oldName, newName!);
             foreach (string key in ownKeys)
             {
                 string dest = StashTarget(key, oldName, newName!);
@@ -1799,6 +2050,20 @@ public static class AccountStore
         string foldedPlain = Fold(plain);
         string foldedName = Fold(name);
         return foldedPlain == foldedName || (foldedPlain.StartsWith(foldedName + " (", StringComparison.Ordinal) && plain.EndsWith(')'));
+    }
+
+    static void CheckRewrittenStashKeysUnique(IEnumerable<string> keys, string oldName, string newName)
+    {
+        var seenFolded = new HashSet<string>(StringComparer.Ordinal);
+        var seenTrimmed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string key in keys)
+        {
+            string dest = StashTarget(key, oldName, newName);
+            string df = Fold(dest);
+            string dtf = Fold(dest.TrimEnd(' '));
+            Require(seenFolded.Add(df) && seenTrimmed.Add(dtf),
+                "Multiple source stash entries would map to the same destination name.");
+        }
     }
 
     static bool HasDestinationStash(SqliteConnection db, string table, string destName, bool cloning, HashSet<string> ownKeys)
@@ -1936,6 +2201,7 @@ public static class AccountStore
                 "The new account name has retained stash data. Choose another name.");
             if (includeStash)
             {
+                CheckRewrittenStashKeysUnique(account.Stashes.Select(s => s["account"]?.ToString() ?? ""), oldName, newName!);
                 foreach (var stash in account.Stashes)
                 {
                     string oldKey = stash["account"]?.ToString() ?? "";
