@@ -180,6 +180,16 @@ def foreign_keys(db, schema, table, cache=None):
     return fks
 
 
+def index_list(db, schema, table, cache=None):
+    key = (schema, table)
+    if cache is not None and key in cache:
+        return cache[key]
+    rows = list(db.execute("PRAGMA " + ident(schema) + ".index_list(" + ident(table) + ")"))
+    if cache is not None:
+        cache[key] = rows
+    return rows
+
+
 def has_column(db, schema, table, column, cache=None):
     return any(r[1] == column for r in table_columns(db, schema, table, cache))
 
@@ -230,8 +240,8 @@ def is_relational(db, main_tables=None, col_cache=None):
     return "character" not in cols and "league" in cols
 
 
-def unique_indexes_cover(db, table, required_col, surrogate_pk=None):
-    for idx in db.execute("PRAGMA main.index_list(" + ident(table) + ")"):
+def unique_indexes_cover(db, table, required_col, surrogate_pk=None, idx_cache=None):
+    for idx in index_list(db, "main", table, idx_cache):
         if idx[2] != 1:
             continue
         idx_cols = [r[2] for r in db.execute("PRAGMA main.index_info(" + ident(idx[1]) + ")")]
@@ -245,7 +255,7 @@ def unique_indexes_cover(db, table, required_col, surrogate_pk=None):
     return True
 
 
-def discover_relational_tables(db, main_tables, is_split, col_cache=None, fk_cache=None, without_rowid=None):
+def discover_relational_tables(db, main_tables, is_split, col_cache=None, fk_cache=None, without_rowid=None, idx_cache=None):
     """Classify relational character/stash/item child tables and account+league tables.
 
     Known tables are always recognized; additional tables are accepted automatically when they have a single
@@ -253,6 +263,8 @@ def discover_relational_tables(db, main_tables, is_split, col_cache=None, fk_cac
     table, and have primary/unique keys that remain collision-free on clone. Unrecognized tables are returned
     in `unknown` so callers fail closed for direct writes.
     """
+    if idx_cache is None:
+        idx_cache = {}
     if without_rowid is None:
         without_rowid = {
             row[1]
@@ -298,12 +310,13 @@ def discover_relational_tables(db, main_tables, is_split, col_cache=None, fk_cac
             continue
         if any(r[1] == "account" for r in pk_cols):
             surrogate_pk = None
-        elif len(pk_cols) == 1 and pk_cols[0][2].upper() == "INTEGER" and t not in without_rowid:
+        elif (len(pk_cols) == 1 and pk_cols[0][2].upper() == "INTEGER" and t not in without_rowid
+              and not any(idx[3] == "pk" for idx in index_list(db, "main", t, idx_cache))):
             surrogate_pk = pk_cols[0][1]
         else:
             unknown.add(t)
             continue
-        if unique_indexes_cover(db, t, "account", surrogate_pk):
+        if unique_indexes_cover(db, t, "account", surrogate_pk, idx_cache):
             account_league.append((t, surrogate_pk))
         else:
             unknown.add(t)
@@ -322,12 +335,13 @@ def discover_relational_tables(db, main_tables, is_split, col_cache=None, fk_cac
         pk_cols = [r for r in info if r[5] > 0]
         if any(r[1] == from_col for r in pk_cols):
             surrogate_pk = None
-        elif len(pk_cols) == 1 and pk_cols[0][2].upper() == "INTEGER" and t not in without_rowid:
+        elif (len(pk_cols) == 1 and pk_cols[0][2].upper() == "INTEGER" and t not in without_rowid
+              and not any(idx[3] == "pk" for idx in index_list(db, "main", t, idx_cache))):
             surrogate_pk = pk_cols[0][1]
         else:
             unknown.add(t)
             continue
-        if not unique_indexes_cover(db, t, from_col, surrogate_pk):
+        if not unique_indexes_cover(db, t, from_col, surrogate_pk, idx_cache):
             unknown.add(t)
             continue
         entry = (t, from_col, surrogate_pk)
@@ -384,6 +398,9 @@ def inspect_auth_schema(db, is_split=None, tables=None, relations=None, has_trig
     require(set(SCHEMA["accounts"]) <= {r[1] for r in info}, "The account storage layout is not supported.")
     compatible = (known_shape(info, "accounts", SCHEMA["accounts"])
                   and not foreign_keys(db, auth_schema, "accounts", fk_cache)
+                  and not any(fold(fk[2]) == "accounts"
+                              for t in auth_tables
+                              for fk in foreign_keys(db, auth_schema, t, fk_cache))
                   and known_updates_verified(db, auth_schema, auth_tables, col_cache, fk_cache))
     if is_split:
         compatible &= auth_tables - {"updates_verified"} == {"accounts", "updates"}
@@ -398,15 +415,19 @@ def can_register_accounts(db, accounts, writable, schema_info=None):
     if schema_info is not None:
         if not schema_info["auth_compatible"]:
             return False
+        if not accounts:
+            return True
+        if schema_info.get("accounts_imported") is not None:
+            return bool(schema_info["accounts_imported"])
         main_tables = schema_info["tables"]["main"]
         col_cache = schema_info["col_cache"]
     else:
         if not inspect_auth_schema(db):
             return False
+        if not accounts:
+            return True
         main_tables = table_names(db, "main")
         col_cache = None
-    if not accounts:
-        return True
     return ("meta" in main_tables and has_column(db, "main", "meta", "key", col_cache)
             and bool(db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported'").fetchone()))
 
@@ -421,7 +442,7 @@ def _inspect_schema(db, check_import=True):
         relations[schema] = r
         without_rowid[schema] = wr
         has_tv[schema] = tv
-    col_cache, fk_cache = {}, {}
+    col_cache, fk_cache, idx_cache = {}, {}, {}
     all_tables = set().union(*tables.values())
     if is_relational(db, tables["main"], col_cache):
         require({"accounts", "account_characters", "character_saves"} <= all_tables,
@@ -430,7 +451,7 @@ def _inspect_schema(db, check_import=True):
         compatible = auth_compatible
         core_schemas = {t: resolve_core_table_schema(schemas, tables, relations, t)
                         for t in ("accounts", "account_characters", "character_saves")}
-        rel_layout = discover_relational_tables(db, tables["main"], is_split, col_cache, fk_cache, without_rowid["main"])
+        rel_layout = discover_relational_tables(db, tables["main"], is_split, col_cache, fk_cache, without_rowid["main"], idx_cache)
         compatible &= not rel_layout["unknown"]
         # Reject any unexpected FK targeting accounts (stock schema has none).
         for schema in schemas:
@@ -455,6 +476,7 @@ def _inspect_schema(db, check_import=True):
             compatible &= all(r[5] == pk_map.get(r[1], 0) for r in info if r[1] in pk_map or r[5] != 0)
         for schema in schemas:
             compatible &= not has_tv[schema]
+        accounts_imported = None
         if check_import:
             meta_keys = ({r[0] for r in db.execute("SELECT key FROM main.meta") if isinstance(r[0], str)}
                          if "meta" in tables["main"] and has_column(db, "main", "meta", "key", col_cache) else set())
@@ -462,11 +484,12 @@ def _inspect_schema(db, check_import=True):
                 table in tables["main"] and db.execute('SELECT 1 FROM main."' + table + '" LIMIT 1').fetchone() is not None
                 for table in RELATIONAL_LEGACY_TABLES
             )
-            compatible &= "accounts_imported" in meta_keys and ("relational_saves" in meta_keys or not has_legacy_rows)
+            accounts_imported = "accounts_imported" in meta_keys
+            compatible &= accounts_imported and ("relational_saves" in meta_keys or not has_legacy_rows)
         info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
                     "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache,
                     "core_schemas": core_schemas, "is_relational": True, "rel_layout": rel_layout,
-                    "auth_compatible": bool(auth_compatible)}
+                    "auth_compatible": bool(auth_compatible), "accounts_imported": accounts_imported}
         return bool(compatible), info_out
 
     layout = SPLIT if is_split else {"main": SCHEMA}
@@ -480,8 +503,9 @@ def _inspect_schema(db, check_import=True):
     if "auth" in layout:
         require(core_schemas["accounts"] == "auth", "The account storage layout is not supported.")
     optional = {"updates_verified"} if is_split else set()
+    updates_verified_ok = {s: known_updates_verified(db, s, tables[s], col_cache, fk_cache) for s in schemas}
     compatible = all(tables[schema] - optional == set(expected) for schema, expected in layout.items())
-    compatible &= all(known_updates_verified(db, schema, tables[schema], col_cache, fk_cache) for schema in schemas)
+    compatible &= all(updates_verified_ok.values())
     for schema, expected_tables in layout.items():
         for table, expected in expected_tables.items():
             if table not in tables[schema]:
@@ -497,31 +521,35 @@ def _inspect_schema(db, check_import=True):
             if table in ("accounts", "deleted_characters"):
                 compatible &= not foreign_keys(db, schema, table, fk_cache)
         compatible &= not has_tv[schema]
+    auth_schema = "auth" if is_split else "main"
+    auth_has_incoming_fk = False
     # Reject any unexpected FK targeting accounts across all tables (stock schema has none).
     for schema in schemas:
         for t in tables[schema]:
             if any(fold(fk[2]) == "accounts" for fk in foreign_keys(db, schema, t, fk_cache)):
                 compatible = False
-    auth_schema = "auth" if is_split else "main"
+                if schema == auth_schema:
+                    auth_has_incoming_fk = True
     auth_compatible = bool(compatible) or (
         "accounts" in tables[auth_schema]
         and known_shape(table_columns(db, auth_schema, "accounts", col_cache), "accounts", SCHEMA["accounts"])
         and not foreign_keys(db, auth_schema, "accounts", fk_cache)
-        and known_updates_verified(db, auth_schema, tables[auth_schema], col_cache, fk_cache)
+        and not auth_has_incoming_fk
+        and updates_verified_ok[auth_schema]
         and (not is_split or (
             tables["auth"] - {"updates_verified"} == {"accounts", "updates"}
             and known_shape(table_columns(db, "auth", "updates", col_cache), "updates", UPDATES)
         ))
         and not has_tv[auth_schema]
     )
-    imported = ("meta" in tables["main"] and has_column(db, "main", "meta", "key", col_cache)
-                and db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported'").fetchone())
+    imported = bool("meta" in tables["main"] and has_column(db, "main", "meta", "key", col_cache)
+                    and db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported'").fetchone())
     if check_import:
-        compatible &= bool(imported)
+        compatible &= imported
     info_out = {"is_split": is_split, "schemas": schemas, "tables": tables, "relations": relations,
                 "has_triggers_or_views": has_tv, "col_cache": col_cache, "fk_cache": fk_cache,
                 "core_schemas": core_schemas, "is_relational": False, "rel_layout": None,
-                "auth_compatible": bool(auth_compatible)}
+                "auth_compatible": bool(auth_compatible), "accounts_imported": imported}
     return bool(compatible), info_out
 
 

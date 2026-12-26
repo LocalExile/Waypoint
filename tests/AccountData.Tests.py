@@ -717,6 +717,42 @@ class SplitLayoutTests(unittest.TestCase):
         self.assertEqual(len(view["Accounts"]), 2)
         self.assertEqual(before, (self.characters.read_bytes(), self.auth.read_bytes()))
 
+    def test_auth_incoming_fk_marks_layout_and_can_register_false(self):
+        with connect(self.auth) as db:
+            db.execute("PRAGMA foreign_keys=OFF")
+            db.executescript(
+                "DROP TABLE updates;"
+                "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL REFERENCES accounts(missing_column),state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;"
+            )
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertFalse(view["CanRegister"])
+
+    def test_metadata_queries_are_not_duplicated_on_read_only_split_json_list(self):
+        import collections
+        with connect(self.auth) as db:
+            db.executescript(UPDATES_VERIFIED)
+        with connect(self.characters) as db:
+            db.executescript(UPDATES_VERIFIED + "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;")
+        counts = collections.Counter()
+        with closing(data.open_saves(self.characters, self.auth, write=False)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
+            def cb(sql):
+                norm = " ".join(sql.split())
+                if any(k in norm for k in ("sqlite_master", "table_info", "foreign_key_list", "table_list", "table_xinfo", "index_list", "accounts_imported")):
+                    counts[norm] += 1
+            db.set_trace_callback(cb)
+            try:
+                accounts, writable, schema_info = data._snapshot(db)
+                self.assertFalse(writable)
+                data.can_register_accounts(db, accounts, writable, schema_info)
+            finally:
+                db.set_trace_callback(None)
+                db.execute("ROLLBACK")
+        dups = {k: v for k, v in counts.items() if v > 1}
+        self.assertEqual(dups, {}, f"duplicate metadata queries on read-only split JSON List: {dups}")
+
     def test_stashes_missing_required_column_raises_account_error(self):
         for table, bad_ddl in (
             ("stashes", "CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE) STRICT"),
@@ -1135,9 +1171,8 @@ class RelationalLayoutTests(unittest.TestCase):
     def test_relational_multiple_active_character_saves_rejected(self):
         with connect(self.characters) as db:
             db.execute("PRAGMA foreign_keys=OFF")
-            rows = db.execute("SELECT * FROM character_saves").fetchall()
             db.executescript("DROP TABLE character_saves; CREATE TABLE character_saves(id, name, deleted_utc, has_inventories, vitals_character, vitals_session, vitals_retired, future_col);")
-            db.executemany("INSERT INTO character_saves VALUES(?,?,?,?,?,?,?,?)", rows)
+            db.execute("INSERT INTO character_saves VALUES(1, 'Hero', NULL, 1, NULL, NULL, 0, NULL)")
             db.execute("INSERT INTO character_saves VALUES(X'02', 'hero', NULL, 1, NULL, NULL, 0, NULL)")
         with self.assertRaisesRegex(data.AccountError, "Multiple active character saves"):
             self.run_request({"Action": "List"})
@@ -1173,6 +1208,40 @@ class RelationalLayoutTests(unittest.TestCase):
         self.assertFalse(view["Writable"])
         self.assertTrue(view["CanRegister"])
 
+    def test_relational_pk_index_surrogate_pk_marked_read_only(self):
+        with connect(self.characters) as db:
+            save_id = db.execute("SELECT id FROM character_saves WHERE name='Hero' AND deleted_utc IS NULL").fetchone()[0]
+            db.execute(
+                "CREATE TABLE custom_pk_desc("
+                "id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7, "
+                "save INTEGER NOT NULL REFERENCES character_saves(id), "
+                "payload TEXT DEFAULT 'WITHOUT ROWID')"
+            )
+            db.execute("INSERT INTO custom_pk_desc(save, payload) VALUES(?, 'keep-me')", (save_id,))
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertTrue(view["CanRegister"])
+        alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+        with self.assertRaises(data.AccountError):
+            self.run_request({
+                "Action": "Duplicate", "AccountId": self.account, "ExpectedRevision": alpha["Revision"],
+                "Name": "CopyPkDesc", "Password": "new-password", "IncludeCharacters": True, "IncludeStash": True,
+                "CharacterNames": {self.char: "CopiedPkDesc"},
+            })
+        with connect(self.characters) as db:
+            self.assertEqual(db.execute("SELECT id, payload FROM custom_pk_desc").fetchall(), [(7, "keep-me")])
+
+    def test_relational_auth_incoming_fk_marks_layout_and_can_register_false(self):
+        with connect(self.auth) as db:
+            db.execute("PRAGMA foreign_keys=OFF")
+            db.executescript(
+                "DROP TABLE updates;"
+                "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL REFERENCES accounts(missing_column),state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;"
+            )
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertFalse(view["CanRegister"])
+
     def test_incoming_accounts_fk_cascade_marks_layout_read_only(self):
         single = self.root / "data/single-incoming-fk.db"
         alpha_id, beta_id = str(uuid.uuid4()), str(uuid.uuid4())
@@ -1204,7 +1273,7 @@ class RelationalLayoutTests(unittest.TestCase):
             counts = collections.Counter()
             def cb(sql):
                 norm = " ".join(sql.split())
-                if any(k in norm for k in ("sqlite_master", "table_info", "foreign_key_list", "table_list", "table_xinfo")):
+                if any(k in norm for k in ("sqlite_master", "table_info", "foreign_key_list", "table_list", "table_xinfo", "index_list", "accounts_imported")):
                     counts[norm] += 1
             db.set_trace_callback(cb)
             try:

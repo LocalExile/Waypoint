@@ -1145,7 +1145,7 @@ public class AccountStoreTests : IDisposable
     [InlineData("stash_saves", "CREATE TABLE stash_saves(id,account,last_tab,next_item_id,gold);", "'123'")]
     public void Relational_non_integer_save_and_stash_ids_are_rejected(string table, string remakeSql, string badValue)
     {
-        string root = Path.Combine(_temp, "rel-bad-id-" + table + "-" + Math.Abs(badValue.GetHashCode(StringComparison.Ordinal)));
+        string root = Path.Combine(_temp, "rel-bad-id-" + table + "-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         string chars = Path.Combine(root, "characters.db");
         string auth = Path.Combine(root, "auth.db");
@@ -1350,5 +1350,157 @@ public class AccountStoreTests : IDisposable
             Assert.Equal(2L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM accounts")));
         using (var db = OpenRaw(chars))
             Assert.Equal(1L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM account_characters")));
+    }
+
+    [Fact]
+    public void Relational_pk_index_surrogate_pk_marks_read_only_and_blocks_duplicate()
+    {
+        string root = Path.Combine(_temp, "rel-pk-desc");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        string charId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, RelationalCharactersDdl +
+                "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" +
+                "INSERT INTO account_characters VALUES('" + charId + "','" + acctId + "','Hero',3,10,'Standard','1_1_1','2026-01-01T00:00:00Z','2026-01-02T00:00:00Z','1_1_town',0,0,NULL,NULL,NULL);" +
+                "INSERT INTO character_saves(name,deleted_utc,has_inventories) VALUES('Hero',NULL,1);" +
+                "CREATE TABLE custom_pk_desc(id INTEGER PRIMARY KEY DESC ON CONFLICT REPLACE DEFAULT 7, save INTEGER NOT NULL REFERENCES character_saves(id), payload TEXT DEFAULT 'WITHOUT ROWID');" +
+                "INSERT INTO custom_pk_desc(save, payload) VALUES((SELECT id FROM character_saves WHERE name='Hero'), 'keep-me');");
+        }
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(view.Writable);
+        Assert.True(view.CanRegister);
+        var alpha = view.Accounts.Single(a => a.Id == acctId);
+        Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("Duplicate", acctId, alpha.Revision, Name: "CopyPkDesc", Password: "new-password", IncludeCharacters: true, IncludeStash: true, CharacterNames: new() { [charId] = "CopiedPkDesc" }), auth));
+        using (var db = OpenRaw(chars))
+        {
+            Assert.Equal(7L, Convert.ToInt64(Scalar(db, "SELECT id FROM custom_pk_desc")));
+            Assert.Equal("keep-me", Scalar(db, "SELECT payload FROM custom_pk_desc"));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Split_auth_incoming_fk_marks_layout_and_can_register_false(bool relational)
+    {
+        string root = Path.Combine(_temp, "split-auth-fk-" + (relational ? "rel" : "json"));
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl +
+                "PRAGMA foreign_keys=OFF; DROP TABLE updates;" +
+                "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL REFERENCES accounts(missing_column),state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;");
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            if (relational)
+                Exec(db, RelationalCharactersDdl + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');");
+            else
+                Exec(db, """
+                    CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
+                    CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                    CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                    CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;
+                    CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;
+                    CREATE TABLE account_friends(owner TEXT NOT NULL,friend TEXT NOT NULL,PRIMARY KEY(owner,friend)) STRICT;
+                    CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+                    CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;
+                    INSERT INTO meta VALUES('accounts_imported','fixture');
+                    """);
+        }
+        var view = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(view.Writable);
+        Assert.False(view.CanRegister);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Metadata_queries_are_not_duplicated_on_read_only_split_lists(bool relational)
+    {
+        const string updatesVerifiedDdl = "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;";
+        string root = Path.Combine(_temp, "meta-trace-" + (relational ? "rel" : "json"));
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl + updatesVerifiedDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            if (relational)
+                Exec(db, RelationalCharactersDdl + updatesVerifiedDdl + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;");
+            else
+                Exec(db, """
+                    CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
+                    CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                    CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                    CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;
+                    CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;
+                    CREATE TABLE account_friends(owner TEXT NOT NULL,friend TEXT NOT NULL,PRIMARY KEY(owner,friend)) STRICT;
+                    CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+                    CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;
+                    """ + updatesVerifiedDdl + "INSERT INTO meta VALUES('accounts_imported','fixture');CREATE TABLE future_unknown(id INTEGER PRIMARY KEY) STRICT;");
+        }
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        using (var db = AccountStore.OpenSaves(chars, auth, write: false))
+        {
+            Exec(db, "PRAGMA foreign_keys=ON");
+            Exec(db, "BEGIN");
+            SQLitePCL.raw.sqlite3_trace(db.Handle, (_, stmt) =>
+            {
+                if (stmt is null) return;
+                string norm = string.Join(' ', stmt.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                if (norm.Contains("sqlite_master", StringComparison.Ordinal)
+                    || norm.Contains("table_info", StringComparison.Ordinal)
+                    || norm.Contains("foreign_key_list", StringComparison.Ordinal)
+                    || norm.Contains("table_list", StringComparison.Ordinal)
+                    || norm.Contains("table_xinfo", StringComparison.Ordinal)
+                    || norm.Contains("index_list", StringComparison.Ordinal)
+                    || norm.Contains("accounts_imported", StringComparison.Ordinal))
+                {
+                    counts[norm] = counts.GetValueOrDefault(norm) + 1;
+                }
+            }, null);
+            try
+            {
+                var (accounts, writable, schemaInfo) = AccountStore.Snapshot(db);
+                Assert.False(writable);
+                Assert.True(AccountStore.CanRegisterAccounts(db, accounts, writable, schemaInfo));
+            }
+            finally
+            {
+                SQLitePCL.raw.sqlite3_trace(db.Handle, (SQLitePCL.strdelegate_trace?)null, null);
+                try { Exec(db, "ROLLBACK"); } catch (SqliteException) { }
+            }
+        }
+        var dups = counts.Where(kv => kv.Value > 1).ToList();
+        Assert.Empty(dups);
     }
 }
