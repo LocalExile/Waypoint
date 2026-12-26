@@ -2041,6 +2041,23 @@ public class AccountStoreTests : IDisposable
             "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT; CREATE INDEX idx_meta_p ON meta(value) WHERE value = 'a' COLLATE CUSTOM_MISSING;",
             "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT; CREATE INDEX idx_meta_e ON meta((key = 'a' COLLATE CUSTOM_MISSING));",
             "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT; CREATE INDEX idx_meta_u ON meta(value COLLATE B\u0131NARY);",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,CHECK(key != 'x' COLLATE BINARY\u0131)) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,CHECK(key != 'x' COLLATE BINARY\u00a0)) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,CHECK(key != 'x' COLLATE BINARY\u00e9)) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,extra TEXT NOT NULL DEFAULT (/*c*/ NULL)) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,extra TEXT NOT NULL DEFAULT (-- c\nNULL)) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,extra TEXT NOT NULL DEFAULT (CAST(NULL AS TEXT))) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,extra TEXT NOT NULL DEFAULT (+NULL)) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,extra TEXT NOT NULL DEFAULT (NULLIF('a','a'))) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,extra TEXT NOT NULL DEFAULT (1/0)) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,extra INTEGER NOT NULL DEFAULT 'not-an-int') STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,extra INTEGER NOT NULL DEFAULT ('abc')) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,extra INTEGER GENERATED ALWAYS AS (key) STORED) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,ref INTEGER REFERENCES missing_parent(id)) STRICT;",
+            "CREATE TABLE IF NOT EXISTS fk_bad_parent(a INT); CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,x INT REFERENCES fk_bad_parent(a)) STRICT;",
+            "CREATE VIRTUAL TABLE meta USING fts5(key, value);",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,x TEXT DEFAULT (no_such_fn())) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT; CREATE TRIGGER tr_meta_block BEFORE INSERT ON meta BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
         ];
         static void DropMeta(SqliteConnection db)
         {
@@ -2054,6 +2071,7 @@ public class AccountStoreTests : IDisposable
             }
             foreach (var (kind, name) in objs)
                 Exec(db, $"DROP {kind} \"{name}\"");
+            Exec(db, "DROP TABLE IF EXISTS fk_bad_parent;");
         }
         foreach (string ddl in badDdls)
         {
@@ -2063,6 +2081,14 @@ public class AccountStoreTests : IDisposable
                     db.CreateCollation("CUSTOM_MISSING", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
                 if (ddl.Contains("B\u0131NARY", StringComparison.Ordinal))
                     db.CreateCollation("B\u0131NARY", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
+                if (ddl.Contains("BINARY\u0131", StringComparison.Ordinal))
+                    db.CreateCollation("BINARY\u0131", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
+                if (ddl.Contains("BINARY\u00a0", StringComparison.Ordinal))
+                    db.CreateCollation("BINARY\u00a0", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
+                if (ddl.Contains("BINARY\u00e9", StringComparison.Ordinal))
+                    db.CreateCollation("BINARY\u00e9", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
+                if (ddl.Contains("no_such_fn", StringComparison.Ordinal))
+                    db.CreateFunction("no_such_fn", () => "x");
                 DropMeta(db);
                 Exec(db, ddl);
             }
@@ -2463,11 +2489,49 @@ public class AccountStoreTests : IDisposable
         using (var db = OpenRaw(chars))
             Assert.Equal(1L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM items WHERE id=200")));
 
-        // Multi-column FK on items.
+        // Composite FK on items (isolated from endpoint allowlist using (character, character)).
         using (var db = OpenRaw(chars))
             Exec(db, "PRAGMA foreign_keys=OFF; DROP TABLE items;" +
-                "CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER,stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,FOREIGN KEY(character,ord) REFERENCES character_saves(id,id),CHECK((character IS NULL)<>(stash IS NULL))) STRICT;");
+                "CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER,stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,FOREIGN KEY(character,character) REFERENCES character_saves(id,id),CHECK((character IS NULL)<>(stash IS NULL))) STRICT;");
         Assert.False(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+
+        // items.parent ON UPDATE CASCADE marks read-only.
+        using (var db = OpenRaw(chars))
+            Exec(db, "PRAGMA foreign_keys=OFF; DROP TABLE items;" +
+                "CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id) ON UPDATE CASCADE,ord INTEGER NOT NULL,type INTEGER NOT NULL,CHECK((character IS NULL)<>(stash IS NULL))) STRICT;");
+        Assert.False(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+
+        // Known child extra FK (stash_tab_headers.other_stash / item_mods.other_item) ON DELETE CASCADE.
+        using (var db = OpenRaw(chars))
+            Exec(db, "PRAGMA foreign_keys=OFF; DROP TABLE items;" +
+                "CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER REFERENCES character_saves(id),stash INTEGER REFERENCES stash_saves(id),inventory INTEGER,role TEXT NOT NULL,parent INTEGER REFERENCES items(id),ord INTEGER NOT NULL,type INTEGER NOT NULL,CHECK((character IS NULL)<>(stash IS NULL))) STRICT;" +
+                "DROP TABLE stash_tab_headers;" +
+                "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,other_stash INTEGER REFERENCES stash_saves(id) ON DELETE CASCADE,PRIMARY KEY(stash,tab)) STRICT;");
+        Assert.False(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+        using (var db = OpenRaw(chars))
+            Exec(db, "PRAGMA foreign_keys=OFF; DROP TABLE stash_tab_headers;" +
+                "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL DEFAULT '',PRIMARY KEY(stash,tab)) STRICT;" +
+                "DROP TABLE item_mods;" +
+                "CREATE TABLE item_mods(item INTEGER NOT NULL REFERENCES items(id),ord INTEGER NOT NULL,other_item INTEGER REFERENCES items(id) ON DELETE CASCADE,PRIMARY KEY(item,ord)) STRICT;");
+        Assert.False(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+        using (var db = OpenRaw(chars))
+            Exec(db, "PRAGMA foreign_keys=OFF; DROP TABLE item_mods;" +
+                "CREATE TABLE item_mods(item INTEGER NOT NULL REFERENCES items(id),ord INTEGER NOT NULL,mod_id TEXT NOT NULL,PRIMARY KEY(item,ord)) STRICT;");
+
+        // Legacy characters.name REFERENCES stashes(account) ON DELETE CASCADE marks read-only.
+        string legFkDb = Path.Combine(root, "leg-char-fk.db");
+        using (var db = OpenRaw(legFkDb))
+            Exec(db, """
+                CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;
+                CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
+                CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE REFERENCES stashes(account) ON DELETE CASCADE,save TEXT NOT NULL) STRICT;
+                CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;
+                CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;
+                CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+                INSERT INTO meta VALUES('accounts_imported','fixture');
+                """);
+        Assert.False(AccountStore.Run(legFkDb, root, new("List", "", "")).Writable);
 
         // stash_saves outgoing FK ON DELETE CASCADE.
         using (var db = OpenRaw(chars))
@@ -2522,11 +2586,51 @@ public class AccountStoreTests : IDisposable
         var alpha = view.Accounts.Single(a => a.Id == alphaId);
         var err = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root,
             new("Duplicate", alphaId, alpha.Revision, Name: "Gamma", Password: "new-password", IncludeCharacters: true, IncludeStash: false, CharacterNames: new() { [alphaChar] = "Hero" }), auth));
-        Assert.Contains("conflicting", err.Message);
+        Assert.Contains("already in use", err.Message);
         using (var db = OpenRaw(auth))
             Assert.Equal(0L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM accounts WHERE name='Gamma'")));
         using (var db = OpenRaw(chars))
             Assert.Equal(0L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM character_saves WHERE name='Hero'")));
+
+        // Unsaved source character duplicated to 'Hero' when Beta owns unsaved 'Hero ' must ALSO be refused.
+        using (var db = OpenRaw(chars))
+            Exec(db, "DELETE FROM character_saves;");
+        var viewUnsaved = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        var alphaUnsaved = viewUnsaved.Accounts.Single(a => a.Id == alphaId);
+        Assert.Contains("already in use", Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root,
+            new("Duplicate", alphaId, alphaUnsaved.Revision, Name: "Gamma", Password: "new-password", IncludeCharacters: true, IncludeStash: false, CharacterNames: new() { [alphaChar] = "Hero" }), auth)).Message);
+
+        // Legacy unsaved character duplicated to 'Hero' when Beta owns unsaved 'Hero ' under BINARY + RTRIM.
+        string legDb = Path.Combine(root, "legacy-unsaved.db");
+        using (var db = OpenRaw(legDb))
+        {
+            Exec(db, """
+                CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;
+                CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE BINARY,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
+                CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE RTRIM,save TEXT NOT NULL) STRICT;
+                CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;
+                CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;
+                CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+                INSERT INTO meta VALUES('accounts_imported','fixture');
+                """);
+            foreach (var (aid, aname) in new[] { (alphaId, "Alpha"), (betaId, "Beta") })
+                Exec(db, "INSERT INTO accounts VALUES($id,$n,$a)", ("$id", aid), ("$n", aname), ("$a", JsonSerializer.Serialize(new
+                {
+                    Id = aid, Name = aname, PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+                })));
+            foreach (var (cid, aid, cname) in new[] { (alphaChar, alphaId, "AlphaHero"), (Guid.NewGuid().ToString("D"), betaId, "Hero ") })
+                Exec(db, "INSERT INTO account_characters VALUES($cid,$aid,$cn,'2026-01-01T00:00:00Z',$c)",
+                    ("$cid", cid), ("$aid", aid), ("$cn", cname), ("$c", JsonSerializer.Serialize(new
+                    {
+                        Id = cid, AccountId = aid, Name = cname, Class = 3, Level = 10, League = "Standard",
+                        AreaId = "1_1_1", CreatedUtc = "2026-01-01T00:00:00Z", LastPlayedUtc = "2026-01-02T00:00:00Z",
+                    })));
+        }
+        var lv = AccountStore.Run(legDb, root, new("List", "", ""));
+        var alphaL = lv.Accounts.Single(a => a.Id == alphaId);
+        Assert.Contains("already in use", Assert.Throws<AccountStoreException>(() => AccountStore.Run(legDb, root,
+            new("Duplicate", alphaId, alphaL.Revision, Name: "Gamma", Password: "new-password", IncludeCharacters: true, IncludeStash: false, CharacterNames: new() { [alphaChar] = "Hero" }))).Message);
     }
 
     [Fact]
@@ -2585,6 +2689,64 @@ public class AccountStoreTests : IDisposable
             Assert.Contains("Multiple source stash", Assert.Throws<AccountStoreException>(() => AccountStore.Run(legDb, root, new("Rename", alphaId, lAlpha.Revision, Name: "Gamma"))).Message);
             Assert.Contains("Multiple source stash", Assert.Throws<AccountStoreException>(() => AccountStore.Run(legDb, root, new("Duplicate", alphaId, lAlpha.Revision, Name: "Gamma", Password: "new-password", IncludeCharacters: false, IncludeStash: true))).Message);
         }
+
+        // Legacy BINARY cross-collection header ('Alpha (Hardcore)') + unmatched tab ('ALPHA (Hardcore)') rejected.
+        string crossDb = Path.Combine(root, "leg-cross.db");
+        using (var db = OpenRaw(crossDb))
+        {
+            Exec(db, """
+                CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;
+                CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
+                CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE BINARY,save TEXT NOT NULL) STRICT;
+                CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE BINARY,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;
+                CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;
+                CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+                INSERT INTO meta VALUES('accounts_imported','fixture');
+                INSERT INTO stashes VALUES('Alpha (Hardcore)','{}');
+                INSERT INTO stash_tabs VALUES('ALPHA (Hardcore)',0,'[]');
+                """);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", alphaId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = alphaId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        var cvCross = AccountStore.Run(crossDb, root, new("List", "", ""));
+        var cAlpha = cvCross.Accounts.Single();
+        Assert.Contains("Multiple source stash", Assert.Throws<AccountStoreException>(() => AccountStore.Run(crossDb, root, new("Rename", alphaId, cAlpha.Revision, Name: "Gamma"))).Message);
+        Assert.Contains("Multiple source stash", Assert.Throws<AccountStoreException>(() => AccountStore.Run(crossDb, root, new("Duplicate", alphaId, cAlpha.Revision, Name: "Gamma", Password: "new-password", IncludeCharacters: false, IncludeStash: true))).Message);
+
+        // Valid stock NOCASE stash_tabs ('Alpha',0) + ('ALPHA',1) with header ('Alpha') succeeds on Rename & Duplicate.
+        string okDb = Path.Combine(root, "leg-nocase-ok.db");
+        using (var db = OpenRaw(okDb))
+        {
+            Exec(db, """
+                CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;
+                CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
+                CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;
+                CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;
+                CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+                INSERT INTO meta VALUES('accounts_imported','fixture');
+                INSERT INTO stashes VALUES('Alpha','{}');
+                INSERT INTO stash_tabs VALUES('Alpha',0,'[]'),('ALPHA',1,'[]');
+                """);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", alphaId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = alphaId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z",
+            })));
+        }
+        var ov = AccountStore.Run(okDb, root, new("List", "", ""));
+        var oAlpha = ov.Accounts.Single();
+        var dupOk = AccountStore.Run(okDb, root, new("Duplicate", alphaId, oAlpha.Revision, Name: "Beta", Password: "new-password", IncludeCharacters: false, IncludeStash: true));
+        oAlpha = dupOk.Accounts.Single(a => a.Id == alphaId);
+        AccountStore.Run(okDb, root, new("Rename", alphaId, oAlpha.Revision, Name: "Gamma"));
+        using (var db = OpenRaw(okDb))
+        {
+            Assert.Equal(2L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM stash_tabs WHERE account='Gamma'")));
+            Assert.Equal(2L, Convert.ToInt64(Scalar(db, "SELECT count(*) FROM stash_tabs WHERE account='Beta'")));
+        }
     }
 
     [Fact]
@@ -2624,10 +2786,12 @@ public class AccountStoreTests : IDisposable
         Assert.False(viewExtra.Writable);
         Assert.True(viewExtra.CanRegister);
 
-        // Populated meta with CHECK/partial/expression/BıNARY custom collation marks Writable=False, CanRegister=False.
+        // Populated meta with CHECK/partial/expression/BıNARY/BINARYı custom collation marks Writable=False
+        // while preserving CanRegister=True per docs/runtime-contract.md (valid text accounts_imported marker).
         string[] customDdls =
         [
             "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,CHECK(key != 'x' COLLATE CUSTOM_MISSING)) STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,CHECK(key != 'x' COLLATE BINARY\u0131)) STRICT;",
             "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT; CREATE INDEX idx_mp ON meta(value) WHERE value = 'a' COLLATE CUSTOM_MISSING;",
             "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT; CREATE INDEX idx_me ON meta((key = 'a' COLLATE CUSTOM_MISSING));",
             "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT; CREATE INDEX idx_mu ON meta(value COLLATE B\u0131NARY);",
@@ -2638,11 +2802,52 @@ public class AccountStoreTests : IDisposable
             {
                 db.CreateCollation("CUSTOM_MISSING", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
                 db.CreateCollation("B\u0131NARY", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
+                db.CreateCollation("BINARY\u0131", (a, b) => string.Compare(a, b, StringComparison.Ordinal));
                 Exec(db, "DROP TABLE meta;" + ddl + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');");
             }
             var cv = AccountStore.Run(chars, root, new("List", "", ""), auth);
             Assert.False(cv.Writable);
-            Assert.False(cv.CanRegister);
+            Assert.True(cv.CanRegister);
+        }
+
+        // Valid non-ASCII column 'écollate' and composite PK (value, key) stay Writable=True, CanRegister=True.
+        foreach (var (ddl, ins) in new[]
+        {
+            ("CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,\u00e9collate TEXT) STRICT;",
+             "INSERT INTO meta(key,value) VALUES('accounts_imported','fixture'),('relational_saves','1');"),
+            ("CREATE TABLE meta(key TEXT UNIQUE,value INTEGER,PRIMARY KEY(value,key));",
+             "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"),
+        })
+        {
+            using (var db = OpenRaw(chars))
+                Exec(db, "DROP TABLE meta;" + ddl + ins);
+            var okv = AccountStore.Run(chars, root, new("List", "", ""), auth);
+            Assert.True(okv.Writable, okv.Notice);
+            Assert.True(okv.CanRegister);
+        }
+
+        // meta trigger and CHECK(my_fn(key)) return clean AccountStoreException on Rename instead of SqliteException.
+        foreach (var (ddl, postDdl) in new[]
+        {
+            ("CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;",
+             "CREATE TRIGGER tr_m AFTER INSERT ON meta BEGIN INSERT INTO ghost_table VALUES(NEW.key); END;"),
+            ("CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL,CHECK(my_fn(key))) STRICT;", ""),
+        })
+        {
+            using (var db = OpenRaw(chars))
+            {
+                db.CreateFunction("my_fn", (string _) => 1);
+                Exec(db, "DROP TABLE meta;" + ddl + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" + postDdl);
+            }
+            var rv = AccountStore.Run(chars, root, new("List", "", ""), auth);
+            var rAlpha = rv.Accounts.Single();
+            if (postDdl.Contains("tr_m", StringComparison.Ordinal))
+            {
+                Assert.False(rv.Writable);
+                Assert.True(rv.CanRegister);
+            }
+            var ex = Assert.Throws<AccountStoreException>(() => AccountStore.Run(chars, root, new("Rename", alphaId, rAlpha.Revision, Name: "Gamma"), auth));
+            Assert.Contains("disabled", ex.Message);
         }
     }
 
