@@ -235,10 +235,14 @@ public partial class UniqueCrafterWindow : FormWindow
         }
         var chosen = previous is null ? null
             : kinds.FirstOrDefault(k => k.Label == previous.Label) ?? kinds.FirstOrDefault(k => k.Method == previous.Method);
+        bool was = _updating;
         _updating = true;
-        ModKind.ItemsSource = kinds;
-        ModKind.SelectedItem = chosen ?? kinds.FirstOrDefault();
-        _updating = false;
+        try
+        {
+            ModKind.ItemsSource = kinds;
+            ModKind.SelectedItem = chosen ?? kinds.FirstOrDefault();
+        }
+        finally { _updating = was; }
         ShowMods();
     }
 

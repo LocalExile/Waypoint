@@ -274,9 +274,10 @@ sealed class CrafterCatalog
                         && !passives.ContainsKey(passiveNumber) && OptionalString(e, "name") is { } passiveName)
                         passives[passiveNumber] = new CraftPassive(passiveNumber, passiveName, NonBlankStrings(e, "oils"),
                             e.TryGetProperty("stats", out var passiveStats) && passiveStats.ValueKind == JsonValueKind.Array
-                                ? [.. passiveStats.EnumerateArray().Where(s => s.ValueKind == JsonValueKind.Object
-                                    && OptionalString(s, "id") is not null && OptionalInt(s, "value") is not null)
-                                    .Select(s => new CraftStat(OptionalString(s, "id")!, Int(s, "value"), Int(s, "value")))] : []);
+                                ? [.. passiveStats.EnumerateArray().Where(s => s.ValueKind == JsonValueKind.Object)
+                                    .Select(s => (Id: OptionalString(s, "id"), Value: OptionalInt(s, "value")))
+                                    .Where(s => s.Id is not null && s.Value is not null)
+                                    .Select(s => new CraftStat(s.Id!, s.Value!.Value, s.Value.Value))] : []);
                     break;
                 case "word":
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));
@@ -545,7 +546,7 @@ sealed class CrafterCatalog
         HashSet<string> used)
     {
         var enchants = mods.Skip(first).Where(m => m.Section == "enchant" && ids.Contains(m.Id) && !claimed.Contains(m)).ToList();
-        var free = pool.Where(m => !used.Contains(m.Id)).ToList();
+        var free = DistinctPool(pool).Where(m => !used.Contains(m.Id)).ToList();
         for (int i = 0; i < enchants.Count; i++)
         {
             claimed.Add(enchants[i]);
@@ -558,13 +559,16 @@ sealed class CrafterCatalog
         }
     }
 
+    /// <summary>A pool's mods with a repeated id left out (the first stands): one mod is one passive, however often the data lists it.</summary>
+    static List<CraftMod> DistinctPool(IReadOnlyList<CraftMod> pool) => [.. pool.DistinctBy(m => m.Id, StringComparer.Ordinal)];
+
     /// <summary>How many enchantments an item can have by a method: its Max, but no more than the pool has kinds to take (a passive
     /// method: mods; another: modifier groups, as one of a group replaces the other), none when the pool is empty.</summary>
     public int EffectiveMax(CraftEnchanting method)
     {
         var pool = Pools.GetValueOrDefault(method.Pool, []);
         if (pool.Count == 0) return 0;
-        int kinds = method.Passives ? pool.Count : pool.Select(m => m is { Families.Count: > 0 } or { Stats.Count: > 0 } ? m.Group : m.Id).Distinct().Count();
+        int kinds = method.Passives ? DistinctPool(pool).Count : pool.Select(m => m is { Families.Count: > 0 } or { Stats.Count: > 0 } ? m.Group : m.Id).Distinct().Count();
         return Math.Max(0, Math.Min(method.Max, kinds));
     }
 
@@ -593,9 +597,9 @@ sealed class CrafterCatalog
     {
         if (method.Passives) return existing.Values.Count > 0 && added.Values.Count > 0 && existing.Values[0] == added.Values[0];
         var current = Mods.GetValueOrDefault(existing.Id);
-        // A mod with no family and no stat has no group to share: it is the same only as itself.
-        bool grouped = current is { Families.Count: > 0 } or { Stats.Count: > 0 };
-        return grouped && addedMod is not null ? current!.Group == addedMod.Group : existing.Id == added.Id;
+        // A mod with no family and no stat has no group to share: it is the same only as itself, on either side.
+        static bool Grouped(CraftMod? m) => m is { Families.Count: > 0 } or { Stats.Count: > 0 };
+        return Grouped(current) && Grouped(addedMod) ? current!.Group == addedMod!.Group : existing.Id == added.Id;
     }
 
     /// <summary>The enchantments of a base's methods an item keeps when it changes to them: those of a pool of the new base's
@@ -611,7 +615,8 @@ sealed class CrafterCatalog
             var ids = Pools.GetValueOrDefault(method.Pool, []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
             if (!enchants.All(e => ids.Contains(e.Id))) continue;
             // The new item's own enchantments of this pool count too (an enchantment it starts with is not kept a second time).
-            int total = own.Count(s => ids.Contains(s.Id)) + enchants.Count(e => !own.Any(s => s.Id == e.Id));
+            // It is the same only with the same values: a passive enchantment of another value is another one, and takes a place.
+            int total = own.Count(s => ids.Contains(s.Id)) + enchants.Count(e => !own.Any(s => s.Id == e.Id && s.Values.SequenceEqual(e.Values)));
             if (total <= EffectiveMax(method)) return enchants;
         }
         return [];
