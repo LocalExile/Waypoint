@@ -307,8 +307,17 @@ def has_text_affinity(declared_type):
     return "char" in t or "clob" in t or "text" in t
 
 
-def has_integer_affinity(declared_type):
-    return "int" in fold(declared_type or "")
+def has_integer_or_numeric_affinity(declared_type):
+    t = fold(declared_type or "")
+    if "int" in t:
+        return True
+    if "char" in t or "clob" in t or "text" in t:
+        return False
+    if "blob" in t or not t:
+        return False
+    if "real" in t or "floa" in t or "doub" in t:
+        return False
+    return True
 
 
 def is_safe_child_fks(fks, fk_col, ref_table):
@@ -352,22 +361,25 @@ def discover_relational_tables(db, main_tables, is_split, col_cache=None, fk_cac
 
     for t in RELATIONAL_CHARACTER_CHILDREN:
         if t in main_tables:
-            cols = {r[1] for r in table_columns(db, "main", t, col_cache)}
-            if "save" in cols and is_safe_child_fks(fks_by_table[t], "save", "character_saves"):
+            col_types = {r[1]: r[2] for r in table_columns(db, "main", t, col_cache)}
+            if ("save" in col_types and has_integer_or_numeric_affinity(col_types["save"])
+                    and is_safe_child_fks(fks_by_table[t], "save", "character_saves")):
                 char_children.append((t, "save", None))
             else:
                 unknown.add(t)
     for t in RELATIONAL_STASH_CHILDREN:
         if t in main_tables:
-            cols = {r[1] for r in table_columns(db, "main", t, col_cache)}
-            if "stash" in cols and is_safe_child_fks(fks_by_table[t], "stash", "stash_saves"):
+            col_types = {r[1]: r[2] for r in table_columns(db, "main", t, col_cache)}
+            if ("stash" in col_types and has_integer_or_numeric_affinity(col_types["stash"])
+                    and is_safe_child_fks(fks_by_table[t], "stash", "stash_saves")):
                 stash_children.append((t, "stash", None))
             else:
                 unknown.add(t)
     for t, fk_col in RELATIONAL_ITEM_CHILDREN:
         if t in main_tables:
-            cols = {r[1] for r in table_columns(db, "main", t, col_cache)}
-            if fk_col in cols and is_safe_child_fks(fks_by_table[t], fk_col, "items"):
+            col_types = {r[1]: r[2] for r in table_columns(db, "main", t, col_cache)}
+            if (fk_col in col_types and has_integer_or_numeric_affinity(col_types[fk_col])
+                    and is_safe_child_fks(fks_by_table[t], fk_col, "items")):
                 item_children.append((t, fk_col, None))
             else:
                 unknown.add(t)
@@ -409,7 +421,7 @@ def discover_relational_tables(db, main_tables, is_split, col_cache=None, fk_cac
             continue
         info = table_columns(db, "main", t, col_cache)
         col_types = {r[1]: r[2] for r in info}
-        if from_col not in col_types or not has_integer_affinity(col_types[from_col]):
+        if from_col not in col_types or not has_integer_or_numeric_affinity(col_types[from_col]):
             unknown.add(t)
             continue
         pk_cols = [r for r in info if r[5] > 0]
@@ -606,10 +618,11 @@ def _strict_int_from_float(text):
     sig = mantissa.rstrip("0")
     trailing = len(mantissa) - len(sig)
     if exp_str is not None:
+        exp_sign = -1 if exp_str.startswith("-") else 1
         exp_abs = exp_str.lstrip("+-0") or "0"
         if len(exp_abs) > 9:
             return False
-        exp = int(exp_str)
+        exp = exp_sign * int(exp_abs)
     else:
         exp = 0
     scale = -len(frac_part) + trailing + exp
@@ -811,11 +824,11 @@ def meta_has_unique_key(db, meta_table, xcols, key_col, val_col, is_strict, is_w
             single_col = (key_entries[0][2] if len(key_entries) == 1 and key_entries[0][2] is not None else None)
             single_fold = fold(single_col) if single_col is not None else None
             if single_fold == key_fold:
-                if idx[4] != 0 or has_replace:
+                if idx[4] != 0:
                     return False
                 found_unique = True
                 key_unique_colls.append(fold(key_entries[0][4] or ""))
-            elif (idx[3] == "pk" and idx[4] == 0 and not has_replace
+            elif (idx[3] == "pk" and idx[4] == 0
                   and key_entries
                   and all(ke[2] is not None and fold(ke[2]) in (key_fold, val_fold) for ke in key_entries)):
                 continue
@@ -825,7 +838,7 @@ def meta_has_unique_key(db, meta_table, xcols, key_col, val_col, is_strict, is_w
                 return False
     if len(set(key_unique_colls)) > 1:
         return False
-    return found_unique
+    return found_unique, key_unique_colls
 
 
 def read_meta_markers(db, main_tables, main_relations, col_cache=None, include_relational=False,
@@ -867,9 +880,14 @@ def read_meta_markers(db, main_tables, main_relations, col_cache=None, include_r
     is_wr = without_rowid is not None and meta_table in without_rowid
     is_strict = strict_tables is not None and meta_table in strict_tables
     xcols = table_xinfo(db, "main", meta_table, xcol_cache)
-    meta_init_ok = (not meta_has_fk) and (not meta_has_trigger) and (not meta_has_custom_coll) and (not meta_has_check) and meta_has_unique_key(
+    meta_key_res = meta_has_unique_key(
         db, meta_table, xcols, key_col, val_col, is_strict, is_wr, idx_cache, idx_xinfo_cache, has_replace=meta_has_replace
     )
+    if isinstance(meta_key_res, tuple):
+        meta_unique_ok, key_unique_colls = meta_key_res
+    else:
+        meta_unique_ok, key_unique_colls = bool(meta_key_res), []
+    meta_init_ok = (not meta_has_fk) and (not meta_has_trigger) and (not meta_has_custom_coll) and (not meta_has_check) and meta_unique_ok
     t_sql, k_sql, v_sql = ident(meta_table), ident(key_col), ident(val_col)
     sql = (
         f"SELECT "
@@ -894,10 +912,27 @@ def read_meta_markers(db, main_tables, main_relations, col_cache=None, include_r
         return False, False, True, False, False
     if meta_init_ok:
         try:
-            db.execute(
-                f"EXPLAIN INSERT INTO main.{t_sql}({k_sql},{v_sql}) VALUES('','') "
-                f"ON CONFLICT({k_sql}) DO UPDATE SET {v_sql}=excluded.{v_sql}"
-            ).fetchall()
+            eq_rows = db.execute(f"EXPLAIN SELECT {k_sql} = '' FROM main.{t_sql}").fetchall()
+            col_colls = {
+                fold(str(r[5]).split("-", 1)[0])
+                for r in eq_rows
+                if r[1] == "Eq" and isinstance(r[5], str)
+            }
+            if len(col_colls) != 1:
+                meta_init_ok = False
+            else:
+                col_coll = next(iter(col_colls))
+                if col_coll not in BUILTIN_COLLATIONS or any(c != col_coll for c in key_unique_colls):
+                    meta_init_ok = False
+            if meta_init_ok:
+                upsert_rows = db.execute(
+                    f"EXPLAIN INSERT INTO main.{t_sql}({k_sql},{v_sql}) VALUES('','') "
+                    f"ON CONFLICT({k_sql}) DO UPDATE SET {v_sql}=excluded.{v_sql}"
+                ).fetchall()
+                # SQLite emits OP_Delete with p3 == 0 specifically for ON CONFLICT REPLACE row deletions
+                # (whereas DO UPDATE's own in-place rewrite uses a non-zero register in p3).
+                if any(r[1] == "Delete" and r[4] == 0 for r in upsert_rows):
+                    meta_init_ok = False
         except sqlite3.Error as err:
             msg = str(err).lower()
             err_code = getattr(err, "sqlite_errorcode", None)
@@ -1144,11 +1179,17 @@ def inspect_schema(db, check_import=True):
 
 
 def match_stash_owner(key, by_name):
-    _, plain = split_stash_prefix(key)
-    candidates = {plain, plain.split(" (", 1)[0]} if plain.endswith(")") and " (" in plain else {plain}
-    matches = [by_name[fold(n)] for n in candidates if fold(n) in by_name]
+    candidates = {key}
+    prefix, plain = split_stash_prefix(key)
+    if prefix:
+        candidates.add(plain)
+    if plain.endswith(")") and " (" in plain:
+        candidates.add(plain.split(" (", 1)[0])
+    if prefix and key.endswith(")") and " (" in key:
+        candidates.add(key.split(" (", 1)[0])
+    matches = {by_name[fold(n)]["id"]: by_name[fold(n)] for n in candidates if fold(n) in by_name}
     require(len(matches) <= 1, "A stash key has ambiguous account ownership.")
-    return matches[0] if matches else None
+    return next(iter(matches.values()), None)
 
 
 def _build_trimmed_account_map(accounts):
@@ -1165,20 +1206,57 @@ def _collation_matches(db, table, probe_key, existing_key):
     ).fetchone() is not None
 
 
-def has_rtrim_owner_alias(db, table, key, by_name_trimmed):
+def has_rtrim_owner_alias(db, table, key, by_name, by_name_trimmed, probe_cache, exclude_name=None):
+    cached = probe_cache.get(key)
+    if cached is not None:
+        return cached
     prefix, plain = split_stash_prefix(key)
     trimmed_plain = plain.rstrip(" ")
     key_trimmed_fold = fold(key.rstrip(" "))
+    exclude_fold = fold(exclude_name) if exclude_name is not None else None
     probe_keys = set()
     if trimmed_plain != plain:
-        candidates = (trimmed_plain, trimmed_plain.split(" (", 1)[0]) if trimmed_plain.endswith(")") and " (" in trimmed_plain else (trimmed_plain,)
-        if any(fold(c) in by_name_trimmed for c in candidates):
+        if fold(trimmed_plain) in by_name_trimmed and (exclude_fold is None or fold(trimmed_plain) != exclude_fold):
             probe_keys.add(prefix + trimmed_plain)
+        if prefix and fold(key.rstrip(" ")) in by_name_trimmed and (exclude_fold is None or fold(key.rstrip(" ")) != exclude_fold):
+            probe_keys.add(key.rstrip(" "))
+        if trimmed_plain.endswith(")") and " (" in trimmed_plain:
+            base = trimmed_plain.split(" (", 1)[0]
+            if fold(base) in by_name and (exclude_fold is None or fold(base) != exclude_fold):
+                probe_keys.add(prefix + trimmed_plain)
+        if prefix and key.rstrip(" ").endswith(")") and " (" in key.rstrip(" "):
+            base_lit = key.rstrip(" ").split(" (", 1)[0]
+            if fold(base_lit) in by_name and (exclude_fold is None or fold(base_lit) != exclude_fold):
+                probe_keys.add(key.rstrip(" "))
     for acct_name in by_name_trimmed.get(fold(trimmed_plain), ()):
+        if exclude_fold is not None and fold(acct_name) == exclude_fold:
+            continue
         acct_key = prefix + acct_name
         if acct_key != key and fold(acct_key.rstrip(" ")) == key_trimmed_fold:
             probe_keys.add(acct_key)
-    return any(_collation_matches(db, table, pk, key) for pk in probe_keys)
+    result = any(_collation_matches(db, table, pk, key) for pk in probe_keys)
+    probe_cache[key] = result
+    return result
+
+
+def has_rtrim_village_alias(db, table, acct_name, by_name_trimmed, probe_cache, exclude_name=None):
+    cached = probe_cache.get(acct_name)
+    if cached is not None:
+        return cached
+    trimmed = acct_name.rstrip(" ")
+    key_tf = fold(trimmed)
+    exclude_fold = fold(exclude_name) if exclude_name is not None else None
+    probe_keys = set()
+    if trimmed != acct_name and key_tf in by_name_trimmed and (exclude_fold is None or key_tf != exclude_fold):
+        probe_keys.add(trimmed)
+    for known_name in by_name_trimmed.get(key_tf, ()):
+        if exclude_fold is not None and fold(known_name) == exclude_fold:
+            continue
+        if known_name != acct_name and fold(known_name.rstrip(" ")) == key_tf:
+            probe_keys.add(known_name)
+    result = any(_collation_matches(db, table, pk, acct_name) for pk in probe_keys)
+    probe_cache[acct_name] = result
+    return result
 
 
 def _has_group_owner_conflict(db, table_a, owners_a, table_b, owners_b):
@@ -1287,14 +1365,20 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
                             if has_items and ch["save_id"] is not None else 0)
         owners[ch["account_id"]]["characters"].append(ch)
     by_name_trimmed = _build_trimmed_account_map(accounts)
+    has_stash_mod = has_stash_saves and any(c[0] == "stash_module_data" for c in layout["stash_children"])
+    has_item_stash = has_items and "stash" in item_cols
+    trade_data = {a["id"]: [] for a in accounts}
     if has_stash_saves:
         stash_save_owners = {}
+        stash_save_alias_cache = {}
         for row in db.execute('SELECT * FROM "main"."stash_saves" ORDER BY account'):
             key = row["account"]
             require(isinstance(key, str), "An account or save record is not text.")
             stash_id = row["id"]
             require(isinstance(stash_id, int) and not isinstance(stash_id, bool),
                     "A character or stash identifier is not an integer.")
+            if "\x00" in key:
+                writable = False
             owner = match_stash_owner(key, by_name)
             stash_save_owners[key] = owner["id"] if owner is not None else None
             if owner is not None:
@@ -1303,7 +1387,19 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
                 if has_headers:
                     headers = [dict(h) for h in db.execute('SELECT * FROM "main"."stash_tab_headers" WHERE stash=? ORDER BY tab', (stash_id,))]
                     owner["tabs"].extend(headers)
-            elif writable and has_rtrim_owner_alias(db, "stash_saves", key, by_name_trimmed):
+                if fold(key).startswith("trade:"):
+                    entry = {"stash": stash_id}
+                    if has_stash_mod:
+                        mod_rows = [dict(m) for m in db.execute('SELECT * FROM "main"."stash_module_data" WHERE stash=?', (stash_id,))]
+                        mod_rows.sort(key=lambda r: json.dumps(r, sort_keys=True, ensure_ascii=True))
+                        entry["module_data"] = mod_rows
+                    if has_item_stash:
+                        item_rows = [dict(it) for it in db.execute('SELECT * FROM "main"."items" WHERE stash=? ORDER BY id', (stash_id,))]
+                        entry["items"] = item_rows
+                    trade_data[owner["id"]].append(entry)
+                if writable and has_rtrim_owner_alias(db, "stash_saves", key, by_name, by_name_trimmed, stash_save_alias_cache, exclude_name=owner["name"]):
+                    writable = False
+            elif writable and has_rtrim_owner_alias(db, "stash_saves", key, by_name, by_name_trimmed, stash_save_alias_cache):
                 writable = False
         if writable and _has_group_owner_conflict(db, "stash_saves", stash_save_owners, "stash_saves", stash_save_owners):
             writable = False
@@ -1311,31 +1407,28 @@ def snapshot_relational(db, accounts, owners, by_name, writable, schema_info=Non
         a["village"] = {}
     for table, _ in layout["account_league"]:
         village_owners = {}
+        village_alias_cache = {}
         for row in db.execute('SELECT * FROM "main".' + ident(table)):
             acct_name = row["account"]
             if not isinstance(acct_name, str):
                 continue
+            if "\x00" in acct_name:
+                writable = False
             owner = by_name.get(fold(acct_name))
             village_owners[acct_name] = owner["id"] if owner is not None else None
             if owner is not None:
                 owner["village"].setdefault(table, []).append(dict(row))
-            elif writable:
-                trimmed = acct_name.rstrip(" ")
-                key_tf = fold(trimmed)
-                probe_keys = set()
-                if trimmed != acct_name and key_tf in by_name_trimmed:
-                    probe_keys.add(trimmed)
-                for known_name in by_name_trimmed.get(key_tf, ()):
-                    if known_name != acct_name and fold(known_name.rstrip(" ")) == key_tf:
-                        probe_keys.add(known_name)
-                if any(_collation_matches(db, table, pk, acct_name) for pk in probe_keys):
+                if writable and has_rtrim_village_alias(db, table, acct_name, by_name_trimmed, village_alias_cache, exclude_name=owner["name"]):
                     writable = False
+            elif writable and has_rtrim_village_alias(db, table, acct_name, by_name_trimmed, village_alias_cache):
+                writable = False
         if writable and _has_group_owner_conflict(db, table, village_owners, table, village_owners):
             writable = False
     for a in accounts:
         for table in a["village"]:
             a["village"][table].sort(key=lambda r: json.dumps(r, sort_keys=True, ensure_ascii=True))
         revision = {"account": a["account"], "stashes": a["stashes"], "tabs": a["tabs"], "village": a["village"],
+                    "trade_data": trade_data[a["id"]],
                     "characters": [{"row": {k: ch[k] for k in ch if k not in ("data", "save", "progress", "save_id", "item_count")},
                                     "save": ch["save"], "progress": ch["progress"], "items": ch["item_count"]}
                                    for ch in a["characters"]]}
@@ -1420,12 +1513,15 @@ def _snapshot(db):
     for table, collection in (("stashes", "stashes"), ("stash_tabs", "tabs")):
         if table not in main_tables:
             continue
+        alias_cache = {}
         cols = {r[1] for r in table_columns(db, "main", table, col_cache)}
         required_cols = {"account", "save"} if table == "stashes" else {"account", "tab", "items"}
         require(required_cols <= cols, "The account storage layout is not supported.")
         for row in db.execute('SELECT * FROM "main".' + ident(table) + ' ORDER BY account' + (",tab" if table == "stash_tabs" else "")):
             key = row["account"]
             require(isinstance(key, str), "An account or save record is not text.")
+            if "\x00" in key:
+                writable = False
             owner = match_stash_owner(key, by_name)
             owner_id = owner["id"] if owner is not None else None
             if table == "stashes":
@@ -1442,21 +1538,28 @@ def _snapshot(db):
                     require(isinstance(row["items"], str) and len(row["items"]) <= 16 * 1024 * 1024 and
                             isinstance(json.loads(row["items"]), list), "A stash tab is unreadable.")
                 owner[collection].append(dict(row))
+                if writable and has_rtrim_owner_alias(db, table, key, by_name, by_name_trimmed, alias_cache, exclude_name=owner["name"]):
+                    writable = False
             else:
                 if table == "stash_tabs":
                     tval = row["tab"]
                     if not (isinstance(tval, int) and not isinstance(tval, bool) and -2147483648 <= tval <= 2147483647):
                         bad_tab_keys.add(key)
-                if writable and has_rtrim_owner_alias(db, table, key, by_name_trimmed):
+                if writable and has_rtrim_owner_alias(db, table, key, by_name, by_name_trimmed, alias_cache):
                     writable = False
     if "stashes" in main_tables and "stash_tabs" in main_tables and bad_tab_keys:
         header_buckets = {}
+        nul_headers = []
         for h_key in stash_owners:
-            header_buckets.setdefault(fold(h_key.rstrip(" ")), []).append(h_key)
+            if "\x00" in h_key:
+                nul_headers.append(h_key)
+            else:
+                header_buckets.setdefault(fold(h_key.rstrip(" ")), []).append(h_key)
         for bad_key in bad_tab_keys:
             if bad_key in stash_owners:
                 raise AccountError("A character or stash identifier is not an integer.")
-            for h_key in header_buckets.get(fold(bad_key.rstrip(" ")), ()):
+            candidates = stash_owners if "\x00" in bad_key else header_buckets.get(fold(bad_key.rstrip(" ")), ()) + nul_headers
+            for h_key in candidates:
                 if _collation_matches(db, "stash_tabs", h_key, bad_key):
                     raise AccountError("A character or stash identifier is not an integer.")
     if writable:

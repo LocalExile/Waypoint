@@ -1773,6 +1773,11 @@ class RelationalLayoutTests(unittest.TestCase):
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL,\ufeffCHECK(0)) STRICT;",
             "CREATE TABLE meta(key TEXT UNIQUE, value INTEGER PRIMARY KEY DESC, extra INTEGER UNIQUE ON CONFLICT REPLACE DEFAULT 0);",
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, UNIQUE(key COLLATE RTRIM) ON CONFLICT REPLACE);",
+            "CREATE TABLE meta(key TEXT, value TEXT, PRIMARY KEY(key COLLATE RTRIM));",
+            "CREATE TABLE meta(key TEXT COLLATE BINARY, value TEXT NOT NULL, UNIQUE(key COLLATE RTRIM));",
+            "CREATE TABLE meta(key TEXT COLLATE BINARY, value TEXT NOT NULL, UNIQUE(key COLLATE NOCASE));",
+            "CREATE TABLE meta(key TEXT, value TEXT, extra TEXT UNIQUE, UNIQUE(key COLLATE RTRIM));",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra TEXT UNIQUE ON CONFLICT REPLACE DEFAULT 'x');",
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT -9223372036854775809) STRICT;",
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT -9223372036854775808.0) STRICT;",
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT '-9223372036854775808.0') STRICT;",
@@ -1834,6 +1839,10 @@ class RelationalLayoutTests(unittest.TestCase):
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT '-9223372036854775808') STRICT;",
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT -0) STRICT;",
             "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT '-0') STRICT;",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY ON CONFLICT REPLACE, value TEXT NOT NULL);",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL ON CONFLICT REPLACE DEFAULT 'x');",
+            "CREATE TABLE meta(key TEXT COLLATE NOCASE, value TEXT NOT NULL, PRIMARY KEY(key COLLATE NOCASE));",
+            "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT 1e" + ("0" * 4301) + ") STRICT;",
         )
         for ddl in good_ddls:
             with self.subTest(good_ddl=ddl):
@@ -3260,6 +3269,199 @@ class RelationalLayoutTests(unittest.TestCase):
                     + "INSERT INTO village_towns VALUES('Alpha ','Standard',555);"
                 )
             self.assertFalse(data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Writable"])
+
+    def test_round17_trade_rev_single_rtrim_league_ambig_nul_meta_and_affinity(self):
+        alpha_id, beta_id = str(uuid.uuid4()), str(uuid.uuid4())
+        acct_json = lambda aid, name: json.dumps({"Id": aid, "Name": name, "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z"})
+
+        # (a) Offline merchant sale mutating stash_module_data or trade items invalidates account revision.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r17-trade-rev-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "INSERT INTO stash_saves VALUES(1,'trade:Alpha',0,1,50);"
+                    + "CREATE TABLE stash_module_data(stash INTEGER NOT NULL REFERENCES stash_saves(id),key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(stash,key)) STRICT;"
+                    + "INSERT INTO stash_module_data VALUES(1,'async-trade.earnings.v1','{\"1\":10}');"
+                    + "INSERT INTO items(id,character,stash,inventory,role,parent,ord,type) VALUES(50,NULL,1,0,'placed',NULL,0,100);"
+                )
+            v1 = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+            alpha1 = v1["Accounts"][0]
+            with connect(c_copy) as db:
+                db.execute("UPDATE stash_module_data SET value='{\"1\":99}' WHERE stash=1 AND key='async-trade.earnings.v1'")
+            with self.assertRaisesRegex(data.AccountError, "changed after"):
+                data.run(c_copy, self.root, {"Action": "Delete", "AccountId": alpha_id, "ExpectedRevision": alpha1["Revision"], "Name": "Alpha"}, a_copy)
+            v2 = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+            alpha2 = v2["Accounts"][0]
+            with connect(c_copy) as db:
+                db.execute("DELETE FROM items WHERE id=50")
+            with self.assertRaisesRegex(data.AccountError, "changed after"):
+                data.run(c_copy, self.root, {"Action": "Rename", "AccountId": alpha_id, "ExpectedRevision": alpha2["Revision"], "Name": "Gamma"}, a_copy)
+
+        # (b) Single directly owned COLLATE RTRIM row shared by 'Alpha' and 'Alpha ' -> Writable=False (NOCASE control True).
+        for tbl_kind in ("stash_saves", "stashes", "village_towns"):
+            with self.subTest(single_rtrim=tbl_kind):
+                with tempfile.TemporaryDirectory(prefix="waypoint-r17-single-rtrim-") as tmp:
+                    if tbl_kind == "stashes":
+                        db_path = Path(tmp) / "saves.db"
+                        with connect(db_path) as db:
+                            db.executescript(
+                                "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL COLLATE NOCASE,account TEXT NOT NULL,UNIQUE(name COLLATE BINARY)) STRICT;"
+                                "CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;"
+                                "CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;"
+                                "CREATE TABLE stashes(account TEXT NOT NULL COLLATE RTRIM,save TEXT NOT NULL,PRIMARY KEY(account COLLATE BINARY)) STRICT;"
+                                "CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;"
+                                "CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;"
+                                "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;"
+                                "INSERT INTO meta VALUES('accounts_imported','fixture');"
+                                "INSERT INTO stashes VALUES('trade:Alpha','{}');"
+                            )
+                            db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+                            db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, "Alpha ", acct_json(beta_id, "Alpha ")))
+                        self.assertFalse(data.run(db_path, self.root, {"Action": "List"})["Writable"])
+                    else:
+                        c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                        with connect(a_copy) as db:
+                            db.executescript(UPDATES + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL COLLATE NOCASE,account TEXT NOT NULL,UNIQUE(name COLLATE BINARY)) STRICT;")
+                            db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+                            db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, "Alpha ", acct_json(beta_id, "Alpha ")))
+                        with connect(c_copy) as db:
+                            if tbl_kind == "stash_saves":
+                                db.executescript(
+                                    RELATIONAL_CHARACTERS_SCHEMA
+                                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                                    + "DROP TABLE stash_saves;"
+                                    + "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY,account TEXT NOT NULL COLLATE RTRIM,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0,UNIQUE(account COLLATE BINARY)) STRICT;"
+                                    + "INSERT INTO stash_saves VALUES(1,'trade:Alpha',0,1,10);"
+                                )
+                            else:
+                                db.executescript(
+                                    RELATIONAL_CHARACTERS_SCHEMA
+                                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                                    + "DROP TABLE IF EXISTS village_towns;"
+                                    + "CREATE TABLE village_towns(account TEXT NOT NULL COLLATE RTRIM,league TEXT NOT NULL COLLATE NOCASE,treasury_gold INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account COLLATE BINARY,league)) STRICT;"
+                                    + "INSERT INTO village_towns VALUES('Alpha','Standard',100);"
+                                )
+                        self.assertFalse(data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Writable"])
+                        # NOCASE control stays Writable=True.
+                        with connect(c_copy) as db:
+                            if tbl_kind == "stash_saves":
+                                db.executescript("DROP TABLE stash_saves; CREATE TABLE stash_saves(id INTEGER PRIMARY KEY,account TEXT NOT NULL UNIQUE COLLATE NOCASE,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0) STRICT; INSERT INTO stash_saves VALUES(1,'trade:Alpha',0,1,10);")
+                            else:
+                                db.executescript("DROP TABLE village_towns; CREATE TABLE village_towns(account TEXT NOT NULL COLLATE NOCASE,league TEXT NOT NULL COLLATE NOCASE,treasury_gold INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,league)) STRICT; INSERT INTO village_towns VALUES('Alpha','Standard',100);")
+                        self.assertTrue(data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Writable"])
+
+        # (c) League-qualified COLLATE RTRIM aliases for trailing-space account 'Beta ' in relational & legacy modes.
+        for alias_key in ("Beta  (Hardcore) ", "trade:Beta  (Hardcore) "):
+            with self.subTest(league_alias=alias_key):
+                with tempfile.TemporaryDirectory(prefix="waypoint-r17-lg-rtrim-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    with connect(a_copy) as db:
+                        db.executescript(AUTH_SCHEMA)
+                        db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, "Beta ", acct_json(beta_id, "Beta ")))
+                    with connect(c_copy) as db:
+                        db.executescript(
+                            RELATIONAL_CHARACTERS_SCHEMA
+                            + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                            + "DROP TABLE stash_saves;"
+                            + "CREATE TABLE stash_saves(id INTEGER PRIMARY KEY,account TEXT NOT NULL COLLATE RTRIM,last_tab INTEGER NOT NULL DEFAULT 0,next_item_id INTEGER NOT NULL DEFAULT 1,gold INTEGER NOT NULL DEFAULT 0,UNIQUE(account COLLATE BINARY)) STRICT;"
+                        )
+                        db.execute("INSERT INTO stash_saves VALUES(1,?,0,1,10)", (alias_key,))
+                    self.assertFalse(data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Writable"])
+                with tempfile.TemporaryDirectory(prefix="waypoint-r17-lg-leg-rtrim-") as tmp:
+                    db_path = Path(tmp) / "saves.db"
+                    with connect(db_path) as db:
+                        db.executescript(
+                            "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
+                            "CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;"
+                            "CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;"
+                            "CREATE TABLE stashes(account TEXT NOT NULL COLLATE RTRIM,save TEXT NOT NULL,PRIMARY KEY(account COLLATE BINARY)) STRICT;"
+                            "CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;"
+                            "CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;"
+                            "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;"
+                            "INSERT INTO meta VALUES('accounts_imported','fixture');"
+                        )
+                        db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, "Beta ", acct_json(beta_id, "Beta ")))
+                        db.execute("INSERT INTO stashes VALUES(?,'{}')", (alias_key,))
+                    self.assertFalse(data.run(db_path, self.root, {"Action": "List"})["Writable"])
+
+        # (d) Literal 'trade:' account-name ambiguity raises AccountError.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r17-trade-ambig-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, "trade:Alpha", acct_json(beta_id, "trade:Alpha")))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "INSERT INTO stash_saves VALUES(1,'trade:Alpha',0,1,10);"
+                )
+            with self.assertRaisesRegex(data.AccountError, "ambiguous account ownership"):
+                data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+
+        # (e) Embedded-NUL ownership keys mark Writable=False across legacy, stash_saves, and village_towns.
+        with tempfile.TemporaryDirectory(prefix="waypoint-r17-nul-") as tmp:
+            db_path = Path(tmp) / "saves.db"
+            with connect(db_path) as db:
+                db.executescript(
+                    "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;"
+                    "CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;"
+                    "INSERT INTO meta VALUES('accounts_imported','fixture');"
+                )
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+                db.execute("INSERT INTO stashes VALUES(?,'{}')", ("Alpha (A\x00x)",))
+                db.execute("INSERT INTO stash_tabs VALUES(?,0,'[]')", ("Alpha (A\x00yy",))
+            self.assertFalse(data.run(db_path, self.root, {"Action": "List"})["Writable"])
+
+        # (f) Dynamic NUMERIC child table stays Writable=True; known child TEXT FK marks Writable=False.
+        for name, ddl, expected in (
+            ("dyn_numeric", "CREATE TABLE character_delve(save NUMERIC PRIMARY KEY REFERENCES character_saves(id) ON DELETE CASCADE,depth INTEGER NOT NULL);", True),
+            ("known_mod_text", "DROP TABLE IF EXISTS character_module_data; CREATE TABLE character_module_data(save TEXT REFERENCES character_saves(id),key TEXT,value TEXT,PRIMARY KEY(save,key));", False),
+            ("known_cos_text", "DROP TABLE IF EXISTS character_cosmetics; CREATE TABLE character_cosmetics(save TEXT PRIMARY KEY REFERENCES character_saves(id) ON DELETE CASCADE,slot TEXT NOT NULL);", False),
+        ):
+            with self.subTest(child_affinity=name):
+                with tempfile.TemporaryDirectory(prefix="waypoint-r17-aff-") as tmp:
+                    c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+                    with connect(a_copy) as db:
+                        db.executescript(AUTH_SCHEMA)
+                        db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", acct_json(alpha_id, "Alpha")))
+                    with connect(c_copy) as db:
+                        db.executescript(RELATIONAL_CHARACTERS_SCHEMA + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');" + ddl)
+                    self.assertEqual(data.run(c_copy, self.root, {"Action": "List"}, a_copy)["Writable"], expected, name)
+
+        # (g) Alias probes are cached per distinct key in village_towns and stash_tabs (only 1 probe for many duplicate rows).
+        with tempfile.TemporaryDirectory(prefix="waypoint-r17-cache-") as tmp:
+            db_path = Path(tmp) / "saves.db"
+            with connect(db_path) as db:
+                db.executescript(
+                    "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;"
+                    "CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;"
+                    "CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;"
+                    "INSERT INTO meta VALUES('accounts_imported','fixture');"
+                )
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (beta_id, "Beta ", acct_json(beta_id, "Beta ")))
+                db.executemany("INSERT INTO stash_tabs VALUES('Beta',?,'[]')", [(i,) for i in range(25)])
+            probes = []
+            with closing(data.open_saves(db_path, None, write=False)) as db:
+                db.row_factory = sqlite3.Row
+                db.set_trace_callback(lambda s: probes.append(s) if "COLLATE BINARY" in s and "stash_tabs" in s else None)
+                data._snapshot(db)
+            self.assertEqual(len(probes), 1, probes)
 
 
 if __name__ == "__main__":

@@ -147,8 +147,8 @@
   <data name="Text_01f6aefc4008" xml:space="preserve">
     <value>Closing the window exits Waypoint completely.</value>
   </data>
-  <data name="Text_01fc520500a2" xml:space="preserve">
-    <value>This removes this account, all of its characters and progress, and its personal and guild stashes in every league. Other accounts are unchanged.</value>
+  <data name="Text_95f22a07ec9e" xml:space="preserve">
+    <value>This removes this account, all of its characters and progress, and its personal, guild and merchant stashes (including listings, earnings and sale history) in every league. Other accounts are unchanged.</value>
   </data>
   <data name="Text_020375d0e5c4" xml:space="preserve">
     <value>Save to game</value>
@@ -5187,8 +5187,8 @@ This checkout has modified tracked files.</value>
   <data name="Text_48bdb0aef4f8" xml:space="preserve">
     <value>Those are this LocalExile's own saves.</value>
   </data>
-  <data name="Text_48ce04a2b2bc" xml:space="preserve">
-    <value>Full copy includes characters, progress and all personal/guild stash tabs. Start empty creates only a new login.</value>
+  <data name="Text_2a7fb75c495e" xml:space="preserve">
+    <value>Full copy includes characters, progress and all personal, guild and merchant stash tabs (including listings, earnings and sale history). Start empty creates only a new login.</value>
   </data>
   <data name="Text_48db6ba05959" xml:space="preserve">
     <value>Shows this copy in Advanced mode: every section, with branches and pull requests under Versions. A release keeps the mode you chose there.</value>
