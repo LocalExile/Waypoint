@@ -213,6 +213,9 @@
   <data name="Text_02d0aa76b41b" xml:space="preserve">
     <value>Any modifier (no rules)</value>
   </data>
+  <data name="Text_02d1ee545b69" xml:space="preserve">
+    <value>Amber Oil</value>
+  </data>
   <data name="Text_02f419eca140" xml:space="preserve">
     <value>an unknown version</value>
   </data>
@@ -359,6 +362,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0543defbc095" xml:space="preserve">
     <value>this build from source</value>
   </data>
+  <data name="Text_0558f49d893e" xml:space="preserve">
+    <value>The item cannot have more enchantments</value>
+  </data>
   <data name="Text_056aedb91f2f" xml:space="preserve">
     <value>On when you log in</value>
   </data>
@@ -391,6 +397,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_05bf5b37b1f4" xml:space="preserve">
     <value>Custom Stash Affinity Routes</value>
+  </data>
+  <data name="Text_05c070cb9f6f" xml:space="preserve">
+    <value>This unique has no enchanting method and no corruption implicit to add.</value>
   </data>
   <data name="Text_05d24ec2ceeb" xml:space="preserve">
     <value>The first twist rolls at the first percent, the second at the next only if the first came, and so on; the last percent repeats. 100,30,10,1: always one, 30% a second, 10% a third, 1% a fourth, 1% each after that.</value>
@@ -1382,6 +1391,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_137c715de8b9" xml:space="preserve">
     <value>How many of those sellers are crafters (hobby, skilled, expert, mirror-tier) against content farmers. 100: as tuned (about 6 in 10 are crafters); 200: twice as many crafters; 0: farmers only.</value>
   </data>
+  <data name="Text_138115c1bfde" xml:space="preserve">
+    <value>Vaal corruption: pick one corruption implicit under Add modifiers, kind Corruption implicits; hidden modifiers are kept.</value>
+  </data>
   <data name="Text_13aa2f3dfce2" xml:space="preserve">
     <value>Restore the Crucible league with weapon and shield passive trees, league drops, Geodes, Remnants, the Forge of the Titans combining bench and furnaces, and an optional LECE plugin for the native Forge interface.</value>
   </data>
@@ -1652,6 +1664,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_1723a89c9f51" xml:space="preserve">
     <value>{0:0.0} of {1:0.0} GB</value>
   </data>
+  <data name="Text_17255ae4a1a2" xml:space="preserve">
+    <value>Tempering Orb</value>
+  </data>
   <data name="Text_172ff511e03a" xml:space="preserve">
     <value>Orb of Unique Siphoning: at the limit</value>
   </data>
@@ -1765,6 +1780,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_19376ffd346d" xml:space="preserve">
     <value>Inspect generated maps, tiles, walkability and points of interest.</value>
+  </data>
+  <data name="Text_19403fddb8d9" xml:space="preserve">
+    <value>{0} Oil</value>
   </data>
   <data name="Text_19425c82f698" xml:space="preserve">
     <value>Automatically pick up dropped Filled Coffins within radius around your character directly into the Coffin Locker.</value>
@@ -2150,6 +2168,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_1ec0cdeb9751" xml:space="preserve">
     <value>Bosses outside maps</value>
+  </data>
+  <data name="Text_1ec6d58aa473" xml:space="preserve">
+    <value>Silver Oil</value>
   </data>
   <data name="Text_1ecc776c6f65" xml:space="preserve">
     <value>Waypoint offers to install Frida when you use a feature that needs it.</value>
@@ -2808,6 +2829,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_26d257c37e05" xml:space="preserve">
     <value>Extra spectre levels</value>
   </data>
+  <data name="Text_26e8151d109e" xml:space="preserve">
+    <value>Anointment (Oils)</value>
+  </data>
   <data name="Text_26f44c86a9d9" xml:space="preserve">
     <value>All mods</value>
   </data>
@@ -3018,6 +3042,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_29945b65f986" xml:space="preserve">
     <value>game data extracted (step 7)</value>
+  </data>
+  <data name="Text_29a396a1dc0c" xml:space="preserve">
+    <value>Crimson Oil</value>
   </data>
   <data name="Text_29a40861bafe" xml:space="preserve">
     <value>Console</value>
@@ -3277,6 +3304,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2db432a7964b" xml:space="preserve">
     <value>Get {0}</value>
   </data>
+  <data name="Text_2dbe0f867f09" xml:space="preserve">
+    <value>Choose a corruption implicit under Add modifiers, kind Corruption implicits, or switch to None or Volatile Vaal Orb.</value>
+  </data>
   <data name="Text_2dc9323270b1" xml:space="preserve">
     <value>This client:</value>
   </data>
@@ -3345,6 +3375,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2e9b5a0c4e6a" xml:space="preserve">
     <value>Victory</value>
+  </data>
+  <data name="Text_2ea732e39fc0" xml:space="preserve">
+    <value>Golden Oil</value>
   </data>
   <data name="Text_2eaf1f9c10ef" xml:space="preserve">
     <value>Looking…</value>
@@ -3758,6 +3791,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>Missing module: {0}. Restore it before changing this league.</value>
   </data>
+  <data name="Text_3498e2fc069d" xml:space="preserve">
+    <value>{0} shown. The item can have one at a time; another replaces it.</value>
+  </data>
   <data name="Text_349999ba0325" xml:space="preserve">
     <value>Not offered: hidden, ended, unloaded or unreachable through valid mode links. Inspect this definition before showing it.</value>
   </data>
@@ -3838,9 +3874,6 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>LocalExile won't be ready to play until setup is finished. You can run this guide again later.</value>
-  </data>
-  <data name="Text_35865fc715c4" xml:space="preserve">
-    <value>Choose this corruption implicit</value>
   </data>
   <data name="Text_358cc201f87d" xml:space="preserve">
     <value>Operations</value>
@@ -4299,6 +4332,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3c04f76896c5" xml:space="preserve">
     <value>Mods: {0}</value>
   </data>
+  <data name="Text_3c18433328a4" xml:space="preserve">
+    <value>An item has the enchantments of one method only</value>
+  </data>
   <data name="Text_3c1e7be1b5a0" xml:space="preserve">
     <value>Password (at least 4 characters; not saved by the launcher)</value>
   </data>
@@ -4572,6 +4608,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_408cd73d260b" xml:space="preserve">
     <value>One per line: a name, a colon, then stats (Stats.dat Ids) with their values, separated by commas. A pair gets one at random; changing a line changes the pairs that already carry that name.</value>
   </data>
+  <data name="Text_4092b64d35c1" xml:space="preserve">
+    <value>Choose a unique first: its base decides which modifiers can be added.</value>
+  </data>
   <data name="Text_40bb50da160c" xml:space="preserve">
     <value>Move down</value>
   </data>
@@ -4724,6 +4763,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_42ed6e27798d" xml:space="preserve">
     <value>{0} wasn't removed</value>
+  </data>
+  <data name="Text_42ee7a9b4209" xml:space="preserve">
+    <value>Teal Oil</value>
   </data>
   <data name="Text_42fb4e8ed2a0" xml:space="preserve">
     <value>Use this profile from the game's next start.</value>
@@ -5000,9 +5042,6 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4700b9ee6a2f" xml:space="preserve">
     <value>Use the wheel, the arrow keys on a slider, or an exact hex color. Escape cancels this color change.</value>
-  </data>
-  <data name="Text_4709a224b4c0" xml:space="preserve">
-    <value>The crafter makes no enchantments</value>
   </data>
   <data name="Text_473c0bd78c0b" xml:space="preserve">
     <value>linked to a game folder</value>
@@ -5993,6 +6032,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_55ee85f42f97" xml:space="preserve">
     <value>Game client…</value>
+  </data>
+  <data name="Text_55efd773c900" xml:space="preserve">
+    <value>Verdant Oil</value>
   </data>
   <data name="Text_55f68b111c40" xml:space="preserve">
     <value>Give LocalExile its own game settings, so your normal game keeps its own.</value>
@@ -7342,6 +7384,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_68e7e2420b8e" xml:space="preserve">
     <value>The account's password: the dev host logs in with it</value>
   </data>
+  <data name="Text_68f198c0aab2" xml:space="preserve">
+    <value>Azure Oil</value>
+  </data>
   <data name="Text_68fce9b8e435" xml:space="preserve">
     <value>Light, dark or Windows appearance; color schemes, custom colors and reading preferences.</value>
   </data>
@@ -7395,6 +7440,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_69ae1743c384" xml:space="preserve">
     <value>Items that can get one</value>
+  </data>
+  <data name="Text_69ae84b9ec4f" xml:space="preserve">
+    <value>Clear Oil</value>
   </data>
   <data name="Text_69e5577bf302" xml:space="preserve">
     <value>the password needs at least 4 characters</value>
@@ -7587,6 +7635,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_6cd74b463e70" xml:space="preserve">
     <value>Enchant currency drops</value>
+  </data>
+  <data name="Text_6cdd82c63bfb" xml:space="preserve">
+    <value>Prismatic Oil</value>
   </data>
   <data name="Text_6cef8efc5471" xml:space="preserve">
     <value>From {0}</value>
@@ -9268,6 +9319,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_86d42618a090" xml:space="preserve">
     <value>Or go back and choose a new, empty folder: Waypoint then sets up LocalExile {0}, made for {1}.</value>
   </data>
+  <data name="Text_86d4bfd378bb" xml:space="preserve">
+    <value>Opalescent Oil</value>
+  </data>
   <data name="Text_86d6d627ea27" xml:space="preserve">
     <value>Reflecting Mist: 1 in</value>
   </data>
@@ -9792,9 +9846,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8e588cd18774" xml:space="preserve">
     <value>Medium</value>
-  </data>
-  <data name="Text_8e635e9fbcf8" xml:space="preserve">
-    <value>Choose a corruption implicit from the Corruption implicits page, or switch to None or Volatile Vaal Orb.</value>
   </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>Step</value>
@@ -10355,6 +10406,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_962ebe576545" xml:space="preserve">
     <value>First local account</value>
   </data>
+  <data name="Text_962f33520f13" xml:space="preserve">
+    <value>{0} shown. The item can have {1} at once; another replaces the oldest.</value>
+  </data>
   <data name="Text_96390d79e507" xml:space="preserve">
     <value>RARITY</value>
   </data>
@@ -10484,6 +10538,9 @@ Dependencies: {3}
   </data>
   <data name="Text_97bc1cb9f0ad" xml:space="preserve">
     <value>Bring your characters to Latest?</value>
+  </data>
+  <data name="Text_97c061a96cb0" xml:space="preserve">
+    <value>Runesmithing</value>
   </data>
   <data name="Text_97ce5234adcb" xml:space="preserve">
     <value>Preview failed</value>
@@ -10978,6 +11035,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9e802de269e2" xml:space="preserve">
     <value>Shop hideout decorations must drop</value>
   </data>
+  <data name="Text_9e84265af73f" xml:space="preserve">
+    <value>Indigo Oil</value>
+  </data>
   <data name="Text_9e86248cf235" xml:space="preserve">
     <value>Milestone</value>
   </data>
@@ -10992,9 +11052,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_9ea238c03a99" xml:space="preserve">
     <value>No module dependencies declared.</value>
-  </data>
-  <data name="Text_9ea733da1bd6" xml:space="preserve">
-    <value>Search corruption implicits</value>
   </data>
   <data name="Text_9eae7576c191" xml:space="preserve">
     <value>Cobalt</value>
@@ -11149,6 +11206,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a08f0f94673a" xml:space="preserve">
     <value>Not shown</value>
   </data>
+  <data name="Text_a0add1834c56" xml:space="preserve">
+    <value>Katakohi's Ducat</value>
+  </data>
   <data name="Text_a0b23bdf2ea5" xml:space="preserve">
     <value>the bridge needs Python with frida, which is not installed: the Setup section in Advanced mode shows how</value>
   </data>
@@ -11178,6 +11238,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a0f27c9b01f2" xml:space="preserve">
     <value>Leave a field empty to use the default.</value>
+  </data>
+  <data name="Text_a100ab07133a" xml:space="preserve">
+    <value>Added enchantment {0}</value>
   </data>
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>Get Python</value>
@@ -11247,9 +11310,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>MEMORY</value>
-  </data>
-  <data name="Text_a27eebe31c77" xml:space="preserve">
-    <value>Vaal corruption: pick one corruption implicit from the Corruption implicits page; hidden modifiers are kept.</value>
   </data>
   <data name="Text_a29a23961a2a" xml:space="preserve">
     <value>Sanctum: Lycia's uniques and the relics</value>
@@ -12327,6 +12387,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b2366092d10e" xml:space="preserve">
     <value>The game clients of this LocalExile folder: which version it uses, and the way to another</value>
   </data>
+  <data name="Text_b23737568522" xml:space="preserve">
+    <value>This Gateway has no passive {0}</value>
+  </data>
   <data name="Text_b239a87356cd" xml:space="preserve">
     <value>{0} checkouts match upstream HEAD. Choose one below, or Browse elsewhere.</value>
   </data>
@@ -13004,6 +13067,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_bb459a2e029e" xml:space="preserve">
     <value>A scarab's effect as an implicit: 1 in</value>
+  </data>
+  <data name="Text_bb4601ac4d89" xml:space="preserve">
+    <value>Enkindling Orb</value>
   </data>
   <data name="Text_bb4f5d64a99b" xml:space="preserve">
     <value>"{0}" is not a base type the editor knows; the filter sees it as written.</value>
@@ -13734,6 +13800,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_c67a98c7e9e3" xml:space="preserve">
     <value>Divination cards.</value>
   </data>
+  <data name="Text_c6813834b2cf" xml:space="preserve">
+    <value>Tailoring Orb</value>
+  </data>
   <data name="Text_c69883335d5b" xml:space="preserve">
     <value>Servers stopped</value>
   </data>
@@ -13908,9 +13977,6 @@ Last reported Gateway event. Open Gateway output for details.</value>
   </data>
   <data name="Text_c8a65cc9f35a" xml:space="preserve">
     <value>No settings match your search.</value>
-  </data>
-  <data name="Text_c8adf0c412ec" xml:space="preserve">
-    <value>Choose a unique first: its base decides which corruption implicits are possible.</value>
   </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway started a new process under the same watcher. Sign in again if the game returned to login.</value>
@@ -14607,6 +14673,9 @@ Client: {2}</value>
   <data name="Text_d3f1ddb5e543" xml:space="preserve">
     <value>Subset of the 2-node roll: e.g. 0.15 and 0.001 give 14.9% two nodes and 0.1% three nodes.</value>
   </data>
+  <data name="Text_d404cfc9b600" xml:space="preserve">
+    <value>The item already has this enchantment</value>
+  </data>
   <data name="Text_d40afb35e5e4" xml:space="preserve">
     <value>Part of this league's own bundle. Turning it off asks first.</value>
   </data>
@@ -14834,6 +14903,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d786e7288f9c" xml:space="preserve">
     <value>Map and pinnacle bosses too</value>
+  </data>
+  <data name="Text_d78e1d20da36" xml:space="preserve">
+    <value>Black Oil</value>
   </data>
   <data name="Text_d7967cfaaec9" xml:space="preserve">
     <value>Choose a new or empty folder, or a release you already installed. Your game client is copied here too.</value>
@@ -15355,6 +15427,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_deeb8da20758" xml:space="preserve">
     <value>server checkout supports the launcher</value>
+  </data>
+  <data name="Text_df0103fe6b9d" xml:space="preserve">
+    <value>Sepia Oil</value>
   </data>
   <data name="Text_df0663641d3e" xml:space="preserve">
     <value>Ladder</value>
@@ -16593,6 +16668,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_f0889a88b042" xml:space="preserve">
     <value>Saved enable choice for {0}; this does not confirm live load status.</value>
   </data>
+  <data name="Text_f08937f58d2e" xml:space="preserve">
+    <value>Violet Oil</value>
+  </data>
   <data name="Text_f0911b7e2f8c" xml:space="preserve">
     <value>Search selected log</value>
   </data>
@@ -17537,6 +17615,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fe1af8738076" xml:space="preserve">
     <value>Stops the walk-map recorder</value>
+  </data>
+  <data name="Text_fe225b0a9bca" xml:space="preserve">
+    <value>Instilling Orb</value>
   </data>
   <data name="Text_fe42324f8592" xml:space="preserve">
     <value>Allow Cold presets</value>

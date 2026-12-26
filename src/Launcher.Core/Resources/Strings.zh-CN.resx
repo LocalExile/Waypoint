@@ -213,6 +213,9 @@
   <data name="Text_02d0aa76b41b" xml:space="preserve">
     <value>任意词缀（无规则）</value>
   </data>
+  <data name="Text_02d1ee545b69" xml:space="preserve">
+    <value>琥珀之油</value>
+  </data>
   <data name="Text_02f419eca140" xml:space="preserve">
     <value>未知版本</value>
   </data>
@@ -359,6 +362,9 @@
   <data name="Text_0543defbc095" xml:space="preserve">
     <value>当前源码构建版本</value>
   </data>
+  <data name="Text_0558f49d893e" xml:space="preserve">
+    <value>物品不能有更多附魔</value>
+  </data>
   <data name="Text_056aedb91f2f" xml:space="preserve">
     <value>登录时开启</value>
   </data>
@@ -391,6 +397,9 @@
   </data>
   <data name="Text_05bf5b37b1f4" xml:space="preserve">
     <value>自定义仓库归类规则</value>
+  </data>
+  <data name="Text_05c070cb9f6f" xml:space="preserve">
+    <value>此传奇物品没有可添加的附魔方式或腐化隐性词缀。</value>
   </data>
   <data name="Text_05d24ec2ceeb" xml:space="preserve">
     <value>按顺序判定，前一次成功才判定下一次，最后一个几率重复使用。例如 100,30,10,1 表示首次必定成功，第二次 30%，第三次 10%，第四次及以后每次 1%。</value>
@@ -1382,6 +1391,9 @@
   <data name="Text_137c715de8b9" xml:space="preserve">
     <value>调整这些卖家中工匠（业余、熟练、专家、镜级）相对专职刷取者的数量。100 为默认（约每 10 人中 6 名工匠），200 为工匠翻倍，0 则只有刷取者。</value>
   </data>
+  <data name="Text_138115c1bfde" xml:space="preserve">
+    <value>瓦尔污染：在“添加词缀”中、类型为“已污染固定词缀”的列表里选一个已污染固定词缀；隐藏词缀保留。</value>
+  </data>
   <data name="Text_13aa2f3dfce2" xml:space="preserve">
     <value>恢复熔火冥狱赛季，包括武器和盾牌天赋树、赛季掉落、精晶、遗迹、泰坦熔炉的合成台和熔炉，以及可选的 LECE 原生熔炉界面插件。</value>
   </data>
@@ -1652,6 +1664,9 @@
   <data name="Text_1723a89c9f51" xml:space="preserve">
     <value>{0:0.0} / {1:0.0} GB</value>
   </data>
+  <data name="Text_17255ae4a1a2" xml:space="preserve">
+    <value>锤炼之球</value>
+  </data>
   <data name="Text_172ff511e03a" xml:space="preserve">
     <value>传奇虹吸石达到上限时的操作</value>
   </data>
@@ -1765,6 +1780,9 @@
   </data>
   <data name="Text_19376ffd346d" xml:space="preserve">
     <value>查看生成的地图、图块、通行区域和重要位置。</value>
+  </data>
+  <data name="Text_19403fddb8d9" xml:space="preserve">
+    <value>{0}油</value>
   </data>
   <data name="Text_19425c82f698" xml:space="preserve">
     <value>自动拾取角色周围范围内掉落的装有尸体的棺柩，直接存入棺柩储物柜。</value>
@@ -2150,6 +2168,9 @@
   </data>
   <data name="Text_1ec0cdeb9751" xml:space="preserve">
     <value>地图外的首领</value>
+  </data>
+  <data name="Text_1ec6d58aa473" xml:space="preserve">
+    <value>银色之油</value>
   </data>
   <data name="Text_1ecc776c6f65" xml:space="preserve">
     <value>使用需要 Frida 的功能时，Waypoint 会提示安装。</value>
@@ -2808,6 +2829,9 @@
   <data name="Text_26d257c37e05" xml:space="preserve">
     <value>幽魂额外等级</value>
   </data>
+  <data name="Text_26e8151d109e" xml:space="preserve">
+    <value>涂油（圣油）</value>
+  </data>
   <data name="Text_26f44c86a9d9" xml:space="preserve">
     <value>所有模组</value>
   </data>
@@ -3018,6 +3042,9 @@
   </data>
   <data name="Text_29945b65f986" xml:space="preserve">
     <value>游戏数据已提取（第 7 步）</value>
+  </data>
+  <data name="Text_29a396a1dc0c" xml:space="preserve">
+    <value>绯红之油</value>
   </data>
   <data name="Text_29a40861bafe" xml:space="preserve">
     <value>控制台</value>
@@ -3277,6 +3304,9 @@
   <data name="Text_2db432a7964b" xml:space="preserve">
     <value>获取 {0}</value>
   </data>
+  <data name="Text_2dbe0f867f09" xml:space="preserve">
+    <value>请在“添加词缀”中、类型为“已污染固定词缀”的列表里选择一个已污染固定词缀，或改选“无”或“不稳定的瓦尔宝珠”。</value>
+  </data>
   <data name="Text_2dc9323270b1" xml:space="preserve">
     <value>此客户端：</value>
   </data>
@@ -3345,6 +3375,9 @@
   </data>
   <data name="Text_2e9b5a0c4e6a" xml:space="preserve">
     <value>胜利</value>
+  </data>
+  <data name="Text_2ea732e39fc0" xml:space="preserve">
+    <value>金色之油</value>
   </data>
   <data name="Text_2eaf1f9c10ef" xml:space="preserve">
     <value>正在查找…</value>
@@ -3758,6 +3791,9 @@
   <data name="Text_3497ee23c710" xml:space="preserve">
     <value>缺少模块：{0}。更改此联盟前请先恢复该模块。</value>
   </data>
+  <data name="Text_3498e2fc069d" xml:space="preserve">
+    <value>已显示 {0} 条。物品一次只能有一个附魔；另一个会替换它。</value>
+  </data>
   <data name="Text_349999ba0325" xml:space="preserve">
     <value>不可选：已隐藏、已结束、未加载或无法通过有效模式关联到达。请先检查此定义，再启用显示。</value>
   </data>
@@ -3838,9 +3874,6 @@
   </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>完成安装前，LocalExile 还无法游玩。你可以稍后再次运行此向导。</value>
-  </data>
-  <data name="Text_35865fc715c4" xml:space="preserve">
-    <value>选择此已污染固定词缀</value>
   </data>
   <data name="Text_358cc201f87d" xml:space="preserve">
     <value>操作</value>
@@ -4299,6 +4332,9 @@
   <data name="Text_3c04f76896c5" xml:space="preserve">
     <value>词缀：{0}</value>
   </data>
+  <data name="Text_3c18433328a4" xml:space="preserve">
+    <value>物品只能有一种方式的附魔</value>
+  </data>
   <data name="Text_3c1e7be1b5a0" xml:space="preserve">
     <value>密码（至少 4 个字符；启动器不会保存）</value>
   </data>
@@ -4572,6 +4608,9 @@
   <data name="Text_408cd73d260b" xml:space="preserve">
     <value>每行填写名称、冒号以及用逗号分隔的属性（Stats.dat ID）和数值。每套随机获得一种共鸣，修改后同名共鸣的现有套装也会更新。</value>
   </data>
+  <data name="Text_4092b64d35c1" xml:space="preserve">
+    <value>请先选择一件传奇物品：其基础类型决定可以添加哪些词缀。</value>
+  </data>
   <data name="Text_40bb50da160c" xml:space="preserve">
     <value>下移</value>
   </data>
@@ -4724,6 +4763,9 @@
   </data>
   <data name="Text_42ed6e27798d" xml:space="preserve">
     <value>{0} 没有移除</value>
+  </data>
+  <data name="Text_42ee7a9b4209" xml:space="preserve">
+    <value>青绿之油</value>
   </data>
   <data name="Text_42fb4e8ed2a0" xml:space="preserve">
     <value>从游戏下次启动起使用此配置文件。</value>
@@ -5000,9 +5042,6 @@
   </data>
   <data name="Text_4700b9ee6a2f" xml:space="preserve">
     <value>使用色轮、滑块上的方向键或精确的十六进制颜色值。Escape 取消此次颜色更改。</value>
-  </data>
-  <data name="Text_4709a224b4c0" xml:space="preserve">
-    <value>物品制作器不制作附魔</value>
   </data>
   <data name="Text_473c0bd78c0b" xml:space="preserve">
     <value>链接到游戏文件夹</value>
@@ -5993,6 +6032,9 @@
   </data>
   <data name="Text_55ee85f42f97" xml:space="preserve">
     <value>游戏客户端…</value>
+  </data>
+  <data name="Text_55efd773c900" xml:space="preserve">
+    <value>翠绿之油</value>
   </data>
   <data name="Text_55f68b111c40" xml:space="preserve">
     <value>为 LocalExile 提供独立的游戏设置，你平时的游戏保留自己的设置。</value>
@@ -7342,6 +7384,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_68e7e2420b8e" xml:space="preserve">
     <value>账号密码：dev host 用它登录</value>
   </data>
+  <data name="Text_68f198c0aab2" xml:space="preserve">
+    <value>蔚蓝之油</value>
+  </data>
   <data name="Text_68fce9b8e435" xml:space="preserve">
     <value>浅色、深色或跟随 Windows 的外观；配色方案、自定义颜色和阅读偏好。</value>
   </data>
@@ -7395,6 +7440,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_69ae1743c384" xml:space="preserve">
     <value>可获得遗产词缀的物品</value>
+  </data>
+  <data name="Text_69ae84b9ec4f" xml:space="preserve">
+    <value>透明之油</value>
   </data>
   <data name="Text_69e5577bf302" xml:space="preserve">
     <value>密码至少需要 4 个字符</value>
@@ -7587,6 +7635,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_6cd74b463e70" xml:space="preserve">
     <value>允许附魔通货掉落</value>
+  </data>
+  <data name="Text_6cdd82c63bfb" xml:space="preserve">
+    <value>棱彩之油</value>
   </data>
   <data name="Text_6cef8efc5471" xml:space="preserve">
     <value>来自 {0}</value>
@@ -9268,6 +9319,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_86d42618a090" xml:space="preserve">
     <value>或者返回并选择一个新的空文件夹：Waypoint 会安装为 {1} 制作的 LocalExile {0}。</value>
   </data>
+  <data name="Text_86d4bfd378bb" xml:space="preserve">
+    <value>虹彩之油</value>
+  </data>
   <data name="Text_86d6d627ea27" xml:space="preserve">
     <value>映像迷雾：1/N</value>
   </data>
@@ -9792,9 +9846,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_8e588cd18774" xml:space="preserve">
     <value>中</value>
-  </data>
-  <data name="Text_8e635e9fbcf8" xml:space="preserve">
-    <value>请在“已污染固定词缀”页面选择一条已污染固定词缀，或切换为“无”或“不稳定的瓦尔宝珠”。</value>
   </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>步长</value>
@@ -10355,6 +10406,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_962ebe576545" xml:space="preserve">
     <value>首个本地账号</value>
   </data>
+  <data name="Text_962f33520f13" xml:space="preserve">
+    <value>已显示 {0} 条。物品可同时拥有 {1} 个附魔；新的会替换最旧的。</value>
+  </data>
   <data name="Text_96390d79e507" xml:space="preserve">
     <value>稀有度</value>
   </data>
@@ -10484,6 +10538,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_97bc1cb9f0ad" xml:space="preserve">
     <value>把你的角色迁移到最新版？</value>
+  </data>
+  <data name="Text_97c061a96cb0" xml:space="preserve">
+    <value>符文锻造</value>
   </data>
   <data name="Text_97ce5234adcb" xml:space="preserve">
     <value>预览失败</value>
@@ -10978,6 +11035,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9e802de269e2" xml:space="preserve">
     <value>商城藏身处装饰物需要通过掉落解锁</value>
   </data>
+  <data name="Text_9e84265af73f" xml:space="preserve">
+    <value>靛蓝之油</value>
+  </data>
   <data name="Text_9e86248cf235" xml:space="preserve">
     <value>里程碑</value>
   </data>
@@ -10992,9 +11052,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9ea238c03a99" xml:space="preserve">
     <value>未声明模块依赖项。</value>
-  </data>
-  <data name="Text_9ea733da1bd6" xml:space="preserve">
-    <value>搜索已污染固定词缀</value>
   </data>
   <data name="Text_9eae7576c191" xml:space="preserve">
     <value>钴蓝</value>
@@ -11149,6 +11206,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a08f0f94673a" xml:space="preserve">
     <value>不显示</value>
   </data>
+  <data name="Text_a0add1834c56" xml:space="preserve">
+    <value>卡塔科希的金币</value>
+  </data>
   <data name="Text_a0b23bdf2ea5" xml:space="preserve">
     <value>桥接程序需要安装了 frida 的 Python，但尚未安装：高级模式下的“安装”部分介绍了安装方法</value>
   </data>
@@ -11178,6 +11238,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a0f27c9b01f2" xml:space="preserve">
     <value>留空以使用默认值。</value>
+  </data>
+  <data name="Text_a100ab07133a" xml:space="preserve">
+    <value>已添加附魔 {0}</value>
   </data>
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>获取 Python</value>
@@ -11247,9 +11310,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>内存</value>
-  </data>
-  <data name="Text_a27eebe31c77" xml:space="preserve">
-    <value>瓦尔污染：请在“已污染固定词缀”页面选择一条已污染固定词缀；隐藏词缀会保留。</value>
   </data>
   <data name="Text_a29a23961a2a" xml:space="preserve">
     <value>圣所：莱西亚的传奇物品和圣物</value>
@@ -12327,6 +12387,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b2366092d10e" xml:space="preserve">
     <value>此 LocalExile 文件夹的游戏客户端：正在使用哪个版本，以及如何换成另一个</value>
   </data>
+  <data name="Text_b23737568522" xml:space="preserve">
+    <value>此 Gateway 没有被动技能 {0}</value>
+  </data>
   <data name="Text_b239a87356cd" xml:space="preserve">
     <value>{0} 个源码副本与上游 HEAD 一致。请在下方选择一个，或“浏览”其他位置。</value>
   </data>
@@ -13004,6 +13067,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_bb459a2e029e" xml:space="preserve">
     <value>圣甲虫效果固定词缀：1/N</value>
+  </data>
+  <data name="Text_bb4601ac4d89" xml:space="preserve">
+    <value>点燃之球</value>
   </data>
   <data name="Text_bb4f5d64a99b" xml:space="preserve">
     <value>编辑器不认识基础类型 “{0}”；过滤器按原文处理。</value>
@@ -13734,6 +13800,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_c67a98c7e9e3" xml:space="preserve">
     <value>命运卡。</value>
   </data>
+  <data name="Text_c6813834b2cf" xml:space="preserve">
+    <value>裁缝之球</value>
+  </data>
   <data name="Text_c69883335d5b" xml:space="preserve">
     <value>服务器已停止</value>
   </data>
@@ -13908,9 +13977,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_c8a65cc9f35a" xml:space="preserve">
     <value>没有与搜索条件匹配的设置。</value>
-  </data>
-  <data name="Text_c8adf0c412ec" xml:space="preserve">
-    <value>请先选择一件传奇物品：其基础类型决定可用的已污染固定词缀。</value>
   </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway 在同一监视进程下启动了新进程。如果游戏回到了登录界面，请重新登录。</value>
@@ -14607,6 +14673,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d3f1ddb5e543" xml:space="preserve">
     <value>此几率包含在双节点几率内。例如 0.15 和 0.001 对应双节点 14.9%、三节点 0.1%。</value>
   </data>
+  <data name="Text_d404cfc9b600" xml:space="preserve">
+    <value>物品已经有这个附魔</value>
+  </data>
   <data name="Text_d40afb35e5e4" xml:space="preserve">
     <value>属于此联盟自身的模块组。停用前会先询问。</value>
   </data>
@@ -14834,6 +14903,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d786e7288f9c" xml:space="preserve">
     <value>包括地图和巅峰首领</value>
+  </data>
+  <data name="Text_d78e1d20da36" xml:space="preserve">
+    <value>黑色之油</value>
   </data>
   <data name="Text_d7967cfaaec9" xml:space="preserve">
     <value>选择一个新的或空的文件夹，或你已安装的发行版。你的游戏客户端也会复制到这里。</value>
@@ -15355,6 +15427,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_deeb8da20758" xml:space="preserve">
     <value>服务器源码副本支持启动器</value>
+  </data>
+  <data name="Text_df0103fe6b9d" xml:space="preserve">
+    <value>棕褐之油</value>
   </data>
   <data name="Text_df0663641d3e" xml:space="preserve">
     <value>阶梯</value>
@@ -16593,6 +16668,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f0889a88b042" xml:space="preserve">
     <value>{0} 的已保存启用选项；这并不确认模组已在游戏中加载。</value>
   </data>
+  <data name="Text_f08937f58d2e" xml:space="preserve">
+    <value>紫罗兰之油</value>
+  </data>
   <data name="Text_f0911b7e2f8c" xml:space="preserve">
     <value>搜索所选日志</value>
   </data>
@@ -17537,6 +17615,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fe1af8738076" xml:space="preserve">
     <value>停止行走地图记录器</value>
+  </data>
+  <data name="Text_fe225b0a9bca" xml:space="preserve">
+    <value>灌注之球</value>
   </data>
   <data name="Text_fe42324f8592" xml:space="preserve">
     <value>允许寒冷预设</value>
