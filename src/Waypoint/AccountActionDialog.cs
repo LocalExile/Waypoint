@@ -50,7 +50,7 @@ public sealed class AccountActionDialog : FormWindow
         if (!automaticBackup) backup.SetResourceReference(TextBlock.ForegroundProperty, "Warning"); body.Children.Add(backup);
         if (action == "Delete")
         {
-            var warning = AccountUi.Text("This removes this account, all of its characters and progress, and its personal and guild stashes in every league. Other accounts are unchanged.");
+            var warning = AccountUi.Text("This removes this account, all of its characters and progress, and its personal, account-specific guild, and merchant stashes (including listings, earnings and sale history) in every league. Shared guild storage and other accounts are unchanged.");
             warning.Margin = new Thickness(0, 16, 0, 8); body.Children.Add(warning);
             Field(body, "Type the exact account name to delete it", name);
         }
@@ -71,7 +71,7 @@ public sealed class AccountActionDialog : FormWindow
             var options = new FrameworkElementFactory(typeof(WrapPanel)); mode.ItemsPanel = new ItemsPanelTemplate(options);
             mode.Items.Add(new ListBoxItem { Content = L.Text("Full copy"), IsSelected = true }); mode.Items.Add(new ListBoxItem { Content = L.Text("Start empty") });
             Field(body, "What to copy", mode);
-            body.Children.Add(AccountUi.Text("Full copy includes characters, progress and all personal/guild stash tabs. Start empty creates only a new login.", "Font12", true));
+            body.Children.Add(AccountUi.Text("Full copy includes characters, progress and all personal, account-specific guild, and merchant stash tabs (including listings, earnings and sale history). Shared guild storage is not copied. Start empty creates only a new login.", "Font12", true));
             var namesHeader = AccountUi.Text("Character names for the copy", "Font16"); namesHeader.Margin = new Thickness(0, 16, 0, 8); copiedNames.Children.Add(namesHeader);
             body.Children.Add(copiedNames); RegenerateNames();
             name.TextChanged += (_, _) => RegenerateNames(); mode.SelectionChanged += (_, _) => { copiedNames.Visibility = mode.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed; };
@@ -115,9 +115,11 @@ public sealed class AccountActionDialog : FormWindow
         void Fail(string text, Control field) { error.Text = L.Text(text); field.Focus(); }
         if (action == "Delete")
         {
-            if (name.Text != source!.Name) { Fail("The account name must match exactly. Nothing has been deleted.", name); return; }
+            if (source!.Name.Length == 0) { Fail("Empty account names cannot be deleted. Rename the account first.", name); return; }
+            if (name.Text != source.Name) { Fail("The account name must match exactly. Nothing has been deleted.", name); return; }
         }
         else if (action != "Password" && !AccountTools.ValidName(name.Text)) { Fail("Enter a valid account name: 3–32 letters, digits, underscores or hyphens.", name); return; }
+        else if (action != "Password" && AccountTools.IsReservedName(name.Text)) { Fail("This account name is reserved for shared server storage.", name); return; }
         if (action is "Create" or "Duplicate" or "Password")
         {
             if (password.Password.Length < 4) { Fail("The password must have at least 4 characters.", password); return; }

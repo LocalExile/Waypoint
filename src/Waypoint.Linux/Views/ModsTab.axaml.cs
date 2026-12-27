@@ -276,25 +276,197 @@ partial class ModsTab : UserControl
         if (_pageEntry is { } entry) Toggle(entry, !entry.Enabled);
     }
 
-    /// <summary>Saves a choice under the workspace lock. The notice explains servers that need a restart.</summary>
+    /// <summary>Saves a choice under the workspace lock, prompting to enable/install required dependencies when turning ON
+    /// or to cascade-disable dependents when turning OFF.</summary>
     async void Toggle(ModEntry entry, bool enabled)
     {
         try
         {
             if (entry.Fingerprint.Length == 0) throw new InvalidOperationException(L.Text("Build or install this mod first; its binary manifest is missing."));
-            if (enabled && entry.NativeClient is { } nc && _browser.NeedsLeceSetupOrUpdate(nc))
+            if (!enabled)
             {
-                var req = ModSdkRequirement.FromClient(entry.Id, entry.DisplayTitle, nc);
-                if (!await EnsureLeceForModAsync(req)) { Render(); return; }
+                var dependents = ModCompatibilityResolver.FindInstalledDependents(entry.Id, _entries, enabledOnly: true);
+                if (dependents.Count > 0)
+                {
+                    var (title, message, details, confirm) = ModsText.DisableCascadePrompt(entry, dependents);
+                    int answer = Dialog.Show(Owner, DialogKind.Warning, title, message, details.Length > 0 ? details : null,
+                        [confirm, L.Text("Cancel")], defaultButton: 1);
+                    if (answer != 0) { Render(); return; }
+                    var toDisable = dependents.Append(entry).ToArray();
+                    if (!await _browser.SetEnabledBatchAsync(toDisable, false))
+                        Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, L.Text("A workspace operation is in progress."));
+                    Render();
+                    return;
+                }
+                if (!await _browser.SetEnabledAsync(entry, false))
+                    Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, L.Text("A workspace operation is in progress."));
+                Render();
+                return;
             }
-            if (!await _browser.SetEnabledAsync(entry, enabled))
-                Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, L.Text("A workspace operation is in progress."));
+
+            // Turning ON: check required dependencies and active incompatibilities.
+            var catalogItems = _browser.CatalogItems(_entries, preferredPublisher: entry.Origin?.Publisher);
+            var catalogOffers = _browser.CatalogOffers(_entries, onlyInstallable: true, preferredPublisher: entry.Origin?.Publisher);
+            var builtIn = _browser.BuiltInModules();
+            var report = ModCompatibilityResolver.Resolve(entry.Id, _entries, catalogOffers, builtIn, preferInstalled: true);
+            var plan = new ModInstallPlan(entry.Id, report);
+            if (plan.HasBlockingRequired && await _browser.EnsureRepositoriesLoadedForPlanAsync(plan))
+            {
+                catalogItems = _browser.CatalogItems(_entries, preferredPublisher: entry.Origin?.Publisher);
+                catalogOffers = _browser.CatalogOffers(_entries, onlyInstallable: true, preferredPublisher: entry.Origin?.Publisher);
+                report = ModCompatibilityResolver.Resolve(entry.Id, _entries, catalogOffers, builtIn, preferInstalled: true);
+                plan = new ModInstallPlan(entry.Id, report);
+            }
+
+            var toEnableIds = new List<string>();
+            if (plan.HasBlockingRequired)
+            {
+                var blockers = plan.UnavailableMissingRequired
+                    .Concat(plan.VersionUnavailableRequired)
+                    .Concat(plan.UnbuiltRequired)
+                    .Concat(plan.InstallableOrUpdatableRequired)
+                    .Select(b => "• " + b.Title + (b.RequiredVersion.Length > 0 ? $" ({b.RequiredVersion})" : ""))
+                    .ToArray();
+                int answer = Dialog.Show(Owner, DialogKind.Warning,
+                    L.Text("Enable {0}?", entry.DisplayTitle),
+                    L.Text("{0} has missing, incompatible, or unbuilt required dependencies. It may not load until they are resolved.", entry.DisplayTitle),
+                    string.Join("\n", blockers),
+                    [L.Text("Enable anyway"), L.Text("Cancel")],
+                    defaultButton: 1);
+                if (answer != 0) { Render(); return; }
+            }
+            else if (plan.HasAvailableMissingRequired || plan.HasUpdatableRequired)
+            {
+                var needed = plan.ActionableRequired;
+                string details = string.Join("\n", needed.Select(d =>
+                    "• " + d.Title + d.Status switch
+                    {
+                        ModRelationStatus.UpdateAvailable => $" ({d.InstalledVersion} → {d.TargetVersion})",
+                        ModRelationStatus.Installed when !d.IsEnabled => $" ({L.Text("disabled · will enable")})",
+                        _ when d.TargetVersion.Length > 0 => $" ({d.TargetVersion})",
+                        _ => "",
+                    }));
+                int answer = Dialog.Show(Owner, DialogKind.Warning,
+                    L.Text("Enable {0}?", entry.DisplayTitle),
+                    L.Text("{0} requires {1} missing or outdated dependency mod(s) to work. Install/update and enable them first?", entry.DisplayTitle, needed.Count),
+                    details,
+                    [L.Text("Install & enable"), L.Text("Enable anyway"), L.Text("Cancel")],
+                    defaultButton: 0);
+                if (answer == 2 || answer < 0) { Render(); return; }
+                if (answer == 0)
+                {
+                    var steps = ModBrowser.BuildDependencyInstallSteps(entry.Id, plan, [], _entries, catalogOffers, builtIn, includeTarget: false);
+                    var approvedRepos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var step in steps.Where(s => s.NeedsPackageInstall))
+                    {
+                        var stepItem = catalogItems.GetValueOrDefault(step.Id);
+                        if (stepItem is null)
+                        {
+                            Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, L.Text("Could not find {0} in configured repositories.", step.Id));
+                            Render();
+                            return;
+                        }
+                        var resolved = _browser.ResolveReleaseForVersion(stepItem, step.TargetVersion);
+                        if (!await InstallSingleVerifiedAsync(resolved, approvedRepos)) { Render(); return; }
+                    }
+                    if (State is not null) _entries = ModCatalog.Read(State);
+                    toEnableIds.AddRange(plan.Report.Required.Select(r => r.Id));
+                }
+            }
+            else if (plan.HasUnbuiltRequired)
+            {
+                var blockers = plan.UnbuiltRequired
+                    .Select(b => "• " + b.Title + (b.RequiredVersion.Length > 0 ? $" ({b.RequiredVersion})" : ""))
+                    .ToArray();
+                int answer = Dialog.Show(Owner, DialogKind.Warning,
+                    L.Text("Enable {0}?", entry.DisplayTitle),
+                    L.Text("{0} has missing, incompatible, or unbuilt required dependencies. It may not load until they are resolved.", entry.DisplayTitle),
+                    string.Join("\n", blockers),
+                    [L.Text("Enable anyway"), L.Text("Cancel")],
+                    defaultButton: 1);
+                if (answer != 0) { Render(); return; }
+            }
+            else if (plan.HasDisabledRequired)
+            {
+                var disabledDeps = plan.DisabledRequired
+                    .Select(d => _entries.FirstOrDefault(e => string.Equals(e.Id, d.Id, StringComparison.OrdinalIgnoreCase)))
+                    .OfType<ModEntry>()
+                    .ToArray();
+                if (disabledDeps.Length > 0)
+                {
+                    var (title, message, details, confirm) = ModsText.EnableDependenciesPrompt(entry, disabledDeps);
+                    int answer = Dialog.Show(Owner, DialogKind.Question, title, message, details.Length > 0 ? details : null,
+                        [confirm, L.Text("Cancel")], defaultButton: 0);
+                    if (answer != 0) { Render(); return; }
+                    toEnableIds.AddRange(disabledDeps.Select(d => d.Id));
+                }
+            }
+
+            var currentById = new Dictionary<string, ModEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in _entries) currentById.TryAdd(e.Id, e);
+            var toEnable = toEnableIds
+                .Select(id => currentById.GetValueOrDefault(id))
+                .OfType<ModEntry>()
+                .Where(e => e.Fingerprint.Length > 0 && !e.Enabled)
+                .Append(currentById.GetValueOrDefault(entry.Id) ?? entry)
+                .DistinctBy(e => e.Id, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            var activeConflicts = new Dictionary<string, ModEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var mod in toEnable)
+            {
+                var modReport = ModCompatibilityResolver.Resolve(mod.Id, _entries, catalogOffers, builtIn, preferInstalled: true);
+                foreach (var conflict in modReport.Incompatibilities.Where(r => r.IsActive))
+                {
+                    if (!toEnable.Any(x => string.Equals(x.Id, conflict.Id, StringComparison.OrdinalIgnoreCase))
+                        && currentById.TryGetValue(conflict.Id, out var conflictEntry))
+                        activeConflicts.TryAdd(conflictEntry.Id, conflictEntry);
+                }
+            }
+
+            if (activeConflicts.Count > 0)
+            {
+                string details = string.Join("\n", activeConflicts.Values.Select(c => "• " + c.DisplayTitle));
+                int answer = Dialog.Show(Owner, DialogKind.Warning,
+                    L.Text("Conflicts detected for {0}", entry.DisplayTitle),
+                    L.Text("Enabling {0} conflicts with {1} currently enabled mod(s).", entry.DisplayTitle, activeConflicts.Count),
+                    details,
+                    [L.Text("Enable and disable conflicts"), L.Text("Enable anyway"), L.Text("Cancel")],
+                    defaultButton: 2);
+                if (answer == 2 || answer < 0) { Render(); return; }
+                if (answer == 0)
+                    await _browser.SetEnabledBatchAsync(activeConflicts.Values.ToArray(), false);
+            }
+
+            await EnableEntriesWithLeceAsync(toEnable);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, ex.Message);
         }
         Render();
+    }
+
+    async Task<bool> EnableEntriesWithLeceAsync(IReadOnlyList<ModEntry> entries)
+    {
+        var ready = new List<ModEntry>();
+        foreach (var entry in entries)
+        {
+            if (entry.Fingerprint.Length == 0) continue;
+            if (entry.NativeClient is { } nc && _browser.NeedsLeceSetupOrUpdate(nc))
+            {
+                var req = ModSdkRequirement.FromClient(entry.Id, entry.DisplayTitle, nc);
+                if (!await EnsureLeceForModAsync(req)) return false;
+            }
+            ready.Add(entry);
+        }
+        if (ready.Count == 0) return true;
+        if (!await _browser.SetEnabledBatchAsync(ready, true))
+        {
+            Dialog.Tell(Owner, DialogKind.Warning, ready[^1].DisplayTitle, L.Text("A workspace operation is in progress."));
+            return false;
+        }
+        return true;
     }
 
     /// <summary>A column's heading: sorts its list by it, and a second click reverses the order.</summary>
@@ -371,9 +543,122 @@ partial class ModsTab : UserControl
         Render();
     }
 
-    /// <summary>Starts every update at once: they download side by side, then install one after another.</summary>
-    async void UpdateAll(object? sender, RoutedEventArgs e) =>
-        await Task.WhenAll(_entries.Select(m => _offers.GetValueOrDefault(m.Id)).Where(i => i?.Offer == ModOffer.Update).Select(i => InstallItemAsync(i!, interactive: false)).ToList());
+    /// <summary>Updates all outdated mods in dependency-first order, installing any newly required dependencies and
+    /// skipping updates whose required dependencies cannot be satisfied.</summary>
+    async void UpdateAll(object? sender, RoutedEventArgs e)
+    {
+        var updates = _entries.Select(m => _offers.GetValueOrDefault(m.Id)).Where(i => i?.Offer == ModOffer.Update).OfType<BrowseItem>().ToList();
+        if (updates.Count == 0) return;
+
+        var catalogItems = _browser.CatalogItems(_entries);
+        var catalogOffers = _browser.CatalogOffers(_entries, onlyInstallable: true);
+        var builtIn = _browser.BuiltInModules();
+        var plan = ModsText.PlanUpdateAll(updates, _entries, catalogOffers, builtIn);
+
+        if (plan.Skipped.Count > 0)
+        {
+            var probePlan = new ModInstallPlan("", new ModCompatibilityReport("",
+                [new ResolvedModDependency("_probe", "_probe", "", ModRelationStatus.Unavailable, false, true)], [], [], []));
+            if (await _browser.EnsureRepositoriesLoadedForPlanAsync(probePlan))
+            {
+                catalogItems = _browser.CatalogItems(_entries);
+                catalogOffers = _browser.CatalogOffers(_entries, onlyInstallable: true);
+                plan = ModsText.PlanUpdateAll(updates, _entries, catalogOffers, builtIn);
+            }
+        }
+
+        if (plan.Skipped.Count > 0)
+        {
+            string details = string.Join("\n", plan.Skipped.Select(s => $"• {s.Item.Title}: {s.Reason}"));
+            if (plan.OrderedUpdates.Count == 0)
+            {
+                Dialog.Tell(Owner, DialogKind.Warning, L.Text("Update all"), L.Text("No updates could be applied because required dependencies are unavailable or incompatible.") + "\n\n" + details);
+                return;
+            }
+            if (!Dialog.Ask(Owner, DialogKind.Warning, L.Text("Update all"),
+                L.Text("{0} update(s) will be skipped due to missing or incompatible dependencies. Continue with the remaining {1} update(s)?", plan.Skipped.Count, plan.OrderedUpdates.Count) + "\n\n" + details,
+                L.Text("Continue"), L.Text("Cancel")))
+                return;
+        }
+
+        bool disableConflicts = false;
+        if (plan.ExtraRequiredSteps.Count > 0 || plan.ActiveConflicts.Count > 0)
+        {
+            var detailLines = new List<string>();
+            if (plan.ExtraRequiredSteps.Count > 0)
+            {
+                detailLines.Add(L.Text("Required dependencies to install, update, or enable:"));
+                foreach (var step in plan.ExtraRequiredSteps)
+                {
+                    string name = catalogItems.TryGetValue(step.Id, out var ci) ? ci.Title : step.Id;
+                    detailLines.Add($"• {name}" + (step.TargetVersion is { Length: > 0 } tv ? $" ({tv})" : ""));
+                }
+            }
+            if (plan.ActiveConflicts.Count > 0)
+            {
+                if (detailLines.Count > 0) detailLines.Add("");
+                detailLines.Add(L.Text("Active conflicts with updated mods:"));
+                foreach (var c in plan.ActiveConflicts)
+                    detailLines.Add($"• {c.Title}");
+            }
+            if (plan.ActiveConflicts.Count > 0)
+            {
+                int answer = Dialog.Show(Owner, DialogKind.Warning, L.Text("Update all"),
+                    L.Text("These updates require additional changes before finishing."),
+                    string.Join("\n", detailLines),
+                    [L.Text("Update and disable conflicts"), L.Text("Update anyway"), L.Text("Cancel")],
+                    defaultButton: 2);
+                if (answer == 2 || answer < 0) return;
+                disableConflicts = answer == 0;
+            }
+            else
+            {
+                int answer = Dialog.Show(Owner, DialogKind.Info, L.Text("Update all"),
+                    L.Text("These updates require installing, updating, or enabling additional dependencies."),
+                    string.Join("\n", detailLines),
+                    [L.Text("Continue"), L.Text("Cancel")],
+                    defaultButton: 0);
+                if (answer != 0) return;
+            }
+        }
+
+        var approvedRepos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var failedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var step in plan.ExtraRequiredSteps.Where(s => s.NeedsPackageInstall))
+        {
+            var stepItem = catalogItems.GetValueOrDefault(step.Id);
+            if (stepItem is null) { failedIds.Add(step.Id); continue; }
+            var resolved = _browser.ResolveReleaseForVersion(stepItem, step.TargetVersion);
+            if (!await InstallSingleVerifiedAsync(resolved, approvedRepos))
+                failedIds.Add(step.Id);
+        }
+
+        foreach (var item in plan.OrderedUpdates)
+        {
+            if (failedIds.Count > 0)
+            {
+                var stepReport = ModCompatibilityResolver.Resolve(item.Listing.Id, _entries, catalogOffers, builtIn);
+                if (stepReport.Required.Any(dep => failedIds.Contains(dep.Id)))
+                {
+                    failedIds.Add(item.Listing.Id);
+                    continue;
+                }
+            }
+            if (!await InstallSingleVerifiedAsync(item, approvedRepos))
+                failedIds.Add(item.Listing.Id);
+        }
+
+        if (State is not null) _entries = ModCatalog.Read(State);
+        var enableIds = plan.ResolvedEnableIds.Where(id => !failedIds.Contains(id)).ToArray();
+        if (enableIds.Length > 0)
+        {
+            var toEnable = _entries.Where(e => enableIds.Contains(e.Id, StringComparer.OrdinalIgnoreCase) && !e.Enabled && e.Fingerprint.Length > 0).ToArray();
+            if (toEnable.Length > 0) await EnableEntriesWithLeceAsync(toEnable);
+        }
+        if (disableConflicts && plan.ActiveConflicts.Count > 0)
+            await DisableConflictingModsAsync(plan.ActiveConflicts.Select(c => c.Id).ToArray());
+        Render();
+    }
 
     async void InstallFromBrowse(object? sender, RoutedEventArgs e)
     {
@@ -415,57 +700,110 @@ partial class ModsTab : UserControl
             return;
         }
         if (item.Trust != ModTrust.Ready) return;
-        if (interactive && _shared.Settings.AdvancedModdingUi)
+        if (interactive)
         {
             var catalogItems = _browser.CatalogItems(_entries, item.BrowseSource, item.Publisher);
-            var catalogListings = _browser.CatalogListings(_entries, item.BrowseSource, item.Listing, onlyInstallable: true, preferredPublisher: item.Publisher);
+            var catalogOffers = _browser.CatalogOffers(_entries, item.BrowseSource, item.Listing, onlyInstallable: true, preferredPublisher: item.Publisher);
             var builtInModules = _browser.BuiltInModules();
-            var plan = ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, _entries, catalogListings, builtInModules);
+            bool targetIsDisabledUpdate = item.Installed is { Enabled: false };
+            var plan = ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, _entries, catalogOffers, builtInModules, targetIsDisabledUpdate);
+            if (plan.HasBlockingRequired && await _browser.EnsureRepositoriesLoadedForPlanAsync(plan))
+            {
+                catalogItems = _browser.CatalogItems(_entries, item.BrowseSource, item.Publisher);
+                catalogOffers = _browser.CatalogOffers(_entries, item.BrowseSource, item.Listing, onlyInstallable: true, preferredPublisher: item.Publisher);
+                plan = ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, _entries, catalogOffers, builtInModules, targetIsDisabledUpdate);
+            }
             if (plan.NeedsPrompt)
             {
-                var dialog = new ModInstallDialog(Owner, item, plan, catalogItems);
+                var blockedRecommended = ComputeBlockedRecommendedIds(plan, _entries, catalogOffers, builtInModules);
+                var dialog = new ModInstallDialog(Owner, item, plan, catalogItems, resolveOnly: false, blockedRecommendedIds: blockedRecommended);
                 if (dialog.ShowDialog() != true) return;
-                var order = dialog.IncludeRequired
-                    ? ModBrowser.BuildDependencyInstallOrder(item.Listing.Id, plan, dialog.SelectedOptionalIds, _entries, catalogListings, builtInModules)
-                    : [item.Listing.Id];
-                var approvedRepos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var requiredSet = new HashSet<string>(plan.AvailableMissingRequired.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
-                var failedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (string modId in order)
-                {
-                    bool isTarget = string.Equals(modId, item.Listing.Id, StringComparison.OrdinalIgnoreCase);
-                    if (!isTarget && failedIds.Count > 0)
-                    {
-                        var stepReport = ModCompatibilityResolver.Resolve(modId, _entries, catalogListings, builtInModules);
-                        if (stepReport.Required.Any(dep => failedIds.Contains(dep.Id)))
-                        {
-                            failedIds.Add(modId);
-                            continue;
-                        }
-                    }
-                    var stepItem = isTarget
-                        ? item
-                        : catalogItems.GetValueOrDefault(modId);
-                    if (stepItem is null)
-                    {
-                        failedIds.Add(modId);
-                        if (isTarget || requiredSet.Contains(modId)) return;
-                        continue;
-                    }
-                    bool ok = await InstallSingleVerifiedAsync(stepItem, approvedRepos);
-                    if (!ok)
-                    {
-                        failedIds.Add(modId);
-                        if (isTarget || requiredSet.Contains(modId))
-                            return;
-                    }
-                }
-                if (dialog.ConflictsToDisable.Count > 0)
-                    await DisableConflictingModsAsync(dialog.ConflictsToDisable);
+                var steps = dialog.IncludeRequired
+                    ? ModBrowser.BuildDependencyInstallSteps(item.Listing.Id, plan, dialog.SelectedOptionalIds, _entries, catalogOffers, builtInModules, includeTarget: true)
+                    : [new ModInstallStep(item.Listing.Id, null, IsTarget: true, IsRequired: true, NeedsPackageInstall: true, NeedsEnable: false)];
+                await ExecuteInstallStepsAsync(item, plan, steps, catalogItems, catalogOffers, builtInModules, dialog.ConflictsToDisable);
                 return;
             }
         }
         await InstallSingleVerifiedAsync(item);
+    }
+
+    static HashSet<string> ComputeBlockedRecommendedIds(
+        ModInstallPlan plan,
+        IReadOnlyList<ModEntry> installed,
+        IReadOnlyDictionary<string, ModCatalogOffer> catalogOffers,
+        IReadOnlySet<string> builtInModules)
+    {
+        var blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rec in plan.Report.Recommended)
+        {
+            if (rec.Status is not (ModRelationStatus.Available or ModRelationStatus.UpdateAvailable or ModRelationStatus.Installed))
+                continue;
+            var recPlan = ModCompatibilityResolver.BuildInstallPlan(rec.Id, installed, catalogOffers, builtInModules);
+            if (recPlan.HasBlockingRequired)
+                blocked.Add(rec.Id);
+        }
+        return blocked;
+    }
+
+    async Task ExecuteInstallStepsAsync(
+        BrowseItem target,
+        ModInstallPlan plan,
+        IReadOnlyList<ModInstallStep> steps,
+        IReadOnlyDictionary<string, BrowseItem> catalogItems,
+        IReadOnlyDictionary<string, ModCatalogOffer> catalogOffers,
+        IReadOnlySet<string> builtInModules,
+        IReadOnlyList<string> conflictsToDisable)
+    {
+        var approvedRepos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var requiredSet = new HashSet<string>(plan.ActionableRequired.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
+        var failedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var step in steps.Where(s => s.NeedsPackageInstall))
+        {
+            bool isTarget = step.IsTarget;
+            if (!isTarget && failedIds.Count > 0)
+            {
+                var stepReport = ModCompatibilityResolver.Resolve(step.Id, _entries, catalogOffers, builtInModules);
+                if (stepReport.Required.Any(dep => failedIds.Contains(dep.Id)))
+                {
+                    failedIds.Add(step.Id);
+                    continue;
+                }
+            }
+            var stepItem = isTarget ? target : catalogItems.GetValueOrDefault(step.Id);
+            if (stepItem is null)
+            {
+                failedIds.Add(step.Id);
+                if (isTarget || requiredSet.Contains(step.Id)) return;
+                continue;
+            }
+            var resolvedItem = isTarget ? target : _browser.ResolveReleaseForVersion(stepItem, step.TargetVersion);
+            bool ok = await InstallSingleVerifiedAsync(resolvedItem, approvedRepos);
+            if (!ok)
+            {
+                failedIds.Add(step.Id);
+                if (isTarget || requiredSet.Contains(step.Id))
+                    return;
+            }
+        }
+
+        if (State is not null)
+        {
+            try { _entries = ModCatalog.Read(State); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+        }
+
+        var toEnableIds = steps.Where(s => s.NeedsEnable && !failedIds.Contains(s.Id)).Select(s => s.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (toEnableIds.Count > 0)
+        {
+            var toEnable = _entries.Where(e => toEnableIds.Contains(e.Id) && !e.Enabled && e.Fingerprint.Length > 0).ToArray();
+            if (toEnable.Length > 0)
+                await EnableEntriesWithLeceAsync(toEnable);
+        }
+
+        if (conflictsToDisable.Count > 0)
+            await DisableConflictingModsAsync(conflictsToDisable);
+        Render();
     }
 
     async Task<bool> InstallSingleVerifiedAsync(BrowseItem item, HashSet<string>? approvedRepos = null)
@@ -534,18 +872,19 @@ partial class ModsTab : UserControl
         var currentEntries = _entries;
         try { if (State is not null) currentEntries = ModCatalog.Read(State); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
-        foreach (string id in conflictIds)
+        var toDisable = currentEntries
+            .Where(e => e.Enabled && conflictIds.Contains(e.Id, StringComparer.OrdinalIgnoreCase))
+            .ToArray();
+        if (toDisable.Length > 0)
         {
-            var entry = currentEntries.FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
-            if (entry is not { Enabled: true }) continue;
             try
             {
-                if (!await _browser.SetEnabledAsync(entry, false))
-                    Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, L.Text("A workspace operation is in progress."));
+                if (!await _browser.SetEnabledBatchAsync(toDisable, false))
+                    Dialog.Tell(Owner, DialogKind.Warning, toDisable[0].DisplayTitle, L.Text("A workspace operation is in progress."));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
             {
-                Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, ex.Message);
+                Dialog.Tell(Owner, DialogKind.Warning, toDisable[0].DisplayTitle, ex.Message);
             }
         }
         Render();
@@ -554,9 +893,39 @@ partial class ModsTab : UserControl
     async Task UninstallAsync(ModEntry entry)
     {
         if (!CanUse) return;
-        if (!Dialog.Ask(Owner, DialogKind.Warning, L.Text("Uninstall {0}", entry.DisplayTitle), ModsText.UninstallQuestion(entry, State), L.Text("Uninstall"), L.Text("Cancel"))) return;
+        var dependents = ModCompatibilityResolver.FindInstalledDependents(entry.Id, _entries, enabledOnly: false);
+        bool disableDependents = false;
+        if (dependents.Count == 0)
+        {
+            if (!Dialog.Ask(Owner, DialogKind.Warning, L.Text("Uninstall {0}", entry.DisplayTitle), ModsText.UninstallQuestion(entry, State), L.Text("Uninstall"), L.Text("Cancel"))) return;
+        }
+        else if (dependents.Any(d => d.Enabled))
+        {
+            var (title, message, details) = ModsText.UninstallDependentsPrompt(entry, dependents);
+            int answer = Dialog.Show(Owner, DialogKind.Warning, title,
+                ModsText.UninstallQuestion(entry, State) + "\n\n" + message, details,
+                [L.Text("Uninstall and disable dependents"), L.Text("Uninstall only"), L.Text("Cancel")],
+                defaultButton: 2);
+            if (answer is not (0 or 1)) return;
+            disableDependents = answer == 0;
+        }
+        else
+        {
+            var (title, message, details) = ModsText.UninstallDependentsPrompt(entry, dependents);
+            int answer = Dialog.Show(Owner, DialogKind.Warning, title,
+                ModsText.UninstallQuestion(entry, State) + "\n\n" + message, details,
+                [L.Text("Uninstall"), L.Text("Cancel")],
+                defaultButton: 1);
+            if (answer != 0) return;
+        }
         var result = await _browser.UninstallAsync(entry);
         if (result is { Ok: false }) ShowLog(true);
+        if (result?.Ok == true && disableDependents)
+        {
+            var enabledDeps = dependents.Where(d => d.Enabled).ToArray();
+            if (enabledDeps.Length > 0)
+                await _browser.SetEnabledBatchAsync(enabledDeps, false);
+        }
         if (result?.Ok == true && _pageEntry?.Id == entry.Id && _pageItem is null) ClosePage(this, new RoutedEventArgs());
     }
 
@@ -565,7 +934,47 @@ partial class ModsTab : UserControl
         if (Owner is not { } owner || Ui.PickFolder(owner, L.Text("Choose a mod folder (with its mod.json)")) is not { } folder) return;
         try
         {
-            if (await _browser.InstallFolderAsync(folder, ConfirmNativeAudit, (req, report) => EnsureLeceForModAsync(req, report)) is { Ok: false, Cancelled: false }) ShowLog(true);
+            var (result, installedId) = await _browser.InstallFolderWithIdAsync(folder, ConfirmNativeAudit, (req, report) => EnsureLeceForModAsync(req, report));
+            if (result is { Ok: false, Cancelled: false }) { ShowLog(true); return; }
+            if (result is { Ok: true } && installedId is not null && State is not null)
+            {
+                _entries = ModCatalog.Read(State);
+                var installedEntry = _entries.FirstOrDefault(x => string.Equals(x.Id, installedId, StringComparison.OrdinalIgnoreCase));
+                if (installedEntry is not null)
+                {
+                    var catalogItems = _browser.CatalogItems(_entries);
+                    var catalogOffers = _browser.CatalogOffers(_entries, onlyInstallable: true);
+                    var builtIn = _browser.BuiltInModules();
+                    var plan = new ModInstallPlan(installedEntry.Id, ModCompatibilityResolver.Resolve(installedEntry.Id, _entries, catalogOffers, builtIn, preferInstalled: true), TargetIsDisabledUpdate: !installedEntry.Enabled);
+                    if (plan.HasBlockingRequired && await _browser.EnsureRepositoriesLoadedForPlanAsync(plan))
+                    {
+                        catalogItems = _browser.CatalogItems(_entries);
+                        catalogOffers = _browser.CatalogOffers(_entries, onlyInstallable: true);
+                        plan = new ModInstallPlan(installedEntry.Id, ModCompatibilityResolver.Resolve(installedEntry.Id, _entries, catalogOffers, builtIn, preferInstalled: true), TargetIsDisabledUpdate: !installedEntry.Enabled);
+                    }
+                    if (plan.NeedsPrompt)
+                    {
+                        var syntheticTarget = new BrowseItem(ModSource.Official,
+                            new ModListing(installedEntry.Id, installedEntry.DisplayTitle, installedEntry.Description, installedEntry.Author, installedEntry.Version, installedEntry.Kind, installedEntry.Project.Length > 0, "", installedEntry.Depends, installedEntry.SettingsFile.Length > 0, installedEntry.ClientVersions)
+                            {
+                                DependencyReasons = installedEntry.DependencyReasons,
+                                DependencyVersions = installedEntry.DependencyVersions,
+                                Recommended = installedEntry.Recommended,
+                                IncompatibleWith = installedEntry.IncompatibleWith,
+                                OverlapsWith = installedEntry.OverlapsWith,
+                            }, null, installedEntry);
+                        var blockedRecommended = ComputeBlockedRecommendedIds(plan, _entries, catalogOffers, builtIn);
+                        var dialog = new ModInstallDialog(owner, syntheticTarget, plan, catalogItems, resolveOnly: true, blockedRecommendedIds: blockedRecommended);
+                        if (dialog.ShowDialog() == true)
+                        {
+                            var steps = dialog.IncludeRequired
+                                ? ModBrowser.BuildDependencyInstallSteps(installedEntry.Id, plan, dialog.SelectedOptionalIds, _entries, catalogOffers, builtIn, includeTarget: false)
+                                : [];
+                            await ExecuteInstallStepsAsync(syntheticTarget, plan, steps, catalogItems, catalogOffers, builtIn, dialog.ConflictsToDisable);
+                        }
+                    }
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)
         {
@@ -916,36 +1325,25 @@ partial class ModsTab : UserControl
         string? incompatible = entry is not null ? new InstalledRow(entry, item).IncompatibleTip : item?.IncompatibleTip;
         PageIncompatibleText.Text = incompatible ?? "";
         SettingsEditor.Show(PageIncompatible, incompatible is not null);
-        if (_shared.Settings.AdvancedModdingUi)
+        var compatibilityPublisher = item?.Publisher ?? entry?.Origin?.Publisher;
+        var compatibilityReport = _browser.ResolveCompatibility(id, _entries, item?.BrowseSource, item?.Listing, preferInstalled: entry is not null && item?.Offer != ModOffer.Update, preferredPublisher: compatibilityPublisher);
+        var (bannerText, bannerIsError) = ModsText.DependencyBanner(compatibilityReport, entry);
+        if (bannerText is not null)
         {
-            var compatibilityPublisher = item?.Publisher ?? entry?.Origin?.Publisher;
-            var compatibilityReport = _browser.ResolveCompatibility(id, _entries, item?.BrowseSource, item?.Listing, preferInstalled: entry is not null && item?.Offer != ModOffer.Update, preferredPublisher: compatibilityPublisher);
-            var compatibilitySummary = ModsText.CompatibilitySummary(compatibilityReport, entry is null || entry.Enabled);
-            if (compatibilitySummary.ConflictTip is { } bannerText)
-            {
-                PageCompatibilityBanner.Bind(Border.BorderBrushProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Error"));
-                PageCompatibilityIcon.Kind = MaterialIconKind.AlertOctagon;
-                PageCompatibilityIcon.Bind(TemplatedControl.ForegroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Error"));
-                PageCompatibilityText.Text = bannerText;
-                PageCompatibilityText.Bind(TextBlock.ForegroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Error"));
-                SettingsEditor.Show(PageCompatibilityBanner, true);
-            }
-            else
-            {
-                PageCompatibilityText.Text = "";
-                SettingsEditor.Show(PageCompatibilityBanner, false);
-            }
-            ShowCompatibility(compatibilityReport, _browser.CatalogItems(_entries, item?.BrowseSource, compatibilityPublisher));
+            string brush = bannerIsError ? "Shell.Error" : "Shell.Warning";
+            PageCompatibilityBanner.Bind(Border.BorderBrushProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(brush));
+            PageCompatibilityIcon.Kind = bannerIsError ? MaterialIconKind.AlertOctagon : MaterialIconKind.AlertOutline;
+            PageCompatibilityIcon.Bind(TemplatedControl.ForegroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(brush));
+            PageCompatibilityText.Text = bannerText;
+            PageCompatibilityText.Bind(TextBlock.ForegroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(brush));
+            SettingsEditor.Show(PageCompatibilityBanner, true);
         }
         else
         {
             PageCompatibilityText.Text = "";
             SettingsEditor.Show(PageCompatibilityBanner, false);
-            CompatibilityPanel.Children.Clear();
-            InlineCompatibilityPanel.Children.Clear();
-            SettingsEditor.Show(ModCompatibilityPage, false);
-            SettingsEditor.Show(InlineCompatibilityPanel, false);
         }
+        ShowCompatibility(compatibilityReport, _browser.CatalogItems(_entries, item?.BrowseSource, compatibilityPublisher));
         if (PageTabs.SelectedItem is TabItem { IsVisible: false }) PageTabs.SelectedItem = ModOverviewPage;
         ShowSettings(entry);
         if (_pageReadme.Length == 0) ShowOverview(PageDescription.Text ?? "");
@@ -973,23 +1371,58 @@ partial class ModsTab : UserControl
             {
                 string tip = dep.Status switch
                 {
+                    ModRelationStatus.Installed when !dep.IsBuilt => L.Text("Not built"),
                     ModRelationStatus.Installed => dep.IsEnabled ? L.Text("Installed") : L.Text("Installed (disabled)"),
+                    ModRelationStatus.UpdateAvailable => L.Text("Update required"),
+                    ModRelationStatus.VersionUnavailable => L.Text("Version unavailable"),
                     ModRelationStatus.Available => L.Text("Missing"),
                     _ => L.Text("Unavailable"),
                 };
-                string reason = dep.Reason.Length > 0 ? dep.Reason : (!dep.IsDirect ? L.Text("Required by another dependency.") : "");
+                var noteParts = new List<string>();
+                if (dep.RequiredVersion.Length > 0)
+                {
+                    if (dep.Status == ModRelationStatus.VersionUnavailable && dep.InstalledVersion.Length > 0)
+                        noteParts.Add(L.Text("Requires {0}; installed {1}.", dep.RequiredVersion, dep.InstalledVersion));
+                    else if (dep.Status == ModRelationStatus.UpdateAvailable && dep.InstalledVersion.Length > 0)
+                        noteParts.Add(L.Text("Requires {0} ({1} → {2})", dep.RequiredVersion, dep.InstalledVersion, dep.TargetVersion));
+                    else
+                        noteParts.Add(L.Text("Requires {0}", dep.RequiredVersion));
+                }
+                if (dep.Reason.Length > 0) noteParts.Add(dep.Reason);
+                else if (!dep.IsDirect) noteParts.Add(dep.RequiredBy.Count > 0 ? L.Text("Required by {0}.", string.Join(", ", dep.RequiredBy)) : L.Text("Required by another dependency."));
                 Button? action = null;
-                if (dep.Status == ModRelationStatus.Available && catalogItems.TryGetValue(dep.Id, out var depItem))
+                if (dep.Status is ModRelationStatus.Available or ModRelationStatus.UpdateAvailable && catalogItems.TryGetValue(dep.Id, out var depItem))
+                {
+                    var resolved = _browser.ResolveReleaseForVersion(depItem, dep.TargetVersion);
+                    action = new Button
+                    {
+                        Content = dep.Status == ModRelationStatus.UpdateAvailable ? L.Text("Update") : L.Text("Install"),
+                        IsEnabled = CanUse && _browser.Job(dep.Id) is null && resolved.CanAct,
+                        Margin = new Thickness(8, 0, 0, 0),
+                    };
+                    action.Click += (_, _) => _ = InstallItemAsync(resolved);
+                }
+                else if (dep.Status == ModRelationStatus.Installed && !dep.IsBuilt && installedById.TryGetValue(dep.Id, out var unbuiltEntry) && unbuiltEntry.Project.Length > 0 && !Repo.IsInstall)
                 {
                     action = new Button
                     {
-                        Content = L.Text("Install"),
-                        IsEnabled = CanUse && _browser.Job(dep.Id) is null && depItem.CanAct,
+                        Content = L.Text("Build"),
+                        IsEnabled = CanUse && _browser.Job(dep.Id) is null,
                         Margin = new Thickness(8, 0, 0, 0),
                     };
-                    action.Click += (_, _) => _ = InstallItemAsync(depItem);
+                    action.Click += (_, _) => _ = BuildAsync(unbuiltEntry);
                 }
-                return CompatibilityRow(dep.Id, dep.Title, dep.Status == ModRelationStatus.Installed && dep.IsEnabled, tip, reason, catalogItems, installedById, action);
+                else if (dep.Status == ModRelationStatus.Installed && !dep.IsEnabled && dep.IsBuilt && installedById.TryGetValue(dep.Id, out var disabledEntry))
+                {
+                    action = new Button
+                    {
+                        Content = L.Text("Enable"),
+                        IsEnabled = CanUse && _browser.Job(dep.Id) is null,
+                        Margin = new Thickness(8, 0, 0, 0),
+                    };
+                    action.Click += (_, _) => Toggle(disabledEntry, true);
+                }
+                return CompatibilityRow(dep.Id, dep.Title, dep.IsSatisfied, tip, string.Join(" · ", noteParts), catalogItems, installedById, action);
             }));
         }
 
@@ -999,22 +1432,57 @@ partial class ModsTab : UserControl
             {
                 string tip = rec.Status switch
                 {
+                    ModRelationStatus.Installed when !rec.IsBuilt => L.Text("Not built"),
                     ModRelationStatus.Installed => rec.IsEnabled ? L.Text("Installed") : L.Text("Installed (disabled)"),
+                    ModRelationStatus.UpdateAvailable => L.Text("Update available"),
+                    ModRelationStatus.VersionUnavailable => L.Text("Version unavailable"),
                     ModRelationStatus.Available => L.Text("Missing"),
                     _ => L.Text("Unavailable"),
                 };
+                var noteParts = new List<string>();
+                if (rec.RequiredVersion.Length > 0) noteParts.Add(L.Text("Requires {0}", rec.RequiredVersion));
+                if (rec.Reason.Length > 0) noteParts.Add(rec.Reason);
                 Button? action = null;
-                if (rec.Status == ModRelationStatus.Available && catalogItems.TryGetValue(rec.Id, out var recItem))
+                if (rec.Status is ModRelationStatus.Available or ModRelationStatus.UpdateAvailable && catalogItems.TryGetValue(rec.Id, out var recItem))
+                {
+                    var resolved = _browser.ResolveReleaseForVersion(recItem, rec.TargetVersion);
+                    action = new Button
+                    {
+                        Content = rec.Status == ModRelationStatus.UpdateAvailable ? L.Text("Update") : L.Text("Install"),
+                        IsEnabled = CanUse && _browser.Job(rec.Id) is null && resolved.CanAct,
+                        Margin = new Thickness(8, 0, 0, 0),
+                    };
+                    action.Click += (_, _) => _ = InstallItemAsync(resolved);
+                }
+                else if (rec.Status == ModRelationStatus.Installed && !rec.IsEnabled && rec.IsBuilt && installedById.TryGetValue(rec.Id, out var disabledRec))
                 {
                     action = new Button
                     {
-                        Content = L.Text("Install"),
-                        IsEnabled = CanUse && _browser.Job(rec.Id) is null && recItem.CanAct,
+                        Content = L.Text("Enable"),
+                        IsEnabled = CanUse && _browser.Job(rec.Id) is null,
                         Margin = new Thickness(8, 0, 0, 0),
                     };
-                    action.Click += (_, _) => _ = InstallItemAsync(recItem);
+                    action.Click += (_, _) => Toggle(disabledRec, true);
                 }
-                return CompatibilityRow(rec.Id, rec.Title, rec.Status == ModRelationStatus.Installed && rec.IsEnabled, tip, rec.Reason, catalogItems, installedById, action);
+                return CompatibilityRow(rec.Id, rec.Title, rec.IsSatisfied, tip, string.Join(" · ", noteParts), catalogItems, installedById, action);
+            }));
+        }
+
+        if (report.UsedBy.Count > 0)
+        {
+            targetPanel.Children.Add(CompatibilitySectionCard(L.Text("Used by"), report.UsedBy, user =>
+            {
+                string tip = user.Status switch
+                {
+                    ModRelationStatus.Installed => user.IsEnabled ? L.Text("Installed") : L.Text("Installed (disabled)"),
+                    _ => L.Text("In catalog"),
+                };
+                var noteParts = new List<string>();
+                if (user.Status != ModRelationStatus.Installed) noteParts.Add(L.Text("In catalog"));
+                else if (!user.IsEnabled) noteParts.Add(L.Text("Disabled"));
+                if (user.RequiredVersion.Length > 0) noteParts.Add(L.Text("Requires {0}", user.RequiredVersion));
+                if (user.Reason.Length > 0) noteParts.Add(user.Reason);
+                return CompatibilityRow(user.Id, user.Title, user.Status == ModRelationStatus.Installed && user.IsEnabled, tip, string.Join(" · ", noteParts), catalogItems, installedById, action: null);
             }));
         }
 

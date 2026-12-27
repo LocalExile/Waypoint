@@ -24,6 +24,56 @@ public sealed record AccountDataRequest(string Action, string AccountId, string 
 public static class AccountTools
 {
     public static bool ValidName(string name, int maximum = 32) => Regex.IsMatch(name, @"\A[A-Za-z0-9_-]{3," + maximum + @"}\z");
+    // Match SQLite's built-in NOCASE, which folds ASCII rather than Unicode.
+    internal static string Fold(string value)
+    {
+        return string.Create(value.Length, value, static (span, src) =>
+        {
+            for (int i = 0; i < src.Length; i++)
+            {
+                char c = src[i];
+                span[i] = c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+            }
+        });
+    }
+
+    internal static bool IsReservedServerStashKey(string key)
+    {
+        string trimmed = key.TrimEnd(' ');
+        string fk = Fold(trimmed);
+        if (fk == "__guilds__" || (fk.StartsWith("__guilds__ (", StringComparison.Ordinal) && trimmed.EndsWith(')')))
+            return true;
+        if (fk.StartsWith("guild-hideout:", StringComparison.Ordinal) || fk.StartsWith("league:", StringComparison.Ordinal))
+            return true;
+        if (fk.StartsWith("guild:g:", StringComparison.Ordinal))
+        {
+            string rest = trimmed["guild:g:".Length..];
+            if (IsCanonicalGuildId(rest))
+                return true;
+            if (rest.EndsWith(')'))
+            {
+                int sp = rest.IndexOf(" (", StringComparison.Ordinal);
+                if (sp > 0 && IsCanonicalGuildId(rest[..sp]))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    public static bool IsReservedName(string name) =>
+        IsReservedServerStashKey(name)
+        || IsReservedServerStashKey("guild:" + name)
+        || IsReservedServerStashKey(name + " (x)")
+        || IsReservedServerStashKey("guild:" + name + " (x)");
+
+    internal static bool IsCanonicalGuildId(string text)
+    {
+        if (text.Length is < 1 or > 20) return false;
+        foreach (char ch in text)
+            if (ch is < '0' or > '9') return false;
+        if (text.Length > 1 && text[0] == '0') return false;
+        return ulong.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _);
+    }
     public static Dictionary<string, string> ProposeCharacterNames(PlayerAccount source, string newAccount, IEnumerable<string> taken)
     {
         var used = new HashSet<string>(taken, StringComparer.OrdinalIgnoreCase);
