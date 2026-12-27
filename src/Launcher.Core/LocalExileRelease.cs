@@ -294,6 +294,7 @@ public static class LocalExileReleases
     public static string? AccountProblem(string name, string password, string again)
     {
         if (!Regex.IsMatch(name, @"\A[A-Za-z0-9_-]{3,32}\z", RegexOptions.CultureInvariant)) return L.Text("The account name needs 3 to 32 letters, digits, _ or -.");
+        if (AccountTools.IsReservedName(name)) return L.Text("This account name is reserved for shared server storage.");
         if (password.Length < 4) return L.Text("The password needs at least 4 characters.");
         if (password.Any(c => c is < ' ' or > '~')) return L.Text("The password can only use English letters, digits and common symbols.");
         return password == again ? null : L.Text("The passwords differ.");

@@ -166,6 +166,7 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
                 NativeClient = client ? ReadClient(nc) : null,
                 Listed = leagues == "listed",
                 DependencyReasons = row.TryGetProperty("dependencyReasons", out var dr) ? ModRelationParser.ReadDependencyReasons(dr) : ModRelationParser.EmptyReasons,
+                DependencyVersions = row.TryGetProperty("dependencyVersions", out var dv) ? ModRelationParser.ReadDependencyVersions(dv) : ModRelationParser.EmptyVersions,
                 Recommended = ModRelationParser.ReadRecommended(row, id),
                 IncompatibleWith = row.TryGetProperty("incompatibleWith", out var inc) ? ModRelationParser.Read(inc, id) : [],
                 OverlapsWith = row.TryGetProperty("overlapsWith", out var ovl) ? ModRelationParser.Read(ovl, id) : [],

@@ -9,14 +9,16 @@ using Material.Icons.Avalonia;
 
 namespace Waypoint;
 
-/// <summary>Pre-install dependency and compatibility dialog shown when installing a mod with missing dependencies,
-/// available recommended mods, or active conflicts/overlaps.</summary>
+/// <summary>Pre-install dependency and compatibility dialog shown when installing a mod with missing, outdated,
+/// or disabled dependencies, available recommended mods, or active conflicts/overlaps.</summary>
 sealed class ModInstallDialog : FormWindow
 {
     readonly List<(string Id, CheckBox CheckBox)> _optionalBoxes = [];
     readonly CheckBox? _disableConflictsBox;
     readonly ModInstallPlan _plan;
     readonly Button? _installAllButton;
+    readonly bool _resolveOnly;
+    readonly IReadOnlySet<string>? _blockedRecommendedIds;
 
     public bool IncludeRequired { get; private set; }
     public bool IncludeOptional { get; private set; }
@@ -27,15 +29,26 @@ sealed class ModInstallDialog : FormWindow
         ? _plan.ActiveConflicts.Select(c => c.Id).ToArray()
         : [];
 
-    public ModInstallDialog(Window? owner, BrowseItem target, ModInstallPlan plan, IReadOnlyDictionary<string, BrowseItem> catalogItems)
+    public ModInstallDialog(
+        Window? owner,
+        BrowseItem target,
+        ModInstallPlan plan,
+        IReadOnlyDictionary<string, BrowseItem> catalogItems,
+        bool resolveOnly = false,
+        IReadOnlySet<string>? blockedRecommendedIds = null)
     {
         _plan = plan;
-        DialogLayout.Configure(this, owner, L.Text("Install {0}", target.Title), 620);
+        _resolveOnly = resolveOnly;
+        _blockedRecommendedIds = blockedRecommendedIds;
+        DialogLayout.Configure(this, owner,
+            resolveOnly ? L.Text("Dependencies for {0}", target.Title) : L.Text("Install {0}", target.Title), 620);
 
         var body = new StackPanel { Margin = new Thickness(24), Spacing = 0 };
         body.Children.Add(new TextBlock
         {
-            Text = L.Text("Review dependencies and compatibility before installing {0}.", target.Title),
+            Text = resolveOnly
+                ? L.Text("Review required dependencies and compatibility for {0}.", target.Title)
+                : L.Text("Review dependencies and compatibility before installing {0}.", target.Title),
             FontSize = 13,
             Margin = new Thickness(0, 0, 0, 14),
         });
@@ -50,7 +63,7 @@ sealed class ModInstallDialog : FormWindow
             }
             _disableConflictsBox = new CheckBox
             {
-                Content = L.Text("Disable conflicting mod(s) after install"),
+                Content = resolveOnly ? L.Text("Disable conflicting mod(s)") : L.Text("Disable conflicting mod(s) after install"),
                 IsChecked = true,
                 Margin = new Thickness(0, 8, 0, 0),
             };
@@ -100,40 +113,51 @@ sealed class ModInstallDialog : FormWindow
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, ItemSpacing = 8, LineSpacing = 6 };
         buttons.Children.Add(Dismiss(L.Text("Cancel")));
 
-        var modOnly = new Button { Content = L.Text("Install mod only") };
-        if (plan.HasMissingRequired)
-        {
-            modOnly.IsEnabled = false;
-            ToolTip.SetTip(modOnly, plan.HasUnavailableRequired
-                ? L.Text("One or more required mods are unavailable in your configured repositories.")
-                : L.Text("Install required dependencies first, or choose Install mod + required."));
-            ToolTip.SetShowOnDisabled(modOnly, true);
-        }
-        else if (!plan.HasAvailableRecommended)
-        {
-            modOnly.Classes.Add("accent");
-        }
-        modOnly.Click += (_, _) =>
-        {
-            IncludeRequired = false;
-            IncludeOptional = false;
-            Accept();
-        };
-        buttons.Children.Add(modOnly);
+        bool hasOptionalActions = plan.HasAvailableRecommended || plan.DisabledRecommended.Count > 0;
+        bool hasBlocking = plan.HasBlockingRequired;
+        string blockingTip = plan.HasVersionUnavailableRequired
+            ? L.Text("One or more required mods do not have a compatible version in your configured repositories.")
+            : L.Text("One or more required mods are unavailable in your configured repositories.");
 
-        if (plan.HasAvailableMissingRequired)
+        if (!resolveOnly)
+        {
+            var modOnly = new Button { Content = L.Text("Install mod only") };
+            if (plan.HasRequiredActions || hasBlocking)
+            {
+                modOnly.IsEnabled = false;
+                ToolTip.SetTip(modOnly, hasBlocking
+                    ? blockingTip
+                    : L.Text("Install, update, or enable required dependencies first, or choose Install mod + required."));
+                ToolTip.SetShowOnDisabled(modOnly, true);
+            }
+            else if (!hasOptionalActions)
+            {
+                modOnly.Classes.Add("accent");
+            }
+            modOnly.Click += (_, _) =>
+            {
+                IncludeRequired = false;
+                IncludeOptional = false;
+                Accept();
+            };
+            buttons.Children.Add(modOnly);
+        }
+
+        if (plan.HasRequiredActions)
         {
             var installRequired = new Button
             {
-                Content = L.Text("Install mod + required ({0})", 1 + plan.AvailableMissingRequired.Count),
+                Content = resolveOnly
+                    ? L.Text("Resolve required ({0})", plan.ActionableRequired.Count)
+                    : L.Text("Install mod + required ({0})", 1 + plan.ActionableRequired.Count),
             };
-            if (plan.HasUnavailableRequired)
+            if (hasBlocking)
             {
                 installRequired.IsEnabled = false;
-                ToolTip.SetTip(installRequired, L.Text("One or more required mods are unavailable in your configured repositories."));
+                ToolTip.SetTip(installRequired, blockingTip);
                 ToolTip.SetShowOnDisabled(installRequired, true);
             }
-            else if (!plan.HasAvailableRecommended)
+            else if (!hasOptionalActions)
             {
                 installRequired.Classes.Add("accent");
             }
@@ -146,14 +170,14 @@ sealed class ModInstallDialog : FormWindow
             buttons.Children.Add(installRequired);
         }
 
-        if (plan.HasAvailableRecommended)
+        if (hasOptionalActions)
         {
             _installAllButton = new Button();
-            if (!plan.HasUnavailableRequired)
+            if (!hasBlocking)
                 _installAllButton.Classes.Add("accent");
             else
             {
-                ToolTip.SetTip(_installAllButton, L.Text("One or more required mods are unavailable in your configured repositories."));
+                ToolTip.SetTip(_installAllButton, blockingTip);
                 ToolTip.SetShowOnDisabled(_installAllButton, true);
             }
             _installAllButton.Click += (_, _) =>
@@ -164,6 +188,18 @@ sealed class ModInstallDialog : FormWindow
             };
             UpdateInstallAllButton();
             buttons.Children.Add(_installAllButton);
+        }
+        else if (resolveOnly && !plan.HasRequiredActions && (plan.HasActiveConflicts || plan.HasActiveOverlaps))
+        {
+            var confirm = new Button { Content = plan.HasActiveConflicts ? L.Text("Apply") : L.Text("OK") };
+            confirm.Classes.Add("accent");
+            confirm.Click += (_, _) =>
+            {
+                IncludeRequired = false;
+                IncludeOptional = false;
+                Accept();
+            };
+            buttons.Children.Add(confirm);
         }
 
         footer.Child = buttons;
@@ -184,46 +220,108 @@ sealed class ModInstallDialog : FormWindow
     {
         if (_installAllButton is null) return;
         int optionalCount = _optionalBoxes.Count(x => x.CheckBox.IsChecked == true);
-        int total = 1 + _plan.AvailableMissingRequired.Count + optionalCount;
-        _installAllButton.Content = L.Text("Install all ({0})", total);
-        _installAllButton.IsEnabled = optionalCount > 0 && !_plan.HasUnavailableRequired;
+        int baseCount = (_resolveOnly ? 0 : 1) + _plan.ActionableRequired.Count;
+        int total = baseCount + optionalCount;
+        _installAllButton.Content = _resolveOnly
+            ? L.Text("Apply all ({0})", total)
+            : L.Text("Install all ({0})", total);
+        _installAllButton.IsEnabled = optionalCount > 0 && !_plan.HasBlockingRequired;
     }
 
     Control RequiredRow(ResolvedModDependency dep, IReadOnlyDictionary<string, BrowseItem> catalogItems)
     {
         var row = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-        string version = catalogItems.TryGetValue(dep.Id, out var item) && item.Latest.Length > 0 ? $" ({item.Latest})" : "";
-        if (dep.Status == ModRelationStatus.Installed)
+        string displayVersion = VersionLabel(dep, catalogItems);
+        if (dep.Status == ModRelationStatus.Installed && !dep.IsBuilt)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var icon = new MaterialIcon { Kind = MaterialIconKind.AlertOutline, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+            icon.Bind(TemplatedControl.ForegroundProperty, new DynamicResourceExtension("Shell.Warning"));
+            line.Children.Add(icon);
+            line.Children.Add(new TextBlock { Text = dep.Title + displayVersion, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(StatusBadge(L.Text("Not built"), "Shell.Warning"));
+            row.Children.Add(line);
+        }
+        else if (dep.Status == ModRelationStatus.Installed && dep.IsEnabled)
         {
             var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             var icon = new MaterialIcon { Kind = MaterialIconKind.CheckCircleOutline, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
             icon.Bind(TemplatedControl.ForegroundProperty, new DynamicResourceExtension("Shell.Good"));
             line.Children.Add(icon);
-            line.Children.Add(new TextBlock { Text = dep.Title + version, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            line.Children.Add(StatusBadge(dep.IsEnabled ? L.Text("Installed") : L.Text("Installed (disabled)"), dep.IsEnabled ? "Shell.Good" : "Shell.TextSecondary"));
+            line.Children.Add(new TextBlock { Text = dep.Title + displayVersion, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(StatusBadge(L.Text("Installed"), "Shell.Good"));
             row.Children.Add(line);
         }
-        else if (dep.Status == ModRelationStatus.Available)
+        else if (dep.Status == ModRelationStatus.Installed)
         {
-            var check = new CheckBox
+            if (_plan.TargetIsDisabledUpdate)
+            {
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                var icon = new MaterialIcon { Kind = MaterialIconKind.CheckCircleOutline, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+                icon.Bind(TemplatedControl.ForegroundProperty, new DynamicResourceExtension("Shell.TextSecondary"));
+                line.Children.Add(icon);
+                line.Children.Add(new TextBlock { Text = dep.Title + displayVersion, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+                line.Children.Add(StatusBadge(L.Text("Installed (disabled)"), "Shell.TextSecondary"));
+                row.Children.Add(line);
+            }
+            else
+            {
+                row.Children.Add(new CheckBox
+                {
+                    IsChecked = true,
+                    IsEnabled = false,
+                    Margin = new Thickness(0, 0, 0, 2),
+                    Content = TitleWithBadge(dep.Title + displayVersion, L.Text("Disabled · will enable"), "Shell.Warning"),
+                });
+            }
+        }
+        else if (dep.Status == ModRelationStatus.UpdateAvailable)
+        {
+            string badge = !dep.IsEnabled && !_plan.TargetIsDisabledUpdate
+                ? L.Text("Update + enable")
+                : L.Text("Update required");
+            row.Children.Add(new CheckBox
             {
                 IsChecked = true,
                 IsEnabled = false,
                 Margin = new Thickness(0, 0, 0, 2),
-                Content = TitleWithBadge(dep.Title + version, L.Text("Missing"), "Shell.Warning"),
-            };
-            row.Children.Add(check);
+                Content = TitleWithBadge(dep.Title + displayVersion, badge, "Shell.Warning"),
+            });
+        }
+        else if (dep.Status == ModRelationStatus.Available)
+        {
+            row.Children.Add(new CheckBox
+            {
+                IsChecked = true,
+                IsEnabled = false,
+                Margin = new Thickness(0, 0, 0, 2),
+                Content = TitleWithBadge(dep.Title + displayVersion, L.Text("Missing"), "Shell.Warning"),
+            });
+        }
+        else if (dep.Status == ModRelationStatus.VersionUnavailable)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var icon = new MaterialIcon { Kind = MaterialIconKind.AlertOctagon, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+            icon.Bind(TemplatedControl.ForegroundProperty, new DynamicResourceExtension("Shell.Error"));
+            line.Children.Add(icon);
+            line.Children.Add(new TextBlock { Text = dep.Title + displayVersion, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(StatusBadge(L.Text("Version unavailable"), "Shell.Error"));
+            row.Children.Add(line);
+            row.Children.Add(MutedNote(VersionProblemText(dep)));
         }
         else
         {
             var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             var icon = new MaterialIcon { Kind = MaterialIconKind.AlertCircleOutline, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
-            icon.Bind(TemplatedControl.ForegroundProperty, new DynamicResourceExtension("Shell.Warning"));
+            icon.Bind(TemplatedControl.ForegroundProperty, new DynamicResourceExtension("Shell.Error"));
             line.Children.Add(icon);
             line.Children.Add(new TextBlock { Text = dep.Title, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            line.Children.Add(StatusBadge(L.Text("Unavailable"), "Shell.TextSecondary"));
+            line.Children.Add(StatusBadge(L.Text("Unavailable"), "Shell.Error"));
             row.Children.Add(line);
         }
+
+        if (dep.RequiredVersion.Length > 0 && dep.Status != ModRelationStatus.VersionUnavailable)
+            row.Children.Add(MutedNote(L.Text("Requires {0}", dep.RequiredVersion)));
         if (dep.Reason.Length > 0)
             row.Children.Add(MutedNote(dep.Reason));
         return row;
@@ -232,28 +330,64 @@ sealed class ModInstallDialog : FormWindow
     Control RecommendedRow(ResolvedModDependency rec, IReadOnlyDictionary<string, BrowseItem> catalogItems)
     {
         var row = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-        string version = catalogItems.TryGetValue(rec.Id, out var item) && item.Latest.Length > 0 ? $" ({item.Latest})" : "";
-        if (rec.Status == ModRelationStatus.Installed)
+        string displayVersion = VersionLabel(rec, catalogItems);
+        bool blocked = _blockedRecommendedIds?.Contains(rec.Id) == true;
+        if (rec.Status == ModRelationStatus.Installed && rec.IsEnabled)
         {
             var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             var icon = new MaterialIcon { Kind = MaterialIconKind.CheckCircleOutline, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
             icon.Bind(TemplatedControl.ForegroundProperty, new DynamicResourceExtension("Shell.Good"));
             line.Children.Add(icon);
-            line.Children.Add(new TextBlock { Text = rec.Title + version, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(new TextBlock { Text = rec.Title + displayVersion, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             line.Children.Add(StatusBadge(L.Text("Installed"), "Shell.Good"));
             row.Children.Add(line);
         }
-        else if (rec.Status == ModRelationStatus.Available)
+        else if (rec.Status == ModRelationStatus.Installed && rec.IsBuilt)
         {
             var check = new CheckBox
             {
-                IsChecked = true,
+                IsChecked = false,
+                IsEnabled = !blocked,
                 Margin = new Thickness(0, 0, 0, 2),
-                Content = new TextBlock { Text = rec.Title + version, FontWeight = FontWeight.SemiBold },
+                Content = TitleWithBadge(rec.Title + displayVersion, L.Text("Disabled"), "Shell.TextSecondary"),
             };
+            if (blocked)
+            {
+                ToolTip.SetTip(check, L.Text("One or more required dependencies for this optional mod are unavailable."));
+                ToolTip.SetShowOnDisabled(check, true);
+            }
             check.IsCheckedChanged += (_, _) => UpdateInstallAllButton();
             _optionalBoxes.Add((rec.Id, check));
             row.Children.Add(check);
+        }
+        else if (rec.Status is ModRelationStatus.Available or ModRelationStatus.UpdateAvailable)
+        {
+            object label = rec.Status == ModRelationStatus.UpdateAvailable
+                ? TitleWithBadge(rec.Title + displayVersion, L.Text("Update available"), "Shell.Good")
+                : new TextBlock { Text = rec.Title + displayVersion, FontWeight = FontWeight.SemiBold };
+            var check = new CheckBox
+            {
+                IsChecked = !blocked,
+                IsEnabled = !blocked,
+                Margin = new Thickness(0, 0, 0, 2),
+                Content = label,
+            };
+            if (blocked)
+            {
+                ToolTip.SetTip(check, L.Text("One or more required dependencies for this optional mod are unavailable."));
+                ToolTip.SetShowOnDisabled(check, true);
+            }
+            check.IsCheckedChanged += (_, _) => UpdateInstallAllButton();
+            _optionalBoxes.Add((rec.Id, check));
+            row.Children.Add(check);
+        }
+        else if (rec.Status == ModRelationStatus.VersionUnavailable)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            line.Children.Add(new TextBlock { Text = rec.Title + displayVersion, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(StatusBadge(L.Text("Version unavailable"), "Shell.TextSecondary"));
+            row.Children.Add(line);
+            row.Children.Add(MutedNote(VersionProblemText(rec)));
         }
         else
         {
@@ -262,9 +396,36 @@ sealed class ModInstallDialog : FormWindow
             line.Children.Add(StatusBadge(L.Text("Unavailable"), "Shell.TextSecondary"));
             row.Children.Add(line);
         }
+
+        if (rec.RequiredVersion.Length > 0 && rec.Status != ModRelationStatus.VersionUnavailable)
+            row.Children.Add(MutedNote(L.Text("Requires {0}", rec.RequiredVersion)));
         if (rec.Reason.Length > 0)
             row.Children.Add(MutedNote(rec.Reason));
         return row;
+    }
+
+    static string VersionLabel(ResolvedModDependency dep, IReadOnlyDictionary<string, BrowseItem> catalogItems)
+    {
+        if (dep.Status == ModRelationStatus.UpdateAvailable && dep.InstalledVersion.Length > 0 && dep.TargetVersion.Length > 0)
+            return $" ({dep.InstalledVersion} → {dep.TargetVersion})";
+        if (dep.Status == ModRelationStatus.Installed && dep.InstalledVersion.Length > 0)
+            return $" ({dep.InstalledVersion})";
+        if (dep.TargetVersion.Length > 0)
+            return $" ({dep.TargetVersion})";
+        if (catalogItems.TryGetValue(dep.Id, out var item) && item.Latest.Length > 0)
+            return $" ({item.Latest})";
+        return "";
+    }
+
+    static string VersionProblemText(ResolvedModDependency dep)
+    {
+        if (dep.InstalledVersion.Length > 0 && dep.LatestAvailableVersion.Length > 0)
+            return L.Text("Requires {0}; installed {1}, latest available {2}.", dep.RequiredVersion, dep.InstalledVersion, dep.LatestAvailableVersion);
+        if (dep.InstalledVersion.Length > 0)
+            return L.Text("Requires {0}; installed {1}.", dep.RequiredVersion, dep.InstalledVersion);
+        if (dep.LatestAvailableVersion.Length > 0)
+            return L.Text("Requires {0}; latest available {1}.", dep.RequiredVersion, dep.LatestAvailableVersion);
+        return L.Text("Requires {0}.", dep.RequiredVersion);
     }
 
     static StackPanel TitleWithBadge(string title, string badgeText, string brushKey)

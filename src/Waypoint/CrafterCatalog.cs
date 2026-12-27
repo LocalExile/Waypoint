@@ -356,10 +356,10 @@ sealed class CrafterCatalog
         e.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : []);
 
     /// <summary>A method of a base's or a unique's "enchanting" list: {"name", "pool", "max"?, "passives"?}; a row without a name or
-    /// a pool is skipped, and a max below 1 is 1.</summary>
+    /// a pool is skipped, a missing max is 1, and a max of 0 or less is kept: the method has no room (<see cref="EffectiveMax"/>).</summary>
     static CraftEnchanting? Enchanting(JsonElement e) =>
         OptionalString(e, "name") is { } name && OptionalInt(e, "pool") is int poolId
-            ? new(name, poolId, Math.Max(1, OptionalInt(e, "max") ?? 1), Bool(e, "passives", false))
+            ? new(name, poolId, OptionalInt(e, "max") ?? 1, Bool(e, "passives", false))
             : null;
 
     /// <summary>One level's requirements of a gem: its numbers; empty when the row is not a list or any element is not a whole number.
@@ -509,7 +509,17 @@ sealed class CrafterCatalog
     /// <summary>The passive a passive enchantment of these methods grants (its value is the passive's), or null: not a passive of a
     /// passives method, or a value the catalog has no passive for.</summary>
     public CraftPassive? PassiveOf(IReadOnlyList<CraftEnchanting> methods, CraftedMod m) =>
-        IsPassiveEnchant(methods, m) && m.Values.Count > 0 ? Passives.GetValueOrDefault(m.Values[0]) : null;
+        TryPassive(methods, m, out var passive) ? passive : null;
+
+    /// <summary>Whether the mod is a passive enchantment of these methods (<see cref="IsPassiveEnchant"/>), and the passive it
+    /// grants (null: the catalog has none for its value), from one scan of the methods.</summary>
+    public bool TryPassive(IReadOnlyList<CraftEnchanting> methods, CraftedMod m, out CraftPassive? passive)
+    {
+        passive = null;
+        if (!IsPassiveEnchant(methods, m)) return false;
+        if (m.Values.Count > 0) passive = Passives.GetValueOrDefault(m.Values[0]);
+        return true;
+    }
 
     /// <summary>The enchanting methods of a base, or of a unique on it (the unique's own list when it has one): none for null.</summary>
     public IReadOnlyList<CraftEnchanting> Enchantings(CraftBase? b, CraftUnique? u = null) =>
@@ -580,10 +590,17 @@ sealed class CrafterCatalog
         // An enchantment is numbered by the first method whose pool has it, so two methods with overlapping pools do not rewrite it twice.
         var claimed = new HashSet<CraftedMod>();
         var used = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var method in methods.Where(e => e.Passives))
+        var passiveMethods = methods.Where(e => e.Passives).ToList();
+        var inAnyPool = passiveMethods.SelectMany(e => Pools.GetValueOrDefault(e.Pool, [])).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        var held = mods.Skip(first).Where(m => m.Section == "enchant" && inAnyPool.Contains(m.Id)).ToList();
+        foreach (var method in passiveMethods)
         {
             var pool = Pools.GetValueOrDefault(method.Pool, []);
-            NumberPassives(mods, first, pool, pool.Select(m => m.Id).ToHashSet(StringComparer.Ordinal), claimed, used);
+            var ids = pool.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+            // The enchantments of one method are all of its pool (as KeptEnchantments holds): a method whose pool lacks one of
+            // them is not the one they came from, so it does not number the ones it shares with another method's pool.
+            if (held.Count > 0 && !held.All(m => ids.Contains(m.Id))) continue;
+            NumberPassives(mods, first, pool, ids, claimed, used);
         }
     }
 
@@ -620,6 +637,26 @@ sealed class CrafterCatalog
             if (total <= EffectiveMax(method)) return enchants;
         }
         return [];
+    }
+
+    /// <summary>Whether two enchantments are the same one: the same mod with the same values (a passive enchantment of
+    /// another value is another passive).</summary>
+    public static bool SameEnchantment(CraftedMod a, CraftedMod b) => a.Id == b.Id && a.Values.SequenceEqual(b.Values);
+
+    /// <summary>The mods of an item that changes to a base: what a new item of the base starts with, then the explicit
+    /// modifiers the base can have and the enchantments it keeps (<see cref="KeptEnchantments"/>), except one the base
+    /// starts with (the same mod and values: not kept twice). The passive enchantments are renumbered, so two of them do
+    /// not share one mod.</summary>
+    public List<CraftedMod> ModsOnBase(CraftBase b, IEnumerable<CraftedMod> mods)
+    {
+        var current = mods.ToList();
+        var start = NewMods(b);
+        var kept = current.Where(m => m.Section == "explicit" && b.Pools.Keys.Any(k => Pool(b, k, start).Any(p => p.Id == m.Id)))
+            .Concat(KeptEnchantments(b, current, start).Where(k => !start.Any(s => s.Section == "enchant" && SameEnchantment(s, k))))
+            .ToList();
+        List<CraftedMod> result = [.. start, .. kept];
+        RenumberEnchantments(result, Enchantings(b));
+        return result;
     }
 
     /// <summary>The mods a new item of the base has: its enchantments with the base's values (a cluster jewel adds no

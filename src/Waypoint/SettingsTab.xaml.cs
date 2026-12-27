@@ -71,8 +71,8 @@ public partial class SettingsTab : UserControl
         KeepUpToDate.IsChecked = S.KeepUpToDate;
         AdvancedModdingUi.IsChecked = S.AdvancedModdingUi;
         ShowModCompatibilityInline.IsChecked = S.ShowModCompatibilityInline;
-        ShowModCompatibilityInline.IsEnabled = S.AdvancedModdingUi;
-        ShowModCompatibilityInline.Visibility = S.AdvancedModdingUi ? Visibility.Visible : Visibility.Collapsed;
+        ShowModCompatibilityInline.IsEnabled = true;
+        ShowModCompatibilityInline.Visibility = Visibility.Visible;
         UseProfile.IsChecked = S.UseLocalProfile;
         DeveloperMode.IsChecked = S.Developer;
         // Versions of the game come from Steam for a release (ClientVersionsWindow), where the tool for it runs.
@@ -170,8 +170,6 @@ public partial class SettingsTab : UserControl
     {
         if (_loading || _shared is null) return;
         S.AdvancedModdingUi = AdvancedModdingUi.IsChecked == true;
-        ShowModCompatibilityInline.IsEnabled = S.AdvancedModdingUi;
-        ShowModCompatibilityInline.Visibility = S.AdvancedModdingUi ? Visibility.Visible : Visibility.Collapsed;
         S.Save();
         AdvancedModdingUiChanged?.Invoke();
     }

@@ -42,6 +42,8 @@ public sealed record ModEntry(string Id, string Version, string Kind, string[] D
     public bool ClientPayloadInstalled { get; init; }
     /// <summary>Optional author explanations for entries in <see cref="Depends"/>.</summary>
     public IReadOnlyDictionary<string, string> DependencyReasons { get; init; } = ModRelationParser.EmptyReasons;
+    /// <summary>Optional minimum version or SemVer range constraints for entries in <see cref="Depends"/>.</summary>
+    public IReadOnlyDictionary<string, string> DependencyVersions { get; init; } = ModRelationParser.EmptyVersions;
     /// <summary>Optional/recommended companion mods declared in <c>mod.json</c> (<c>recommended</c> / <c>optionalDepends</c>).</summary>
     public IReadOnlyList<ModRelation> Recommended { get; init; } = [];
     /// <summary>Mods declared incompatible with this mod in <c>mod.json</c> (<c>incompatibleWith</c>).</summary>
@@ -99,6 +101,7 @@ public static class ModCatalog
         string Name = "", string Description = "", string Author = "", string[]? ClientVersions = null, bool Listed = false,
         NativeClientSummary? NativeClient = null,
         IReadOnlyDictionary<string, string>? DependencyReasons = null,
+        IReadOnlyDictionary<string, string>? DependencyVersions = null,
         IReadOnlyList<ModRelation>? Recommended = null,
         IReadOnlyList<ModRelation>? IncompatibleWith = null,
         IReadOnlyList<ModRelation>? OverlapsWith = null,
@@ -161,6 +164,7 @@ public static class ModCatalog
             Text("name", ""), Text("description", ""), Text("author", ""), ClientCompatibility.Read(Field(ClientCompatibility.Field)), leagues == "listed",
             NativeModsClientStore.ReadManifestClient(doc.RootElement),
             ModRelationParser.ReadDependencyReasons(Field("dependencyReasons")),
+            ModRelationParser.ReadDependencyVersions(Field("dependencyVersions")),
             ModRelationParser.ReadRecommended(doc.RootElement, id),
             ModRelationParser.Read(Field("incompatibleWith"), id),
             ModRelationParser.Read(Field("overlapsWith"), id),
@@ -236,6 +240,7 @@ public static class ModCatalog
                             NativeClient = manifest.NativeClient,
                             ClientPayloadInstalled = NativeModsClientStore.IsClientHalfInstalled(snapshot.Root, manifest.Id, manifest.NativeClient),
                             DependencyReasons = manifest.DependencyReasons ?? ModRelationParser.EmptyReasons,
+                            DependencyVersions = manifest.DependencyVersions ?? ModRelationParser.EmptyVersions,
                             Recommended = manifest.Recommended ?? [],
                             IncompatibleWith = manifest.IncompatibleWith ?? [],
                             OverlapsWith = manifest.OverlapsWith ?? [],
@@ -280,6 +285,7 @@ public static class ModCatalog
                         NativeClient = manifest.NativeClient,
                         ClientPayloadInstalled = NativeModsClientStore.IsClientHalfInstalled(snapshot.Root, id, manifest.NativeClient),
                         DependencyReasons = manifest.DependencyReasons ?? ModRelationParser.EmptyReasons,
+                        DependencyVersions = manifest.DependencyVersions ?? ModRelationParser.EmptyVersions,
                         Recommended = manifest.Recommended ?? [],
                         IncompatibleWith = manifest.IncompatibleWith ?? [],
                         OverlapsWith = manifest.OverlapsWith ?? [],
@@ -297,9 +303,18 @@ public static class ModCatalog
             var entry = original with { Enabled = choices.GetValueOrDefault(original.Id, original.Enabled) };
             if (entry.Status.StartsWith("Invalid", StringComparison.Ordinal) || entry.Status == "Missing DLL") continue;
             // A dependency is another mod or, as the Gateway's ModHost.Dependency has it, one of the modules (the Game module).
-            string[] missing = entry.Depends.Where(id => entries.TryGetValue(id, out var dep)
-                ? !dep.Enabled || dep.Status is "Missing DLL" or "Not built" || dep.Status.StartsWith("Invalid", StringComparison.Ordinal)
-                : !modules.Contains(id)).ToArray();
+            string[] missing = entry.Depends.Select(id =>
+            {
+                if (entries.TryGetValue(id, out var dep))
+                {
+                    if (!dep.Enabled || dep.Status is "Missing DLL" or "Not built" || dep.Status.StartsWith("Invalid", StringComparison.Ordinal))
+                        return id;
+                    if (entry.DependencyVersions.TryGetValue(id, out var reqVer) && !ModVersionConstraint.Satisfies(dep.Version, reqVer))
+                        return $"{id} ({reqVer})";
+                    return null;
+                }
+                return modules.Contains(id) ? null : id;
+            }).OfType<string>().ToArray();
             string status = !environment.Enabled ? "Mods disabled globally" : !entry.Enabled ? "Disabled" : entry.Status == "Not built" ? "Not built"
                 : missing.Length > 0 ? "Dependency blocked" : snapshot.Services.Any(s => s.Name == "Gateway" && s.IsRunning) ? "Not checked" : "Gateway stopped";
             string detail = missing.Length > 0 ? "Needs: " + string.Join(", ", missing) : entry.Detail;
@@ -355,17 +370,40 @@ public static class ModCatalog
     /// <summary>Turns a mod on or off in the server's own choices file (<c>mod-state.txt</c>), replacing the file at once. A
     /// stopped Gateway reads it at its next start; a running one that watches the file (LocalExile since 2026-11-07) loads or
     /// unloads the mod within a second. Its other lines stay as they are.</summary>
-    public static void WriteChoice(string folder, string id, bool enabled)
+    public static void WriteChoice(string folder, string id, bool enabled) => WriteChoices(folder, [(id, enabled)]);
+
+    /// <summary>Applies multiple mod enable/disable choices atomically to <c>mod-state.txt</c>.
+    /// Validates every ID before writing and keeps all unrelated lines intact.</summary>
+    public static void WriteChoices(string folder, IReadOnlyList<(string Id, bool Enabled)> changes)
     {
-        if (!ValidId(id)) throw new ArgumentException(L.Text("{0} is not a mod id Waypoint can use", id));
+        if (changes.Count == 0) return;
+        foreach (var (id, _) in changes)
+            if (!ValidId(id)) throw new ArgumentException(L.Text("{0} is not a mod id Waypoint can use", id));
         if (!Physical(folder)) throw new IOException("Redirected mod paths are not supported.");
+
+        // Deduplicate preserving the last requested choice per mod ID.
+        var ordered = new List<(string Id, bool Enabled)>();
+        var indexById = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var change in changes)
+        {
+            if (indexById.TryGetValue(change.Id, out int existing))
+                ordered[existing] = change;
+            else
+            {
+                indexById[change.Id] = ordered.Count;
+                ordered.Add(change);
+            }
+        }
+        var changedIds = new HashSet<string>(ordered.Select(c => c.Id), StringComparer.Ordinal);
+
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, "mod-state.txt");
         var lines = new List<string>();
         if (File.Exists(path))
             lines.AddRange(Read(path).Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0
-                && (l.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var other, "on" or "off"] || other != id)));
-        lines.Add(id + (enabled ? " on" : " off"));
+                && (l.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var other, "on" or "off"] || !changedIds.Contains(other))));
+        foreach (var (id, enabled) in ordered)
+            lines.Add(id + (enabled ? " on" : " off"));
         string temporary = Path.Combine(folder, "waypoint-choices-" + Guid.NewGuid().ToString("N") + ".tmp");
         File.WriteAllLines(temporary, lines, new System.Text.UTF8Encoding(false));
         File.Move(temporary, path, overwrite: true);

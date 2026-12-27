@@ -60,6 +60,8 @@ public sealed record ModListing(string Id, string Name, string Description, stri
     public bool HasNativeClient => NativeClient is not null;
     /// <summary>Optional author explanations for entries in <see cref="Depends"/>.</summary>
     public IReadOnlyDictionary<string, string> DependencyReasons { get; init; } = ModRelationParser.EmptyReasons;
+    /// <summary>Optional minimum version or SemVer range constraints for entries in <see cref="Depends"/>.</summary>
+    public IReadOnlyDictionary<string, string> DependencyVersions { get; init; } = ModRelationParser.EmptyVersions;
     /// <summary>Optional/recommended companion mods (<c>recommended</c> / <c>optionalDepends</c>).</summary>
     public IReadOnlyList<ModRelation> Recommended { get; init; } = [];
     /// <summary>Mods declared incompatible with this listing (<c>incompatibleWith</c>).</summary>
@@ -196,6 +198,7 @@ public static class ModRepository
                 Listed = Text("leagues") == "listed",
                 NativeClient = mod.TryGetProperty("nativeClient", out var nc) ? NativeModsClientStore.TryReadSummary(nc) : null,
                 DependencyReasons = mod.TryGetProperty("dependencyReasons", out var dr) ? ModRelationParser.ReadDependencyReasons(dr) : ModRelationParser.EmptyReasons,
+                DependencyVersions = mod.TryGetProperty("dependencyVersions", out var dv) ? ModRelationParser.ReadDependencyVersions(dv) : ModRelationParser.EmptyVersions,
                 Recommended = ModRelationParser.ReadRecommended(mod, id),
                 IncompatibleWith = mod.TryGetProperty("incompatibleWith", out var inc) ? ModRelationParser.Read(inc, id) : [],
                 OverlapsWith = mod.TryGetProperty("overlapsWith", out var ovl) ? ModRelationParser.Read(ovl, id) : [],
