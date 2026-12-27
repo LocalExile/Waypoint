@@ -337,14 +337,9 @@ public partial class ItemCrafterWindow : FormWindow
     void SetBase(CraftBase b)
     {
         if (_catalog is null) return;
-        // What the new base can have, with the theme a new item of it starts with.
-        var start = _catalog.NewMods(b);
-        var kept = _item.Mods.Where(m => m.Section == "explicit" && b.Pools.Keys.Any(k => _catalog.Pool(b, k, start).Any(p => p.Id == m.Id)))
-            // An enchantment the base starts with is not kept a second time.
-            .Concat(_catalog.KeptEnchantments(b, _item.Mods, start).Where(k => !start.Any(s => s.Section == "enchant" && s.Id == k.Id))).ToList();
         _base = b;
         _item.Base = b.Id;
-        _item.Mods = [.. start, .. kept];
+        _item.Mods = _catalog.ModsOnBase(b, _item.Mods);
         if (!_catalog.QualitiesOf(b).Any(q => q.Id == _item.QualityType)) _item.QualityType = null;
         if (!b.Quality && _item.QualityType is null) _item.Quality = 0;
         if (b.Sockets == 0) _item.Sockets = null;
@@ -790,8 +785,7 @@ public partial class ItemCrafterWindow : FormWindow
         // The tiers of its group in the pool it came from, when there are several.
         int pool = PoolOf(mod, m.Section);
         var methods = catalog.Enchantings(_base);
-        bool passiveEnchant = catalog.IsPassiveEnchant(methods, m);
-        var passive = passiveEnchant ? catalog.PassiveOf(methods, m) : null;
+        bool passiveEnchant = catalog.TryPassive(methods, m, out var passive);
         var tiers = pool >= 0 && !passiveEnchant ? catalog.Tiers(pool, mod) : [];
         if (tiers.Count > 1)
         {
