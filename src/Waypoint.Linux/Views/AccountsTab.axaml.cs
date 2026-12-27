@@ -151,6 +151,7 @@ partial class AccountsTab : UserControl
     {
         string name = (NewAccount.Text ?? "").Trim(), password = NewPassword.Text ?? "";
         if (name.Length == 0 || password.Length == 0) { Say(L.Text("Enter a name and a password."), true); return; }
+        if (AccountTools.IsReservedName(name)) { Say(L.Text("This account name is reserved for shared server storage."), true); return; }
         if (await Host(() => DevHost.Register(name, password)))
         {
             NewPassword.Clear();
