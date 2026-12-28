@@ -113,6 +113,7 @@ public static class ClientArchiveImport
         string? matchedBuild = null;
         var verifiedExes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         bool failedExe = false;
+        bool toleratedLauncherStub = false;
         foreach (string name in allRootExes)
         {
             stop.ThrowIfCancellationRequested();
@@ -124,7 +125,21 @@ public static class ClientArchiveImport
             }
             string hash = HashEntry(exeEntry, stop);
             string? build = MatchBuild(hash, listedBuilds);
-            if (build is null || (matchedBuild is not null && !build.Equals(matchedBuild, StringComparison.OrdinalIgnoreCase)))
+            if (build is null)
+            {
+                // Standalone installs may carry a small (< 16 MB) PathOfExile.exe launcher stub alongside a verified Game.exe.
+                if (layout == ClientLayout.Standalone
+                    && name.Equals("PathOfExile.exe", StringComparison.OrdinalIgnoreCase)
+                    && exeEntry.Length < ClientLocator.GameExecutableSize)
+                {
+                    toleratedLauncherStub = true;
+                    verifiedExes[name] = hash;
+                    continue;
+                }
+                failedExe = true;
+                break;
+            }
+            if (matchedBuild is not null && !build.Equals(matchedBuild, StringComparison.OrdinalIgnoreCase))
             {
                 failedExe = true;
                 break;
@@ -137,6 +152,9 @@ public static class ClientArchiveImport
                 matchedBuild = build;
             }
         }
+
+        if (toleratedLauncherStub && !verifiedExes.ContainsKey("Game.exe"))
+            failedExe = true;
 
         if (failedExe || matchedBuild is null || matchedExe is null || matchedHash is null)
         {

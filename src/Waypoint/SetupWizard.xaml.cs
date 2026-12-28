@@ -571,8 +571,9 @@ public partial class SetupWizard : FormWindow
     bool Fits(FoundClient client)
     {
         string? folder = ChosenCheckout();
+        bool installed = folder is not null && (LocalExileReleases.IsInstall(folder) || RepositoryDiscovery.IsLocalExile(folder));
         var supported = FolderNeeds is not null && folder is not null ? ClientLocator.Supported(folder) : null;
-        var listed = FolderNeeds is not null && folder is not null ? LocalExileBuilds.Of(folder) : null;
+        var listed = installed && folder is not null ? LocalExileBuilds.Of(folder) : ClientLocator.KnownBuilds;
         bool allowOlder = !client.FromSteam && client.Build is { } b && (FolderNeeds is null || CanGoBackFor(b));
         return ClientLocator.IsSupportedClient(client, supported, listed, allowOlderStandalone: allowOlder);
     }
@@ -760,9 +761,9 @@ public partial class SetupWizard : FormWindow
             {
                 bool installed = folder is not null && (LocalExileReleases.IsInstall(folder) || RepositoryDiscovery.IsLocalExile(folder));
                 bool hasNeeds = folder is not null && ClientLocator.Needed(folder) is not null;
-                var supported = hasNeeds && folder is not null ? ClientLocator.Supported(folder) : null;
-                var listed = installed && folder is not null ? LocalExileBuilds.Of(folder) : null;
-                return ClientArchiveImport.Inspect(path, supported, listed, allowOlderStandalone: !hasNeeds, stop.Token, allowUnlistedSteam: !installed);
+                var supported = hasNeeds && folder is not null ? ClientLocator.Supported(folder) : ClientLocator.Current;
+                var listed = installed && folder is not null ? LocalExileBuilds.Of(folder) : ClientLocator.KnownBuilds;
+                return ClientArchiveImport.Inspect(path, supported, listed, allowOlderStandalone: !hasNeeds, stop.Token, allowUnlistedSteam: false);
             }, stop.Token);
             if (stop.IsCancellationRequested || _page != Page.Client || !string.Equals(ChosenCheckout(), folder, StringComparison.OrdinalIgnoreCase))
                 return;
@@ -1153,7 +1154,7 @@ public partial class SetupWizard : FormWindow
         if (Running) return;
         string? previous = _settings.SteamAccount;
         _settings.SteamAccount = null;
-        try { _settings.Save(); }
+        try { _settings.SaveOrThrow(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _settings.SteamAccount = previous;

@@ -765,4 +765,70 @@ public class ClientArchiveImportTests : IDisposable
         ClientLocator.DeleteTree(readOnly);
         Assert.False(File.Exists(readOnly));
     }
+
+    [Fact]
+    public void Settings_SaveOrThrow_propagates_IO_and_access_errors()
+    {
+        var settings = new Settings { SteamAccount = "player1" };
+
+        string existingDir = Path.Combine(_top, "settings-as-dir");
+        Directory.CreateDirectory(existingDir);
+        var dirEx = Assert.ThrowsAny<Exception>(() => settings.SaveOrThrow(existingDir));
+        Assert.True(dirEx is IOException or UnauthorizedAccessException, $"Unexpected exception: {dirEx.GetType()}");
+
+        string blockingFile = Path.Combine(_top, "parent-is-file");
+        File.WriteAllText(blockingFile, "not-a-directory");
+        Assert.Throws<IOException>(() => settings.SaveOrThrow(Path.Combine(blockingFile, "settings.json")));
+
+        string validPath = Path.Combine(_top, "saved", "settings.json");
+        settings.SaveOrThrow(validPath);
+        Assert.Equal("player1", Settings.Saved(File.ReadAllText(validPath)).SteamAccount);
+    }
+
+    [Fact]
+    public async Task Standalone_small_launcher_stub_is_tolerated_with_verified_Game_exe_but_large_or_solo_stub_is_rejected()
+    {
+        byte[] gameExe = Encoding.UTF8.GetBytes("verified-game-exe-3.29.3d");
+        byte[] ggpk = Encoding.UTF8.GetBytes("standalone-stub-ggpk");
+        byte[] smallStub = Encoding.UTF8.GetBytes("small-launcher-stub");
+        byte[] largeUnverified = new byte[ClientLocator.GameExecutableSize];
+        var build = BuildFor("3.29.3d", gameExe);
+
+        // 1. Standalone with < 16 MB unverified PathOfExile.exe stub + verified Game.exe -> accepted and extracts cleanly.
+        string stubWithGameZip = WriteZip("standalone-small-stub.zip",
+            ("PathOfExile.exe", smallStub, 0),
+            ("Game.exe", gameExe, 0),
+            ("Content.ggpk", ggpk, 0));
+
+        var inspected = ClientArchiveImport.Inspect(stubWithGameZip, [build.Version], [build]);
+        Assert.True(inspected.Ok, inspected.Error);
+        Assert.Equal("Game.exe", inspected.Info!.ExecutableEntry);
+        Assert.Equal(Sha256Hex(gameExe), inspected.Info.ExecutableSha256);
+
+        string target = Path.Combine(_top, "StandaloneStubTarget");
+        await ClientArchiveImport.ExtractAsync(stubWithGameZip, target, [build.Version], [build]);
+        Assert.Equal(smallStub, File.ReadAllBytes(Path.Combine(target, "PathOfExile.exe")));
+        Assert.Equal(gameExe, File.ReadAllBytes(Path.Combine(target, "Game.exe")));
+
+        // 2. Standalone with >= 16 MB unverified PathOfExile.exe + verified Game.exe -> rejected.
+        string largeWithGameZip = WriteZip("standalone-large-unverified.zip",
+            ("PathOfExile.exe", largeUnverified, 0),
+            ("Game.exe", gameExe, 0),
+            ("Content.ggpk", ggpk, 0));
+        Assert.False(ClientArchiveImport.Inspect(largeWithGameZip, [build.Version], [build]).Ok);
+
+        // 3. Standalone with < 16 MB unverified PathOfExile.exe and no Game.exe -> rejected.
+        string soloStubZip = WriteZip("standalone-solo-stub.zip",
+            ("PathOfExile.exe", smallStub, 0),
+            ("Content.ggpk", ggpk, 0));
+        Assert.False(ClientArchiveImport.Inspect(soloStubZip, [build.Version], [build]).Ok);
+    }
+
+    [Fact]
+    public void KnownBuilds_provides_steam_index_hashes_for_current_builds_and_none_for_older()
+    {
+        foreach (string current in ClientLocator.Current)
+            Assert.Contains(ClientLocator.KnownBuilds, b => b.Version == current && b.SteamIndexSha256 is { Length: 64 });
+        Assert.DoesNotContain(ClientLocator.KnownBuilds, b => b.Version == "3.29.3b" && b.SteamIndexSha256 is not null);
+    }
 }
