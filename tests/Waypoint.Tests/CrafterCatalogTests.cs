@@ -885,12 +885,52 @@ public class CrafterCatalogTests
             """;
         var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + overlapping);
         var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask3");
-        // A, B (the first method's) and C (only the second's pool has it, after B): before, C was numbered B again.
+        // A, B, C: no one pool has all three, so neither method numbers them (the first would turn C into B again).
         var mods = new List<CraftedMod> { Enchant("GrantedPassive", 1), Enchant("GrantedPassive2", 2), Enchant("GrantedPassive3", 3) };
         catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
         Assert.Equal(["GrantedPassive", "GrantedPassive2", "GrantedPassive3"], mods.Select(m => m.Id));
-        Assert.Equal(mods.Count, mods.Select(m => m.Id).Distinct().Count());
         Assert.Equal([1, 2, 3], mods.Select(m => m.Values[0]));
+        // B, C are the second pool's: the second method numbers them (the first lacks C, so it leaves them).
+        mods = [Enchant("GrantedPassive2", 1), Enchant("GrantedPassive3", 2)];
+        catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
+        Assert.Equal(["GrantedPassive2", "GrantedPassive3"], mods.Select(m => m.Id));
+        // Two of B (the second pool's first mod) cannot both be numbered by the second method either: the first takes none of them.
+        mods = [Enchant("GrantedPassive2", 1), Enchant("GrantedPassive2", 2)];
+        catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
+        Assert.Equal(2, mods.Count);
+    }
+
+    const string SubFull = """
+        {"type":"pool","id":20,"mods":["GrantedPassive","GrantedPassive2"]}
+        {"type":"pool","id":21,"mods":["GrantedPassive","GrantedPassive2","GrantedPassive3"]}
+        {"type":"pool","id":22,"mods":["GrantedPassive","GrantedPassive2"]}
+        {"type":"pool","id":23,"mods":["GrantedPassive2","GrantedPassive3"]}
+        {"type":"base","id":"Metadata/Items/Flasks/Flask4","name":"Sub Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Sub","pool":20,"max":2,"passives":true},{"name":"Full","pool":21,"max":3,"passives":true}]}
+        {"type":"base","id":"Metadata/Items/Flasks/Flask5","name":"Overlap Flask 2","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"M1","pool":22,"max":1,"passives":true},{"name":"M2","pool":23,"max":1,"passives":true}]}
+        """;
+
+    [Fact]
+    public void A_smaller_passive_pool_never_numbers_more_enchantments_than_it_has_mods()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + SubFull);
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask4");
+        // Sub (A, B; max 2) cannot hold three: Full does, so the third (an A again) becomes C instead of being removed.
+        var mods = catalog.ModsOnBase(flask, [Enchant("GrantedPassive", 1), Enchant("GrantedPassive2", 2), Enchant("GrantedPassive", 3)]);
+        Assert.Equal(["GrantedPassive", "GrantedPassive2", "GrantedPassive3"], mods.Select(m => m.Id));
+        Assert.Equal([1, 2, 3], mods.Select(m => m.Values[0]));
+        var direct = new List<CraftedMod> { Enchant("GrantedPassive", 1), Enchant("GrantedPassive2", 2), Enchant("GrantedPassive", 3) };
+        catalog.RenumberEnchantments(direct, catalog.Enchantings(flask));
+        Assert.Equal(3, direct.Count);
+    }
+
+    [Fact]
+    public void Enchantments_the_item_starts_with_from_another_methods_pool_stop_a_method_from_keeping_more()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + SubFull);
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask5");
+        // M1 (A, B; max 1) does not have the start's C, and M2 (B, C; max 1) is full with it: B is kept by neither.
+        Assert.Empty(catalog.KeptEnchantments(flask, [Enchant("GrantedPassive2", 2)], [Enchant("GrantedPassive3", 1)]));
+        Assert.Single(catalog.KeptEnchantments(flask, [Enchant("GrantedPassive2", 2)], []));
     }
 
     [Fact]
