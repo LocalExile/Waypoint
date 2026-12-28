@@ -58,9 +58,7 @@ def main():
         root[:] = headers + sorted(root.findall("data"), key=lambda d: d.attrib["name"])
         ET.indent(tree, space="  ")
         tree.write(path, encoding="utf-8", xml_declaration=True)
-        # ElementTree leaves out the file's last line break; the resx files end with one.
-        with open(path, "ab") as out:
-            out.write(b"\n")
+        # ElementTree writes no line break after the last tag, and the resx files end with `</root>` and none.
     print(key)
 
 

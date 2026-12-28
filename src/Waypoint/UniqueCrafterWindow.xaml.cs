@@ -532,8 +532,8 @@ public partial class UniqueCrafterWindow : FormWindow
     {
         bool was = _updating;
         _updating = true;
-        EnchantSearch.Text = "";
-        _updating = was;
+        try { EnchantSearch.Text = ""; }
+        finally { _updating = was; }
         _enchantShown = null;
     }
 
