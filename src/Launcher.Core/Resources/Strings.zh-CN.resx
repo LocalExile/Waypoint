@@ -183,6 +183,9 @@
   <data name="Text_e2ce8eac3f5d" xml:space="preserve">
     <value>错误：{0}</value>
   </data>
+  <data name="Text_fb918a075347" xml:space="preserve">
+    <value>技能宝石可镶嵌一个辅助宝石。它视为1级辅助，作用于此宝石、同一物品中与其相连的所有技能，以及该物品赋予的技能；若无法辅助该技能则不起作用。</value>
+  </data>
   <data name="Text_ff90b4895549" xml:space="preserve">
     <value>所有兼容性检查均已通过。</value>
   </data>
@@ -15070,7 +15073,7 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
     <value>有 {0} 个已启用的模组需要 {1} 才能正常工作。禁用 {1} 也会同时禁用它们。</value>
   </data>
   <data name="Text_d4a9af8b6322" xml:space="preserve">
-    <value>已略去 {0} 个灌注辅助：LocalExile 启动过一次后，此存档才能保存它们。请启动后再停止，然后重新导入。</value>
+    <value>已略去 {0} 个镶嵌辅助：LocalExile 启动过一次后，此存档才能保存它们。请启动后再停止，然后重新导入。</value>
   </data>
   <data name="Text_d4ab13158e64" xml:space="preserve">
     <value>地图佣兵等级跟随玩家等级</value>
@@ -16826,9 +16829,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_ed077f3d8125" xml:space="preserve">
     <value>打开</value>
-  </data>
-  <data name="Text_fb918a075347" xml:space="preserve">
-    <value>技能宝石可镶嵌一个辅助宝石。它视为1级辅助，作用于此宝石、同一物品中与其相连的所有技能，以及该物品赋予的技能；若无法辅助该技能则不起作用。</value>
   </data>
   <data name="Text_ed1a5a81b812" xml:space="preserve">
     <value>魔法</value>

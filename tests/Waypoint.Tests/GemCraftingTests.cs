@@ -144,6 +144,27 @@ public class GemCraftingTests
     }
 
     [Fact]
+    public void A_saved_file_with_a_byte_order_mark_is_read_and_not_kept_as_unreadable()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "waypoint-gem-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string file = Path.Combine(dir, "gem-crafted-items.json");
+            // What Notepad and Windows PowerShell 5.1 write: UTF-8 with a mark, and UTF-16 either way round.
+            foreach (var encoding in new System.Text.Encoding[]
+                { new System.Text.UTF8Encoding(true), new System.Text.UnicodeEncoding(false, true), new System.Text.UnicodeEncoding(true, true) })
+            {
+                File.WriteAllBytes(file, [.. encoding.GetPreamble(), .. encoding.GetBytes("[{\"Base\":\"G\"}]")]);
+                Assert.Equal("G", Assert.Single(CraftedItems.LoadFrom(file, out string? problem)).Base);
+                Assert.Null(problem);
+                Assert.False(File.Exists(file + ".bad"));
+            }
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void A_file_that_cannot_be_read_says_so_instead_of_dropping_it_silently()
     {
         string dir = Path.Combine(Path.GetTempPath(), "waypoint-gem-" + Guid.NewGuid().ToString("N"));

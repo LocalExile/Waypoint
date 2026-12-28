@@ -106,7 +106,9 @@ static class CraftedItems
         {
             if (!System.IO.File.Exists(file)) return [];
             bytes = System.IO.File.ReadAllBytes(file);
-            return Sanitized(JsonSerializer.Deserialize<List<CraftedItem>>(bytes, Json) ?? throw new JsonException("null"));
+            // Decoded as File.ReadAllText does: a byte order mark (Notepad, Windows PowerShell 5.1) picks the encoding, else UTF-8.
+            using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return Sanitized(JsonSerializer.Deserialize<List<CraftedItem>>(reader.ReadToEnd(), Json) ?? throw new JsonException("null"));
         }
         catch (JsonException)
         {
