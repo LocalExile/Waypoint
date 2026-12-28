@@ -895,18 +895,19 @@ public sealed class ModLoadoutCheckerTests : IDisposable
 
         var mod = MakeMod("alpha", fingerprint: "fp1");
 
-        // First call fails unexpectedly: _lastKey is cleared, IsChecking resets to false, Changed fires.
+        // First call fails unexpectedly: _lastKey is cleared, IsChecking resets to false, Changed fires on start + failure.
         var failed = await coordinator.RequestCheck(_root, [mod]).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Null(failed);
         Assert.False(coordinator.IsChecking);
         Assert.Null(coordinator.LastLoadoutKey);
-        Assert.Equal(1, changedCount);
+        Assert.Equal(2, changedCount);
 
         // Second call with the exact same key retries instead of being permanently poisoned.
         var recovered = await coordinator.RequestCheck(_root, [mod]).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.NotNull(recovered);
         Assert.Equal(2, tier1Calls);
         Assert.NotNull(coordinator.CurrentForRoot(_root));
+        Assert.NotNull(coordinator.CurrentForRoot(_root + Path.DirectorySeparatorChar));
         Assert.Null(coordinator.CurrentForRoot(Path.Combine(_root, "other-workspace")));
 
         // Clear resets state.

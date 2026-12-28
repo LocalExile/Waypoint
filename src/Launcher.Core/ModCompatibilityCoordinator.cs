@@ -172,6 +172,7 @@ public sealed class ModCompatibilityCoordinator : IDisposable
                     root, modSnapshot, modFolder, installedClientVersion, installedExtenderVersion);
 
                 Task<ModLoadoutCheckReport?>? existingTask = null;
+                ModLoadoutCheckReport? currentForStart = null;
                 lock (_gate)
                 {
                     if (_disposed)
@@ -186,7 +187,6 @@ public sealed class ModCompatibilityCoordinator : IDisposable
                     }
                     else if (!force && string.Equals(key, _lastKey, StringComparison.Ordinal))
                     {
-                        _lastAcceptedSeq = requestSeq;
                         existingTask = _activeTask;
                     }
                     else
@@ -200,6 +200,7 @@ public sealed class ModCompatibilityCoordinator : IDisposable
                         generation = _generation;
                         _isChecking = true;
                         _activeTask = completion.Task;
+                        currentForStart = _current;
                     }
                 }
 
@@ -211,6 +212,7 @@ public sealed class ModCompatibilityCoordinator : IDisposable
                 }
 
                 CancelSafely(previousCts);
+                RaiseChanged(currentForStart);
 
                 bool hasEnabledScripts = modSnapshot.Any(m => m.Enabled && m.IsScript);
                 var token = nextCts!.Token;
@@ -296,7 +298,7 @@ public sealed class ModCompatibilityCoordinator : IDisposable
     }
 
     private static string NormalizeRoot(string? root) =>
-        string.IsNullOrWhiteSpace(root) ? "" : Path.GetFullPath(root);
+        string.IsNullOrWhiteSpace(root) ? "" : Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
 
     private static void CancelSafely(CancellationTokenSource? cts)
     {
