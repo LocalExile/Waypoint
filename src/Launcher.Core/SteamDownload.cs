@@ -389,7 +389,7 @@ public static partial class SteamDownload
     /// <summary>What an outcome that is not Done means, for its user.</summary>
     public static string Explain(SteamResult result) => result.Outcome switch
     {
-        SteamOutcome.NotAvailable => L.Text("That Steam account has no Path of Exile. Add the game to its library in Steam (it is free), then try again."),
+        SteamOutcome.NotAvailable => L.Text("Path of Exile (AppID 238960) is not available on this Steam account. It may not be in your Steam library yet, or it may be region-locked in your account's Steam store region (CN, HK, KR, MO, TW, VN). Add it to your library if available, switch to another eligible Steam account, or import a local client folder or .zip archive."),
         SteamOutcome.SignInNeeded => L.Text("Steam asks for the sign-in again."),
         SteamOutcome.Stopped => L.Text("Stopped. What was downloaded is kept, and the next try goes on from it."),
         _ => result.Message is { Length: > 0 } message ? L.Text("The Steam download did not finish: {0}", message) : L.Text("The Steam download did not finish."),

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Launcher.Core.DepotAssets;
 
 namespace LocalExile.Client.Waypoint;
 
@@ -153,6 +154,13 @@ public sealed record NativeClientManifest
 
     [JsonPropertyName("integrity")]
     public PackageIntegrity? Integrity { get; init; }
+
+    /// <summary>
+    /// Targeted Steam depot assets extracted on demand from <c>Bundles2</c> or pre-3.11.2 <c>Content.ggpk</c>
+    /// and deployed into <c>Client/Mods/&lt;id&gt;/files/&lt;targetPath&gt;</c> after mandatory SHA-256 verification.
+    /// </summary>
+    [JsonPropertyName("depotAssets")]
+    public IReadOnlyList<DepotAssetDeclaration> DepotAssets { get; init; } = [];
 }
 
 /// <summary>

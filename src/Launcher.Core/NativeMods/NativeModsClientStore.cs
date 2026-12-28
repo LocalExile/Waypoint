@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Launcher.Core.DepotAssets;
 using LocalExile.Client.Waypoint;
 
 namespace Launcher.Core.NativeMods;
@@ -17,7 +18,8 @@ public sealed record NativeClientSummary(
     int DatPatchCount = 0,
     IReadOnlyList<string>? SupportedBuilds = null,
     string? ClientAssembly = null,
-    bool HasOtherMergedData = false)
+    bool HasOtherMergedData = false,
+    IReadOnlyList<DepotAssetDeclaration>? DepotAssets = null)
 {
     public bool NeedsCacheBridge => DatPatchCount > 0 || HasOtherMergedData;
 }
@@ -81,6 +83,19 @@ public static class NativeModsClientStore
             ? b.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).Where(s => s.Length > 0).ToArray()
             : ["3.29.3d", "3.29.3c"];
 
+        IReadOnlyList<DepotAssetDeclaration>? depotAssets = null;
+        if (fields.TryGetValue("depotAssets", out var da) && da.ValueKind == JsonValueKind.Array && da.GetArrayLength() > 0)
+        {
+            try
+            {
+                depotAssets = JsonSerializer.Deserialize<List<DepotAssetDeclaration>>(da.GetRawText(), DualModManifest.SerializerOptions);
+            }
+            catch (JsonException)
+            {
+                depotAssets = null;
+            }
+        }
+
         return new NativeClientSummary(
             Required: Bool("required"),
             SdkVersionRange: Text("sdkVersionRange", ">=0.1.0-poc <2.0.0"),
@@ -92,7 +107,8 @@ public static class NativeModsClientStore
             SupportedBuilds: builds,
             ClientAssembly: clientAsm,
             HasOtherMergedData: ArrayCount("actionAliases") > 0 || ArrayCount("spritePatches") > 0
-                || ArrayCount("textPatches") > 0 || ArrayCount("animationPatches") > 0);
+                || ArrayCount("textPatches") > 0 || ArrayCount("animationPatches") > 0,
+            DepotAssets: depotAssets);
     }
 
     internal static NativeClientSummary? ReadManifestClient(JsonElement manifest)

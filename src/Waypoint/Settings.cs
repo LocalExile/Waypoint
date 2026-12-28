@@ -304,12 +304,28 @@ sealed class Settings
 
     public void Save()
     {
+        try { SaveOrThrow(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    public void SaveOrThrow() => SaveOrThrow(File);
+
+    internal void SaveOrThrow(string path)
+    {
+        if (Path.GetDirectoryName(path) is { Length: > 0 } dir)
+            Directory.CreateDirectory(dir);
+        var json = JsonSerializer.Serialize(this, Options);
+        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(File)!);
-            System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this, Options));
+            System.IO.File.WriteAllText(temp, json);
+            System.IO.File.Move(temp, path, overwrite: true);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        catch
+        {
+            try { System.IO.File.Delete(temp); } catch { }
+            throw;
+        }
     }
 
     public void Remember(string line)

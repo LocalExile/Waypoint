@@ -159,6 +159,9 @@
   <data name="Text_24fcca00ea50" xml:space="preserve">
     <value>重新检查</value>
   </data>
+  <data name="Text_29a390f9237e" xml:space="preserve">
+    <value>全部清除</value>
+  </data>
   <data name="Text_4349faf4fb78" xml:space="preserve">
     <value>重新检查模组兼容性</value>
   </data>
@@ -171,6 +174,12 @@
   <data name="Text_61f93713ce39" xml:space="preserve">
     <value>尚未检查模组兼容性。</value>
   </data>
+  <data name="Text_8ef45228dc49" xml:space="preserve">
+    <value>确定要清空 Waypoint 中的所有日志视图吗？磁盘上的日志文件不会被更改。</value>
+  </data>
+  <data name="Text_98e6d9aa9398" xml:space="preserve">
+    <value>清除所有日志</value>
+  </data>
   <data name="Text_c9722a7a962a" xml:space="preserve">
     <value>隐藏详细信息</value>
   </data>
@@ -179,6 +188,9 @@
   </data>
   <data name="Text_da95a12215a0" xml:space="preserve">
     <value>所有已启用的模组均兼容</value>
+  </data>
+  <data name="Text_db2595a646f5" xml:space="preserve">
+    <value>清空所有日志视图；文件不会被更改</value>
   </data>
   <data name="Text_e2ce8eac3f5d" xml:space="preserve">
     <value>错误：{0}</value>
@@ -628,6 +640,9 @@
   </data>
   <data name="Text_0869fe45ac5c" xml:space="preserve">
     <value>仅合并过滤器显示的堆叠物</value>
+  </data>
+  <data name="Text_086d7274c77b" xml:space="preserve">
+    <value>压缩包的解压后大小无效。</value>
   </data>
   <data name="Text_0876d081d743" xml:space="preserve">
     <value>初始金币</value>
@@ -1772,6 +1787,9 @@
   <data name="Text_176b219dca96" xml:space="preserve">
     <value>警告 / 错误</value>
   </data>
+  <data name="Text_176f1ab2b5b7" xml:space="preserve">
+    <value>选择 Path of Exile 客户端压缩包 (.zip)</value>
+  </data>
   <data name="Text_17705384c701" xml:space="preserve">
     <value>正在启动地图查看器 …</value>
   </data>
@@ -2402,6 +2420,9 @@
   </data>
   <data name="Text_20e2cdc29506" xml:space="preserve">
     <value>完整地块目录</value>
+  </data>
+  <data name="Text_20e2d605906c" xml:space="preserve">
+    <value>Waypoint 将从此压缩包解压 {0}（{1:0.#} GB）到正在使用的文件夹中。</value>
   </data>
   <data name="Text_20e862757b0c" xml:space="preserve">
     <value>为 {0} 选择图标</value>
@@ -4049,6 +4070,9 @@
   <data name="Text_366b77fe4ffc" xml:space="preserve">
     <value>当前冲突</value>
   </data>
+  <data name="Text_3675c902d043" xml:space="preserve">
+    <value>此压缩包不包含受支持的 Path of Exile 客户端目录结构（Content.ggpk 或 Bundles2/_.index.bin 以及游戏可执行文件）。</value>
+  </data>
   <data name="Text_36786280d525" xml:space="preserve">
     <value>盾牌</value>
   </data>
@@ -4899,6 +4923,9 @@
   <data name="Text_42b721f55210" xml:space="preserve">
     <value>现存传奇物品的旧版本</value>
   </data>
+  <data name="Text_42cdb201dbb9" xml:space="preserve">
+    <value>无法读取压缩包：{0}</value>
+  </data>
   <data name="Text_42ce51205ad1" xml:space="preserve">
     <value>共有 {0} 件传奇物品。请选择一件，选择已污染固定词缀或不稳定的瓦尔宝珠结果，然后保存或发放给游戏中的角色。</value>
   </data>
@@ -5636,6 +5663,9 @@
   </data>
   <data name="Text_4d7056f0e9be" xml:space="preserve">
     <value>色调</value>
+  </data>
+  <data name="Text_4d77e10333a0" xml:space="preserve">
+    <value>{0} 中已有文件，因此 Waypoint 不会覆盖它。</value>
   </data>
   <data name="Text_4d8b9e63701a" xml:space="preserve">
     <value>继续前往伊泽洛</value>
@@ -6650,6 +6680,9 @@
   <data name="Text_5c6b0c0b0420" xml:space="preserve">
     <value>本地账号已创建。请在游戏中登录，然后在游戏中创建角色。</value>
   </data>
+  <data name="Text_5c8997d15461" xml:space="preserve">
+    <value>压缩包包含重复或仅大小写不同的文件路径：{0}</value>
+  </data>
   <data name="Text_5c94fa43c1f3" xml:space="preserve">
     <value>与原版相同。关闭后仅升阶。</value>
   </data>
@@ -7309,6 +7342,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_654cf2f053de" xml:space="preserve">
     <value>独立版</value>
   </data>
+  <data name="Text_65502ef78dd2" xml:space="preserve">
+    <value>正在导入游戏客户端</value>
+  </data>
   <data name="Text_65607aa635d1" xml:space="preserve">
     <value>更新并禁用冲突项</value>
   </data>
@@ -7326,6 +7362,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_65824783457e" xml:space="preserve">
     <value>游戏数据中保留的旧节点，部分效果甚微或无效。</value>
+  </data>
+  <data name="Text_65883bcec800" xml:space="preserve">
+    <value>压缩包包含符号链接，出于安全原因已被拒绝：{0}</value>
   </data>
   <data name="Text_6599eee43908" xml:space="preserve">
     <value>独狼模式</value>
@@ -7371,6 +7410,12 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_6621f64bcb22" xml:space="preserve">
     <value>各来源掉落几率倍率</value>
+  </data>
+  <data name="Text_6622f5c05a79" xml:space="preserve">
+    <value>导入已停止，没有做任何更改。</value>
+  </data>
+  <data name="Text_66238b0bada8" xml:space="preserve">
+    <value>压缩包包含不安全的路径：{0}</value>
   </data>
   <data name="Text_662ab37292c4" xml:space="preserve">
     <value>熵之碎片会腐化物品</value>
@@ -7450,6 +7495,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_6707ce0b6be2" xml:space="preserve">
     <value>该角色名称已被占用</value>
   </data>
+  <data name="Text_67123bc10f27" xml:space="preserve">
+    <value>找不到压缩包文件。</value>
+  </data>
   <data name="Text_6712fcd28cdc" xml:space="preserve">
     <value>{0}（模组未启用）</value>
   </data>
@@ -7509,6 +7557,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_67c3bd0ae975" xml:space="preserve">
     <value>{0} 中已有的角色会被备份并另行存放。</value>
+  </data>
+  <data name="Text_67dab3af9a7e" xml:space="preserve">
+    <value>压缩包包含无效的条目路径。</value>
   </data>
   <data name="Text_67e20a0d6ba2" xml:space="preserve">
     <value>按节点名指定权重，或按升华名指定旗下节点的权重倍率，例如 Unbreakable 5、Surfcaster 0.5。</value>
@@ -7635,6 +7686,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_695c4698b105" xml:space="preserve">
     <value>只有发布的 AppImage 能自行更新；请从发布页面下载</value>
+  </data>
+  <data name="Text_6975ff90e5aa" xml:space="preserve">
+    <value>此 Steam 压缩包中的 Bundles2/_.index.bin 与 Path of Exile {0} 不匹配。</value>
   </data>
   <data name="Text_6979ababfdcb" xml:space="preserve">
     <value>LocalExile 会在 {0} 中保存自己的图形设置、按键设置和已保存的登录信息，并以所需的连线模式启动。你平时游戏的设置只会被读取一次，作为初始设置。</value>
@@ -7879,6 +7933,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_6d4f7cdbc929" xml:space="preserve">
     <value>所有分阶词缀随机获得物品等级允许的阶级，最高阶和最低阶等概率。</value>
   </data>
+  <data name="Text_6d56d5970987" xml:space="preserve">
+    <value>压缩包在导入过程中发生了变化。</value>
+  </data>
   <data name="Text_6d6076c901cd" xml:space="preserve">
     <value>20 级旋风斩的最大层数（3.7 为 6 层）。1 级宝石为其一半。</value>
   </data>
@@ -7905,6 +7962,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_6da4f4d72938" xml:space="preserve">
     <value>未启动：游戏客户端与此 LocalExile 不匹配。</value>
+  </data>
+  <data name="Text_6da9285b1e4f" xml:space="preserve">
+    <value>立即导入</value>
   </data>
   <data name="Text_6dac3b2cacd6" xml:space="preserve">
     <value>为每个角色提供守望控制器，无论控制器天赋树如何供能，三个栏位均可部署守望。关闭后沿用原联盟规则，需先使用控制器，再通过导线为对应栏位供能才能部署。</value>
@@ -8608,6 +8668,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7839ccd6957a" xml:space="preserve">
     <value>正在使用你选择的源码副本。你可以随时更改位置或重新搜索。</value>
   </data>
+  <data name="Text_785f10b780bb" xml:space="preserve">
+    <value>此压缩包中的游戏可执行文件不是受支持的 Path of Exile 版本（需要 {0}）。</value>
+  </data>
   <data name="Text_786eabf5e92e" xml:space="preserve">
     <value>仅更新复制的客户端的网关列表。</value>
   </data>
@@ -9229,6 +9292,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_811d8a54d9fa" xml:space="preserve">
     <value>将 LE.trade 市场接入游戏，支持游戏内交易市场面板、在藏身处和市场藏身处购买、浮士德商人页上架，以及按流放之路 3.29 赛季对应天数价格进行浮士德通货兑换。各赛季每件物品的价格在 10% 内随机浮动。LE.trade 通过 data/mods/le-trade-bridge 中的文件通信。</value>
   </data>
+  <data name="Text_811ecfc7ccf5" xml:space="preserve">
+    <value>使用本地客户端…</value>
+  </data>
   <data name="Text_81319fb532ca" xml:space="preserve">
     <value>你的本地账号</value>
   </data>
@@ -9694,6 +9760,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_889cb7596e7f" xml:space="preserve">
     <value>选择颜色…</value>
   </data>
+  <data name="Text_88a76b91f116" xml:space="preserve">
+    <value>{0} 已导入。</value>
+  </data>
   <data name="Text_88aa5090fa37" xml:space="preserve">
     <value>布局：{0} × {1} 个地块</value>
   </data>
@@ -9906,6 +9975,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_8b78b90078b1" xml:space="preserve">
     <value>可填写 Mods ID 或其开头，如 LevelRequirementOverride；用 stat: 匹配属性 ID 片段，如 stat:in_radius；用 class: 指定词缀仅适用于原类别的装备，如 class:UtilityFlask。默认排除与原物品绑定的效果，包括范围珠宝、天赋树、按索引授予的辅助技能、特定传奇效果，以及药剂、魔法符、地图和遗物的专属词缀。</value>
+  </data>
+  <data name="Text_8b7b76b1d92d" xml:space="preserve">
+    <value>压缩包包含大小无效的条目：{0}</value>
   </data>
   <data name="Text_8b7df2ff57b5" xml:space="preserve">
     <value>部分自定义文字/背景组合的对比度较低。请调整颜色或重置此方案。</value>
@@ -10197,6 +10269,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_8fe8781e5cbe" xml:space="preserve">
     <value>额外通货掉落</value>
+  </data>
+  <data name="Text_8ff4339efdbb" xml:space="preserve">
+    <value>导入游戏客户端压缩包</value>
   </data>
   <data name="Text_8ffde53885bf" xml:space="preserve">
     <value>构建模组需要 .NET 10 SDK。请先安装（“设置”列出了检出所需的组件），然后重试。</value>
@@ -10498,6 +10573,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_94102a7b76c1" xml:space="preserve">
     <value>愿望效果提高</value>
+  </data>
+  <data name="Text_941033d35ef0" xml:space="preserve">
+    <value>正在解压：{0:0.0} / {1:0.0} GB · {2}</value>
   </data>
   <data name="Text_9411c675ea29" xml:space="preserve">
     <value>正在将 LECE 更新至 {0}…</value>
@@ -11296,6 +11374,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9e2b60866e8b" xml:space="preserve">
     <value>正在检查源码副本…</value>
   </data>
+  <data name="Text_9e2f806c2619" xml:space="preserve">
+    <value>压缩包中没有文件。</value>
+  </data>
   <data name="Text_9e471951a1b4" xml:space="preserve">
     <value>环境</value>
   </data>
@@ -11436,6 +11517,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9ff9b19918a1" xml:space="preserve">
     <value>复制命令，然后用 Ctrl+V 粘贴到游戏聊天中。</value>
+  </data>
+  <data name="Text_a00d3472d319" xml:space="preserve">
+    <value>该压缩包不是受支持的 Path of Exile 客户端。</value>
   </data>
   <data name="Text_a01017bcc8cb" xml:space="preserve">
     <value>此 Gateway 没有词缀 {0}</value>
@@ -13671,6 +13755,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_bf46517d3b3a" xml:space="preserve">
     <value>打开仓库时自动折叠右上角的仓库页列表（需 LECE 客户端模组）。</value>
   </data>
+  <data name="Text_bf476a924b4e" xml:space="preserve">
+    <value>压缩包：</value>
+  </data>
   <data name="Text_bf6124f24491" xml:space="preserve">
     <value>严格程度</value>
   </data>
@@ -14009,6 +14096,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_c481efeab782" xml:space="preserve">
     <value>服务器耗时</value>
+  </data>
+  <data name="Text_c483f1cbb6bd" xml:space="preserve">
+    <value>此 Steam 账号无法获取 Path of Exile（AppID 238960）。它可能尚未添加到你的 Steam 库中，或者在你账号所属的 Steam 商店地区（CN、HK、KR、MO、TW、VN）受地区限制。如果可用，请将其添加到库中，切换到另一个符合条件的 Steam 账号，或导入本地客户端文件夹或 .zip 压缩包。</value>
   </data>
   <data name="Text_c48728938c1e" xml:space="preserve">
     <value>高配</value>
@@ -14364,6 +14454,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_c96f66ca6398" xml:space="preserve">
     <value>在魔法或稀有物品上使用炼金石、改造石、蜕变石、混沌石、富豪石、崇高石等通货时，词缀必为物品等级允许的最高阶（/tto_items）。</value>
+  </data>
+  <data name="Text_c97b577cafea" xml:space="preserve">
+    <value>要导入此客户端压缩包吗？</value>
   </data>
   <data name="Text_c9aea31b5411" xml:space="preserve">
     <value>此联盟包含自定义代码，或没有可复用的源码模板，无法安全复制。</value>
@@ -15027,6 +15120,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d40fa4bb924b" xml:space="preserve">
     <value>切换到代理模式前还原 Game.patched.exe 失败：{0}</value>
   </data>
+  <data name="Text_d41f7e540466" xml:space="preserve">
+    <value>正在检查压缩包…</value>
+  </data>
   <data name="Text_d427446fdd07" xml:space="preserve">
     <value>{0} · 仓库编号 {1} · 发布者编号 {2}</value>
   </data>
@@ -15099,11 +15195,17 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d4eee6017bf1" xml:space="preserve">
     <value>Waypoint：正在停止…</value>
   </data>
+  <data name="Text_d500d0465f8f" xml:space="preserve">
+    <value>切换 Steam 账号</value>
+  </data>
   <data name="Text_d505316d6f5f" xml:space="preserve">
     <value>退出会完全关闭 Waypoint。无论哪种方式，服务器和游戏都会继续运行。</value>
   </data>
   <data name="Text_d50f7d8768f4" xml:space="preserve">
     <value>魔法或稀有物品可拥有的传奇词缀数量。这些词缀不计入前后缀。</value>
+  </data>
+  <data name="Text_d51753a88960" xml:space="preserve">
+    <value>ZIP 压缩包 (*.zip)</value>
   </data>
   <data name="Text_d55456476726" xml:space="preserve">
     <value>每件物品的遗产词缀数</value>
@@ -15676,6 +15778,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_dd0db4b4df47" xml:space="preserve">
     <value>经典模式按原赛季的物品类型限制和权重选择词缀</value>
+  </data>
+  <data name="Text_dd12507a06a2" xml:space="preserve">
+    <value>压缩包包含不安全的绝对路径：{0}</value>
   </data>
   <data name="Text_dd34cd9ecf45" xml:space="preserve">
     <value>允许遗产通货掉落</value>
@@ -17517,6 +17622,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f6f6b8021f19" xml:space="preserve">
     <value>名称包含任一所列片段的传奇怪物。</value>
   </data>
+  <data name="Text_f6f6f0cfc0de" xml:space="preserve">
+    <value>此 Steam 压缩包缺少 Bundles2/_.index.bin。</value>
+  </data>
   <data name="Text_f710689aceb3" xml:space="preserve">
     <value>从稀有物品取出随机一条词缀，生成仅有该词缀的已腐化赤红、翠绿或钴蓝珠宝。</value>
   </data>
@@ -17700,6 +17808,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f9ecc73ae18e" xml:space="preserve">
     <value>秘典之角圣甲虫掉落几率：1/N</value>
   </data>
+  <data name="Text_fa0ac27a87bd" xml:space="preserve">
+    <value>导入压缩包…</value>
+  </data>
   <data name="Text_fa15a5c1d610" xml:space="preserve">
     <value>青绿</value>
   </data>
@@ -17852,6 +17963,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fb9cf75606b4" xml:space="preserve">
     <value>已启用</value>
+  </data>
+  <data name="Text_fba193e938ae" xml:space="preserve">
+    <value>ZIP 压缩包 (*.zip)|*.zip</value>
   </data>
   <data name="Text_fba6c2c5d946" xml:space="preserve">
     <value>最大化</value>
@@ -18159,5 +18273,130 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>异界六分仪词缀沿用旧权重（有翼圣甲虫 50，锈蚀圣甲虫 520），其他词缀按最常见的权重计算。关闭后等概率。</value>
+  </data>
+  <data name="Text_003977f0b57d" xml:space="preserve">
+    <value>立即下载</value>
+  </data>
+  <data name="Text_050af438bd72" xml:space="preserve">
+    <value>{0} 需要 Steam 仓库资源</value>
+  </data>
+  <data name="Text_14c342cf91cd" xml:space="preserve">
+    <value>Steam 仓库来源：</value>
+  </data>
+  <data name="Text_1c57ed57da23" xml:space="preserve">
+    <value>Steam 拒绝访问该历史仓库。它可能受地区限制，或在当前登录的 Steam 账号中不可用。
+
+{0}</value>
+  </data>
+  <data name="Text_202b7e24b2db" xml:space="preserve">
+    <value>下载 Steam 仓库资源</value>
+  </data>
+  <data name="Text_21dea6f94905" xml:space="preserve">
+    <value>Steam 登录失败：{0}</value>
+  </data>
+  <data name="Text_263e3f3b41c8" xml:space="preserve">
+    <value>已下载 {0} / {1}</value>
+  </data>
+  <data name="Text_2a430ae99185" xml:space="preserve">
+    <value>已取消登录 Steam。</value>
+  </data>
+  <data name="Text_2ace1d3304ba" xml:space="preserve">
+    <value>Steam 账号名</value>
+  </data>
+  <data name="Text_2d7494122ed5" xml:space="preserve">
+    <value>按需下载 Steam 仓库分块时，必要时会使用独立的 Steam 登录（SteamKit2）。点击“取消”将保留已安装的模组，但不会下载这些资源。</value>
+  </data>
+  <data name="Text_40185e88b7aa" xml:space="preserve">
+    <value>使用您的 Steam 账号名和密码登录，以按需下载仓库资源。</value>
+  </data>
+  <data name="Text_443118ac8109" xml:space="preserve">
+    <value>缺少文件：{0} · 预计下载大小：{1}</value>
+  </data>
+  <data name="Text_46456331f9ef" xml:space="preserve">
+    <value>正在登录 Steam …</value>
+  </data>
+  <data name="Text_4caa3f134e03" xml:space="preserve">
+    <value>{0}：{1}（{2}/{3}）</value>
+  </data>
+  <data name="Text_554e6b9a9321" xml:space="preserve">
+    <value>请输入您的 Steam 账号名和密码。</value>
+  </data>
+  <data name="Text_5570b6b830bb" xml:space="preserve">
+    <value>仍然启动</value>
+  </data>
+  <data name="Text_568cbf3b2bea" xml:space="preserve">
+    <value>使用 Steam 手机应用（Steam 令牌）扫描二维码，以下载该模组的 Steam 仓库资源。</value>
+  </data>
+  <data name="Text_578ac49ac228" xml:space="preserve">
+    <value>无法连接到 Steam：{0}</value>
+  </data>
+  <data name="Text_60cc9b943af9" xml:space="preserve">
+    <value>请在 Steam 手机应用中确认登录 …</value>
+  </data>
+  <data name="Text_6313962eb2cf" xml:space="preserve">
+    <value>缺少必需的 Steam 仓库资源</value>
+  </data>
+  <data name="Text_663b3525a5db" xml:space="preserve">
+    <value>正在以 {0} 登录 Steam …</value>
+  </data>
+  <data name="Text_6e5ef7f24b3e" xml:space="preserve">
+    <value>{0} 个模组需要 Steam 仓库资源</value>
+  </data>
+  <data name="Text_738f5c73b306" xml:space="preserve">
+    <value>记住 Steam 会话</value>
+  </data>
+  <data name="Text_79310fd77f50" xml:space="preserve">
+    <value>下载已取消。</value>
+  </data>
+  <data name="Text_7abc1d7e2e85" xml:space="preserve">
+    <value>使用二维码登录</value>
+  </data>
+  <data name="Text_833a3a4cefd5" xml:space="preserve">
+    <value>提交验证码</value>
+  </data>
+  <data name="Text_843839ce9fba" xml:space="preserve">
+    <value>下载 Steam 资源…</value>
+  </data>
+  <data name="Text_8d44b886b5d6" xml:space="preserve">
+    <value>已启用的模组（{0}）缺少 {1} 个必需的 Steam 仓库资源（预计下载大小：{2}）。是否在启动前从 Steam 下载？</value>
+  </data>
+  <data name="Text_8f1559a029f7" xml:space="preserve">
+    <value>正在等待登录 Steam …</value>
+  </data>
+  <data name="Text_94d853f83317" xml:space="preserve">
+    <value>上一个 Steam 令牌验证码不正确。请输入 Steam 手机应用中的验证码：</value>
+  </data>
+  <data name="Text_9ce9754cd5f4" xml:space="preserve">
+    <value>请输入发送至 {0} 的 Steam 令牌验证码：</value>
+  </data>
+  <data name="Text_aa17700bed0a" xml:space="preserve">
+    <value>二维码已过期或登录失败：{0}</value>
+  </data>
+  <data name="Text_b5f0529add7f" xml:space="preserve">
+    <value>已下载 {0}</value>
+  </data>
+  <data name="Text_bb98c351e176" xml:space="preserve">
+    <value>正在验证 Steam 令牌验证码 …</value>
+  </data>
+  <data name="Text_bd362ddfe574" xml:space="preserve">
+    <value>正在取消下载 …</value>
+  </data>
+  <data name="Text_bedac809a0ca" xml:space="preserve">
+    <value>使用密码登录</value>
+  </data>
+  <data name="Text_bfd402b2f6f3" xml:space="preserve">
+    <value>登录</value>
+  </data>
+  <data name="Text_c035701fd7af" xml:space="preserve">
+    <value>正在连接 Steam …</value>
+  </data>
+  <data name="Text_c2fea3a9f883" xml:space="preserve">
+    <value>仓库资源下载未完成。</value>
+  </data>
+  <data name="Text_d1b5cb7e47bd" xml:space="preserve">
+    <value>请输入 Steam 手机应用中的 Steam 令牌验证码：</value>
+  </data>
+  <data name="Text_da1c1402e959" xml:space="preserve">
+    <value>上一个验证码不正确。请输入发送至 {0} 的 Steam 令牌验证码：</value>
   </data>
 </root>

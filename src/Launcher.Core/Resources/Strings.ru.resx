@@ -159,6 +159,9 @@
   <data name="Text_24fcca00ea50" xml:space="preserve">
     <value>Проверить снова</value>
   </data>
+  <data name="Text_29a390f9237e" xml:space="preserve">
+    <value>Очистить все</value>
+  </data>
   <data name="Text_4349faf4fb78" xml:space="preserve">
     <value>Повторно проверить совместимость модов</value>
   </data>
@@ -171,6 +174,12 @@
   <data name="Text_61f93713ce39" xml:space="preserve">
     <value>Совместимость модов ещё не проверена.</value>
   </data>
+  <data name="Text_8ef45228dc49" xml:space="preserve">
+    <value>Очистить все окна журналов в Waypoint? Файлы журналов на диске не изменятся.</value>
+  </data>
+  <data name="Text_98e6d9aa9398" xml:space="preserve">
+    <value>Очистить все журналы</value>
+  </data>
   <data name="Text_c9722a7a962a" xml:space="preserve">
     <value>Скрыть сведения</value>
   </data>
@@ -179,6 +188,9 @@
   </data>
   <data name="Text_da95a12215a0" xml:space="preserve">
     <value>Все включённые моды совместимы</value>
+  </data>
+  <data name="Text_db2595a646f5" xml:space="preserve">
+    <value>Очищает все окна журналов; файлы не меняются</value>
   </data>
   <data name="Text_e2ce8eac3f5d" xml:space="preserve">
     <value>Ошибки: {0}</value>
@@ -628,6 +640,9 @@
   </data>
   <data name="Text_0869fe45ac5c" xml:space="preserve">
     <value>Объединять только видимые по фильтру стопки</value>
+  </data>
+  <data name="Text_086d7274c77b" xml:space="preserve">
+    <value>Недопустимый размер архива после распаковки.</value>
   </data>
   <data name="Text_0876d081d743" xml:space="preserve">
     <value>Начальное золото</value>
@@ -1772,6 +1787,9 @@
   <data name="Text_176b219dca96" xml:space="preserve">
     <value>Предупреждения / ошибки</value>
   </data>
+  <data name="Text_176f1ab2b5b7" xml:space="preserve">
+    <value>Выберите архив клиента Path of Exile (.zip)</value>
+  </data>
   <data name="Text_17705384c701" xml:space="preserve">
     <value>Запуск просмотра карты …</value>
   </data>
@@ -2402,6 +2420,9 @@
   </data>
   <data name="Text_20e2cdc29506" xml:space="preserve">
     <value>Полный каталог плиток</value>
+  </data>
+  <data name="Text_20e2d605906c" xml:space="preserve">
+    <value>Waypoint распакует {0} ({1:0.#} ГБ) из этого архива в используемую папку.</value>
   </data>
   <data name="Text_20e862757b0c" xml:space="preserve">
     <value>Выбрать значок для {0}</value>
@@ -4049,6 +4070,9 @@
   <data name="Text_366b77fe4ffc" xml:space="preserve">
     <value>Активный конфликт</value>
   </data>
+  <data name="Text_3675c902d043" xml:space="preserve">
+    <value>Этот архив не содержит поддерживаемую структуру клиента Path of Exile (Content.ggpk или Bundles2/_.index.bin с исполняемым файлом игры).</value>
+  </data>
   <data name="Text_36786280d525" xml:space="preserve">
     <value>Щиты</value>
   </data>
@@ -4899,6 +4923,9 @@
   <data name="Text_42b721f55210" xml:space="preserve">
     <value>Старые версии доступных уникальных предметов</value>
   </data>
+  <data name="Text_42cdb201dbb9" xml:space="preserve">
+    <value>Не удалось прочитать архив: {0}</value>
+  </data>
   <data name="Text_42ce51205ad1" xml:space="preserve">
     <value>Уникальных предметов: {0}. Выберите один, укажите осквернённое собственное свойство или результат «Нестабильной сферы Ваала», затем сохраните предмет или выдайте его персонажу в игре.</value>
   </data>
@@ -5636,6 +5663,9 @@
   </data>
   <data name="Text_4d7056f0e9be" xml:space="preserve">
     <value>Цветовой тон</value>
+  </data>
+  <data name="Text_4d77e10333a0" xml:space="preserve">
+    <value>В {0} уже есть файлы, поэтому Waypoint не станет перезаписывать эту папку.</value>
   </data>
   <data name="Text_4d8b9e63701a" xml:space="preserve">
     <value>Дальше к Изаро</value>
@@ -6650,6 +6680,9 @@
   <data name="Text_5c6b0c0b0420" xml:space="preserve">
     <value>Локальная учётная запись создана. Войдите в игру и создайте персонажа там.</value>
   </data>
+  <data name="Text_5c8997d15461" xml:space="preserve">
+    <value>Архив содержит повторяющиеся или конфликтующие по регистру пути к файлам: {0}</value>
+  </data>
   <data name="Text_5c94fa43c1f3" xml:space="preserve">
     <value>Как в игре. При отключении только возвышает.</value>
   </data>
@@ -7309,6 +7342,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_654cf2f053de" xml:space="preserve">
     <value>Автономная версия</value>
   </data>
+  <data name="Text_65502ef78dd2" xml:space="preserve">
+    <value>Импорт клиента игры</value>
+  </data>
   <data name="Text_65607aa635d1" xml:space="preserve">
     <value>Обновить и отключить конфликтующие</value>
   </data>
@@ -7326,6 +7362,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_65824783457e" xml:space="preserve">
     <value>Старые узлы из данных игры. Некоторые почти или совсем не действуют.</value>
+  </data>
+  <data name="Text_65883bcec800" xml:space="preserve">
+    <value>Архив содержит символическую ссылку и был отклонён в целях безопасности: {0}</value>
   </data>
   <data name="Text_6599eee43908" xml:space="preserve">
     <value>Одиночная игра без торговли</value>
@@ -7371,6 +7410,12 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_6621f64bcb22" xml:space="preserve">
     <value>Множитель шанса по источникам</value>
+  </data>
+  <data name="Text_6622f5c05a79" xml:space="preserve">
+    <value>Импорт остановлен, ничего не изменилось.</value>
+  </data>
+  <data name="Text_66238b0bada8" xml:space="preserve">
+    <value>Архив содержит небезопасный путь: {0}</value>
   </data>
   <data name="Text_662ab37292c4" xml:space="preserve">
     <value>Осколок энтропии оскверняет предмет</value>
@@ -7450,6 +7495,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_6707ce0b6be2" xml:space="preserve">
     <value>это имя персонажа уже занято</value>
   </data>
+  <data name="Text_67123bc10f27" xml:space="preserve">
+    <value>Файл архива не найден.</value>
+  </data>
   <data name="Text_6712fcd28cdc" xml:space="preserve">
     <value>{0} (мод не включён)</value>
   </data>
@@ -7509,6 +7557,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_67c3bd0ae975" xml:space="preserve">
     <value>Персонажи, которые уже есть в {0}, будут сохранены в резервной копии и отложены.</value>
+  </data>
+  <data name="Text_67dab3af9a7e" xml:space="preserve">
+    <value>Архив содержит недопустимый путь элемента.</value>
   </data>
   <data name="Text_67e20a0d6ba2" xml:space="preserve">
     <value>Для узла укажите вес, для класса Восхождения — множитель весов его узлов. Примеры — Unbreakable 5, Surfcaster 0.5.</value>
@@ -7635,6 +7686,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_695c4698b105" xml:space="preserve">
     <value>обновляется сам только опубликованный AppImage; скачайте его со страницы выпуска</value>
+  </data>
+  <data name="Text_6975ff90e5aa" xml:space="preserve">
+    <value>Файл Bundles2/_.index.bin в этом архиве Steam не соответствует Path of Exile {0}.</value>
   </data>
   <data name="Text_6979ababfdcb" xml:space="preserve">
     <value>LocalExile хранит свою графику, клавиши и сохранённый вход в {0} и сразу использует нужный режим работы сети. Настройки вашей обычной игры только читаются, один раз, как отправная точка.</value>
@@ -7879,6 +7933,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_6d4f7cdbc929" xml:space="preserve">
     <value>Все свойства с рангами получают случайный допустимый по уровню предмета ранг. Лучший и худший равновероятны.</value>
   </data>
+  <data name="Text_6d56d5970987" xml:space="preserve">
+    <value>Архив изменился во время импорта.</value>
+  </data>
   <data name="Text_6d6076c901cd" xml:space="preserve">
     <value>Предел стадий Вихря 20-го уровня (6 в 3.7). На 1-м уровне вдвое меньше.</value>
   </data>
@@ -7905,6 +7962,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_6da4f4d72938" xml:space="preserve">
     <value>Не запущено: игровой клиент не подходит к этому LocalExile.</value>
+  </data>
+  <data name="Text_6da9285b1e4f" xml:space="preserve">
+    <value>Импортировать сейчас</value>
   </data>
   <data name="Text_6dac3b2cacd6" xml:space="preserve">
     <value>Даёт каждому персонажу пульт управления и позволяет запускать Часовых из всех трёх ячеек независимо от питания в древе пульта. Если отключить, действуют правила лиги. Для запуска нужно сначала использовать пульт и подвести питание к нужной ячейке по проводникам.</value>
@@ -8608,6 +8668,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_7839ccd6957a" xml:space="preserve">
     <value>Используется выбранный репозиторий. Вы можете изменить путь или повторить поиск в любое время.</value>
   </data>
+  <data name="Text_785f10b780bb" xml:space="preserve">
+    <value>Исполняемый файл игры в этом архиве не относится к поддерживаемой сборке Path of Exile (требуется {0}).</value>
+  </data>
   <data name="Text_786eabf5e92e" xml:space="preserve">
     <value>Обновляется только список шлюзов скопированного клиента.</value>
   </data>
@@ -9229,6 +9292,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_811d8a54d9fa" xml:space="preserve">
     <value>Подключает рынок LE.trade к игре. Доступны панель рынка, покупки в убежищах и торговом убежище, предложения на вкладке торговца Фаустуса и обмен валюты по ценам соответствующего дня лиги Path of Exile 3.29. Для каждого предмета в каждой лиге цены варьируются в пределах 10%. Связь через файлы data/mods/le-trade-bridge.</value>
   </data>
+  <data name="Text_811ecfc7ccf5" xml:space="preserve">
+    <value>Использовать локальный клиент…</value>
+  </data>
   <data name="Text_81319fb532ca" xml:space="preserve">
     <value>Ваша локальная учётная запись</value>
   </data>
@@ -9694,6 +9760,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_889cb7596e7f" xml:space="preserve">
     <value>Выбрать цвет…</value>
   </data>
+  <data name="Text_88a76b91f116" xml:space="preserve">
+    <value>{0} импортирована.</value>
+  </data>
   <data name="Text_88aa5090fa37" xml:space="preserve">
     <value>Планировка: {0} × {1} плиток</value>
   </data>
@@ -9906,6 +9975,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_8b78b90078b1" xml:space="preserve">
     <value>Укажите идентификатор свойства или его начало (LevelRequirementOverride), фрагмент идентификатора характеристики с stat: (stat:in_radius) либо класс с class: (class:UtilityFlask), чтобы ограничить свойства своим типом. По умолчанию исключены привязанные к предмету эффекты: радиусы, дерево, камни поддержки по индексу, особые уникальные эффекты и свойства флаконов, настоек, карт и идолов.</value>
+  </data>
+  <data name="Text_8b7b76b1d92d" xml:space="preserve">
+    <value>Архив содержит элемент с недопустимым размером: {0}</value>
   </data>
   <data name="Text_8b7df2ff57b5" xml:space="preserve">
     <value>Некоторые сочетания своих цветов текста и фона имеют низкую контрастность. Измените цвета или сбросьте схему.</value>
@@ -10197,6 +10269,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_8fe8781e5cbe" xml:space="preserve">
     <value>Дополнительная валюта</value>
+  </data>
+  <data name="Text_8ff4339efdbb" xml:space="preserve">
+    <value>Импортировать архив клиента игры</value>
   </data>
   <data name="Text_8ffde53885bf" xml:space="preserve">
     <value>Для сборки мода нужен .NET 10 SDK. Установите его (в разделе «Настройка» перечислено, что нужно рабочей копии) и повторите попытку.</value>
@@ -10498,6 +10573,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_94102a7b76c1" xml:space="preserve">
     <value>Усиление желаний</value>
+  </data>
+  <data name="Text_941033d35ef0" xml:space="preserve">
+    <value>Распаковка: {0:0.0} из {1:0.0} ГБ · {2}</value>
   </data>
   <data name="Text_9411c675ea29" xml:space="preserve">
     <value>Обновление LECE до {0}…</value>
@@ -11296,6 +11374,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9e2b60866e8b" xml:space="preserve">
     <value>Проверяем репозиторий…</value>
   </data>
+  <data name="Text_9e2f806c2619" xml:space="preserve">
+    <value>Архив не содержит файлов.</value>
+  </data>
   <data name="Text_9e471951a1b4" xml:space="preserve">
     <value>Среда</value>
   </data>
@@ -11436,6 +11517,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_9ff9b19918a1" xml:space="preserve">
     <value>Скопируйте команду и вставьте её в чат игры сочетанием Ctrl+V.</value>
+  </data>
+  <data name="Text_a00d3472d319" xml:space="preserve">
+    <value>Архив не является поддерживаемым клиентом Path of Exile.</value>
   </data>
   <data name="Text_a01017bcc8cb" xml:space="preserve">
     <value>В этом Gateway нет свойства {0}</value>
@@ -13671,6 +13755,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_bf46517d3b3a" xml:space="preserve">
     <value>Автоматически сворачивать список секций справа вверху при открытии тайника (нужен клиентский мод LECE).</value>
   </data>
+  <data name="Text_bf476a924b4e" xml:space="preserve">
+    <value>Архив:</value>
+  </data>
   <data name="Text_bf6124f24491" xml:space="preserve">
     <value>Строгость</value>
   </data>
@@ -14009,6 +14096,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_c481efeab782" xml:space="preserve">
     <value>Время сервера</value>
+  </data>
+  <data name="Text_c483f1cbb6bd" xml:space="preserve">
+    <value>Path of Exile (AppID 238960) недоступна на этом аккаунте Steam. Возможно, её ещё нет в вашей библиотеке Steam или она заблокирована по региону в магазине Steam вашего аккаунта (CN, HK, KR, MO, TW, VN). Добавьте игру в библиотеку, если она доступна, переключитесь на другой подходящий аккаунт Steam или импортируйте локальную папку клиента либо архив .zip.</value>
   </data>
   <data name="Text_c48728938c1e" xml:space="preserve">
     <value>Высокий</value>
@@ -14364,6 +14454,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_c96f66ca6398" xml:space="preserve">
     <value>При использовании сфер алхимии, перемен, превращения, хаоса, царей, возвышения и другой валюты на волшебных и редких предметах выбирает высший доступный по уровню предмета ранг свойств (/tto_items).</value>
+  </data>
+  <data name="Text_c97b577cafea" xml:space="preserve">
+    <value>Импортировать этот архив клиента?</value>
   </data>
   <data name="Text_c9aea31b5411" xml:space="preserve">
     <value>В этой лиге есть собственный код или отсутствует пригодный шаблон исходников. Безопасное копирование невозможно.</value>
@@ -15027,6 +15120,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d40fa4bb924b" xml:space="preserve">
     <value>Не удалось снять патч с Game.patched.exe перед переключением в режим прокси: {0}</value>
   </data>
+  <data name="Text_d41f7e540466" xml:space="preserve">
+    <value>Проверка архива…</value>
+  </data>
   <data name="Text_d427446fdd07" xml:space="preserve">
     <value>{0} · репозиторий №{1} · издатель №{2}</value>
   </data>
@@ -15099,11 +15195,17 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d4eee6017bf1" xml:space="preserve">
     <value>Waypoint: остановка …</value>
   </data>
+  <data name="Text_d500d0465f8f" xml:space="preserve">
+    <value>Сменить аккаунт Steam</value>
+  </data>
   <data name="Text_d505316d6f5f" xml:space="preserve">
     <value>Выход полностью закрывает Waypoint. В обоих случаях серверы и игра продолжают работать.</value>
   </data>
   <data name="Text_d50f7d8768f4" xml:space="preserve">
     <value>Сколько уникальных свойств может быть на волшебном или редком предмете. Они не считаются префиксами или суффиксами.</value>
+  </data>
+  <data name="Text_d51753a88960" xml:space="preserve">
+    <value>Архивы ZIP (*.zip)</value>
   </data>
   <data name="Text_d55456476726" xml:space="preserve">
     <value>Наследных свойств на предмете</value>
@@ -15676,6 +15778,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_dd0db4b4df47" xml:space="preserve">
     <value>Классический режим — свойства для этого типа предмета с весами лиги</value>
+  </data>
+  <data name="Text_dd12507a06a2" xml:space="preserve">
+    <value>Архив содержит небезопасный абсолютный путь: {0}</value>
   </data>
   <data name="Text_dd34cd9ecf45" xml:space="preserve">
     <value>Выпадение наследной валюты</value>
@@ -17517,6 +17622,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_f6f6b8021f19" xml:space="preserve">
     <value>Уникальные монстры, в имени которых есть один из этих фрагментов.</value>
   </data>
+  <data name="Text_f6f6f0cfc0de" xml:space="preserve">
+    <value>В этом архиве Steam отсутствует Bundles2/_.index.bin.</value>
+  </data>
   <data name="Text_f710689aceb3" xml:space="preserve">
     <value>Извлекает случайное свойство редкого предмета в осквернённый багровый, зелёный или кобальтовый самоцвет без других свойств.</value>
   </data>
@@ -17700,6 +17808,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_f9ecc73ae18e" xml:space="preserve">
     <value>Шанс выпадения рогатого скарабея апокрифа — 1 из</value>
   </data>
+  <data name="Text_fa0ac27a87bd" xml:space="preserve">
+    <value>Импортировать архив…</value>
+  </data>
   <data name="Text_fa15a5c1d610" xml:space="preserve">
     <value>Бирюза</value>
   </data>
@@ -17852,6 +17963,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fb9cf75606b4" xml:space="preserve">
     <value>включён</value>
+  </data>
+  <data name="Text_fba193e938ae" xml:space="preserve">
+    <value>Архивы ZIP (*.zip)|*.zip</value>
   </data>
   <data name="Text_fba6c2c5d946" xml:space="preserve">
     <value>Развернуть</value>
@@ -18159,5 +18273,130 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>Свойства секстантов Атласа сохраняют прежние веса (50 у крылатого скарабея против 520 у ржавого). Остальные имеют вес самых частых. При отключении шансы равны.</value>
+  </data>
+  <data name="Text_003977f0b57d" xml:space="preserve">
+    <value>Загрузить сейчас</value>
+  </data>
+  <data name="Text_050af438bd72" xml:space="preserve">
+    <value>Моду «{0}» требуются ассеты депо Steam</value>
+  </data>
+  <data name="Text_14c342cf91cd" xml:space="preserve">
+    <value>Источники депо Steam:</value>
+  </data>
+  <data name="Text_1c57ed57da23" xml:space="preserve">
+    <value>Steam отказал в доступе к этому историческому депо. Возможно, оно заблокировано по региону или недоступно для используемого аккаунта Steam.
+
+{0}</value>
+  </data>
+  <data name="Text_202b7e24b2db" xml:space="preserve">
+    <value>Загрузить ассеты депо Steam</value>
+  </data>
+  <data name="Text_21dea6f94905" xml:space="preserve">
+    <value>Не удалось войти в Steam: {0}</value>
+  </data>
+  <data name="Text_263e3f3b41c8" xml:space="preserve">
+    <value>Загружено {0} / {1}</value>
+  </data>
+  <data name="Text_2a430ae99185" xml:space="preserve">
+    <value>Вход в Steam отменён.</value>
+  </data>
+  <data name="Text_2ace1d3304ba" xml:space="preserve">
+    <value>Имя аккаунта Steam</value>
+  </data>
+  <data name="Text_2d7494122ed5" xml:space="preserve">
+    <value>При необходимости для выборочной загрузки фрагментов Steam используется отдельный вход в Steam (SteamKit2). Нажатие «Отмена» оставит мод установленным без этих ассетов.</value>
+  </data>
+  <data name="Text_40185e88b7aa" xml:space="preserve">
+    <value>Войдите с помощью имени аккаунта Steam и пароля для выборочной загрузки ассетов депо.</value>
+  </data>
+  <data name="Text_443118ac8109" xml:space="preserve">
+    <value>Отсутствующих файлов: {0} · Оценка загрузки: {1}</value>
+  </data>
+  <data name="Text_46456331f9ef" xml:space="preserve">
+    <value>Вход в Steam …</value>
+  </data>
+  <data name="Text_4caa3f134e03" xml:space="preserve">
+    <value>{0}: {1} ({2}/{3})</value>
+  </data>
+  <data name="Text_554e6b9a9321" xml:space="preserve">
+    <value>Введите имя аккаунта Steam и пароль.</value>
+  </data>
+  <data name="Text_5570b6b830bb" xml:space="preserve">
+    <value>Всё равно запустить</value>
+  </data>
+  <data name="Text_568cbf3b2bea" xml:space="preserve">
+    <value>Отсканируйте код в мобильном приложении Steam (Steam Guard), чтобы загрузить ассеты депо Steam для мода.</value>
+  </data>
+  <data name="Text_578ac49ac228" xml:space="preserve">
+    <value>Не удалось подключиться к Steam: {0}</value>
+  </data>
+  <data name="Text_60cc9b943af9" xml:space="preserve">
+    <value>Подтвердите вход в мобильном приложении Steam …</value>
+  </data>
+  <data name="Text_6313962eb2cf" xml:space="preserve">
+    <value>Отсутствуют обязательные ассеты депо Steam</value>
+  </data>
+  <data name="Text_663b3525a5db" xml:space="preserve">
+    <value>Вход в Steam как {0} …</value>
+  </data>
+  <data name="Text_6e5ef7f24b3e" xml:space="preserve">
+    <value>Модам ({0}) требуются ассеты депо Steam</value>
+  </data>
+  <data name="Text_738f5c73b306" xml:space="preserve">
+    <value>Запомнить сессию Steam</value>
+  </data>
+  <data name="Text_79310fd77f50" xml:space="preserve">
+    <value>Загрузка отменена.</value>
+  </data>
+  <data name="Text_7abc1d7e2e85" xml:space="preserve">
+    <value>Войти по QR-коду</value>
+  </data>
+  <data name="Text_833a3a4cefd5" xml:space="preserve">
+    <value>Отправить код</value>
+  </data>
+  <data name="Text_843839ce9fba" xml:space="preserve">
+    <value>Загрузить ассеты Steam…</value>
+  </data>
+  <data name="Text_8d44b886b5d6" xml:space="preserve">
+    <value>У включённых модов ({0}) отсутствуют обязательные ассеты депо Steam: {1} шт. (оценка загрузки: {2}). Загрузить их из Steam перед запуском?</value>
+  </data>
+  <data name="Text_8f1559a029f7" xml:space="preserve">
+    <value>Ожидание входа в Steam …</value>
+  </data>
+  <data name="Text_94d853f83317" xml:space="preserve">
+    <value>Предыдущий код Steam Guard неверен. Введите код из мобильного приложения Steam:</value>
+  </data>
+  <data name="Text_9ce9754cd5f4" xml:space="preserve">
+    <value>Введите код Steam Guard, отправленный на {0}:</value>
+  </data>
+  <data name="Text_aa17700bed0a" xml:space="preserve">
+    <value>Срок действия кода истёк или вход не удался: {0}</value>
+  </data>
+  <data name="Text_b5f0529add7f" xml:space="preserve">
+    <value>Загружено {0}</value>
+  </data>
+  <data name="Text_bb98c351e176" xml:space="preserve">
+    <value>Проверка кода Steam Guard …</value>
+  </data>
+  <data name="Text_bd362ddfe574" xml:space="preserve">
+    <value>Отмена загрузки …</value>
+  </data>
+  <data name="Text_bedac809a0ca" xml:space="preserve">
+    <value>Войти по паролю</value>
+  </data>
+  <data name="Text_bfd402b2f6f3" xml:space="preserve">
+    <value>Войти</value>
+  </data>
+  <data name="Text_c035701fd7af" xml:space="preserve">
+    <value>Подключение к Steam …</value>
+  </data>
+  <data name="Text_c2fea3a9f883" xml:space="preserve">
+    <value>Загрузка ассетов депо не завершена.</value>
+  </data>
+  <data name="Text_d1b5cb7e47bd" xml:space="preserve">
+    <value>Введите код Steam Guard из мобильного приложения Steam:</value>
+  </data>
+  <data name="Text_da1c1402e959" xml:space="preserve">
+    <value>Предыдущий код неверен. Введите код Steam Guard, отправленный на {0}:</value>
   </data>
 </root>

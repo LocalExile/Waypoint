@@ -45,13 +45,15 @@ pwsh -NoProfile -File "$root/tools/Get-DepotDownloader.ps1" -Linux
 
 appdir="$out/Waypoint.AppDir"
 rm -rf "$appdir"
-mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/192x192/apps"
+mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/192x192/apps" "$appdir/usr/share/doc/waypoint/LICENSES"
 dotnet publish "$root/src/Waypoint.Linux" -c Release -r linux-x64 --self-contained true -p:Version="$version" -o "$appdir/usr/bin"
 install -m 755 "$root/packaging/linux/AppRun" "$appdir/AppRun"
 install -m 644 "$root/packaging/linux/waypoint.desktop" "$appdir/waypoint.desktop"
 install -m 644 "$root/packaging/linux/waypoint.desktop" "$appdir/usr/share/applications/waypoint.desktop"
 install -m 644 "$root/branding/waypoint-192.png" "$appdir/waypoint.png"
 install -m 644 "$root/branding/waypoint-192.png" "$appdir/usr/share/icons/hicolor/192x192/apps/waypoint.png"
+install -m 644 "$root/THIRD-PARTY-NOTICES.md" "$appdir/usr/share/doc/waypoint/THIRD-PARTY-NOTICES.md"
+install -m 644 "$root/LICENSES/LGPL-2.1-only.txt" "$appdir/usr/share/doc/waypoint/LICENSES/LGPL-2.1-only.txt"
 ln -sf waypoint.png "$appdir/.DirIcon"
 
 image="$out/Waypoint-x86_64.AppImage"

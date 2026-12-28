@@ -241,6 +241,8 @@ public partial class ControlTab : UserControl
     async Task<int?> Run(LiveRequest request, Func<LiveRequest, Action<string>, Task<int?>> run, bool fridaReady = false)
     {
         if (!await ClientFits(request)) return null;
+        if (request.LaunchesClient && !DepotAssetLaunchUi.CheckBeforeLaunch(Window.GetWindow(this), Environment.CurrentDirectory, _shared.Workspace.Latest?.ModEnvironment?.Folder, line => _shared.Logs.Write(line)))
+            return null;
         if (!fridaReady && request.Arguments().Contains("-Walkmaps") && !await PrepareWalkmaps()) return null;
         if (!await PortsFree(request)) return null;
         if (!await BackUp(request)) return null;

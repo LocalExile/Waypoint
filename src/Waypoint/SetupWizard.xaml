@@ -138,6 +138,7 @@
                         </CheckBox>
                         <WrapPanel x:Name="LocalClientActions">
                             <Button Content="{l:Loc 'Browse…'}" Click="BrowseClient" />
+                            <Button x:Name="ImportArchiveButton" Content="{l:Loc 'Import archive…'}" Click="ImportArchive" />
                             <Button x:Name="SearchAgain" Content="{l:Loc 'Search again'}" Click="SearchClientsClicked" />
                         </WrapPanel>
                         <CheckBox x:Name="NoClient" Content="{l:Loc 'Set up the rest now, and add the client later'}" Checked="NoClientChanged" Unchecked="NoClientChanged" />
@@ -210,8 +211,11 @@
                 <DockPanel x:Name="RunPage" Visibility="Collapsed">
                     <TextBlock DockPanel.Dock="Top" x:Name="RunTitle" Text="{l:Loc 'Ready to set up'}" FontSize="{DynamicResource Font18}" FontWeight="SemiBold" />
                     <TextBlock DockPanel.Dock="Top" x:Name="RunStatus" Style="{StaticResource Caption}" Margin="0,4,0,8" />
-                    <Button DockPanel.Dock="Top" x:Name="OpenSteamStoreButton" Content="{l:Loc 'Add Path of Exile to Steam Library…'}"
-                            Click="OpenSteamStoreClicked" HorizontalAlignment="Left" Margin="0,0,0,8" Visibility="Collapsed" />
+                    <WrapPanel DockPanel.Dock="Top" x:Name="SteamNotAvailableActions" Margin="0,0,0,8" Visibility="Collapsed">
+                        <Button x:Name="OpenSteamStoreButton" Content="{l:Loc 'Add Path of Exile to Steam Library…'}" Click="OpenSteamStoreClicked" />
+                        <Button x:Name="SwitchSteamAccountButton" Content="{l:Loc 'Switch Steam account'}" Click="SwitchSteamAccountClicked" />
+                        <Button x:Name="UseLocalClientButton" Content="{l:Loc 'Use a local client…'}" Click="UseLocalClientClicked" />
+                    </WrapPanel>
                     <Expander x:Name="DetailsExpander" DockPanel.Dock="Bottom" Header="{l:Loc 'Details'}" IsExpanded="False" Expanded="DetailsExpanded" Margin="0,8,0,0">
                         <TextBox x:Name="Log" Height="120" IsReadOnly="True" FontFamily="{StaticResource Mono}" FontSize="11.5" TextWrapping="NoWrap"
                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />

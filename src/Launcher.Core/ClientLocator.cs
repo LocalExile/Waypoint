@@ -79,16 +79,23 @@ public static class ClientLocator
     /// <summary>The builds Waypoint can name, newest first: the SHA-256 and length of their PathOfExile.exe, and for an older
     /// build the last LocalExile made for it, so that a player who has only that client can still play. A build has a row
     /// for each executable GGG shipped under its name: a hotfix keeps the name and changes the file.</summary>
-    static readonly (string Name, string Hash, long Length, OlderVersion? Older)[] Builds =
+    static readonly (string Name, string Hash, long Length, OlderVersion? Older, string? SteamIndexSha256)[] Builds =
     [
         // 3.29.3d (build 328228, GGG's patch of 2026-11-10): 3.29.3.5's code, which LocalExile runs from v0.5.0-beta.
-        ("3.29.3d", "e9ba3d31c4d922e1826ef01d02fd22178a001b29e17264b68fc2446efd41f53d", 79_394_136, null),
+        ("3.29.3d", "e9ba3d31c4d922e1826ef01d02fd22178a001b29e17264b68fc2446efd41f53d", 79_394_136, null,
+            "53560cc6391d2b11276f480ce5ebe86eb75a26935064c846aa99499f376bac29"),
         // The 3.29.3c release (build 327984), then its 3.29.3.5 hotfix (build 328126), which LocalExile runs with the same code.
-        ("3.29.3c", "cc8aa38345be2a837575215d2ce142ebecf7b007345843265b335ebb8ac5964c", 79_394_136, null),
-        ("3.29.3c", "01a22facf36886b39bca74793c0d8c7295b1495f1625b4ebc7b23c2de32a70cf", 79_394_136, null),
+        ("3.29.3c", "cc8aa38345be2a837575215d2ce142ebecf7b007345843265b335ebb8ac5964c", 79_394_136, null,
+            "60264b4fc9182a442d95c29d49c0bb5097586b5081ac8f8b3032b74cdcbf19ac"),
+        ("3.29.3c", "01a22facf36886b39bca74793c0d8c7295b1495f1625b4ebc7b23c2de32a70cf", 79_394_136, null,
+            "d23c78997206716586041a3e47a89dde0eb516f1488df4a1ccf39b0d51be54d0"),
         ("3.29.3b", "78a0e227189c263658a7f65a02f086428b859bfc114ae8e7ce8aab721ebd48d5", 79_345_496,
-            new("v0.1.0-beta", "7724004c8f13fce2c5e8a8c29ff40ef4b4ef10de")),
+            new("v0.1.0-beta", "7724004c8f13fce2c5e8a8c29ff40ef4b4ef10de"), null),
     ];
+
+    /// <summary>Built-in known builds (including Steam index hashes) for a fresh folder that has no LocalExile installed yet.</summary>
+    public static IReadOnlyList<ListedBuild> KnownBuilds { get; } =
+        [.. Builds.Select(b => new ListedBuild(b.Name, b.Name, b.Hash, b.SteamIndexSha256))];
 
     /// <summary>SHA-256 of the <see cref="Build"/> PathOfExile.exe as first released.</summary>
     public static string KnownExecutable => Builds.First(b => b.Name == Build).Hash;
@@ -113,6 +120,14 @@ public static class ClientLocator
     {
         lock (Learned)
             return [.. Builds.Where(b => b.Name == build).Select(b => b.Hash), .. Learned.Where(l => l.Value == build).Select(l => l.Key.ToLowerInvariant())];
+    }
+
+    /// <summary>The build name for a known executable SHA-256 hash; null when unknown.</summary>
+    internal static string? BuildForHash(string sha256)
+    {
+        if (Builds.FirstOrDefault(b => b.Hash.Equals(sha256, StringComparison.OrdinalIgnoreCase)).Name is { } known)
+            return known;
+        lock (Learned) return Learned.GetValueOrDefault(sha256);
     }
 
     /// <summary>The last LocalExile made for an older build; null for the current build or one Waypoint does not know.</summary>
@@ -199,7 +214,7 @@ public static class ClientLocator
 
     /// <summary>Anything this large is a game executable; the official launcher that can sit under the same name is well
     /// under a megabyte. (LocalExile's own check draws the same line.)</summary>
-    const long GameExecutableSize = 16 << 20;
+    internal const long GameExecutableSize = 16 << 20;
 
     /// <summary>Reads the Path of Exile version tag (<c>/tags/3.30.0e</c>) embedded in a game executable so unknown/newer
     /// builds can be named without a hardcoded hash table. Cached by path, size and time.</summary>
@@ -453,10 +468,28 @@ public static class ClientLocator
         return true;
     }
 
-    /// <summary>Deletes a folder without following a link inside it: a link is removed, never what it points to.</summary>
+    /// <summary>Deletes a folder without following a link at its root or inside it: a link is removed, never what it points to.</summary>
     internal static void DeleteTree(string folder)
     {
-        foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+        var root = new DirectoryInfo(folder);
+        FileAttributes rootAttributes = root.Attributes;
+        if (root.LinkTarget is not null
+            || (rootAttributes != (FileAttributes)(-1) && rootAttributes.HasFlag(FileAttributes.ReparsePoint)))
+        {
+            if (!OperatingSystem.IsWindows() || (rootAttributes != (FileAttributes)(-1) && !rootAttributes.HasFlag(FileAttributes.Directory)))
+                File.Delete(folder);
+            else
+                Directory.Delete(folder, recursive: false);
+            return;
+        }
+        if (rootAttributes != (FileAttributes)(-1) && !rootAttributes.HasFlag(FileAttributes.Directory))
+        {
+            if (rootAttributes.HasFlag(FileAttributes.ReadOnly))
+                File.SetAttributes(folder, rootAttributes & ~FileAttributes.ReadOnly);
+            File.Delete(folder);
+            return;
+        }
+        foreach (var entry in root.EnumerateFileSystemInfos())
         {
             if (entry.LinkTarget is not null
                 || (entry.Attributes != (FileAttributes)(-1) && entry.Attributes.HasFlag(FileAttributes.ReparsePoint)))

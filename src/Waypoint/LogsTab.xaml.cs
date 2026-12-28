@@ -23,7 +23,11 @@ public partial class LogsTab : UserControl
         Lines.ItemsSource = _shown;
         SourceList.ItemsSource = shared.Logs.Sources;
         SourceList.SelectedItem = shared.Logs.Sources.First(s => s.Name == "Gateway");
-        shared.Logs.Appended += (source, lines, restarted) => Dispatcher.BeginInvoke(() => Appended(source, lines, restarted));
+        shared.Logs.Appended += (source, lines, restarted) =>
+        {
+            var clearVersion = source.ClearVersion;
+            Dispatcher.BeginInvoke(() => Appended(source, lines, restarted, clearVersion));
+        };
         L.Current.PropertyChanged += (_, _) =>
         {
             foreach (var source in shared.Logs.Sources) source.DisplayChanged();
@@ -37,10 +41,10 @@ public partial class LogsTab : UserControl
         if (_shared?.Logs.Sources.FirstOrDefault(s => s.Name == source) is { } found) SourceList.SelectedItem = found;
     }
 
-    void Appended(LogSource source, IReadOnlyList<LogLine> lines, bool restarted)
+    void Appended(LogSource source, IReadOnlyList<LogLine> lines, bool restarted, long clearVersion)
     {
         source.DisplayChanged();
-        if (source != Selected) return;
+        if (clearVersion != source.ClearVersion || source != Selected) return;
         if (restarted) { Rebuild(); return; }
         var matching = lines.Where(Matches).ToList();
         if (matching.Count > 1000) { Rebuild(); return; }
@@ -106,6 +110,21 @@ public partial class LogsTab : UserControl
         if (Selected is not { } source) return;
         _shared.Logs.Clear(source);
         source.DisplayChanged();
+        Rebuild();
+    }
+
+    void ClearAll(object sender, RoutedEventArgs e)
+    {
+        if (_shared is null || !_shared.Logs.HasAnyLines()) return;
+        if (!Dialog.Ask(Window.GetWindow(this), DialogKind.Warning,
+                L.Text("Clear all logs"),
+                L.Text("Clear every log view in Waypoint? Log files on disk are not changed."),
+                L.Text("Clear all"),
+                L.Text("Cancel"),
+                cancelByDefault: true))
+            return;
+        _shared.Logs.ClearAll();
+        foreach (var source in _shared.Logs.Sources) source.DisplayChanged();
         Rebuild();
     }
 }

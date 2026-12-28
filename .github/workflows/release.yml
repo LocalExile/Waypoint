@@ -91,5 +91,6 @@ jobs:
         run: >
           gh release create '${{ github.ref_name }}' out/Waypoint.exe out/Waypoint.exe.sha256
           out/Waypoint-x86_64.AppImage out/Waypoint-x86_64.AppImage.sha256 tools/bundled/DepotDownloader-3.4.0-source.zip
+          THIRD-PARTY-NOTICES.md LICENSES/LGPL-2.1-only.txt
           --title 'Waypoint ${{ needs.check.outputs.number }}' --generate-notes --verify-tag
-          --notes 'Download **Waypoint.exe** (Windows) or **Waypoint-x86_64.AppImage** (Linux: make it executable, then run it) below; a Waypoint you already have offers this version itself. The Source code archives are added by GitHub to every release and are not needed to run it. Waypoint.exe and the AppImage carry DepotDownloader (GPL-2.0, THIRD-PARTY-NOTICES.md): its source is DepotDownloader-3.4.0-source.zip below.'
+          --notes 'Download **Waypoint.exe** (Windows) or **Waypoint-x86_64.AppImage** (Linux: make it executable, then run it) below; a Waypoint you already have offers this version itself. The Source code archives are added by GitHub to every release and are not needed to run it. Waypoint.exe and the AppImage carry DepotDownloader (GPL-2.0, source in DepotDownloader-3.4.0-source.zip below), SteamKit2 (LGPL-2.1-only, license in LGPL-2.1-only.txt below), and QRCoder (MIT); see THIRD-PARTY-NOTICES.md.'
