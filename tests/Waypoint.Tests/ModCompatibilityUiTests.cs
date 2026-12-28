@@ -49,7 +49,8 @@ public sealed class ModCompatibilityUiTests
         var checkingTier2 = ModsText.LoadoutCompatibility(tier1, isChecking: true, hasEnabledMods: true);
         Assert.Equal(LoadoutCompatState.Checking, checkingTier2.State);
         Assert.True(checkingTier2.ShowBadge);
-        Assert.Equal("1 warning", checkingTier2.BadgeText);
+        Assert.Equal(L.Text("{0} {1}", 1, L.Text("warning")), checkingTier2.BadgeText);
+        Assert.Equal(ModsText.ModCompatibilityBadge(tier1.Findings), checkingTier2.BadgeText);
         Assert.True(checkingTier2.CanExpand);
         Assert.Contains("OVERLAP_MOD", checkingTier2.DetailsText);
     }
@@ -86,7 +87,8 @@ public sealed class ModCompatibilityUiTests
         var warnView = ModsText.LoadoutCompatibility(warnReport, isChecking: false, hasEnabledMods: true);
         Assert.Equal(LoadoutCompatState.Warning, warnView.State);
         Assert.True(warnView.ShowBadge);
-        Assert.Equal("1 warning", warnView.BadgeText);
+        Assert.Equal(L.Text("{0} {1}", 1, L.Text("warning")), warnView.BadgeText);
+        Assert.Equal(ModsText.ModCompatibilityBadge(warnReport.Findings), warnView.BadgeText);
         Assert.True(warnView.CanExpand);
         Assert.Contains("CLIENT_VERSION_MISMATCH", warnView.DetailsText);
 
@@ -96,7 +98,10 @@ public sealed class ModCompatibilityUiTests
         var errView = ModsText.LoadoutCompatibility(errReport, isChecking: false, hasEnabledMods: true);
         Assert.Equal(LoadoutCompatState.Error, errView.State);
         Assert.True(errView.ShowBadge);
-        Assert.Equal("1 error, 1 warning", errView.BadgeText);
+        Assert.Equal(
+            L.Text("{0} {1}, {2} {3}", 1, L.Text("error"), 1, L.Text("warning")),
+            errView.BadgeText);
+        Assert.Equal(ModsText.ModCompatibilityBadge(errReport.Findings), errView.BadgeText);
         Assert.True(errView.CanExpand);
         Assert.Contains("ABI_MISSING_TYPE", errView.DetailsText);
         Assert.Contains("OVERLAP_MOD", errView.DetailsText);
@@ -153,5 +158,37 @@ public sealed class ModCompatibilityUiTests
         Assert.Contains("+1 more", errRow.CompatibilityLine);
         Assert.Contains("[Error] [ABI_MISSING_MEMBER] Missing method Bar", errRow.CompatibilityTip);
         Assert.Contains("Referenced by broken.dll", errRow.CompatibilityTip);
+    }
+
+    [Fact]
+    public void LoadoutCompatibility_top_bar_badge_uses_localized_catalog_entries()
+    {
+        var pluralReport = MakeReport(
+            new ModCheckFinding("mod-a", ModCheckSeverity.Error, ModCheckCategory.ServerAbi, "E1", "Err 1"),
+            new ModCheckFinding("mod-b", ModCheckSeverity.Error, ModCheckCategory.ServerAbi, "E2", "Err 2"),
+            new ModCheckFinding("mod-c", ModCheckSeverity.Warning, ModCheckCategory.ClientBuild, "W1", "Warn 1"),
+            new ModCheckFinding("mod-d", ModCheckSeverity.Warning, ModCheckCategory.ClientBuild, "W2", "Warn 2"));
+
+        var errorView = ModsText.LoadoutCompatibility(pluralReport, isChecking: false, hasEnabledMods: true);
+        var checkingView = ModsText.LoadoutCompatibility(pluralReport, isChecking: true, hasEnabledMods: true);
+        string expected = ModsText.ModCompatibilityBadge(pluralReport.Findings);
+
+        Assert.Equal(expected, errorView.BadgeText);
+        Assert.Equal(expected, checkingView.BadgeText);
+        Assert.Equal(
+            L.Text("{0} {1}, {2} {3}", 2, L.Text("errors"), 2, L.Text("warnings")),
+            errorView.BadgeText);
+
+        // Verify satellite catalogs provide localized entries for all badge tokens without mutating global L.Current.
+        var rm = new System.Resources.ResourceManager("Launcher.Core.Resources.Strings", typeof(L).Assembly);
+        foreach (string lang in new[] { "ru", "zh-CN" })
+        {
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(lang);
+            foreach (string token in new[] { "error", "errors", "warning", "warnings", "{0} {1}", "{0} {1}, {2} {3}" })
+            {
+                string? localized = rm.GetString(L.ResourceKey(token), culture);
+                Assert.False(string.IsNullOrWhiteSpace(localized), $"Missing {lang} resource for '{token}'");
+            }
+        }
     }
 }

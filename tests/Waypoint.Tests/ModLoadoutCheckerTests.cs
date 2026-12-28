@@ -955,6 +955,161 @@ public sealed class ModLoadoutCheckerTests : IDisposable
         Assert.Equal(ms.Length, ms.Position);
     }
 
+    [Fact]
+    public void GatewayDryRun_probe_requires_GameServer_Gateway_static_Run_with_one_arg()
+    {
+        string hostBin = CreateHostBinDir();
+        string gatewayDll = Path.Combine(hostBin, "GameServer.Gateway.dll");
+
+        // 1) Wrong namespace -> false
+        var wrongNs = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Gateway"), typeof(object).Assembly);
+        var wrongNsMod = wrongNs.DefineDynamicModule("GameServer.Gateway");
+        var t1 = wrongNsMod.DefineType("SomeOther.Namespace.ModCheck", TypeAttributes.Public | TypeAttributes.Class);
+        var m1 = t1.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(string[])]);
+        m1.GetILGenerator().Emit(OpCodes.Ldc_I4_0);
+        m1.GetILGenerator().Emit(OpCodes.Ret);
+        t1.CreateType();
+        wrongNs.Save(gatewayDll);
+        Assert.False(ModLoadoutChecker.CanRunGatewayDryRun(_root));
+
+        // 2) Correct namespace but instance (non-static) Run -> false
+        var nonStatic = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Gateway"), typeof(object).Assembly);
+        var nonStaticMod = nonStatic.DefineDynamicModule("GameServer.Gateway");
+        var t2 = nonStaticMod.DefineType("GameServer.Gateway.ModCheck", TypeAttributes.Public | TypeAttributes.Class);
+        var m2 = t2.DefineMethod("Run", MethodAttributes.Public, typeof(int), [typeof(string[])]);
+        m2.GetILGenerator().Emit(OpCodes.Ldc_I4_0);
+        m2.GetILGenerator().Emit(OpCodes.Ret);
+        t2.CreateType();
+        nonStatic.Save(gatewayDll);
+        File.SetLastWriteTimeUtc(gatewayDll, DateTime.UtcNow.AddSeconds(2));
+        Assert.False(ModLoadoutChecker.CanRunGatewayDryRun(_root));
+
+        // 3) Correct namespace + static, but wrong parameter count (0 args) -> false
+        var wrongArity = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Gateway"), typeof(object).Assembly);
+        var wrongArityMod = wrongArity.DefineDynamicModule("GameServer.Gateway");
+        var t3 = wrongArityMod.DefineType("GameServer.Gateway.ModCheck", TypeAttributes.Public | TypeAttributes.Class);
+        var m3 = t3.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(int), Type.EmptyTypes);
+        m3.GetILGenerator().Emit(OpCodes.Ldc_I4_0);
+        m3.GetILGenerator().Emit(OpCodes.Ret);
+        t3.CreateType();
+        wrongArity.Save(gatewayDll);
+        File.SetLastWriteTimeUtc(gatewayDll, DateTime.UtcNow.AddSeconds(4));
+        Assert.False(ModLoadoutChecker.CanRunGatewayDryRun(_root));
+
+        // 4) Valid internal static GameServer.Gateway.Modding.ModCheck.Run(string[]) -> true
+        var valid = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Gateway"), typeof(object).Assembly);
+        var validMod = valid.DefineDynamicModule("GameServer.Gateway");
+        var t4 = validMod.DefineType("GameServer.Gateway.Modding.ModCheck", TypeAttributes.NotPublic | TypeAttributes.Class);
+        var m4 = t4.DefineMethod("Run", MethodAttributes.Assembly | MethodAttributes.Static, typeof(int), [typeof(string[])]);
+        m4.GetILGenerator().Emit(OpCodes.Ldc_I4_0);
+        m4.GetILGenerator().Emit(OpCodes.Ret);
+        t4.CreateType();
+        valid.Save(gatewayDll);
+        File.SetLastWriteTimeUtc(gatewayDll, DateTime.UtcNow.AddSeconds(6));
+        Assert.True(ModLoadoutChecker.CanRunGatewayDryRun(_root));
+    }
+
+    [Fact]
+    public async Task DryRun_pipe_drain_timeout_emits_SCRIPT_HOST_ERROR_instead_of_clean()
+    {
+        // Fast path: completed readers finish immediately without drain timeout.
+        using var okCts = new CancellationTokenSource();
+        var (okOut, okErr, okTimedOut) = await ModLoadoutChecker.CollectDryRunOutputAsync(
+            Task.FromResult(new List<string>()),
+            Task.FromResult(new List<string>()),
+            okCts,
+            CancellationToken.None,
+            drainGrace: TimeSpan.FromSeconds(10));
+        Assert.False(okTimedOut);
+        Assert.Empty(ModLoadoutChecker.BuildDryRunFindings(okOut, okErr, exitCode: 0, drainTimedOut: okTimedOut));
+
+        // Hung reader (simulating grandchild holding stdout open after exit) triggers drain timeout -> SCRIPT_HOST_ERROR.
+        using var hangCts = new CancellationTokenSource();
+        var hungStdout = new TaskCompletionSource<List<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (outLines, errLines, timedOut) = await ModLoadoutChecker.CollectDryRunOutputAsync(
+            hungStdout.Task,
+            Task.FromResult(new List<string>()),
+            hangCts,
+            CancellationToken.None,
+            drainGrace: TimeSpan.FromMilliseconds(50));
+
+        Assert.True(timedOut);
+        Assert.True(hangCts.IsCancellationRequested);
+        var findings = ModLoadoutChecker.BuildDryRunFindings(outLines, errLines, exitCode: 0, drainTimedOut: timedOut);
+        var finding = Assert.Single(findings);
+        Assert.Equal("SCRIPT_HOST_ERROR", finding.Code);
+        Assert.Equal(ModCheckSeverity.Warning, finding.Severity);
+        hungStdout.TrySetResult([]);
+
+        // Caller cancellation after readers ran to completion (swallowing OCE) must still throw OCE
+        // so partial/truncated output is never cached as a clean dry-run result.
+        using var cancelTimeoutCts = new CancellationTokenSource();
+        using var callerCts = new CancellationTokenSource();
+        callerCts.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            ModLoadoutChecker.CollectDryRunOutputAsync(
+                Task.FromResult(new List<string>()),
+                Task.FromResult(new List<string>()),
+                cancelTimeoutCts,
+                callerCts.Token,
+                drainGrace: TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public void ServerAbi_rejects_traversal_and_rooted_AssemblyFile()
+    {
+        string modDir = CreateModDir("traversal-mod");
+        string rootedPath = Path.Combine(_root, "outside.dll");
+
+        var traversalMod = MakeMod("traversal-mod", folder: modDir, assemblyFile: "../outside.dll");
+        var rootedMod = MakeMod("rooted-mod", folder: modDir, assemblyFile: rootedPath);
+
+        var report = ModLoadoutChecker.Check(_root, [traversalMod, rootedMod]);
+        Assert.Contains(report.ForMod("traversal-mod"), f => f.Code == "ABI_INVALID_ASSEMBLY");
+        Assert.Contains(report.ForMod("rooted-mod"), f => f.Code == "ABI_INVALID_ASSEMBLY");
+        Assert.Null(ModLoadoutChecker.SanitizeModFolder(Path.Combine(_root, "does-not-exist")));
+    }
+
+    [Fact]
+    public async Task Coordinator_tier2_unexpected_exception_resets_lastKey_for_retry_without_ForceRecheck()
+    {
+        int tier1Calls = 0;
+        int tier2Calls = 0;
+
+        using var coordinator = new ModCompatibilityCoordinator(
+            tier1: (root, mods, modFolder, clientVer, catalog, modules, extVer, ct) =>
+            {
+                Interlocked.Increment(ref tier1Calls);
+                string key = ModLoadoutChecker.ComputeLoadoutKey(root, mods, modFolder, clientVer, extVer);
+                return new ModLoadoutCheckReport(
+                    key, DateTime.UtcNow, [], GatewayDryRunAvailable: true, GatewayDryRunRan: false);
+            },
+            tier2: (_, report, _, _, _, _) =>
+            {
+                int call = Interlocked.Increment(ref tier2Calls);
+                if (call == 1) throw new InvalidOperationException("Simulated Tier 2 crash");
+                return Task.FromResult(report with { GatewayDryRunRan = true });
+            });
+
+        var scriptMod = MakeMod("script-retry", enabled: true, isScript: true, fingerprint: "fp-retry");
+
+        // First call: Tier 1 succeeds, Tier 2 throws -> returns Tier 1 report, clears _lastKey, resets IsChecking.
+        var first = await coordinator.RequestCheck(_root, [scriptMod]).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotNull(first);
+        Assert.False(first!.GatewayDryRunRan);
+        Assert.False(coordinator.IsChecking);
+        Assert.Null(coordinator.LastLoadoutKey);
+        Assert.Equal(1, tier1Calls);
+        Assert.Equal(1, tier2Calls);
+
+        // Second call via RequestCheck (NOT ForceRecheck) retries and completes Tier 2.
+        var second = await coordinator.RequestCheck(_root, [scriptMod]).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotNull(second);
+        Assert.True(second!.GatewayDryRunRan);
+        Assert.Equal(2, tier1Calls);
+        Assert.Equal(2, tier2Calls);
+    }
+
     private static string CreateParentAndReturn(string filePath)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);

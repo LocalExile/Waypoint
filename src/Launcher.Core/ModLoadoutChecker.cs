@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
@@ -104,6 +105,7 @@ public static class ModLoadoutChecker
     public const long MaxAssemblyBytes = 32L * 1024 * 1024;
     private const int MaxHostCacheEntries = 16;
     private const int MaxAssemblyCacheEntries = 128;
+    private const int MaxDryRunProbeCacheEntries = 16;
     private const int MaxDryRunCacheEntries = 32;
     private const int MaxDryRunOutputBytes = 256 * 1024;
     private const int MaxDryRunOutputLines = 1024;
@@ -117,17 +119,17 @@ public static class ModLoadoutChecker
     private static readonly ConcurrentDictionary<string, IReadOnlyList<ModCheckFinding>> DryRunResultCache =
         new(StringComparer.Ordinal);
 
-    private static readonly HashSet<string> TrivialExternalBases = new(StringComparer.Ordinal)
+    private static readonly FrozenSet<string> TrivialExternalBases = new HashSet<string>(StringComparer.Ordinal)
     {
         "System.Object",
         "System.ValueType",
         "System.Enum",
         "System.Attribute",
         "System.EventArgs",
-    };
+    }.ToFrozenSet(StringComparer.Ordinal);
 
-    private static readonly HashSet<MethodKey> ObjectMethods =
-    [
+    private static readonly FrozenSet<MethodKey> ObjectMethods = new HashSet<MethodKey>
+    {
         new("ToString", 0, false),
         new("Equals", 1, false),
         new("Equals", 2, true),
@@ -136,23 +138,23 @@ public static class ModLoadoutChecker
         new("GetType", 0, false),
         new("Finalize", 0, false),
         new("MemberwiseClone", 0, false),
-    ];
+    }.ToFrozenSet();
 
-    private static readonly HashSet<MethodKey> EnumMethods =
-    [
+    private static readonly FrozenSet<MethodKey> EnumMethods = new HashSet<MethodKey>
+    {
         new("CompareTo", 1, false),
         new("HasFlag", 1, false),
         new("GetTypeCode", 0, false),
         new("ToString", 0, false),
         new("ToString", 1, false),
         new("ToString", 2, false),
-    ];
+    }.ToFrozenSet();
 
-    private static readonly HashSet<string> DelegateMemberNames = new(StringComparer.Ordinal)
+    private static readonly FrozenSet<string> DelegateMemberNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Invoke", "BeginInvoke", "EndInvoke", "Combine", "Remove",
         "GetInvocationList", "DynamicInvoke", "get_Target", "get_Method",
-    };
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     private readonly record struct MethodKey(string Name, int ParamCount, bool IsStatic, int GenericParamCount = 0);
     private readonly record struct TypeRefKey(string? AssemblyName, string FullName);
@@ -379,6 +381,7 @@ public static class ModLoadoutChecker
     {
         cancellationToken.ThrowIfCancellationRequested();
         string fullRoot = string.IsNullOrWhiteSpace(root) ? "" : Path.GetFullPath(root);
+        string? safeModFolder = SanitizeModFolder(modFolder);
         string key = ComputeLoadoutKey(fullRoot, mods, modFolder, installedClientVersion, installedExtenderVersion);
         var findings = new List<ModCheckFinding>();
 
@@ -395,7 +398,7 @@ public static class ModLoadoutChecker
         cancellationToken.ThrowIfCancellationRequested();
 
         // Check 4: LECE SDK & Client Version Compatibility
-        RunSdkAndClientVersionChecks(fullRoot, mods, modFolder, installedClientVersion, installedExtenderVersion, findings);
+        RunSdkAndClientVersionChecks(fullRoot, mods, safeModFolder, installedClientVersion, installedExtenderVersion, findings);
         cancellationToken.ThrowIfCancellationRequested();
 
         // Check 5 probe: Tier 2 Gateway Dry-Run availability (zero process launch)
@@ -422,7 +425,7 @@ public static class ModLoadoutChecker
         if (DryRunProbeCache.TryGetValue(stamp, out bool cached)) return cached;
 
         bool supported = ProbeGatewayModCheckType(gatewayDll);
-        if (DryRunProbeCache.Count >= MaxHostCacheEntries) DryRunProbeCache.Clear();
+        if (DryRunProbeCache.Count >= MaxDryRunProbeCacheEntries) DryRunProbeCache.Clear();
         DryRunProbeCache[stamp] = supported;
         return supported;
     }
@@ -538,7 +541,7 @@ public static class ModLoadoutChecker
         foreach (var entry in compiledMods)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string dllPath = Path.Combine(entry.Folder, entry.AssemblyFile!);
+            if (!TryResolveSafeAssemblyPath(entry.Folder, entry.AssemblyFile!, out string dllPath)) continue;
             if (!File.Exists(dllPath) || !ModCatalog.Physical(dllPath)) continue;
             var info = new FileInfo(dllPath);
             if (info.Length > MaxAssemblyBytes) continue;
@@ -550,7 +553,13 @@ public static class ModLoadoutChecker
         foreach (var entry in compiledMods)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string dllPath = Path.Combine(entry.Folder, entry.AssemblyFile!);
+            if (!TryResolveSafeAssemblyPath(entry.Folder, entry.AssemblyFile!, out string dllPath))
+            {
+                findings.Add(new ModCheckFinding(
+                    entry.Id, ModCheckSeverity.Error, ModCheckCategory.ServerAbi, "ABI_INVALID_ASSEMBLY",
+                    $"Assembly path '{entry.AssemblyFile}' is outside the mod folder or not a valid DLL filename."));
+                continue;
+            }
             InspectModAssembly(
                 modId: entry.Id,
                 dllPath: dllPath,
@@ -1198,10 +1207,24 @@ public static class ModLoadoutChecker
             {
                 var typeDef = reader.GetTypeDefinition(handle);
                 if (!reader.StringComparer.Equals(typeDef.Name, "ModCheck")) continue;
+                var visibility = typeDef.Attributes & TypeAttributes.VisibilityMask;
+                if (visibility is not (TypeAttributes.Public or TypeAttributes.NotPublic)) continue;
+                string ns = reader.GetString(typeDef.Namespace);
+                if (!string.Equals(ns, "GameServer.Gateway", StringComparison.Ordinal)
+                    && !ns.StartsWith("GameServer.Gateway.", StringComparison.Ordinal))
+                {
+                    continue;
+                }
                 foreach (var methodHandle in typeDef.GetMethods())
                 {
                     var methodDef = reader.GetMethodDefinition(methodHandle);
-                    if (reader.StringComparer.Equals(methodDef.Name, "Run"))
+                    if (!reader.StringComparer.Equals(methodDef.Name, "Run")) continue;
+                    if ((methodDef.Attributes & MethodAttributes.Static) == 0) continue;
+                    var access = methodDef.Attributes & MethodAttributes.MemberAccessMask;
+                    if (access is not (MethodAttributes.Public or MethodAttributes.Assembly or MethodAttributes.FamORAssem))
+                        continue;
+                    var (paramCount, genericParamCount) = ReadMethodSignatureArity(reader, methodDef.Signature);
+                    if (genericParamCount == 0 && paramCount == 1)
                         return true;
                 }
             }
@@ -1231,8 +1254,8 @@ public static class ModLoadoutChecker
                 && !string.IsNullOrWhiteSpace(m.Folder))
             .OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase))
         {
-            string dllPath = Path.Combine(compiled.Folder, compiled.AssemblyFile!);
-            AppendFileStamp(sb, "moddll", dllPath);
+            if (TryResolveSafeAssemblyPath(compiled.Folder, compiled.AssemblyFile!, out string dllPath))
+                AppendFileStamp(sb, "moddll", dllPath);
         }
         sb.Append("modFolder=").AppendLine(modFolder ?? "");
         foreach (var script in enabledScripts)
@@ -1263,8 +1286,15 @@ public static class ModLoadoutChecker
         psi.ArgumentList.Add("check-mods");
         if (!string.IsNullOrWhiteSpace(modFolder))
         {
+            string? safeModFolder = SanitizeModFolder(modFolder);
+            if (safeModFolder is null)
+            {
+                return [new ModCheckFinding(
+                    "script-host", ModCheckSeverity.Warning, ModCheckCategory.ScriptHost,
+                    "SCRIPT_HOST_ERROR", "Configured mod folder is not a valid physical directory.")];
+            }
             psi.ArgumentList.Add("--mods-dir");
-            psi.ArgumentList.Add(modFolder);
+            psi.ArgumentList.Add(safeModFolder);
         }
 
         using var process = new Process { StartInfo = psi };
@@ -1302,13 +1332,55 @@ public static class ModLoadoutChecker
                 $"Gateway script dry-run timed out after {(int)DryRunTimeout.TotalSeconds}s.")];
         }
 
-        var stdoutLines = await stdoutTask.ConfigureAwait(false);
-        var stderrLines = await stderrTask.ConfigureAwait(false);
+        var (stdoutLines, stderrLines, drainTimedOut) = await CollectDryRunOutputAsync(
+            stdoutTask, stderrTask, timeoutCts, cancellationToken).ConfigureAwait(false);
 
-        var parsed = ParseDryRunNdjson(stdoutLines);
-        if (parsed.Count == 0 && process.ExitCode != 0)
+        return BuildDryRunFindings(stdoutLines, stderrLines, process.ExitCode, drainTimedOut);
+    }
+
+    internal static async Task<(List<string> Stdout, List<string> Stderr, bool DrainTimedOut)> CollectDryRunOutputAsync(
+        Task<List<string>> stdoutTask,
+        Task<List<string>> stderrTask,
+        CancellationTokenSource timeoutCts,
+        CancellationToken callerCancellationToken,
+        TimeSpan? drainGrace = null)
+    {
+        var all = Task.WhenAll(stdoutTask, stderrTask);
+        using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(callerCancellationToken);
+        var delay = Task.Delay(drainGrace ?? DryRunDrainGrace, delayCts.Token);
+        var completed = await Task.WhenAny(all, delay).ConfigureAwait(false);
+        if (completed == all)
         {
-            string errDetail = stderrLines.Count > 0 ? string.Join('\n', stderrLines.Take(10)) : $"Exit code {process.ExitCode}";
+            delayCts.Cancel();
+            var stdout = await stdoutTask.ConfigureAwait(false);
+            var stderr = await stderrTask.ConfigureAwait(false);
+            callerCancellationToken.ThrowIfCancellationRequested();
+            return (stdout, stderr, timeoutCts.IsCancellationRequested);
+        }
+
+        callerCancellationToken.ThrowIfCancellationRequested();
+        try { timeoutCts.Cancel(); } catch { }
+        return ([], [], true);
+    }
+
+    internal static List<ModCheckFinding> BuildDryRunFindings(
+        IReadOnlyList<string> stdoutLines,
+        IReadOnlyList<string> stderrLines,
+        int exitCode,
+        bool drainTimedOut)
+    {
+        var parsed = ParseDryRunNdjson(stdoutLines);
+        if (drainTimedOut)
+        {
+            parsed.Add(new ModCheckFinding(
+                "script-host", ModCheckSeverity.Warning, ModCheckCategory.ScriptHost,
+                "SCRIPT_HOST_ERROR",
+                "Gateway script dry-run output drain timed out after process exit.",
+                $"Exit code {exitCode}; output may be truncated."));
+        }
+        else if (parsed.Count == 0 && exitCode != 0)
+        {
+            string errDetail = stderrLines.Count > 0 ? string.Join('\n', stderrLines.Take(10)) : $"Exit code {exitCode}";
             parsed.Add(new ModCheckFinding(
                 "script-host", ModCheckSeverity.Warning, ModCheckCategory.ScriptHost,
                 "SCRIPT_HOST_ERROR", "Gateway script dry-run exited with an error.", errDetail));
@@ -1322,9 +1394,55 @@ public static class ModLoadoutChecker
         try
         {
             var all = Task.WhenAll(stdoutTask, stderrTask);
-            await Task.WhenAny(all, Task.Delay(DryRunDrainGrace)).ConfigureAwait(false);
+            using var delayCts = new CancellationTokenSource();
+            var completed = await Task.WhenAny(all, Task.Delay(DryRunDrainGrace, delayCts.Token)).ConfigureAwait(false);
+            if (completed == all)
+                delayCts.Cancel();
         }
         catch { }
+    }
+
+    internal static bool TryResolveSafeAssemblyPath(string folder, string assemblyFile, out string fullPath)
+    {
+        fullPath = "";
+        if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(assemblyFile))
+            return false;
+        if (Path.IsPathRooted(assemblyFile)
+            || Path.GetFileName(assemblyFile) != assemblyFile
+            || assemblyFile.IndexOfAny(['/', '\\', ':']) >= 0
+            || !assemblyFile.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        try
+        {
+            string fullFolder = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string candidate = Path.GetFullPath(Path.Combine(fullFolder, assemblyFile));
+            string? candidateDir = Path.GetDirectoryName(candidate)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (!string.Equals(candidateDir, fullFolder, cmp))
+                return false;
+            fullPath = candidate;
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    internal static string? SanitizeModFolder(string? modFolder)
+    {
+        if (string.IsNullOrWhiteSpace(modFolder)) return null;
+        try
+        {
+            string full = Path.GetFullPath(modFolder);
+            return Directory.Exists(full) && ModCatalog.Physical(full) ? full : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     internal static async Task<List<string>> ReadBoundedLinesAsync(StreamReader reader, CancellationToken ct)
@@ -1395,7 +1513,7 @@ public static class ModLoadoutChecker
             if (trimmed.Length < 2 || trimmed[0] != '{' || trimmed[^1] != '}') continue;
             try
             {
-                using var doc = JsonDocument.Parse(trimmed);
+                using var doc = JsonDocument.Parse(trimmed, new JsonDocumentOptions { AllowDuplicateProperties = false });
                 if (doc.RootElement.ValueKind != JsonValueKind.Object) continue;
                 var obj = doc.RootElement;
 
@@ -1411,9 +1529,9 @@ public static class ModLoadoutChecker
 
                 findings.Add(new ModCheckFinding(modId, severity, category, code, summary, detail, related));
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             {
-                // Ignore non-JSON log lines emitted by the Gateway host.
+                // Ignore non-JSON or malformed lines (including unpaired UTF-16 surrogates) emitted by the host.
             }
         }
         return findings;

@@ -145,8 +145,18 @@ public sealed class ModCompatibilityCoordinator : IDisposable
         string? installedExtenderVersion,
         bool force)
     {
-        // Snapshot the mod list on the caller thread; perform all disk I/O (including key hashing) off the UI thread.
+        // Snapshot mutable inputs on the caller thread; perform all disk I/O (including key hashing) off the UI thread.
         var modSnapshot = mods.ToArray();
+        IReadOnlyDictionary<string, ModListing>? catalogSnapshot = catalog is null
+            ? null
+            : new Dictionary<string, ModListing>(
+                catalog,
+                catalog is Dictionary<string, ModListing> d ? d.Comparer : StringComparer.OrdinalIgnoreCase);
+        IReadOnlySet<string>? builtInModulesSnapshot = builtInModules is null
+            ? null
+            : new HashSet<string>(
+                builtInModules,
+                builtInModules is HashSet<string> hs ? hs.Comparer : StringComparer.Ordinal);
         string normalizedRoot = NormalizeRoot(root);
         long requestSeq;
         lock (_gate)
@@ -220,7 +230,7 @@ public sealed class ModCompatibilityCoordinator : IDisposable
                 token.ThrowIfCancellationRequested();
                 var tier1Report = _tier1(
                     root, modSnapshot, modFolder, installedClientVersion,
-                    catalog, builtInModules, installedExtenderVersion, token);
+                    catalogSnapshot, builtInModulesSnapshot, installedExtenderVersion, token);
 
                 bool runTier2 = tier1Report.GatewayDryRunAvailable && hasEnabledScripts && !token.IsCancellationRequested;
                 if (TryPublish(generation, normalizedRoot, tier1Report, stillChecking: runTier2))
@@ -260,7 +270,7 @@ public sealed class ModCompatibilityCoordinator : IDisposable
                     if (nextCts is not null && _generation == generation)
                     {
                         _isChecking = false;
-                        if (failed && finalReport is null)
+                        if (failed)
                             _lastKey = null;
                         if (ReferenceEquals(_activeCts, nextCts))
                             _activeCts = null;

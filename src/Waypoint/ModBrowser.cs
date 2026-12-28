@@ -2946,7 +2946,7 @@ static class ModsText
             return new LoadoutCompatibilityPresentation(
                 LoadoutCompatState.Checking,
                 L.Text("Checking mod compatibility…"),
-                hasIssues ? report!.FormatSummary() : "",
+                hasIssues ? ModCompatibilityBadge(report!.Findings) : "",
                 ShowBadge: hasIssues,
                 CanExpand: canExpand,
                 DetailsText: canExpand ? report!.FormatDetails() : "");
@@ -2968,7 +2968,7 @@ static class ModsText
             return new LoadoutCompatibilityPresentation(
                 LoadoutCompatState.Error,
                 L.Text("Compatibility issues found"),
-                report.FormatSummary(),
+                ModCompatibilityBadge(report.Findings),
                 ShowBadge: true,
                 CanExpand: true,
                 DetailsText: report.FormatDetails());
@@ -2979,7 +2979,7 @@ static class ModsText
             return new LoadoutCompatibilityPresentation(
                 LoadoutCompatState.Warning,
                 L.Text("Compatibility warnings found"),
-                report.FormatSummary(),
+                ModCompatibilityBadge(report.Findings),
                 ShowBadge: true,
                 CanExpand: true,
                 DetailsText: report.FormatDetails());
