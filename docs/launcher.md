@@ -749,13 +749,13 @@ does is the folder's own to say (`ClientLocator.RunsSteamFiles`: its list names 
 3.29.3b runs none, and the guide then says to update LocalExile or choose a standalone client. Steam files that are another
 build's than their executable (a game update that did not finish) are warned about, not refused: LocalExile has the last word.
 An Epic install, and a Steam one without its index, is listed struck out, so a player sees why theirs was passed over.
-**Browse…** takes any folder. `PathOfExile.exe` has no version
+**Browse…** takes any folder. **Import archive…** accepts a local `.zip` archive of a standalone or Steam client (root or single wrapper folder), verifies the game executable's SHA-256 (and `Bundles2/_.index.bin` for Steam) before extracting anything, and strips untrusted prepared executables (`Game.patched.exe`) and internal `.waypoint-*` markers. `PathOfExile.exe` has no version
 resource, so a build is recognized by its SHA-256 (`ClientLocator`), and the list shows it beside the size. A build the folder's
 LocalExile cannot use is refused with the reason ([Game client builds](#game-client-builds)); one Waypoint does not know is warned
 about before a 70 GB copy, but not refused. For a new folder the guide sets up what the client fits: the newest LocalExile when a
 3.29.3c client was found, and only when the player has nothing but 3.29.3b, the last LocalExile made for it (release v0.1.0-beta,
 or a source copy on its own branch `waypoint-3.29.3b` at the head of the server's `3.29.3b` branch), with the quiet note below.
-**Set up the rest now** goes on without a client. The guide itself never downloads the game: without a client, **Finish setup** on a release's Play page can get one from Steam, and so can **Game client…** in the sidebar's folder list on a source copy ([The game client from Steam](#the-game-client-from-steam)); the guide's note names the one that applies, and only where it holds (`ClientVersions.FirstDownload`; for a source copy, a list that names a build Steam can deliver).
+**Set up the rest now** goes on without a client. On a new release install where Steam can deliver the build, the Client page also offers **Download Path of Exile … from Steam** alongside using a local folder or archive; if Steam reports the game is not available on that account (not in the library or region-locked), the Run page shows recovery buttons (**Add Path of Exile to Steam Library…**, **Switch Steam account**, and **Use a local client…**). Without a client, **Finish setup** on a release's Play page can get one from Steam, and so can **Game client…** in the sidebar's folder list on a source copy ([The game client from Steam](#the-game-client-from-steam)); the guide's note names the one that applies, and only where it holds (`ClientVersions.FirstDownload`; for a source copy, a list that names a build Steam can deliver).
 
 ### Game client builds
 
@@ -928,7 +928,13 @@ gets one with the user's own Steam account, for a release and for a source copy.
   - **A client of another folder** (**Use this client…**, in use there or kept) is asked about first, and only when the
     LocalExile of the folder in use runs it (`RunsHere`: a build it lists, a client from Steam with the index listed for
     it); otherwise the line under the list names the versions it runs. **Browse for a client…**, beside the download,
-    takes a folder that is in no list the same way.
+    takes a folder that is in no list the same way. **Import archive…**, beside it, inspects a local `.zip` client archive
+    (`ClientArchiveImport`), verifies its executable (and Steam `Bundles2/_.index.bin`) SHA-256 hashes before extraction,
+    extracts into `.waypoint-imported-client`, preserves `config.json`, sets aside any previous client in `Clients\`, and
+    prepares the imported client.
+  - **When Steam reports the game is not available** (`SteamOutcome.NotAvailable`: not in the account's Steam library or
+    region-locked), the window explains the regional restriction and shows inline recovery buttons: **Switch Steam account**,
+    **Browse for a client…**, and **Import archive…**.
   - **The question** (`TakeAsync`) names both ends, "This client" and "The folder in use", says what becomes of the
     client in use (a copy "is kept, not deleted": it goes to `Clients\`; a link is removed and the folder it leads to is
     not changed), and gives the ways there are. Enter is Cancel.
@@ -2133,7 +2139,7 @@ When a monitored server or the client stops, Waypoint checks the current workspa
 | `SetupChecks.cs`, `Settings.cs` | the setup checks, the per-user settings |
 | `SetupWizard.xaml`, `PortCheck.cs` | the setup guide; what holds a server's port, and the question about it |
 | `src/Launcher.Core/LocalExileBuilds.cs` | the client builds a LocalExile folder runs, asked of that LocalExile (`builds`, or a checkout's `ClientBuilds.cs`) |
-| `ClientVersionsWindow.cs`, `SteamSignInWindow.cs`, `src/Launcher.Core/SteamDownload.cs`, `ClientVersions.cs`, `CheckoutIgnores.cs` | a folder's game client from Steam: the window, the QR sign-in, the tool and its lines, the versions a folder holds and the switch |
+| `ClientVersionsWindow.cs`, `SteamSignInWindow.cs`, `src/Launcher.Core/SteamDownload.cs`, `ClientVersions.cs`, `ClientArchiveImport.cs`, `CheckoutIgnores.cs` | a folder's game client from Steam or a local `.zip` archive: the window, the QR sign-in, the tool and its lines, archive verification/extraction, the versions a folder holds and the switch |
 | `src/Launcher.Core/OwnClient.cs` | a release whose client is a link to the user's game folder: LocalExile's warning, and the copy on the user's word |
 | `src/Launcher.Core/SetupGuide.cs`, `ClientLocator.cs`, `ClientCopy.cs` | the guide's engine: tools that can be stopped, the prerequisites, the steps, finding a client, the resumable copy |
 | `src/Launcher.Core/SwitchToSource.cs` | moving from a release to a source copy: what the choices will do, the older version (`TestedCommit`), Frida, removing the release |

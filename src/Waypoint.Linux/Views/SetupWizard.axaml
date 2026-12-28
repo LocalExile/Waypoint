@@ -153,6 +153,7 @@
             <CheckBox x:Name="LinkClient" IsVisible="False" Margin="0,0,0,6" IsCheckedChanged="ShareChanged" />
             <WrapPanel x:Name="LocalClientActions">
               <Button x:Name="BrowseClientButton" Click="BrowseClient" Margin="0,0,6,6" />
+              <Button x:Name="ImportArchiveButton" Click="ImportArchive" Margin="0,0,6,6" />
               <Button x:Name="SearchAgain" Click="SearchClientsClicked" Margin="0,0,6,6" />
             </WrapPanel>
             <CheckBox x:Name="NoClient" IsCheckedChanged="NoClientChanged" />
@@ -214,7 +215,11 @@
         <DockPanel x:Name="RunPage" IsVisible="False">
           <TextBlock x:Name="RunTitle" DockPanel.Dock="Top" Classes="page" />
           <TextBlock x:Name="RunStatus" DockPanel.Dock="Top" Classes="note" Margin="0,4,0,8" />
-          <Button x:Name="OpenSteamStoreButton" DockPanel.Dock="Top" Click="OpenSteamStoreClicked" HorizontalAlignment="Left" Margin="0,0,0,8" IsVisible="False" />
+          <WrapPanel x:Name="SteamNotAvailableActions" DockPanel.Dock="Top" Margin="0,0,0,8" IsVisible="False">
+            <Button x:Name="OpenSteamStoreButton" Click="OpenSteamStoreClicked" Margin="0,0,6,6" />
+            <Button x:Name="SwitchSteamAccountButton" Click="SwitchSteamAccountClicked" Margin="0,0,6,6" />
+            <Button x:Name="UseLocalClientButton" Click="UseLocalClientClicked" Margin="0,0,6,6" />
+          </WrapPanel>
           <Expander x:Name="Details" DockPanel.Dock="Bottom" IsExpanded="False" Expanded="DetailsExpanded" Margin="0,8,0,0" HorizontalAlignment="Stretch">
             <TextBox x:Name="Log" Height="120" IsReadOnly="True" AcceptsReturn="True" FontFamily="monospace" FontSize="11.5" TextWrapping="NoWrap"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" />

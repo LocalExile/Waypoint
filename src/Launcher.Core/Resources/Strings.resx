@@ -608,6 +608,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0869fe45ac5c" xml:space="preserve">
     <value>Require Filter-Visible Stacks</value>
   </data>
+  <data name="Text_086d7274c77b" xml:space="preserve">
+    <value>The archive's uncompressed size is invalid.</value>
+  </data>
   <data name="Text_0876d081d743" xml:space="preserve">
     <value>Starting Gold</value>
   </data>
@@ -1733,6 +1736,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_176b219dca96" xml:space="preserve">
     <value>Warnings / errors</value>
   </data>
+  <data name="Text_176f1ab2b5b7" xml:space="preserve">
+    <value>Choose a Path of Exile client archive (.zip)</value>
+  </data>
   <data name="Text_17705384c701" xml:space="preserve">
     <value>Starting map viewer …</value>
   </data>
@@ -2354,6 +2360,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_20e2cdc29506" xml:space="preserve">
     <value>Full tile catalog</value>
+  </data>
+  <data name="Text_20e2d605906c" xml:space="preserve">
+    <value>Waypoint extracts {0} ({1:0.#} GB) from this archive into the folder in use.</value>
   </data>
   <data name="Text_20e862757b0c" xml:space="preserve">
     <value>Choose icon for {0}</value>
@@ -3977,6 +3986,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_366b77fe4ffc" xml:space="preserve">
     <value>Active conflict</value>
   </data>
+  <data name="Text_3675c902d043" xml:space="preserve">
+    <value>This archive does not contain a supported Path of Exile client layout (Content.ggpk or Bundles2/_.index.bin with a game executable).</value>
+  </data>
   <data name="Text_36786280d525" xml:space="preserve">
     <value>Shields</value>
   </data>
@@ -4812,6 +4824,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_42b721f55210" xml:space="preserve">
     <value>Old versions of uniques still in the game</value>
   </data>
+  <data name="Text_42cdb201dbb9" xml:space="preserve">
+    <value>The archive could not be read: {0}</value>
+  </data>
   <data name="Text_42ce51205ad1" xml:space="preserve">
     <value>{0} uniques. Choose one, pick a corruption implicit or a Volatile Vaal Orb result, then save it or give it to the character in game.</value>
   </data>
@@ -5543,6 +5558,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4d7056f0e9be" xml:space="preserve">
     <value>Hue</value>
+  </data>
+  <data name="Text_4d77e10333a0" xml:space="preserve">
+    <value>{0} already has files in it, so Waypoint will not overwrite it.</value>
   </data>
   <data name="Text_4d8b9e63701a" xml:space="preserve">
     <value>The way on to Izaro</value>
@@ -6545,6 +6563,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   <data name="Text_5c6b0c0b0420" xml:space="preserve">
     <value>Local account created. Sign in inside the game, then create a character there.</value>
   </data>
+  <data name="Text_5c8997d15461" xml:space="preserve">
+    <value>The archive contains duplicate or case-colliding file paths: {0}</value>
+  </data>
   <data name="Text_5c94fa43c1f3" xml:space="preserve">
     <value>As the game did. Off: it only elevates.</value>
   </data>
@@ -7195,6 +7216,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_654cf2f053de" xml:space="preserve">
     <value>Standalone version</value>
   </data>
+  <data name="Text_65502ef78dd2" xml:space="preserve">
+    <value>Importing the game client</value>
+  </data>
   <data name="Text_65607aa635d1" xml:space="preserve">
     <value>Update and disable conflicts</value>
   </data>
@@ -7212,6 +7236,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_65824783457e" xml:space="preserve">
     <value>Old nodes still in the game data. Some may do little or nothing.</value>
+  </data>
+  <data name="Text_65883bcec800" xml:space="preserve">
+    <value>The archive contains a symbolic link and was rejected for safety: {0}</value>
   </data>
   <data name="Text_6599eee43908" xml:space="preserve">
     <value>Solo self-found</value>
@@ -7257,6 +7284,12 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_6621f64bcb22" xml:space="preserve">
     <value>Per source: drop chance multiplier</value>
+  </data>
+  <data name="Text_6622f5c05a79" xml:space="preserve">
+    <value>The import was stopped, and nothing was changed.</value>
+  </data>
+  <data name="Text_66238b0bada8" xml:space="preserve">
+    <value>The archive contains an unsafe path: {0}</value>
   </data>
   <data name="Text_662ab37292c4" xml:space="preserve">
     <value>Shard of Entropy corrupts the item</value>
@@ -7336,6 +7369,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_6707ce0b6be2" xml:space="preserve">
     <value>that character name is taken</value>
   </data>
+  <data name="Text_67123bc10f27" xml:space="preserve">
+    <value>The archive file could not be found.</value>
+  </data>
   <data name="Text_6712fcd28cdc" xml:space="preserve">
     <value>{0} (mod not on)</value>
   </data>
@@ -7395,6 +7431,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_67c3bd0ae975" xml:space="preserve">
     <value>The characters already in {0} are backed up and set aside.</value>
+  </data>
+  <data name="Text_67dab3af9a7e" xml:space="preserve">
+    <value>The archive contains an invalid entry path.</value>
   </data>
   <data name="Text_67e20a0d6ba2" xml:space="preserve">
     <value>By node name (its weight) or ascendancy name (multiplies its nodes' weight): Unbreakable 5, Surfcaster 0.5.</value>
@@ -7518,6 +7557,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_695c4698b105" xml:space="preserve">
     <value>only the published AppImage updates itself; download it from the release page</value>
+  </data>
+  <data name="Text_6975ff90e5aa" xml:space="preserve">
+    <value>This Steam archive's Bundles2/_.index.bin does not match Path of Exile {0}.</value>
   </data>
   <data name="Text_6979ababfdcb" xml:space="preserve">
     <value>LocalExile keeps its own graphics, keys and saved login in {0}, and starts with the network mode it needs. Your normal game's settings are only read, once, as a starting point.</value>
@@ -7753,6 +7795,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_6d4f7cdbc929" xml:space="preserve">
     <value>Every modifier that comes in tiers gets a random tier the item's level allows, the best as likely as the worst.</value>
   </data>
+  <data name="Text_6d56d5970987" xml:space="preserve">
+    <value>The archive changed while it was being imported.</value>
+  </data>
   <data name="Text_6d6076c901cd" xml:space="preserve">
     <value>The stages a level 20 Cyclone reaches (3.7 had 6). A level 1 gem reaches half of them.</value>
   </data>
@@ -7779,6 +7824,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_6da4f4d72938" xml:space="preserve">
     <value>Not started: the game client does not fit this LocalExile.</value>
+  </data>
+  <data name="Text_6da9285b1e4f" xml:space="preserve">
+    <value>Import now</value>
   </data>
   <data name="Text_6dac3b2cacd6" xml:space="preserve">
     <value>Gives every character the Sentinel Controller and lets all three Sentinel slots deploy whatever the Controller's tree powers. Turn it off to play as the league did: a slot deploys only once the Controller has been used and filaments power that slot.</value>
@@ -8476,6 +8524,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7839ccd6957a" xml:space="preserve">
     <value>Using your selected checkout. Change location or search again at any time.</value>
   </data>
+  <data name="Text_785f10b780bb" xml:space="preserve">
+    <value>This archive's game executable is not a supported Path of Exile build (requires {0}).</value>
+  </data>
   <data name="Text_786eabf5e92e" xml:space="preserve">
     <value>Only the copied client's gateway list is updated.</value>
   </data>
@@ -9097,6 +9148,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_811d8a54d9fa" xml:space="preserve">
     <value>Connects the LE.trade market to the game: the in-game Trade Market panel, buying in hideouts and the Market Hideout, Faustus's Merchant Tab listings, and Faustus's Currency Exchange at Path of Exile 3.29 prices for the league day (each item rolled within 10% per league). LE.trade talks to it through files in data/mods/le-trade-bridge.</value>
   </data>
+  <data name="Text_811ecfc7ccf5" xml:space="preserve">
+    <value>Use a local client…</value>
+  </data>
   <data name="Text_81319fb532ca" xml:space="preserve">
     <value>Your local account</value>
   </data>
@@ -9556,6 +9610,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_889cb7596e7f" xml:space="preserve">
     <value>Choose color…</value>
   </data>
+  <data name="Text_88a76b91f116" xml:space="preserve">
+    <value>{0} is imported.</value>
+  </data>
   <data name="Text_88aa5090fa37" xml:space="preserve">
     <value>Layout: {0} × {1} tiles</value>
   </data>
@@ -9768,6 +9825,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8b78b90078b1" xml:space="preserve">
     <value>A Mods id or the start of one (LevelRequirementOverride), stat: and a piece of a stat id (stat:in_radius), or class: and a kind of item whose uniques' modifiers stay with it (class:UtilityFlask). The defaults are modifiers tied to their own item: radius jewels and tree effects, granted supports by index, effects only that unique has, and flasks', tinctures', maps' and idols' modifiers. Every other unique modifier can come on some kind of item in every mode.</value>
+  </data>
+  <data name="Text_8b7b76b1d92d" xml:space="preserve">
+    <value>The archive contains an entry with an invalid size: {0}</value>
   </data>
   <data name="Text_8b7df2ff57b5" xml:space="preserve">
     <value>Some custom text/background combinations have low contrast. Adjust the colors or reset this scheme.</value>
@@ -10059,6 +10119,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8fe8781e5cbe" xml:space="preserve">
     <value>Currency Loot</value>
+  </data>
+  <data name="Text_8ff4339efdbb" xml:space="preserve">
+    <value>Import game client archive</value>
   </data>
   <data name="Text_8ffde53885bf" xml:space="preserve">
     <value>Building a mod needs the .NET 10 SDK. Install it (Setup lists what the checkout needs), then try again.</value>
@@ -10357,6 +10420,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_94102a7b76c1" xml:space="preserve">
     <value>Increased Effect of Wishes</value>
+  </data>
+  <data name="Text_941033d35ef0" xml:space="preserve">
+    <value>Extracting: {0:0.0} of {1:0.0} GB · {2}</value>
   </data>
   <data name="Text_9411c675ea29" xml:space="preserve">
     <value>Updating LECE to {0}…</value>
@@ -11137,6 +11203,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9e2b60866e8b" xml:space="preserve">
     <value>Checking checkout…</value>
   </data>
+  <data name="Text_9e2f806c2619" xml:space="preserve">
+    <value>The archive does not contain any files.</value>
+  </data>
   <data name="Text_9e471951a1b4" xml:space="preserve">
     <value>Environment</value>
   </data>
@@ -11274,6 +11343,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_9ff9b19918a1" xml:space="preserve">
     <value>Copy a command, then paste it into the game's chat with Ctrl+V.</value>
+  </data>
+  <data name="Text_a00d3472d319" xml:space="preserve">
+    <value>The archive is not a supported Path of Exile client.</value>
   </data>
   <data name="Text_a01017bcc8cb" xml:space="preserve">
     <value>This Gateway has no modifier {0}</value>
@@ -13479,6 +13551,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_bf46517d3b3a" xml:space="preserve">
     <value>Collapse the top-right stash tab list drawer automatically when opening the stash (LECE client mod).</value>
   </data>
+  <data name="Text_bf476a924b4e" xml:space="preserve">
+    <value>Archive:</value>
+  </data>
   <data name="Text_bf6124f24491" xml:space="preserve">
     <value>Strictness</value>
   </data>
@@ -13817,6 +13892,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_c481efeab782" xml:space="preserve">
     <value>Server time</value>
+  </data>
+  <data name="Text_c483f1cbb6bd" xml:space="preserve">
+    <value>Path of Exile (AppID 238960) is not available on this Steam account. It may not be in your Steam library yet, or it may be region-locked in your account's Steam store region (CN, HK, KR, MO, TW, VN). Add it to your library if available, switch to another eligible Steam account, or import a local client folder or .zip archive.</value>
   </data>
   <data name="Text_c48728938c1e" xml:space="preserve">
     <value>High end</value>
@@ -14169,6 +14247,9 @@ Last reported Gateway event. Open Gateway output for details.</value>
   </data>
   <data name="Text_c96f66ca6398" xml:space="preserve">
     <value>Forces currency orbs (Alchemy, Alteration, Transmutation, Chaos, Regal, Exalted, etc.) on Magic/Rare items to roll the highest possible modifier tier allowed by the Item Level (/tto_items).</value>
+  </data>
+  <data name="Text_c97b577cafea" xml:space="preserve">
+    <value>Import this client archive?</value>
   </data>
   <data name="Text_c9aea31b5411" xml:space="preserve">
     <value>This league has custom code or no reusable source template. It cannot be safely copied.</value>
@@ -14820,6 +14901,9 @@ Client: {2}</value>
   <data name="Text_d40fa4bb924b" xml:space="preserve">
     <value>Failed to unpatch Game.patched.exe before switching to Proxy mode: {0}</value>
   </data>
+  <data name="Text_d41f7e540466" xml:space="preserve">
+    <value>Inspecting archive…</value>
+  </data>
   <data name="Text_d427446fdd07" xml:space="preserve">
     <value>{0} · repository #{1} · publisher #{2}</value>
   </data>
@@ -14889,11 +14973,17 @@ Client: {2}</value>
   <data name="Text_d4eee6017bf1" xml:space="preserve">
     <value>Waypoint: stopping …</value>
   </data>
+  <data name="Text_d500d0465f8f" xml:space="preserve">
+    <value>Switch Steam account</value>
+  </data>
   <data name="Text_d505316d6f5f" xml:space="preserve">
     <value>Exit closes Waypoint completely. Servers and the game keep running either way.</value>
   </data>
   <data name="Text_d50f7d8768f4" xml:space="preserve">
     <value>How many unique modifiers a magic or rare item can hold. They do not count as prefixes or suffixes.</value>
+  </data>
+  <data name="Text_d51753a88960" xml:space="preserve">
+    <value>Zip archives (*.zip)</value>
   </data>
   <data name="Text_d55456476726" xml:space="preserve">
     <value>Legacy affixes per item</value>
@@ -15451,6 +15541,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_dd0db4b4df47" xml:space="preserve">
     <value>Classic: the league's modifiers for the item's kind, by the league's weights</value>
+  </data>
+  <data name="Text_dd12507a06a2" xml:space="preserve">
+    <value>The archive contains an unsafe rooted path: {0}</value>
   </data>
   <data name="Text_dd34cd9ecf45" xml:space="preserve">
     <value>Legacy currencies drop</value>
@@ -17274,6 +17367,9 @@ Mods at backup: </value>
   <data name="Text_f6f6b8021f19" xml:space="preserve">
     <value>Unique monsters whose name contains one of these.</value>
   </data>
+  <data name="Text_f6f6f0cfc0de" xml:space="preserve">
+    <value>This Steam archive is missing Bundles2/_.index.bin.</value>
+  </data>
   <data name="Text_f710689aceb3" xml:space="preserve">
     <value>A random modifier leaves a rare item and comes back as a corrupted Crimson, Viridian or Cobalt Jewel holding only that modifier.</value>
   </data>
@@ -17454,6 +17550,9 @@ Mods at backup: </value>
   <data name="Text_f9ecc73ae18e" xml:space="preserve">
     <value>Horned Scarab of the Apocrypha drop chance: 1 in</value>
   </data>
+  <data name="Text_fa0ac27a87bd" xml:space="preserve">
+    <value>Import archive…</value>
+  </data>
   <data name="Text_fa15a5c1d610" xml:space="preserve">
     <value>Teal</value>
   </data>
@@ -17606,6 +17705,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fb9cf75606b4" xml:space="preserve">
     <value>enabled</value>
+  </data>
+  <data name="Text_fba193e938ae" xml:space="preserve">
+    <value>Zip archives (*.zip)|*.zip</value>
   </data>
   <data name="Text_fba6c2c5d946" xml:space="preserve">
     <value>Maximize</value>
