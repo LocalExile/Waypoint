@@ -461,10 +461,28 @@ public static class ClientLocator
         return true;
     }
 
-    /// <summary>Deletes a folder without following a link inside it: a link is removed, never what it points to.</summary>
+    /// <summary>Deletes a folder without following a link at its root or inside it: a link is removed, never what it points to.</summary>
     internal static void DeleteTree(string folder)
     {
-        foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+        var root = new DirectoryInfo(folder);
+        FileAttributes rootAttributes = root.Attributes;
+        if (root.LinkTarget is not null
+            || (rootAttributes != (FileAttributes)(-1) && rootAttributes.HasFlag(FileAttributes.ReparsePoint)))
+        {
+            if (!OperatingSystem.IsWindows() || (rootAttributes != (FileAttributes)(-1) && !rootAttributes.HasFlag(FileAttributes.Directory)))
+                File.Delete(folder);
+            else
+                Directory.Delete(folder, recursive: false);
+            return;
+        }
+        if (rootAttributes != (FileAttributes)(-1) && !rootAttributes.HasFlag(FileAttributes.Directory))
+        {
+            if (rootAttributes.HasFlag(FileAttributes.ReadOnly))
+                File.SetAttributes(folder, rootAttributes & ~FileAttributes.ReadOnly);
+            File.Delete(folder);
+            return;
+        }
+        foreach (var entry in root.EnumerateFileSystemInfos())
         {
             if (entry.LinkTarget is not null
                 || (entry.Attributes != (FileAttributes)(-1) && entry.Attributes.HasFlag(FileAttributes.ReparsePoint)))

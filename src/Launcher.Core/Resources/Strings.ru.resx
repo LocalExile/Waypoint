@@ -147,6 +147,15 @@
   <data name="Text_01f6aefc4008" xml:space="preserve">
     <value>Закрытие окна полностью завершает работу Waypoint.</value>
   </data>
+  <data name="Text_dcee6bcc22dc" xml:space="preserve">
+    <value>Будут удалены этот аккаунт, все его персонажи и прогресс, а также его личные, привязанные к аккаунту гильдейские и торговые тайники (включая лоты, выручку и историю продаж) во всех лигах. Общее хранилище гильдии и другие аккаунты не изменятся.</value>
+  </data>
+  <data name="Text_eba54e89baf5" xml:space="preserve">
+    <value>Это имя аккаунта зарезервировано для общего хранилища сервера.</value>
+  </data>
+  <data name="Text_370298071629" xml:space="preserve">
+    <value>Аккаунты с пустым именем нельзя удалить. Сначала переименуйте аккаунт.</value>
+  </data>
   <data name="Text_020375d0e5c4" xml:space="preserve">
     <value>Сохранить в игру</value>
   </data>
@@ -4004,9 +4013,6 @@
   <data name="Text_36ff2cadeff0" xml:space="preserve">
     <value>Флаг лиги</value>
   </data>
-  <data name="Text_370298071629" xml:space="preserve">
-    <value>Аккаунты с пустым именем нельзя удалить. Сначала переименуйте аккаунт.</value>
-  </data>
   <data name="Text_370b11c3c3fd" xml:space="preserve">
     <value>Звук при уведомлении</value>
   </data>
@@ -5202,6 +5208,9 @@
   <data name="Text_48bdb0aef4f8" xml:space="preserve">
     <value>Это собственные сохранения этого LocalExile.</value>
   </data>
+  <data name="Text_e32580c1ae57" xml:space="preserve">
+    <value>Полная копия включает персонажей, прогресс и все секции личных, привязанных к аккаунту гильдейских и торговых тайников (включая лоты, выручку и историю продаж). Общее хранилище гильдии не копируется. Пустой аккаунт содержит только новые данные входа.</value>
+  </data>
   <data name="Text_48db6ba05959" xml:space="preserve">
     <value>Показывает эту копию в расширенном режиме: все разделы, ветки и запросы на слияние в разделе «Версии». Релиз сохраняет режим, выбранный для него.</value>
   </data>
@@ -5515,7 +5524,7 @@
     <value>Цветовой тон</value>
   </data>
   <data name="Text_4d77e10333a0" xml:space="preserve">
-    <value>В {0} уже есть файлы, поэтому Waypoint не станет её перезаписывать.</value>
+    <value>В {0} уже есть файлы, поэтому Waypoint не станет перезаписывать эту папку.</value>
   </data>
   <data name="Text_4d8b9e63701a" xml:space="preserve">
     <value>Дальше к Изаро</value>
@@ -15482,9 +15491,6 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_dcedba2939b9" xml:space="preserve">
     <value>Исходный клиент</value>
   </data>
-  <data name="Text_dcee6bcc22dc" xml:space="preserve">
-    <value>Будут удалены этот аккаунт, все его персонажи и прогресс, а также его личные, привязанные к аккаунту гильдейские и торговые тайники (включая лоты, выручку и историю продаж) во всех лигах. Общее хранилище гильдии и другие аккаунты не изменятся.</value>
-  </data>
   <data name="Text_dcf6607f29a2" xml:space="preserve">
     <value>{0} мин назад</value>
   </data>
@@ -15920,9 +15926,6 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_e30ce05d3185" xml:space="preserve">
     <value>Дополнительные цвета интерфейса</value>
-  </data>
-  <data name="Text_e32580c1ae57" xml:space="preserve">
-    <value>Полная копия включает персонажей, прогресс и все секции личных, привязанных к аккаунту гильдейских и торговых тайников (включая лоты, выручку и историю продаж). Общее хранилище гильдии не копируется. Пустой аккаунт содержит только новые данные входа.</value>
   </data>
   <data name="Text_e32a04fa4e76" xml:space="preserve">
     <value>В помещениях и пещерах нет дождя, снега и смены неба, но возможны туман, угли, споры и мрачные оттенки.</value>
@@ -16574,9 +16577,6 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_eb9a7331b71c" xml:space="preserve">
     <value>Игроки-боты</value>
-  </data>
-  <data name="Text_eba54e89baf5" xml:space="preserve">
-    <value>Это имя аккаунта зарезервировано для общего хранилища сервера.</value>
   </data>
   <data name="Text_ebc2f3bca03e" xml:space="preserve">
     <value>Включить {0}?</value>

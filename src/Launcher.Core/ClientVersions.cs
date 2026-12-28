@@ -342,16 +342,25 @@ public static class ClientVersions
         if (!linked && Unfinished(folder) is not null)
             throw new IOException(L.Text("The game client in use is half-way to another version. Finish that switch first."));
         CheckoutIgnores.Ensure(folder);
-        if (Directory.Exists(side)) ClientLocator.DeleteTree(side);
+        if (Directory.Exists(side) || File.Exists(side) || new DirectoryInfo(side).LinkTarget is not null)
+            ClientLocator.DeleteTree(side);
         var info = await ClientArchiveImport.ExtractAsync(archivePath, side, supportedBuilds, listedBuilds, allowOlderStandalone: false, progress, stop);
         try
         {
             stop.ThrowIfCancellationRequested();
+            linked = Layout(folder) == ClientLayout.Link;
+            if (!linked && Unfinished(folder) is not null)
+                throw new IOException(L.Text("The game client in use is half-way to another version. Finish that switch first."));
             foreach (string name in new[] { CopyOf, Seeded, Marker, OwnClient.Complete })
                 if (File.Exists(Path.Combine(side, name))) File.Delete(Path.Combine(side, name));
             string settings = Path.Combine(client, "config.json");
-            if (!linked && File.Exists(settings))
+            if (!linked && File.Exists(settings) && !IsLink(settings))
+            {
+                foreach (var existing in new DirectoryInfo(side).EnumerateFiles())
+                    if (existing.Name.Equals("config.json", StringComparison.OrdinalIgnoreCase))
+                        existing.Delete();
                 File.Copy(settings, Path.Combine(side, "config.json"), overwrite: true);
+            }
 
             string? aside = SetAside(folder, linked);
             try { Directory.Move(side, client); }
@@ -365,13 +374,20 @@ public static class ClientVersions
         }
         catch
         {
-            if (Directory.Exists(side))
+            if (Directory.Exists(side) || File.Exists(side) || new DirectoryInfo(side).LinkTarget is not null)
             {
                 try { ClientLocator.DeleteTree(side); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
             throw;
         }
+    }
+
+    static bool IsLink(string path)
+    {
+        var info = new FileInfo(path);
+        return info.LinkTarget is not null
+            || (info.Attributes != (FileAttributes)(-1) && info.Attributes.HasFlag(FileAttributes.ReparsePoint));
     }
 
     /// <summary>Deletes a client that was set aside: renamed first, which fails as a whole while anything holds one of its

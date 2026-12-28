@@ -85,10 +85,17 @@ public static class ClientCopy
     /// at. One that leads to a client is in use, and stays.</summary>
     internal static void RemoveDeadLink(string target)
     {
-        if (new DirectoryInfo(target).LinkTarget is null) return;
+        var info = new DirectoryInfo(target);
+        FileAttributes attrs = info.Attributes;
+        bool isLink = info.LinkTarget is not null
+            || (attrs != (FileAttributes)(-1) && attrs.HasFlag(FileAttributes.ReparsePoint));
+        if (!isLink) return;
         if (ClientLocator.IsClient(target))
             throw new IOException(L.Text("Client must be a separate physical copy in this checkout, not a link to another folder."));
-        if (OperatingSystem.IsWindows()) Directory.Delete(target); else File.Delete(target); // a Unix link is a file
+        if (!OperatingSystem.IsWindows() || (attrs != (FileAttributes)(-1) && !attrs.HasFlag(FileAttributes.Directory)))
+            File.Delete(target);
+        else
+            Directory.Delete(target);
     }
 
     /// <summary>A client patched for a set of keys has their public key in it, as it is, and the original has not: so whether

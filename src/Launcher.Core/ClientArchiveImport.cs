@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Security;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Launcher.Core;
 
@@ -31,11 +33,12 @@ public sealed record ClientArchiveProgress(long DoneBytes, long TotalBytes, stri
 public static class ClientArchiveImport
 {
     const int BufferSize = 1024 * 1024;
-    const long GameExecutableSize = 16 << 20;
     const int MaxEntryCount = 200_000;
     const long MaxTotalBytes = 256L << 30;
     const long MaxHashedEntryBytes = 512L << 20;
     const int UnixSymlinkMode = 0xA000; // 0120000 in octal (S_IFLNK)
+    const int UnixRegularFileMode = 0x8000; // 0100000 in octal (S_IFREG)
+    const int UnixDirectoryMode = 0x4000; // 0040000 in octal (S_IFDIR)
     const int UnixFileTypeMask = 0xF000;
 
     static readonly HashSet<string> ReservedWindowsNames = new(StringComparer.OrdinalIgnoreCase)
@@ -63,13 +66,13 @@ public static class ClientArchiveImport
             return InspectArchive(archive, archivePath, supportedBuilds, listedBuilds, allowOlderStandalone, allowUnlistedSteam, stop).Inspection;
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or SecurityException)
         {
             return new(false, Error: L.Text("The archive could not be read: {0}", e.Message));
         }
     }
 
-    static (ClientArchiveInspection Inspection, List<ArchiveFile> ScopedFiles) InspectArchive(
+    static (ClientArchiveInspection Inspection, List<ArchiveFile> ScopedFiles, Dictionary<string, string> VerifiedExecutables) InspectArchive(
         ZipArchive archive,
         string archivePath,
         IReadOnlyList<string>? supportedBuilds,
@@ -78,27 +81,29 @@ public static class ClientArchiveImport
         bool allowUnlistedSteam,
         CancellationToken stop)
     {
+        var emptyVerified = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var (files, totalBytes, safetyError) = ValidateAndCollectEntries(archive, stop);
-        if (safetyError is not null) return (new(false, Error: safetyError), []);
+        if (safetyError is not null) return (new(false, Error: safetyError), [], emptyVerified);
         if (files.Count == 0)
-            return (new(false, Error: L.Text("The archive does not contain any files.")), []);
+            return (new(false, Error: L.Text("The archive does not contain any files.")), [], emptyVerified);
 
         var (rootPrefix, layout, scopedFiles) = DetectRootAndLayout(files);
         if (layout is not (ClientLayout.Standalone or ClientLayout.Steam))
-            return (new(false, Error: L.Text("This archive does not contain a supported Path of Exile client layout (Content.ggpk or Bundles2/_.index.bin with a game executable).")), []);
+            return (new(false, Error: L.Text("This archive does not contain a supported Path of Exile client layout (Content.ggpk or Bundles2/_.index.bin with a game executable).")), [], emptyVerified);
 
-        // Re-check for collisions after stripping the wrapper prefix.
+        // Re-check for collisions (including NFC/NFD normalization) after stripping the wrapper prefix.
         var relativeSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in scopedFiles)
-            if (!relativeSeen.Add(item.RelativePath))
-                return (new(false, Error: L.Text("The archive contains duplicate or case-colliding file paths: {0}", item.RelativePath)), []);
+            if (!relativeSeen.Add(item.RelativePath.Normalize(NormalizationForm.FormC)))
+                return (new(false, Error: L.Text("The archive contains duplicate or case-colliding file paths: {0}", item.RelativePath)), [], emptyVerified);
 
         // Never extract unverified prepared executables or internal Waypoint markers from an archive.
         scopedFiles = scopedFiles.Where(f => !IsExcludedClientArtifact(f.RelativePath)).ToList();
 
         var byPath = scopedFiles.ToDictionary(f => f.RelativePath, f => f.Entry, StringComparer.OrdinalIgnoreCase);
 
-        // Verify executable hash before any extraction.
+        // Verify all present root candidate executables before any extraction; never fall through past an unverified one.
+        string[] allRootExes = ["PathOfExile.exe", "PathOfExileSteam.exe", "Game.exe"];
         string[] exeCandidates = layout == ClientLayout.Steam
             ? ["PathOfExile.exe", "PathOfExileSteam.exe", "Game.exe"]
             : ["PathOfExile.exe", "Game.exe"];
@@ -106,31 +111,39 @@ public static class ClientArchiveImport
         string? matchedExe = null;
         string? matchedHash = null;
         string? matchedBuild = null;
-        bool checkedAnyExe = false;
-        foreach (string name in exeCandidates)
+        var verifiedExes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        bool failedExe = false;
+        foreach (string name in allRootExes)
         {
             stop.ThrowIfCancellationRequested();
             if (!byPath.TryGetValue(name, out var exeEntry)) continue;
-            checkedAnyExe = true;
+            if (!exeCandidates.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                failedExe = true;
+                break;
+            }
             string hash = HashEntry(exeEntry, stop);
             string? build = MatchBuild(hash, listedBuilds);
-            if (build is not null)
+            if (build is null || (matchedBuild is not null && !build.Equals(matchedBuild, StringComparison.OrdinalIgnoreCase)))
+            {
+                failedExe = true;
+                break;
+            }
+            verifiedExes[name] = hash;
+            if (matchedExe is null)
             {
                 matchedExe = name;
                 matchedHash = hash;
                 matchedBuild = build;
-                break;
             }
-            // A full-sized PathOfExile.exe / PathOfExileSteam.exe is authoritative; never fall through to a stale Game.exe.
-            if (name != "Game.exe" && exeEntry.Length >= GameExecutableSize) break;
         }
 
-        if (!checkedAnyExe || matchedBuild is null || matchedExe is null || matchedHash is null)
+        if (failedExe || matchedBuild is null || matchedExe is null || matchedHash is null)
         {
             string expected = string.Join(" / ", supportedBuilds is { Count: > 0 } ? supportedBuilds
                 : listedBuilds is { Count: > 0 } ? listedBuilds.Select(b => b.Version).Distinct()
                 : ClientLocator.Current);
-            return (new(false, Error: L.Text("This archive's game executable is not a supported Path of Exile build (requires {0}).", expected)), []);
+            return (new(false, Error: L.Text("This archive's game executable is not a supported Path of Exile build (requires {0}).", expected)), [], emptyVerified);
         }
 
         string? steamIndexSha256 = null;
@@ -138,15 +151,15 @@ public static class ClientArchiveImport
         {
             stop.ThrowIfCancellationRequested();
             if (!byPath.TryGetValue("Bundles2/_.index.bin", out var indexEntry))
-                return (new(false, Error: L.Text("This Steam archive is missing Bundles2/_.index.bin.")), []);
+                return (new(false, Error: L.Text("This Steam archive is missing Bundles2/_.index.bin.")), [], emptyVerified);
             steamIndexSha256 = HashEntry(indexEntry, stop);
 
             if (!allowUnlistedSteam)
             {
                 if (listedBuilds is null or { Count: 0 } || !listedBuilds.Any(b => b.Version == matchedBuild && b.SteamIndexSha256 is not null))
-                    return (new(false, Error: L.Text("This client is from Steam, and this LocalExile is too old to run it. Update LocalExile first, or choose a standalone client.")), []);
+                    return (new(false, Error: L.Text("This client is from Steam, and this LocalExile is too old to run it. Update LocalExile first, or choose a standalone client.")), [], emptyVerified);
                 if (!ClientLocator.SteamFilesFit(listedBuilds, matchedBuild, steamIndexSha256))
-                    return (new(false, Error: L.Text("This Steam archive's Bundles2/_.index.bin does not match Path of Exile {0}.", matchedBuild)), []);
+                    return (new(false, Error: L.Text("This Steam archive's Bundles2/_.index.bin does not match Path of Exile {0}.", matchedBuild)), [], emptyVerified);
             }
         }
 
@@ -165,9 +178,9 @@ public static class ClientArchiveImport
         if (!ClientLocator.IsSupportedClient(found, effectiveSupported, listedBuilds, allowOlderStandalone))
         {
             if (layout == ClientLayout.Steam && listedBuilds is { Count: > 0 } && !ClientLocator.SteamFilesFit(listedBuilds, matchedBuild, steamIndexSha256))
-                return (new(false, Error: L.Text("This Steam archive's Bundles2/_.index.bin does not match Path of Exile {0}.", matchedBuild)), []);
+                return (new(false, Error: L.Text("This Steam archive's Bundles2/_.index.bin does not match Path of Exile {0}.", matchedBuild)), [], emptyVerified);
             string expected = string.Join(" / ", effectiveSupported ?? ClientLocator.Current);
-            return (new(false, Error: L.Text("Path of Exile {0} is not supported. LocalExile requires {1}.", matchedBuild, expected)), []);
+            return (new(false, Error: L.Text("Path of Exile {0} is not supported. LocalExile requires {1}.", matchedBuild, expected)), [], emptyVerified);
         }
 
         long scopedBytes = 0;
@@ -180,11 +193,11 @@ public static class ClientArchiveImport
         }
         catch (OverflowException)
         {
-            return (new(false, Error: L.Text("The archive's uncompressed size is invalid.")), []);
+            return (new(false, Error: L.Text("The archive's uncompressed size is invalid.")), [], emptyVerified);
         }
 
         if (scopedBytes > MaxTotalBytes)
-            return (new(false, Error: L.Text("The archive's uncompressed size is invalid.")), []);
+            return (new(false, Error: L.Text("The archive's uncompressed size is invalid.")), [], emptyVerified);
 
         return (new(true, new ClientArchiveInfo(
             Path.GetFullPath(archivePath),
@@ -195,7 +208,7 @@ public static class ClientArchiveImport
             matchedBuild,
             steamIndexSha256,
             scopedBytes,
-            scopedFiles.Count)), scopedFiles);
+            scopedFiles.Count)), scopedFiles, verifiedExes);
     }
 
     /// <summary>
@@ -239,9 +252,10 @@ public static class ClientArchiveImport
         {
             ClientArchiveInspection inspection;
             List<ArchiveFile> scopedFiles;
+            Dictionary<string, string> verifiedExes;
             try
             {
-                (inspection, scopedFiles) = InspectArchive(archive, archivePath, supportedBuilds, listedBuilds, allowOlderStandalone, allowUnlistedSteam, stop);
+                (inspection, scopedFiles, verifiedExes) = InspectArchive(archive, archivePath, supportedBuilds, listedBuilds, allowOlderStandalone, allowUnlistedSteam, stop);
             }
             catch (InvalidDataException e)
             {
@@ -253,14 +267,15 @@ public static class ClientArchiveImport
 
             string fullTarget = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory));
             ClientCopy.RemoveDeadLink(fullTarget);
-            if (Directory.Exists(fullTarget) && Directory.EnumerateFileSystemEntries(fullTarget).Any())
+            if ((Directory.Exists(fullTarget) && Directory.EnumerateFileSystemEntries(fullTarget).Any()) || File.Exists(fullTarget))
                 throw new IOException(L.Text("{0} already has files in it, so Waypoint will not overwrite it.", fullTarget));
 
             if (ClientCopy.FreeSpace(fullTarget) is { } free && free < info.TotalBytes + ClientCopy.Margin)
                 throw new IOException(L.Text("Not enough free space: the client needs {0:0.#} GB more on this drive, and {1:0.#} GB is free.", info.TotalBytes / 1e9, free / 1e9));
 
             string staging = fullTarget + ".importing";
-            if (Directory.Exists(staging)) ClientLocator.DeleteTree(staging);
+            if (Directory.Exists(staging) || File.Exists(staging) || new DirectoryInfo(staging).LinkTarget is not null)
+                ClientLocator.DeleteTree(staging);
             Directory.CreateDirectory(staging);
 
             bool moved = false;
@@ -272,7 +287,7 @@ public static class ClientArchiveImport
                 long doneBytes = 0;
                 byte[] buffer = new byte[BufferSize];
                 var report = Stopwatch.StartNew();
-                bool exeVerified = false;
+                int verifiedExeCount = 0;
                 bool indexVerified = info.Layout != ClientLayout.Steam;
 
                 foreach (var item in scopedFiles)
@@ -284,7 +299,7 @@ public static class ClientArchiveImport
                         throw new IOException(L.Text("The archive contains an unsafe path: {0}", item.Entry.FullName));
 
                     Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-                    bool hashExe = item.RelativePath.Equals(info.ExecutableEntry, StringComparison.OrdinalIgnoreCase);
+                    bool hashExe = verifiedExes.TryGetValue(item.RelativePath, out string? expectedExeHash);
                     bool hashIndex = info.Layout == ClientLayout.Steam && item.RelativePath.Equals("Bundles2/_.index.bin", StringComparison.OrdinalIgnoreCase);
                     using var entryHash = hashExe || hashIndex ? IncrementalHash.CreateHash(HashAlgorithmName.SHA256) : null;
 
@@ -318,9 +333,9 @@ public static class ClientArchiveImport
                         string digest = Convert.ToHexStringLower(entryHash.GetHashAndReset());
                         if (hashExe)
                         {
-                            if (!digest.Equals(info.ExecutableSha256, StringComparison.OrdinalIgnoreCase))
+                            if (expectedExeHash is null || !digest.Equals(expectedExeHash, StringComparison.OrdinalIgnoreCase))
                                 throw new IOException(L.Text("The archive changed while it was being imported."));
-                            exeVerified = true;
+                            verifiedExeCount++;
                         }
                         if (hashIndex)
                         {
@@ -331,7 +346,7 @@ public static class ClientArchiveImport
                     }
                 }
 
-                if (!exeVerified || !indexVerified || doneBytes != info.TotalBytes)
+                if (verifiedExeCount != verifiedExes.Count || !indexVerified || doneBytes != info.TotalBytes)
                     throw new IOException(L.Text("The archive changed while it was being imported."));
 
                 stop.ThrowIfCancellationRequested();
@@ -339,7 +354,17 @@ public static class ClientArchiveImport
                 stop.ThrowIfCancellationRequested();
 
                 Directory.CreateDirectory(Path.GetDirectoryName(fullTarget)!);
-                if (Directory.Exists(fullTarget)) Directory.Delete(fullTarget);
+                ClientCopy.RemoveDeadLink(fullTarget);
+                if (Directory.Exists(fullTarget))
+                {
+                    if (Directory.EnumerateFileSystemEntries(fullTarget).Any())
+                        throw new IOException(L.Text("{0} already has files in it, so Waypoint will not overwrite it.", fullTarget));
+                    Directory.Delete(fullTarget);
+                }
+                else if (File.Exists(fullTarget))
+                {
+                    throw new IOException(L.Text("{0} already has files in it, so Waypoint will not overwrite it.", fullTarget));
+                }
                 Directory.Move(staging, fullTarget);
                 moved = true;
                 return info;
@@ -350,7 +375,7 @@ public static class ClientArchiveImport
             }
             finally
             {
-                if (!moved && Directory.Exists(staging))
+                if (!moved && (Directory.Exists(staging) || File.Exists(staging) || new DirectoryInfo(staging).LinkTarget is not null))
                 {
                     try { ClientLocator.DeleteTree(staging); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -361,12 +386,21 @@ public static class ClientArchiveImport
 
     sealed record ArchiveFile(string NormalizedPath, string RelativePath, ZipArchiveEntry Entry);
 
-    static bool IsExcludedClientArtifact(string relativePath) =>
-        relativePath.Equals("Game.patched.exe", StringComparison.OrdinalIgnoreCase)
-        || relativePath.StartsWith(".waypoint-", StringComparison.OrdinalIgnoreCase);
+    static bool IsExcludedClientArtifact(string relativePath)
+    {
+        int slash = relativePath.LastIndexOf('/');
+        string leaf = slash >= 0 ? relativePath[(slash + 1)..] : relativePath;
+        return leaf.Equals("Game.patched.exe", StringComparison.OrdinalIgnoreCase)
+            || leaf.StartsWith(".waypoint-", StringComparison.OrdinalIgnoreCase);
+    }
 
-    static bool IsUnixSymlink(ZipArchiveEntry entry) =>
-        ((entry.ExternalAttributes >> 16) & UnixFileTypeMask) == UnixSymlinkMode;
+    static int UnixFileType(ZipArchiveEntry entry) =>
+        (entry.ExternalAttributes >> 16) & UnixFileTypeMask;
+
+    static bool IsBidiControl(char c) =>
+        c is (>= '\u202A' and <= '\u202E')
+          or (>= '\u2066' and <= '\u2069')
+          or '\u200E' or '\u200F' or '\u061C';
 
     static bool IsUnsafeSegment(string segment)
     {
@@ -374,11 +408,11 @@ public static class ClientArchiveImport
         if (segment.EndsWith('.') || segment.EndsWith(' ')) return true;
         foreach (char c in segment)
         {
-            if (c < 0x20 || c is '<' or '>' or ':' or '"' or '|' or '?' or '*')
+            if (c < 0x20 || c is '<' or '>' or ':' or '"' or '|' or '?' or '*' || IsBidiControl(c))
                 return true;
         }
         int dot = segment.IndexOf('.');
-        string stem = dot >= 0 ? segment[..dot] : segment;
+        string stem = (dot >= 0 ? segment[..dot] : segment).TrimEnd(' ', '.');
         return ReservedWindowsNames.Contains(stem);
     }
 
@@ -399,8 +433,11 @@ public static class ClientArchiveImport
         {
             stop.ThrowIfCancellationRequested();
 
-            if (IsUnixSymlink(entry))
+            int unixType = UnixFileType(entry);
+            if (unixType == UnixSymlinkMode)
                 return ([], 0, L.Text("The archive contains a symbolic link and was rejected for safety: {0}", entry.FullName));
+            if (unixType != 0 && unixType is not (UnixRegularFileMode or UnixDirectoryMode))
+                return ([], 0, L.Text("The archive contains an unsafe path: {0}", entry.FullName));
 
             string raw = entry.FullName;
             if (string.IsNullOrEmpty(raw) || raw.IndexOf('\0') >= 0)
@@ -427,14 +464,19 @@ public static class ClientArchiveImport
             if (!canonical.StartsWith(syntheticPrefix, pathComparison))
                 return ([], 0, L.Text("The archive contains an unsafe path: {0}", raw));
 
-            // Track parent directory prefixes and detect file-vs-directory collisions (case-insensitive).
-            int parentCount = isDirectory ? segments.Length : segments.Length - 1;
+            string nfcTrimmed;
+            try { nfcTrimmed = trimmed.Normalize(NormalizationForm.FormC); }
+            catch (ArgumentException) { return ([], 0, L.Text("The archive contains an unsafe path: {0}", raw)); }
+
+            // Track parent directory prefixes and detect file-vs-directory collisions (case-insensitive, NFC-normalized).
+            string[] nfcSegments = nfcTrimmed.Split('/');
+            int parentCount = isDirectory ? nfcSegments.Length : nfcSegments.Length - 1;
             if (parentCount > 0)
             {
-                string prefix = segments[0];
+                string prefix = nfcSegments[0];
                 for (int i = 0; i < parentCount; i++)
                 {
-                    if (i > 0) prefix = prefix + "/" + segments[i];
+                    if (i > 0) prefix = prefix + "/" + nfcSegments[i];
                     if (seen.Contains(prefix))
                         return ([], 0, L.Text("The archive contains duplicate or case-colliding file paths: {0}", prefix));
                     directories.Add(prefix);
@@ -443,7 +485,7 @@ public static class ClientArchiveImport
 
             if (isDirectory) continue;
 
-            if (directories.Contains(trimmed) || !seen.Add(trimmed))
+            if (directories.Contains(nfcTrimmed) || !seen.Add(nfcTrimmed))
                 return ([], 0, L.Text("The archive contains duplicate or case-colliding file paths: {0}", trimmed));
 
             if (entry.Length < 0)
@@ -503,6 +545,7 @@ public static class ClientArchiveImport
             else if (path.Equals("Game.exe", StringComparison.OrdinalIgnoreCase)) hasGameExe = true;
         }
         bool game = hasPoeExe || hasGameExe;
+        if (hasGgpk && hasIndex) return ClientLayout.None;
         if (hasGgpk && game) return ClientLayout.Standalone;
         if (hasIndex && (game || hasSteamExe)) return ClientLayout.Steam;
         return ClientLayout.None;

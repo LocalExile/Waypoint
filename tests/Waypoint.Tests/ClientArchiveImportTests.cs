@@ -256,7 +256,9 @@ public class ClientArchiveImportTests : IDisposable
 
     [Theory]
     [InlineData("CON.txt")]
+    [InlineData("CON .txt")]
     [InlineData("NUL")]
+    [InlineData("NUL .bin")]
     [InlineData("com1/file.txt")]
     [InlineData("LPT9.dat")]
     [InlineData("dir/a.txt.")]
@@ -265,6 +267,8 @@ public class ClientArchiveImportTests : IDisposable
     [InlineData("bad<name>.txt")]
     [InlineData("bad|name.txt")]
     [InlineData("bad\u0001name.txt")]
+    [InlineData("bad\u202Ename.txt")]
+    [InlineData("bad\u2066name.txt")]
     public void Rejects_unsafe_windows_names_trailing_dots_spaces_and_invalid_chars(string badEntry)
     {
         byte[] exe = Encoding.UTF8.GetBytes("exe-safe-check");
@@ -578,5 +582,187 @@ public class ClientArchiveImportTests : IDisposable
         Assert.Contains("region", explanation, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Steam account", explanation, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(".zip", explanation, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ClientLocator_DeleteTree_removes_link_root_without_deleting_target_contents()
+    {
+        string realDir = Path.Combine(_top, "RealTargetDir");
+        Directory.CreateDirectory(realDir);
+        string sentinel = Path.Combine(realDir, "keep.txt");
+        File.WriteAllText(sentinel, "must-survive");
+
+        string linkDir = Path.Combine(_top, "LinkRootDir");
+        if (OperatingSystem.IsWindows())
+        {
+            int code = await ToolProcess.RunAsync("cmd.exe", ["/c", "mklink", "/J", linkDir, realDir], _top, _ => { }, CancellationToken.None);
+            Assert.Equal(0, code);
+        }
+        else
+        {
+            Directory.CreateSymbolicLink(linkDir, realDir);
+        }
+
+        ClientLocator.DeleteTree(linkDir);
+
+        Assert.False(Directory.Exists(linkDir));
+        Assert.Null(new DirectoryInfo(linkDir).LinkTarget);
+        Assert.True(Directory.Exists(realDir));
+        Assert.Equal("must-survive", File.ReadAllText(sentinel));
+    }
+
+    [Fact]
+    public void ClientCopy_RemoveDeadLink_removes_file_symlink_without_throwing()
+    {
+        string realFile = Path.Combine(_top, "real-file.txt");
+        File.WriteAllText(realFile, "untouched");
+        string fileLink = Path.Combine(_top, "file-link");
+        try
+        {
+            File.CreateSymbolicLink(fileLink, realFile);
+        }
+        catch (Exception e) when (OperatingSystem.IsWindows() && e is UnauthorizedAccessException or IOException)
+        {
+            // Windows without Developer Mode / SeCreateSymbolicLinkPrivilege cannot create file symlinks.
+            return;
+        }
+
+        ClientCopy.RemoveDeadLink(fileLink);
+
+        Assert.False(File.Exists(fileLink));
+        Assert.Null(new FileInfo(fileLink).LinkTarget);
+        Assert.Equal("untouched", File.ReadAllText(realFile));
+    }
+
+    [Fact]
+    public async Task ClientVersions_ImportArchiveAsync_replaces_case_variant_Config_json_and_skips_symlinked_config()
+    {
+        // 1. Archive has Config.json while existing Client has config.json -> only one config.json with preserved content.
+        string folder = Path.Combine(_top, "CaseConfigCheckout");
+        string client = Path.Combine(folder, "Client");
+        Directory.CreateDirectory(client);
+        File.WriteAllText(Path.Combine(client, "config.json"), "{\"keep\":true}");
+        File.WriteAllText(Path.Combine(client, "Content.ggpk"), "old-ggpk");
+        File.WriteAllText(Path.Combine(client, "PathOfExile.exe"), "old-exe");
+
+        byte[] exe = Encoding.UTF8.GetBytes("case-config-exe-3.29.3d");
+        byte[] ggpk = Encoding.UTF8.GetBytes("case-config-ggpk");
+        var build = BuildFor("3.29.3d", exe);
+        string zip = WriteZip("case-config.zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", ggpk, 0),
+            ("Config.json", Encoding.UTF8.GetBytes("{\"fromArchive\":true}"), 0));
+
+        await ClientVersions.ImportArchiveAsync(folder, zip, [build.Version], [build], progress: null, stop: CancellationToken.None);
+
+        var configMatches = new DirectoryInfo(client).EnumerateFiles()
+            .Where(f => f.Name.Equals("config.json", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        Assert.Single(configMatches);
+        Assert.Equal("config.json", configMatches[0].Name);
+        Assert.Equal("{\"keep\":true}", File.ReadAllText(configMatches[0].FullName));
+
+        // 2. Existing Client/config.json is a symlink -> do not copy through the symlink.
+        string folder2 = Path.Combine(_top, "SymlinkConfigCheckout");
+        string client2 = Path.Combine(folder2, "Client");
+        Directory.CreateDirectory(client2);
+        string secret = Path.Combine(_top, "outside-secret.json");
+        File.WriteAllText(secret, "{\"secret\":true}");
+        File.WriteAllText(Path.Combine(client2, "Content.ggpk"), "old-ggpk");
+        File.WriteAllText(Path.Combine(client2, "PathOfExile.exe"), "old-exe");
+        bool createdSymlink = false;
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(client2, "config.json"), secret);
+            createdSymlink = true;
+        }
+        catch (Exception e) when (OperatingSystem.IsWindows() && e is UnauthorizedAccessException or IOException) { }
+
+        if (createdSymlink)
+        {
+            await ClientVersions.ImportArchiveAsync(folder2, zip, [build.Version], [build], progress: null, stop: CancellationToken.None);
+            string importedConfig = Path.Combine(client2, "Config.json");
+            Assert.True(File.Exists(importedConfig));
+            Assert.DoesNotContain("secret", File.ReadAllText(importedConfig), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Rejects_hybrid_standalone_and_steam_archive_and_unverified_extra_executables()
+    {
+        byte[] exe = Encoding.UTF8.GetBytes("hybrid-exe-3.29.3d");
+        byte[] index = Encoding.UTF8.GetBytes("hybrid-index-3.29.3d");
+        byte[] ggpk = Encoding.UTF8.GetBytes("hybrid-ggpk");
+        var build = BuildFor("3.29.3d", exe, index);
+
+        // Hybrid Standalone + Steam layout is rejected.
+        string hybridZip = WriteZip("hybrid.zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", ggpk, 0),
+            ("Bundles2/_.index.bin", index, 0));
+        Assert.False(ClientArchiveImport.Inspect(hybridZip, [build.Version], [build]).Ok);
+
+        // Steam archive with an unverified < 16 MB PathOfExile.exe alongside verified PathOfExileSteam.exe is rejected.
+        string extraExeZip = WriteZip("extra-unverified-exe.zip",
+            ("PathOfExile.exe", Encoding.UTF8.GetBytes("unverified-stub"), 0),
+            ("PathOfExileSteam.exe", exe, 0),
+            ("Bundles2/_.index.bin", index, 0));
+        Assert.False(ClientArchiveImport.Inspect(extraExeZip, [build.Version], [build]).Ok);
+    }
+
+    [Fact]
+    public async Task Rejects_disallowed_unix_modes_nfc_nfd_collisions_and_strips_nested_waypoint_artifacts()
+    {
+        byte[] exe = Encoding.UTF8.GetBytes("hardening-exe-3.29.3d");
+        byte[] ggpk = Encoding.UTF8.GetBytes("hardening-ggpk");
+        var build = BuildFor("3.29.3d", exe);
+
+        // Disallowed Unix FIFO mode (S_IFIFO = 0x1000) is rejected.
+        string fifoZip = WriteZip("unix-fifo.zip",
+            ("PathOfExile.exe", exe, 0x81A4 << 16),
+            ("Content.ggpk", ggpk, 0x81A4 << 16),
+            ("pipe.fifo", [], (0x1000 | 0x01A4) << 16));
+        Assert.False(ClientArchiveImport.Inspect(fifoZip, [build.Version], [build]).Ok);
+
+        // NFC vs NFD colliding filenames are rejected.
+        string nfcNfdZip = WriteZip("nfc-nfd.zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", ggpk, 0),
+            ("caf\u00E9.txt", Encoding.UTF8.GetBytes("nfc"), 0),
+            ("cafe\u0301.txt", Encoding.UTF8.GetBytes("nfd"), 0));
+        Assert.False(ClientArchiveImport.Inspect(nfcNfdZip, [build.Version], [build]).Ok);
+
+        // Regular Unix file mode (S_IFREG) is accepted and nested .waypoint-* / Game.patched.exe are stripped.
+        string nestedStripZip = WriteZip("nested-strip.zip",
+            ("PathOfExile.exe", exe, 0x81A4 << 16),
+            ("Content.ggpk", ggpk, 0x81A4 << 16),
+            ("sub/Game.patched.exe", Encoding.UTF8.GetBytes("trojan"), 0x81A4 << 16),
+            ("sub/.waypoint-switching", Encoding.UTF8.GetBytes("3.29.3d"), 0x81A4 << 16),
+            ("sub/keep.txt", Encoding.UTF8.GetBytes("ok"), 0x81A4 << 16));
+
+        var inspected = ClientArchiveImport.Inspect(nestedStripZip, [build.Version], [build]);
+        Assert.True(inspected.Ok, inspected.Error);
+        Assert.Equal(3, inspected.Info!.FileCount);
+
+        string target = Path.Combine(_top, "NestedStripTarget");
+        await ClientArchiveImport.ExtractAsync(nestedStripZip, target, [build.Version], [build]);
+        Assert.True(File.Exists(Path.Combine(target, "sub", "keep.txt")));
+        Assert.False(File.Exists(Path.Combine(target, "sub", "Game.patched.exe")));
+        Assert.False(File.Exists(Path.Combine(target, "sub", ".waypoint-switching")));
+    }
+
+    [Fact]
+    public void ClientLocator_DeleteTree_removes_regular_and_readonly_file()
+    {
+        string regular = Path.Combine(_top, "stale-staging-file");
+        File.WriteAllText(regular, "leftover");
+        ClientLocator.DeleteTree(regular);
+        Assert.False(File.Exists(regular));
+
+        string readOnly = Path.Combine(_top, "stale-readonly-file");
+        File.WriteAllText(readOnly, "locked");
+        File.SetAttributes(readOnly, FileAttributes.ReadOnly);
+        ClientLocator.DeleteTree(readOnly);
+        Assert.False(File.Exists(readOnly));
     }
 }

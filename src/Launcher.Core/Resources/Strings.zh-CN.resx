@@ -147,6 +147,15 @@
   <data name="Text_01f6aefc4008" xml:space="preserve">
     <value>关闭窗口会完全退出 Waypoint。</value>
   </data>
+  <data name="Text_dcee6bcc22dc" xml:space="preserve">
+    <value>此操作会删除此账号、其所有角色和进度，以及其在所有联盟中的个人、账号专属公会和商人仓库（包括上架物品、收益和销售记录）。共享公会仓库和其他账号不受影响。</value>
+  </data>
+  <data name="Text_eba54e89baf5" xml:space="preserve">
+    <value>此账号名已保留给服务器共享存储。</value>
+  </data>
+  <data name="Text_370298071629" xml:space="preserve">
+    <value>无法删除空账号名。请先重命名该账号。</value>
+  </data>
   <data name="Text_020375d0e5c4" xml:space="preserve">
     <value>保存到游戏</value>
   </data>
@@ -4004,9 +4013,6 @@
   <data name="Text_36ff2cadeff0" xml:space="preserve">
     <value>联盟旗帜</value>
   </data>
-  <data name="Text_370298071629" xml:space="preserve">
-    <value>无法删除空账号名。请先重命名该账号。</value>
-  </data>
   <data name="Text_370b11c3c3fd" xml:space="preserve">
     <value>弹出提示时播放提示音</value>
   </data>
@@ -5201,6 +5207,9 @@
   </data>
   <data name="Text_48bdb0aef4f8" xml:space="preserve">
     <value>这些是此 LocalExile 自己的存档。</value>
+  </data>
+  <data name="Text_e32580c1ae57" xml:space="preserve">
+    <value>“完整复制”包括角色、进度以及所有个人、账号专属公会和商人仓库页（包括上架物品、收益和销售记录）。不会复制共享公会仓库。“从空白开始”仅创建新的登录账号。</value>
   </data>
   <data name="Text_48db6ba05959" xml:space="preserve">
     <value>以高级模式显示此副本：显示所有部分，分支和拉取请求在“版本”部分。发布版保留你在那里选择的模式。</value>
@@ -13849,7 +13858,7 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
     <value>服务器耗时</value>
   </data>
   <data name="Text_c483f1cbb6bd" xml:space="preserve">
-    <value>此 Steam 账号无法获取 Path of Exile（AppID 238960）。它可能尚未添加到你的 Steam 库中，或者在你账号所属的 Steam 商店地区（CN、HK、KR、MO、TW、VN）受锁区限制。如果可用，请将其添加到库中，切换到另一个符合条件的 Steam 账号，或导入本地客户端文件夹或 .zip 压缩包。</value>
+    <value>此 Steam 账号无法获取 Path of Exile（AppID 238960）。它可能尚未添加到你的 Steam 库中，或者在你账号所属的 Steam 商店地区（CN、HK、KR、MO、TW、VN）受地区限制。如果可用，请将其添加到库中，切换到另一个符合条件的 Steam 账号，或导入本地客户端文件夹或 .zip 压缩包。</value>
   </data>
   <data name="Text_c48728938c1e" xml:space="preserve">
     <value>高配</value>
@@ -15482,9 +15491,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_dcedba2939b9" xml:space="preserve">
     <value>原始客户端</value>
   </data>
-  <data name="Text_dcee6bcc22dc" xml:space="preserve">
-    <value>此操作会删除此账号、其所有角色和进度，以及其在所有联盟中的个人、账号专属公会和商人仓库（包括上架物品、收益和销售记录）。共享公会仓库和其他账号不受影响。</value>
-  </data>
   <data name="Text_dcf6607f29a2" xml:space="preserve">
     <value>{0} 分钟前</value>
   </data>
@@ -15920,9 +15926,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e30ce05d3185" xml:space="preserve">
     <value>更多界面颜色</value>
-  </data>
-  <data name="Text_e32580c1ae57" xml:space="preserve">
-    <value>“完整复制”包括角色、进度以及所有个人、账号专属公会和商人仓库页（包括上架物品、收益和销售记录）。不会复制共享公会仓库。“从空白开始”仅创建新的登录账号。</value>
   </data>
   <data name="Text_e32a04fa4e76" xml:space="preserve">
     <value>室内和洞穴不出现雨雪或天空变化，仍允许雾气、余烬、孢子和诡异色调。</value>
@@ -16574,9 +16577,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_eb9a7331b71c" xml:space="preserve">
     <value>机器人玩家</value>
-  </data>
-  <data name="Text_eba54e89baf5" xml:space="preserve">
-    <value>此账号名已保留给服务器共享存储。</value>
   </data>
   <data name="Text_ebc2f3bca03e" xml:space="preserve">
     <value>启用 {0}？</value>

@@ -251,15 +251,16 @@ public partial class SetupWizard : FormWindow
     void UpdateButtons()
     {
         bool running = Running;
+        bool busy = running || _inspectArchiveStop is not null;
         Page[] flow = Flow;
         int at = Array.IndexOf(flow, _page);
         SkipButton.Visibility = _page == Page.Done ? Visibility.Collapsed : Visibility.Visible;
-        SkipButton.IsEnabled = !running;
+        SkipButton.IsEnabled = !busy;
         SkipButton.Content = _page == Page.Run && _outcome is SetupOutcome.Stopped or SetupOutcome.Failed ? L.Text("Finish later") : L.Text("Skip setup");
         SourceRouteButton.Visibility = _page == Page.Install && UsingRelease && !_newCopy && !running ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = (at <= 0 && !(_cameFromRelease && _page == Page.Requirements)) || _page == Page.Done ? Visibility.Collapsed : Visibility.Visible;
-        BackButton.IsEnabled = !running;
-        NextButton.IsEnabled = _page switch
+        BackButton.IsEnabled = !busy;
+        NextButton.IsEnabled = !(_inspectArchiveStop is not null) && (_page switch
         {
             Page.Requirements => RequirementList.Items.OfType<RequirementRow>().Any() && RequirementList.Items.OfType<RequirementRow>().All(r => r.Item.Ready),
             Page.Install or Page.Checkout => ChosenCheckout() is not null,
@@ -270,7 +271,7 @@ public partial class SetupWizard : FormWindow
                 || (ClientList.SelectedItem is FoundClient picked && Fits(picked)),
             Page.Run => !running || _stop?.IsCancellationRequested != true,
             _ => true,
-        };
+        });
         NextButton.Content = _page switch
         {
             Page.Welcome => L.Text("Start"),
@@ -726,11 +727,23 @@ public partial class SetupWizard : FormWindow
         UpdateClientSourceUi();
     }
 
+    void SetClientInspecting(bool inspecting)
+    {
+        LocalClientActions.IsEnabled = !inspecting;
+        ImportArchiveButton.IsEnabled = !inspecting;
+        ClientList.IsEnabled = !inspecting;
+        SteamDownloadPanel.IsEnabled = !inspecting;
+        NoClient.IsEnabled = !inspecting;
+        ShareClient.IsEnabled = !inspecting;
+        LinkClient.IsEnabled = !inspecting;
+        UpdateButtons();
+    }
+
     async void ImportArchive(object sender, RoutedEventArgs e)
     {
         if (_inspectArchiveStop is not null) return;
-        ImportArchiveButton.IsEnabled = false;
         using var stop = _inspectArchiveStop = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        SetClientInspecting(true);
         try
         {
             var dialog = new OpenFileDialog
@@ -745,10 +758,11 @@ public partial class SetupWizard : FormWindow
             ClientNote.Text = L.Text("Inspecting archive…");
             var inspection = await Task.Run(() =>
             {
+                bool installed = folder is not null && (LocalExileReleases.IsInstall(folder) || RepositoryDiscovery.IsLocalExile(folder));
                 bool hasNeeds = folder is not null && ClientLocator.Needed(folder) is not null;
                 var supported = hasNeeds && folder is not null ? ClientLocator.Supported(folder) : null;
-                var listed = hasNeeds && folder is not null ? LocalExileBuilds.Of(folder) : null;
-                return ClientArchiveImport.Inspect(path, supported, listed, allowOlderStandalone: !hasNeeds, stop.Token, allowUnlistedSteam: !hasNeeds);
+                var listed = installed && folder is not null ? LocalExileBuilds.Of(folder) : null;
+                return ClientArchiveImport.Inspect(path, supported, listed, allowOlderStandalone: !hasNeeds, stop.Token, allowUnlistedSteam: !installed);
             }, stop.Token);
             if (stop.IsCancellationRequested || _page != Page.Client || !string.Equals(ChosenCheckout(), folder, StringComparison.OrdinalIgnoreCase))
                 return;
@@ -783,7 +797,7 @@ public partial class SetupWizard : FormWindow
             if (ReferenceEquals(_inspectArchiveStop, stop))
             {
                 _inspectArchiveStop = null;
-                ImportArchiveButton.IsEnabled = true;
+                SetClientInspecting(false);
             }
         }
     }
@@ -987,9 +1001,10 @@ public partial class SetupWizard : FormWindow
         Write($"> import {archive.ArchivePath} -> {target} ({archive.TotalBytes / 1e9:0.#} GB)");
         await Task.Run(async () =>
         {
-            var supported = ClientLocator.Supported(checkout);
+            bool hasNeeds = ClientLocator.Needed(checkout) is not null;
+            var supported = hasNeeds ? ClientLocator.Supported(checkout) : null;
             var listed = LocalExileBuilds.Of(checkout);
-            await ClientArchiveImport.ExtractAsync(archive.ArchivePath, target, supported.Count > 0 ? supported : null, listed,
+            await ClientArchiveImport.ExtractAsync(archive.ArchivePath, target, supported is { Count: > 0 } ? supported : null, listed,
                 allowOlderStandalone: allowOlder,
                 progress => Dispatcher.BeginInvoke(() =>
                 {
@@ -1136,8 +1151,16 @@ public partial class SetupWizard : FormWindow
     void SwitchSteamAccountClicked(object sender, RoutedEventArgs e)
     {
         if (Running) return;
+        string? previous = _settings.SteamAccount;
         _settings.SteamAccount = null;
-        _settings.Save();
+        try { _settings.Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _settings.SteamAccount = previous;
+            RunStatus.Text = ex.Message;
+            Write($"! {ex.Message}");
+            return;
+        }
         _running = RunAsync();
         UpdateButtons();
     }

@@ -613,10 +613,12 @@ sealed class ClientVersionsWindow : FormWindow
         if (_busy || _inspecting || Running || _closed) return;
         var build = _notAvailableBuild;
         var kept = _notAvailableKept;
+        string? previous = _shared.Settings.SteamAccount;
         _shared.Settings.SteamAccount = null;
         try { _shared.Settings.Save(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            _shared.Settings.SteamAccount = previous;
             Say(e.Message);
             Log(e.Message);
             return;
@@ -643,7 +645,7 @@ sealed class ClientVersionsWindow : FormWindow
             {
                 try { await work(stop.Token); }
                 catch (OperationCanceledException) { Say(L.Text("Stopped. What was downloaded is kept, and the next try goes on from it.")); }
-                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Net.Http.HttpRequestException or System.ComponentModel.Win32Exception)
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException or ArgumentException or System.Security.SecurityException or System.Net.Http.HttpRequestException or System.ComponentModel.Win32Exception)
                 {
                     Say(e.Message);
                     Log(e.Message);
@@ -830,6 +832,11 @@ sealed class ClientVersionsWindow : FormWindow
         catch (OperationCanceledException)
         {
             if (!_closed) Say("");
+            return;
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or NotSupportedException or ArgumentException or System.Security.SecurityException)
+        {
+            if (!_closed) { Say(e.Message); Log(e.Message); }
             return;
         }
         finally
