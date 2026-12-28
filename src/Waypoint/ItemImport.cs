@@ -185,6 +185,10 @@ static class ItemImport
                     }
                     else Note(i, ImportStatus.Skipped);
                     return true;
+                case "CatalystQuality" when !game && !BigInteger.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out _):
+                    // Not a whole number: it neither replaces a valid quality nor counts as used.
+                    Note(i, ImportStatus.Skipped);
+                    return true;
                 case "CatalystQuality" when !game:
                     // Before its catalyst line the value waits for it; with none by the end it stays skipped.
                     if (quality is null)
@@ -345,7 +349,7 @@ static class ItemImport
         var passiveMethod = catalog.Enchantings(b).FirstOrDefault(e => e.Passives);
         if (passiveMethod is not null)
         {
-            var passivePool = catalog.Pools.GetValueOrDefault(passiveMethod.Pool, []);
+            var passivePool = CrafterCatalog.DistinctPool(catalog.Pools.GetValueOrDefault(passiveMethod.Pool, []));
             int limit = catalog.EffectiveMax(passiveMethod), n = 0;
             var taken = new HashSet<int>();
             foreach (var line in enchantLines.ToList())
@@ -420,7 +424,7 @@ static class ItemImport
                 var counted = new List<(bool Outside, double Distance)>();
                 for (int k = 0; k < trial.Count && counted.Count < catalog.EffectiveMax(method); k++)
                 {
-                    if (accepted.Any(t => catalog.SameEnchantment(t, trial[k], method))) continue;
+                    if (accepted.Any(t => catalog.SameEnchantmentKind(t, trial[k], method))) continue;
                     accepted.Add(trial[k]);
                     counted.Add(scores[k]);
                 }
@@ -446,7 +450,7 @@ static class ItemImport
                 var added = imported[^1];
                 if (!taking.Contains(added) && !refused.ContainsKey(added))
                 {
-                    if (taking.Any(t => catalog.SameEnchantment(t, added, chosen))) refused[added] = L.Text("The item already has this enchantment");
+                    if (taking.Any(t => catalog.SameEnchantmentKind(t, added, chosen))) refused[added] = L.Text("The item already has this enchantment");
                     else if (taking.Count >= enchantMax) refused[added] = L.Text("The item cannot have more enchantments");
                     else taking.Add(added);
                 }
@@ -460,7 +464,7 @@ static class ItemImport
         {
             var wordedElsewhere = new HashSet<int>();
             var numbers = notTaken.Select(n => n.Number).ToHashSet();
-            foreach (var method in otherMethods.Where(m => m != chosen))
+            foreach (var method in otherMethods.Where(m => m != chosen && catalog.EffectiveMax(m) > 0))
             {
                 var elsewhere = catalog.Pools.GetValueOrDefault(method.Pool, []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
                 Match(catalog, [.. enchantLines.Where(l => numbers.Contains(l.Number))], "enchant", [], (number, status, _) =>

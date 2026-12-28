@@ -413,6 +413,41 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_passives_pool_that_lists_a_mod_twice_gives_each_imported_passive_its_own_mod()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines.Replace("\"PassiveHash1\",\"PassiveHash2\"", "\"PassiveHash1\",\"PassiveHash1\",\"PassiveHash2\""));
+        var read = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nImplicits: 0\n{enchant}Allocates Twin Terrors\n{enchant}Allocates Iron Will\n+107 to maximum Life", catalog);
+        Assert.Equal(["PassiveHash1", "PassiveHash2"], read.Item.Mods.Where(m => m.Section == "enchant").Select(m => m.Id));
+    }
+
+    [Fact]
+    public void A_line_no_method_with_room_words_is_not_blamed_on_a_method_with_none()
+    {
+        string bases = """
+            {"type":"base","id":"Metadata/Items/Flasks/Flask7","name":"Zero Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Zero","pool":5,"max":0}]}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + bases);
+        var read = ItemImport.Read("Rarity: MAGIC\nZero Flask\nImplicits: 0\n{enchant}+85 to maximum Life", catalog);
+        Assert.DoesNotContain(read.Item.Mods, m => m.Section == "enchant");
+        Assert.DoesNotContain(read.Lines, l => l.Note == "An item has the enchantments of one method only");
+    }
+
+    [Fact]
+    public void A_CatalystQuality_that_is_not_a_whole_number_keeps_the_quality_and_is_skipped()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        foreach (string bad in new[] { "abc", "15.5", "" })
+        {
+            var read = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: 15\nCatalystQuality: " + bad + "\nImplicits: 0\n+107 to maximum Life", catalog);
+            Assert.Equal(15, read.Item.Quality);
+            Assert.Equal(ImportStatus.Skipped, read.Lines.Last(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
+            Assert.Equal(ImportStatus.Used, read.Lines.First(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
+        }
+        var alone = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: abc\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal(20, alone.Item.Quality);
+    }
+
+    [Fact]
     public void The_method_an_import_picks_is_judged_by_the_kinds_it_takes_not_by_repeated_lines()
     {
         string bases = """
@@ -885,12 +920,52 @@ public class CrafterCatalogTests
             """;
         var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + overlapping);
         var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask3");
-        // A, B (the first method's) and C (only the second's pool has it, after B): before, C was numbered B again.
+        // A, B, C: no one pool has all three, so neither method numbers them (the first would turn C into B again).
         var mods = new List<CraftedMod> { Enchant("GrantedPassive", 1), Enchant("GrantedPassive2", 2), Enchant("GrantedPassive3", 3) };
         catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
         Assert.Equal(["GrantedPassive", "GrantedPassive2", "GrantedPassive3"], mods.Select(m => m.Id));
-        Assert.Equal(mods.Count, mods.Select(m => m.Id).Distinct().Count());
         Assert.Equal([1, 2, 3], mods.Select(m => m.Values[0]));
+        // B, C are the second pool's: the second method numbers them (the first lacks C, so it leaves them).
+        mods = [Enchant("GrantedPassive2", 1), Enchant("GrantedPassive3", 2)];
+        catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
+        Assert.Equal(["GrantedPassive2", "GrantedPassive3"], mods.Select(m => m.Id));
+        // Two of B (the second pool's first mod) cannot both be numbered by the second method either: the first takes none of them.
+        mods = [Enchant("GrantedPassive2", 1), Enchant("GrantedPassive2", 2)];
+        catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
+        Assert.Equal(2, mods.Count);
+    }
+
+    const string SubFull = """
+        {"type":"pool","id":20,"mods":["GrantedPassive","GrantedPassive2"]}
+        {"type":"pool","id":21,"mods":["GrantedPassive","GrantedPassive2","GrantedPassive3"]}
+        {"type":"pool","id":22,"mods":["GrantedPassive","GrantedPassive2"]}
+        {"type":"pool","id":23,"mods":["GrantedPassive2","GrantedPassive3"]}
+        {"type":"base","id":"Metadata/Items/Flasks/Flask4","name":"Sub Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Sub","pool":20,"max":2,"passives":true},{"name":"Full","pool":21,"max":3,"passives":true}]}
+        {"type":"base","id":"Metadata/Items/Flasks/Flask5","name":"Overlap Flask 2","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"M1","pool":22,"max":1,"passives":true},{"name":"M2","pool":23,"max":1,"passives":true}]}
+        """;
+
+    [Fact]
+    public void A_smaller_passive_pool_never_numbers_more_enchantments_than_it_has_mods()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + SubFull);
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask4");
+        // Sub (A, B; max 2) cannot hold three: Full does, so the third (an A again) becomes C instead of being removed.
+        var mods = catalog.ModsOnBase(flask, [Enchant("GrantedPassive", 1), Enchant("GrantedPassive2", 2), Enchant("GrantedPassive", 3)]);
+        Assert.Equal(["GrantedPassive", "GrantedPassive2", "GrantedPassive3"], mods.Select(m => m.Id));
+        Assert.Equal([1, 2, 3], mods.Select(m => m.Values[0]));
+        var direct = new List<CraftedMod> { Enchant("GrantedPassive", 1), Enchant("GrantedPassive2", 2), Enchant("GrantedPassive", 3) };
+        catalog.RenumberEnchantments(direct, catalog.Enchantings(flask));
+        Assert.Equal(3, direct.Count);
+    }
+
+    [Fact]
+    public void Enchantments_the_item_starts_with_from_another_methods_pool_stop_a_method_from_keeping_more()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + SubFull);
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask5");
+        // M1 (A, B; max 1) does not have the start's C, and M2 (B, C; max 1) is full with it: B is kept by neither.
+        Assert.Empty(catalog.KeptEnchantments(flask, [Enchant("GrantedPassive2", 2)], [Enchant("GrantedPassive3", 1)]));
+        Assert.Single(catalog.KeptEnchantments(flask, [Enchant("GrantedPassive2", 2)], []));
     }
 
     [Fact]

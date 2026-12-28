@@ -570,7 +570,7 @@ sealed class CrafterCatalog
     }
 
     /// <summary>A pool's mods with a repeated id left out (the first stands): one mod is one passive, however often the data lists it.</summary>
-    static List<CraftMod> DistinctPool(IReadOnlyList<CraftMod> pool) => [.. pool.DistinctBy(m => m.Id, StringComparer.Ordinal)];
+    internal static List<CraftMod> DistinctPool(IReadOnlyList<CraftMod> pool) => [.. pool.DistinctBy(m => m.Id, StringComparer.Ordinal)];
 
     /// <summary>How many enchantments an item can have by a method: its Max, but no more than the pool has kinds to take (a passive
     /// method: mods; another: modifier groups, as one of a group replaces the other), none when the pool is empty.</summary>
@@ -593,20 +593,25 @@ sealed class CrafterCatalog
         var passiveMethods = methods.Where(e => e.Passives).ToList();
         var inAnyPool = passiveMethods.SelectMany(e => Pools.GetValueOrDefault(e.Pool, [])).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
         var held = mods.Skip(first).Where(m => m.Section == "enchant" && inAnyPool.Contains(m.Id)).ToList();
+        bool Holds(CraftEnchanting method) => held.All(m => Pools.GetValueOrDefault(method.Pool, []).Any(p => p.Id == m.Id));
+        bool Fits(CraftEnchanting method) => Holds(method) && held.Count <= DistinctPool(Pools.GetValueOrDefault(method.Pool, [])).Count;
+        // A method whose pool has every enchantment and room for them all is the one they came from (as KeptEnchantments holds). Only when
+        // no method has room (a passive past the pool, or a pool that lists a mod twice) does one that has them all number them, and the
+        // surplus goes. A smaller pool never takes the enchantments of a larger one that fits.
+        bool anyFits = held.Count > 0 && passiveMethods.Any(Fits);
         foreach (var method in passiveMethods)
         {
             var pool = Pools.GetValueOrDefault(method.Pool, []);
             var ids = pool.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
-            // The enchantments of one method are all of its pool (as KeptEnchantments holds): a method whose pool lacks one of
-            // them is not the one they came from, so it does not number the ones it shares with another method's pool.
-            if (held.Count > 0 && !held.All(m => ids.Contains(m.Id))) continue;
+            // A method whose pool lacks one of them is not the one they came from, so it does not number the ones it shares with another method's pool.
+            if (held.Count > 0 && (!Holds(method) || (anyFits && !Fits(method)))) continue;
             NumberPassives(mods, first, pool, ids, claimed, used);
         }
     }
 
     /// <summary>Whether two enchantments of a method are of one kind (a passive of the same value, else the same modifier group), so an
     /// item takes one of them.</summary>
-    public bool SameEnchantment(CraftedMod existing, CraftedMod added, CraftEnchanting method) =>
+    public bool SameEnchantmentKind(CraftedMod existing, CraftedMod added, CraftEnchanting method) =>
         SameKind(existing, added, method, Mods.GetValueOrDefault(added.Id));
 
     /// <summary>Whether an enchantment is the same as the one being added: a passive of the same value, else the same group.</summary>
@@ -631,9 +636,11 @@ sealed class CrafterCatalog
         {
             var ids = Pools.GetValueOrDefault(method.Pool, []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
             if (!enchants.All(e => ids.Contains(e.Id))) continue;
+            // An item has the enchantments of one method only: the ones it starts with must be of this pool as well.
+            if (!own.All(s => ids.Contains(s.Id))) continue;
             // The new item's own enchantments of this pool count too (an enchantment it starts with is not kept a second time).
             // It is the same only with the same values: a passive enchantment of another value is another one, and takes a place.
-            int total = own.Count(s => ids.Contains(s.Id)) + enchants.Count(e => !own.Any(s => s.Id == e.Id && s.Values.SequenceEqual(e.Values)));
+            int total = own.Count + enchants.Count(e => !own.Any(s => SameEnchantment(s, e)));
             if (total <= EffectiveMax(method)) return enchants;
         }
         return [];
