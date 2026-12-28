@@ -430,6 +430,8 @@ public class CrafterCatalogTests
         var read = ItemImport.Read("Rarity: MAGIC\nZero Flask\nImplicits: 0\n{enchant}+85 to maximum Life", catalog);
         Assert.DoesNotContain(read.Item.Mods, m => m.Section == "enchant");
         Assert.DoesNotContain(read.Lines, l => l.Note == "An item has the enchantments of one method only");
+        // The method that words the line has room for none, so that is the reason given.
+        Assert.Contains(read.Lines, l => l.Status == ImportStatus.Unmatched && l.Note == "The item cannot have more enchantments");
     }
 
     [Fact]
