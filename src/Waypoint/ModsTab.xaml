@@ -42,6 +42,19 @@
             <Setter Property="Padding" Value="8,4" /><Setter Property="CornerRadius" Value="5" />
             <Setter Property="Background" Value="{DynamicResource Shell.Banner}" /><Setter Property="BorderBrush" Value="{DynamicResource Shell.Border}" /><Setter Property="BorderThickness" Value="1" />
         </Style>
+        <Style x:Key="CompatRowBadge" TargetType="Border">
+            <Setter Property="Padding" Value="6,1" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Background" Value="{DynamicResource Shell.Banner}" /><Setter Property="BorderBrush" Value="{DynamicResource Shell.Warning}" /><Setter Property="BorderThickness" Value="1" />
+            <Style.Triggers><DataTrigger Binding="{Binding HasCompatibilityErrors}" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Shell.Error}" />
+            </DataTrigger></Style.Triggers>
+        </Style>
+        <Style x:Key="CompatRowBadgeText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource Shell.Warning}" />
+            <Style.Triggers><DataTrigger Binding="{Binding HasCompatibilityErrors}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Shell.Error}" />
+            </DataTrigger></Style.Triggers>
+        </Style>
         <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource Shell.Button}">
             <Setter Property="Width" Value="104" /><Setter Property="Margin" Value="0" />
         </Style>
@@ -143,6 +156,29 @@
                         </StackPanel>
                     </Button>
                 </DockPanel>
+                <Border x:Name="CompatibilityBar" DockPanel.Dock="Top" Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,10" Visibility="Collapsed">
+                    <StackPanel>
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <Button x:Name="CompatibilityToggleButton" Style="{StaticResource Shell.Button}" Padding="8,3" MinHeight="26" Height="Auto" Margin="0,0,6,0" Click="ToggleCompatibilityDetails" Visibility="Collapsed" />
+                                <Button x:Name="CompatibilityRecheckButton" Style="{StaticResource Shell.Button}" Padding="8,3" MinHeight="26" Height="Auto" Margin="0" Content="{l:Loc 'Re-check'}" Click="RecheckCompatibility" AutomationProperties.Name="{l:Loc 'Re-check mod compatibility'}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <md:PackIcon x:Name="CompatibilityIcon" Kind="ShieldCheckOutline" Width="16" Height="16" Margin="0,0,7,0" VerticalAlignment="Center" Foreground="{DynamicResource Shell.TextSecondary}" />
+                                <ProgressBar x:Name="CompatibilityProgress" Width="56" Height="4" IsIndeterminate="True" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource Shell.Accent}" Visibility="Collapsed" />
+                                <TextBlock x:Name="CompatibilityHeadline" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Border x:Name="CompatibilityBadge" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center" Background="{DynamicResource Shell.Banner}" BorderBrush="{DynamicResource Shell.Warning}" BorderThickness="1" Visibility="Collapsed">
+                                    <TextBlock x:Name="CompatibilityBadgeText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Shell.Warning}" />
+                                </Border>
+                            </StackPanel>
+                        </DockPanel>
+                        <Border x:Name="CompatibilityDetailsPanel" Margin="0,8,0,0" Padding="8,6" CornerRadius="6" Background="{DynamicResource Shell.Background}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1" Visibility="Collapsed">
+                            <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <TextBlock x:Name="CompatibilityDetailsText" FontFamily="{StaticResource Mono}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Shell.Text}" />
+                            </ScrollViewer>
+                        </Border>
+                    </StackPanel>
+                </Border>
                 <TextBlock x:Name="Notice" DockPanel.Dock="Top" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
                 <TextBlock x:Name="InstalledCount" DockPanel.Dock="Top" Style="{StaticResource Shell.Secondary}" FontSize="12" Margin="0,0,0,10" />
                 <Grid x:Name="InstalledHeadings" DockPanel.Dock="Top" Margin="11,0,13,6">
@@ -159,6 +195,12 @@
                             <StackPanel Grid.Column="1">
                                 <Button Style="{StaticResource ModLink}" Click="OpenRowDetails" Content="{Binding}" ContentTemplate="{StaticResource ModIdentity}" AutomationProperties.Name="{Binding Title}" />
                                 <TextBlock Text="{Binding Problem}" Visibility="{Binding HasProblem, Converter={StaticResource BooleanToVisibilityConverter}}" Foreground="{DynamicResource Shell.Error}" FontSize="12" TextWrapping="Wrap" Margin="52,5,12,0" />
+                                <StackPanel Orientation="Horizontal" Margin="52,4,12,0" Visibility="{Binding HasCompatibilityIssues, Converter={StaticResource BooleanToVisibilityConverter}}" ToolTip="{Binding CompatibilityTip}">
+                                    <Border Style="{StaticResource CompatRowBadge}" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding CompatibilityBadgeText}" Style="{StaticResource CompatRowBadgeText}" />
+                                    </Border>
+                                    <TextBlock Text="{Binding CompatibilityLine}" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource Shell.TextSecondary}" />
+                                </StackPanel>
                             </StackPanel>
                             <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource ClientCell}" VerticalAlignment="Center" Focusable="False" />
                             <Button Grid.Column="3" Style="{StaticResource OfferButton}" Content="{Binding ActionText}" Click="RowAction" IsEnabled="{Binding CanAct}" Visibility="{Binding HasButton, Converter={StaticResource BooleanToVisibilityConverter}}" ToolTip="{Binding ActionTip}" ToolTipService.ShowOnDisabled="True" />
