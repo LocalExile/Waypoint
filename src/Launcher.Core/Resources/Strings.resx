@@ -150,6 +150,42 @@
   <data name="Text_01f6aefc4008" xml:space="preserve">
     <value>Closing the window exits Waypoint completely.</value>
   </data>
+  <data name="Text_0a321ec4ae3c" xml:space="preserve">
+    <value>No enabled mods to check</value>
+  </data>
+  <data name="Text_122af7fd6dc8" xml:space="preserve">
+    <value>Checking mod compatibility…</value>
+  </data>
+  <data name="Text_24fcca00ea50" xml:space="preserve">
+    <value>Re-check</value>
+  </data>
+  <data name="Text_4349faf4fb78" xml:space="preserve">
+    <value>Re-check mod compatibility</value>
+  </data>
+  <data name="Text_4fda4c0b8745" xml:space="preserve">
+    <value>Errors: {0}, Warnings: {1}</value>
+  </data>
+  <data name="Text_5e78340bd023" xml:space="preserve">
+    <value>{0} (+{1} more)</value>
+  </data>
+  <data name="Text_61f93713ce39" xml:space="preserve">
+    <value>Mod compatibility not checked yet.</value>
+  </data>
+  <data name="Text_c9722a7a962a" xml:space="preserve">
+    <value>Hide details</value>
+  </data>
+  <data name="Text_d389f307c698" xml:space="preserve">
+    <value>Compatibility issues found</value>
+  </data>
+  <data name="Text_da95a12215a0" xml:space="preserve">
+    <value>All enabled mods compatible</value>
+  </data>
+  <data name="Text_e2ce8eac3f5d" xml:space="preserve">
+    <value>Errors: {0}</value>
+  </data>
+  <data name="Text_ff90b4895549" xml:space="preserve">
+    <value>All compatibility checks passed.</value>
+  </data>
   <data name="Text_dcee6bcc22dc" xml:space="preserve">
     <value>This removes this account, all of its characters and progress, and its personal, account-specific guild, and merchant stashes (including listings, earnings and sale history) in every league. Shared guild storage and other accounts are unchanged.</value>
   </data>
@@ -16892,6 +16928,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_eeaf954d8d43" xml:space="preserve">
     <value>Setup and compatibility</value>
+  </data>
+  <data name="Text_eeb2ceab2890" xml:space="preserve">
+    <value>Compatibility warnings found</value>
   </data>
   <data name="Text_eeb569895a88" xml:space="preserve">
     <value>That copy was set aside half-way to another version, so it is not whole and cannot be used.</value>
