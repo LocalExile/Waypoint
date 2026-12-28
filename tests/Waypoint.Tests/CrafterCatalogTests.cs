@@ -413,6 +413,41 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_passives_pool_that_lists_a_mod_twice_gives_each_imported_passive_its_own_mod()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines.Replace("\"PassiveHash1\",\"PassiveHash2\"", "\"PassiveHash1\",\"PassiveHash1\",\"PassiveHash2\""));
+        var read = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nImplicits: 0\n{enchant}Allocates Twin Terrors\n{enchant}Allocates Iron Will\n+107 to maximum Life", catalog);
+        Assert.Equal(["PassiveHash1", "PassiveHash2"], read.Item.Mods.Where(m => m.Section == "enchant").Select(m => m.Id));
+    }
+
+    [Fact]
+    public void A_line_no_method_with_room_words_is_not_blamed_on_a_method_with_none()
+    {
+        string bases = """
+            {"type":"base","id":"Metadata/Items/Flasks/Flask7","name":"Zero Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Zero","pool":5,"max":0}]}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + bases);
+        var read = ItemImport.Read("Rarity: MAGIC\nZero Flask\nImplicits: 0\n{enchant}+85 to maximum Life", catalog);
+        Assert.DoesNotContain(read.Item.Mods, m => m.Section == "enchant");
+        Assert.DoesNotContain(read.Lines, l => l.Note == "An item has the enchantments of one method only");
+    }
+
+    [Fact]
+    public void A_CatalystQuality_that_is_not_a_whole_number_keeps_the_quality_and_is_skipped()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        foreach (string bad in new[] { "abc", "15.5", "" })
+        {
+            var read = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: 15\nCatalystQuality: " + bad + "\nImplicits: 0\n+107 to maximum Life", catalog);
+            Assert.Equal(15, read.Item.Quality);
+            Assert.Equal(ImportStatus.Skipped, read.Lines.Last(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
+            Assert.Equal(ImportStatus.Used, read.Lines.First(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
+        }
+        var alone = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: abc\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal(20, alone.Item.Quality);
+    }
+
+    [Fact]
     public void The_method_an_import_picks_is_judged_by_the_kinds_it_takes_not_by_repeated_lines()
     {
         string bases = """

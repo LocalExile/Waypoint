@@ -530,7 +530,7 @@ sealed class CrafterCatalog
     }
 
     /// <summary>A pool's mods with a repeated id left out (the first stands): one mod is one passive, however often the data lists it.</summary>
-    static List<CraftMod> DistinctPool(IReadOnlyList<CraftMod> pool) => [.. pool.DistinctBy(m => m.Id, StringComparer.Ordinal)];
+    internal static List<CraftMod> DistinctPool(IReadOnlyList<CraftMod> pool) => [.. pool.DistinctBy(m => m.Id, StringComparer.Ordinal)];
 
     /// <summary>How many enchantments an item can have by a method: its Max, but no more than the pool has kinds to take (a passive
     /// method: mods; another: modifier groups, as one of a group replaces the other), none when the pool is empty.</summary>
@@ -571,7 +571,7 @@ sealed class CrafterCatalog
 
     /// <summary>Whether two enchantments of a method are of one kind (a passive of the same value, else the same modifier group), so an
     /// item takes one of them.</summary>
-    public bool SameEnchantment(CraftedMod existing, CraftedMod added, CraftEnchanting method) =>
+    public bool SameEnchantmentKind(CraftedMod existing, CraftedMod added, CraftEnchanting method) =>
         SameKind(existing, added, method, Mods.GetValueOrDefault(added.Id));
 
     /// <summary>Whether an enchantment is the same as the one being added: a passive of the same value, else the same group.</summary>
