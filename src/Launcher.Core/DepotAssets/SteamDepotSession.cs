@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using SteamKit2;
 using SteamKit2.Authentication;
@@ -46,7 +45,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
     private readonly SemaphoreSlim _connectGate = new(1, 1);
     private readonly SemaphoreSlim _logOnGate = new(1, 1);
 
-    private readonly ConcurrentDictionary<uint, byte[]> _depotKeys = new();
+    private readonly Dictionary<uint, byte[]> _depotKeys = new();
     private Server[]? _cdnServers;
     private TaskCompletionSource<bool>? _connectTcs;
     private TaskCompletionSource<SteamUser.LoggedOnCallback>? _logOnTcs;
@@ -72,6 +71,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
         _callbacks.Subscribe<SteamClient.DisconnectedCallback>(cb =>
         {
             _isLoggedOn = false;
+            LoggedOnAccountName = null;
             TaskCompletionSource<bool>? connectTcs;
             TaskCompletionSource<SteamUser.LoggedOnCallback>? logOnTcs;
             lock (_stateGate)
@@ -400,6 +400,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
                 bool regionLocked = cb.Result is EResult.RegionLocked or EResult.Blocked or EResult.AccountLockedDown;
                 bool authRejected = cb.Result is EResult.InvalidPassword
                     or EResult.Expired
+                    or EResult.Revoked
                     or EResult.AccountLoginDeniedNeedTwoFactor
                     or EResult.AccessDenied
                     or EResult.InvalidLoginAuthCode
@@ -433,8 +434,12 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
 
     private async Task<byte[]> GetDepotKeyAsync(uint appId, uint depotId, CancellationToken ct)
     {
-        if (_depotKeys.TryGetValue(depotId, out byte[]? cached))
-            return cached;
+        lock (_stateGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_depotKeys.TryGetValue(depotId, out byte[]? cached))
+                return cached.ToArray();
+        }
 
         var job = _steamApps.GetDepotDecryptionKey(depotId, appId);
         var cb = await job.ToTask().WaitAsync(ct).ConfigureAwait(false);
@@ -449,8 +454,20 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
                 isNotAvailable: isNotAvailable);
         }
 
-        _depotKeys[depotId] = cb.DepotKey;
-        return cb.DepotKey;
+        byte[] copy = cb.DepotKey.ToArray();
+        lock (_stateGate)
+        {
+            if (_disposed)
+            {
+                CryptographicOperations.ZeroMemory(cb.DepotKey);
+                CryptographicOperations.ZeroMemory(copy);
+                throw new ObjectDisposedException(nameof(SteamDepotSession));
+            }
+            if (_depotKeys.TryGetValue(depotId, out byte[]? previous))
+                CryptographicOperations.ZeroMemory(previous);
+            _depotKeys[depotId] = cb.DepotKey;
+        }
+        return copy;
     }
 
     private async Task<IReadOnlyList<Server>> GetCdnServersAsync(CancellationToken ct)
@@ -552,6 +569,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
 
             _disposed = true;
             _isLoggedOn = false;
+            LoggedOnAccountName = null;
             connectTcs = _connectTcs;
             logOnTcs = _logOnTcs;
             _connectTcs = null;
@@ -562,9 +580,12 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
 
     private void ZeroDepotKeys()
     {
-        foreach (var kv in _depotKeys)
-            CryptographicOperations.ZeroMemory(kv.Value);
-        _depotKeys.Clear();
+        lock (_stateGate)
+        {
+            foreach (var kv in _depotKeys)
+                CryptographicOperations.ZeroMemory(kv.Value);
+            _depotKeys.Clear();
+        }
     }
 
     public void Dispose()

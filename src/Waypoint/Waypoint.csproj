@@ -47,7 +47,7 @@
 
   <ItemGroup>
     <!-- Third-party notices and full LGPL-2.1-only license text for SteamKit2, carried alongside Waypoint.exe. -->
-    <None Include="..\..\THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\LICENSES\LGPL-2.1-only.txt" Link="LICENSES\LGPL-2.1-only.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

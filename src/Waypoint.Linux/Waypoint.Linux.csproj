@@ -41,4 +41,10 @@
     <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" Version="0.2.745401" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.8" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Third-party notices and full LGPL-2.1-only license text for SteamKit2, carried alongside Waypoint. -->
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\LICENSES\LGPL-2.1-only.txt" Link="LICENSES\LGPL-2.1-only.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

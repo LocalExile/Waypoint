@@ -690,6 +690,7 @@ public sealed class DepotAssetsTests : IDisposable
     [InlineData("Mods/m/bad\u009Fctrl.dds")]
     [InlineData("Mods/m/bidi\u202Eoverride.dds")]
     [InlineData("Mods/m/bidi\u2066isolate.dds")]
+    [InlineData("Mods/m/tag\U000E0001.dds")]
     public void IsSafeRelativeVirtualPath_RejectsPaddedDosDevicesC1ControlsAndBidiFormatChars(string badPath)
     {
         Assert.False(DualModPackageValidator.IsSafeRelativeVirtualPath(badPath));
@@ -789,6 +790,54 @@ public sealed class DepotAssetsTests : IDisposable
         File.WriteAllBytes(cachedPath, Encoding.UTF8.GetBytes("tampered-corrupt-bytes"));
         Assert.False(cache.TryGetVerifiedPath(sha, out _));
         Assert.False(File.Exists(cachedPath));
+    }
+
+    [Fact]
+    public void SteamChunkAuthStore_Load_RejectsOversizedAndEmptyFiles()
+    {
+        string authPath = Path.Combine(_tempRoot, "auth-bounds", "steam-chunk-auth.dat");
+        Directory.CreateDirectory(Path.GetDirectoryName(authPath)!);
+        var store = new SteamChunkAuthStore(authPath);
+
+        // Oversized file (> 64 KiB) is rejected via bounded stream read.
+        File.WriteAllBytes(authPath, new byte[SteamChunkAuthStore.MaxCredentialFileBytes + 1024]);
+        Assert.Null(store.Load());
+
+        // Empty file (0 bytes) is also rejected.
+        File.WriteAllBytes(authPath, []);
+        Assert.Null(store.Load());
+    }
+
+    [Fact]
+    public void NodeOodleDecompressor_ResolveNodeExecutable_RejectsDriveRelativeAndPrefersExe()
+    {
+        Assert.Throws<ArgumentException>(() => NodeOodleDecompressor.ResolveNodeExecutable("../node"));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Throws<ArgumentException>(() => NodeOodleDecompressor.ResolveNodeExecutable("C:node.exe"));
+            Assert.Throws<ArgumentException>(() => NodeOodleDecompressor.ResolveNodeExecutable(@"\foo\node.exe"));
+        }
+
+        // Drive-relative / relative PATH entries are skipped.
+        string dirBare = Path.Combine(_tempRoot, "path-bare");
+        string dirExe = Path.Combine(_tempRoot, "path-exe");
+        Directory.CreateDirectory(dirBare);
+        Directory.CreateDirectory(dirExe);
+
+        string fakeBare = Path.Combine(dirBare, "fakenode");
+        string fakeExe = Path.Combine(dirExe, "fakenode.exe");
+        File.WriteAllBytes(fakeBare, []);
+        File.WriteAllBytes(fakeExe, []);
+
+        Assert.Throws<FileNotFoundException>(() =>
+            NodeOodleDecompressor.ResolveNodeExecutable("fakenode", pathEnvOverride: @"\foo" + Path.PathSeparator + "relative-dir"));
+
+        string pathEnv = string.Join(Path.PathSeparator, [@"\foo", dirBare, dirExe]);
+        string resolved = NodeOodleDecompressor.ResolveNodeExecutable("fakenode", pathEnvOverride: pathEnv);
+        if (OperatingSystem.IsWindows())
+            Assert.Equal(Path.GetFullPath(fakeExe), resolved);
+        else
+            Assert.Equal(Path.GetFullPath(fakeBare), resolved);
     }
 
     private sealed class SingleChunkMapSource(Dictionary<string, byte[]> chunks) : IDepotChunkSource

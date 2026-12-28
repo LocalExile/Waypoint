@@ -682,9 +682,10 @@ public static class DualModPackageValidator
                 return false;
             if (part.IndexOfAny(InvalidVirtualSegmentChars) >= 0)
                 return false;
-            foreach (char c in part)
+            foreach (var rune in part.EnumerateRunes())
             {
-                if (c < 0x20 || c == 0x7F || (c >= 0x80 && c <= 0x9F) || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.Format)
+                int v = rune.Value;
+                if (v < 0x20 || v == 0x7F || (v >= 0x80 && v <= 0x9F) || System.Text.Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format)
                     return false;
             }
             int dot = part.IndexOf('.');

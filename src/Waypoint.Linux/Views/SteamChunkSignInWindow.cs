@@ -148,7 +148,12 @@ sealed class SteamChunkSignInWindow : FormWindow
         _switchMode.Content = _passwordMode ? L.Text("Sign in with QR code") : L.Text("Sign in with password");
         _passwordStatus.Text = "";
         if (_passwordMode)
+        {
+            _signInButton.IsEnabled = true;
+            _username.IsEnabled = true;
+            _password.IsEnabled = true;
             _username.Focus();
+        }
         else
             _ = RunQrAsync();
     }
@@ -169,7 +174,17 @@ sealed class SteamChunkSignInWindow : FormWindow
             {
                 bool[][] rows;
                 try { rows = SteamQrEncoder.Encode(url); }
-                catch { return; }
+                catch (Exception ex)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (_closed || token.IsCancellationRequested) return;
+                        _code.Opacity = 0.15;
+                        _qrStatus.Text = L.Text("Steam sign-in failed: {0}", ex.Message);
+                        _newCode.IsVisible = true;
+                    });
+                    return;
+                }
 
                 Dispatcher.UIThread.Post(() =>
                 {
@@ -257,22 +272,34 @@ sealed class SteamChunkSignInWindow : FormWindow
     async Task<string> PromptGuardCodeAsync(string prompt, CancellationToken ct)
     {
         var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
-        Dispatcher.UIThread.Post(() =>
+        CancellationTokenRegistration reg;
+        try
         {
-            if (_closed || ct.IsCancellationRequested)
+            reg = ct.Register(() => tcs.TrySetCanceled(ct));
+        }
+        catch (ObjectDisposedException)
+        {
+            throw new OperationCanceledException();
+        }
+
+        using (reg)
+        {
+            Dispatcher.UIThread.Post(() =>
             {
-                tcs.TrySetCanceled(ct);
-                return;
-            }
-            _guardTcs?.TrySetCanceled();
-            _guardTcs = tcs;
-            _guardPrompt.Text = prompt;
-            _guardCode.Text = "";
-            _guardPanel.IsVisible = true;
-            _guardCode.Focus();
-        });
-        return await tcs.Task;
+                if (_closed || ct.IsCancellationRequested)
+                {
+                    tcs.TrySetCanceled(ct);
+                    return;
+                }
+                _guardTcs?.TrySetCanceled();
+                _guardTcs = tcs;
+                _guardPrompt.Text = prompt;
+                _guardCode.Text = "";
+                _guardPanel.IsVisible = true;
+                _guardCode.Focus();
+            });
+            return await tcs.Task;
+        }
     }
 
     void SubmitGuardCode()

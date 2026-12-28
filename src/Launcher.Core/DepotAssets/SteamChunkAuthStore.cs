@@ -41,17 +41,27 @@ public sealed class SteamChunkAuthStore
         if (!File.Exists(_filePath) || !DualModPackageValidator.IsPhysicalPath(_filePath))
             return null;
 
+        byte[]? buffer = null;
         byte[]? plaintext = null;
         try
         {
-            var info = new FileInfo(_filePath);
-            if (info.Length <= 0 || info.Length > MaxCredentialFileBytes)
+            buffer = new byte[MaxCredentialFileBytes + 1];
+            int totalRead = 0;
+            using (var fs = new FileStream(_filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                while (totalRead < buffer.Length)
+                {
+                    int n = fs.Read(buffer, totalRead, buffer.Length - totalRead);
+                    if (n == 0)
+                        break;
+                    totalRead += n;
+                }
+            }
+
+            if (totalRead == 0 || totalRead > MaxCredentialFileBytes)
                 return null;
 
-            byte[] raw = File.ReadAllBytes(_filePath);
-            if (raw.Length == 0 || raw.Length > MaxCredentialFileBytes)
-                return null;
-
+            byte[] raw = buffer[..totalRead];
             plaintext = OperatingSystem.IsWindows()
                 ? DpapiUnprotect(raw)
                 : raw;
@@ -68,6 +78,8 @@ public sealed class SteamChunkAuthStore
         }
         finally
         {
+            if (buffer is not null)
+                CryptographicOperations.ZeroMemory(buffer);
             if (plaintext is not null)
                 CryptographicOperations.ZeroMemory(plaintext);
         }

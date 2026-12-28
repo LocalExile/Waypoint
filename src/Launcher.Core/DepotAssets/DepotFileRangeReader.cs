@@ -254,7 +254,8 @@ public sealed class DepotFileRangeReader
                     }
 
                     // Delete corrupted cached chunk so it is re-fetched cleanly.
-                    try { File.Delete(diskPath); } catch { }
+                    if (DualModPackageValidator.IsPhysicalPath(diskPath))
+                        try { File.Delete(diskPath); } catch { }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }

@@ -59,7 +59,8 @@ public sealed class DepotAssetCache
                 return true;
             }
 
-            try { File.Delete(candidate); } catch { }
+            if (DualModPackageValidator.IsPhysicalPath(candidate))
+                try { File.Delete(candidate); } catch { }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

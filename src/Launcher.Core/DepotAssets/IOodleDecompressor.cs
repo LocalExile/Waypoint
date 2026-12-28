@@ -44,7 +44,7 @@ public sealed partial class NativeOodleDecompressor : IOodleDecompressor
     private readonly Lock _gate = new();
     private nint _libraryHandle;
     private readonly OodleLzDecompressDelegate _decompress;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public string DllPath { get; }
 
@@ -182,7 +182,7 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
     private Process? _process;
     private Stream? _toWorker;
     private Stream? _fromWorker;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public NodeOodleDecompressor(string workerScript, string nodeExecutable = "node", TimeSpan? timeout = null)
     {
@@ -210,9 +210,9 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
         return File.Exists(candidate) && DualModPackageValidator.IsPhysicalPath(candidate) ? candidate : null;
     }
 
-    private static string ResolveNodeExecutable(string nodeExecutable)
+    internal static string ResolveNodeExecutable(string nodeExecutable, string? pathEnvOverride = null)
     {
-        if (Path.IsPathRooted(nodeExecutable) || nodeExecutable.Contains(Path.DirectorySeparatorChar) || nodeExecutable.Contains(Path.AltDirectorySeparatorChar))
+        if (Path.IsPathFullyQualified(nodeExecutable))
         {
             string full = Path.GetFullPath(nodeExecutable);
             if (!File.Exists(full))
@@ -220,26 +220,51 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
             return full;
         }
 
-        string? pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrEmpty(Path.GetPathRoot(nodeExecutable))
+            || nodeExecutable.Contains(Path.DirectorySeparatorChar)
+            || nodeExecutable.Contains(Path.AltDirectorySeparatorChar)
+            || nodeExecutable.Contains("..", StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"Node executable '{nodeExecutable}' must be a bare executable name or a fully qualified path.",
+                nameof(nodeExecutable));
+        }
+
+        string? pathEnv = pathEnvOverride ?? Environment.GetEnvironmentVariable("PATH");
         if (!string.IsNullOrWhiteSpace(pathEnv))
         {
-            string[] candidates = OperatingSystem.IsWindows() && !Path.HasExtension(nodeExecutable)
-                ? [nodeExecutable + ".exe", nodeExecutable]
-                : [nodeExecutable];
+            bool preferExe = OperatingSystem.IsWindows() && !Path.HasExtension(nodeExecutable);
+            string? fallback = null;
 
             foreach (string rawDir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 string dir = OperatingSystem.IsWindows() ? rawDir.Trim().Trim('"') : rawDir.Trim();
-                if (string.IsNullOrWhiteSpace(dir) || !Path.IsPathRooted(dir) || !Directory.Exists(dir))
+                if (string.IsNullOrWhiteSpace(dir) || !Path.IsPathFullyQualified(dir) || !Directory.Exists(dir))
                     continue;
 
-                foreach (string name in candidates)
+                if (preferExe)
                 {
-                    string candidate = Path.Combine(dir, name);
+                    string exeCandidate = Path.Combine(dir, nodeExecutable + ".exe");
+                    if (File.Exists(exeCandidate))
+                        return Path.GetFullPath(exeCandidate);
+
+                    if (fallback is null)
+                    {
+                        string bareCandidate = Path.Combine(dir, nodeExecutable);
+                        if (File.Exists(bareCandidate))
+                            fallback = Path.GetFullPath(bareCandidate);
+                    }
+                }
+                else
+                {
+                    string candidate = Path.Combine(dir, nodeExecutable);
                     if (File.Exists(candidate))
                         return Path.GetFullPath(candidate);
                 }
             }
+
+            if (fallback is not null)
+                return fallback;
         }
 
         throw new FileNotFoundException($"Could not locate '{nodeExecutable}' executable on PATH.", nodeExecutable);
@@ -268,7 +293,8 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
             bool completed;
             try
             {
-                completed = task.Wait((int)Math.Min(_timeout.TotalMilliseconds, int.MaxValue), ct);
+                int timeoutMs = (int)Math.Clamp(Math.Ceiling(_timeout.TotalMilliseconds), 1, int.MaxValue);
+                completed = task.Wait(timeoutMs, ct);
             }
             catch (OperationCanceledException)
             {
@@ -310,6 +336,15 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
         ReadExactly(fromWorker, respHeader);
         uint status = BinaryPrimitives.ReadUInt32LittleEndian(respHeader.AsSpan(0, 4));
         uint rawOutLen = BinaryPrimitives.ReadUInt32LittleEndian(respHeader.AsSpan(4, 4));
+        if (status != 0)
+        {
+            int errLen = (int)Math.Min(rawOutLen, (uint)MaxErrorMessageBytes);
+            byte[] errBuf = new byte[errLen];
+            if (errLen > 0)
+                ReadExactly(fromWorker, errBuf);
+            throw new InvalidDataException($"ooz_worker error: {Encoding.UTF8.GetString(errBuf)}");
+        }
+
         if (rawOutLen > MaxOutputBytes)
             throw new InvalidDataException($"ooz_worker returned oversized payload ({rawOutLen} bytes, max {MaxOutputBytes}).");
 
@@ -317,11 +352,6 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
         byte[] payload = new byte[outLen];
         ReadExactly(fromWorker, payload);
 
-        if (status != 0)
-        {
-            int msgLen = Math.Min(payload.Length, MaxErrorMessageBytes);
-            throw new InvalidDataException($"ooz_worker error: {Encoding.UTF8.GetString(payload, 0, msgLen)}");
-        }
         if (payload.Length != uncompressedSize)
             throw new InvalidDataException($"ooz_worker returned {payload.Length} bytes, expected {uncompressedSize}.");
 
