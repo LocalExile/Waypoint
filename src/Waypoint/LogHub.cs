@@ -14,6 +14,10 @@ sealed class LogSource(string name, string? log, string? err = null) : System.Co
     public LogTail? Err { get; } = err is null ? null : new LogTail(err);
     public List<LogLine> Lines { get; } = [];
     public int Errors { get; set; }
+    long _clearVersion;
+    /// <summary>Incremented on every clear or restart so queued UI appends from before it are ignored.</summary>
+    public long ClearVersion => Volatile.Read(ref _clearVersion);
+    internal void IncrementClearVersion() => Interlocked.Increment(ref _clearVersion);
 
     /// <summary>The source list's label: the name and its error count.</summary>
     public string Display => Errors > 0 ? L.Text("{0}  ({1} errors)", DisplayName, Errors) : DisplayName;
@@ -30,14 +34,18 @@ sealed class LogHub : IDisposable
     public LogSource AllErrors { get; } = new("All errors", null);
     public IReadOnlyList<LogSource> Sources { get; }
 
-    /// <summary>On the polling thread: a source got lines (or started over: restarted = true).</summary>
+    /// <summary>On the polling thread (or caller thread for <see cref="Write"/>), invoked while holding <c>_lock</c>:
+    /// a source got lines (or started over: restarted = true). Holding <c>_lock</c> keeps subscriber reads of
+    /// <see cref="LogSource.ClearVersion"/> race-free with <see cref="Clear"/> and <see cref="ClearAll"/>.</summary>
     public event Action<LogSource, IReadOnlyList<LogLine>, bool>? Appended;
 
-    readonly Timer _timer;
+    readonly Timer? _timer;
     readonly Lock _lock = new();
     int _busy;
 
-    public LogHub()
+    public LogHub() : this(startPolling: true) { }
+
+    internal LogHub(bool startPolling)
     {
         string Logs(string file) => Path.Combine(Repo.Logs, file);
         Sources =
@@ -51,7 +59,7 @@ sealed class LogHub : IDisposable
             new("Client", Path.Combine("Client", "logs", "Client.txt")),
             Launcher,
         ];
-        _timer = new Timer(_ => Poll(), null, 0, 500);
+        if (startPolling) _timer = new Timer(_ => Poll(), null, 0, 500);
     }
 
     /// <summary>A line of the launcher's own (live.ps1 output, the launcher's reports).</summary>
@@ -91,7 +99,7 @@ sealed class LogHub : IDisposable
 
     void Add(LogSource source, List<LogLine> lines, bool restarted)
     {
-        if (restarted) { source.Lines.Clear(); source.Errors = 0; }
+        if (restarted) { source.Lines.Clear(); source.Errors = 0; source.IncrementClearVersion(); }
         source.Lines.AddRange(lines);
         if (source.Lines.Count > LogSource.MaxLines) source.Lines.RemoveRange(0, source.Lines.Count - LogSource.MaxLines);
         var errors = lines.Where(l => l.Severity == Severity.Error).ToList();
@@ -114,8 +122,36 @@ sealed class LogHub : IDisposable
 
     public void Clear(LogSource source)
     {
-        lock (_lock) { source.Lines.Clear(); source.Errors = 0; }
+        lock (_lock) { source.Lines.Clear(); source.Errors = 0; source.IncrementClearVersion(); }
     }
 
-    public void Dispose() => _timer.Dispose();
+    public bool HasAnyLines()
+    {
+        lock (_lock) return Sources.Any(s => s.Lines.Count > 0 || s.Errors > 0);
+    }
+
+    public void ClearAll()
+    {
+        lock (_lock)
+        {
+            foreach (var source in Sources)
+            {
+                source.Lines.Clear();
+                source.Errors = 0;
+                source.IncrementClearVersion();
+            }
+        }
+    }
+
+    internal void Append(LogSource source, List<LogLine> lines, bool restarted = false)
+    {
+        lock (_lock) Add(source, lines, restarted);
+    }
+
+    internal void SetErrors(LogSource source, int errors)
+    {
+        lock (_lock) source.Errors = errors;
+    }
+
+    public void Dispose() => _timer?.Dispose();
 }

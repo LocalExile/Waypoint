@@ -156,6 +156,9 @@
   <data name="Text_24fcca00ea50" xml:space="preserve">
     <value>重新检查</value>
   </data>
+  <data name="Text_29a390f9237e" xml:space="preserve">
+    <value>全部清除</value>
+  </data>
   <data name="Text_4349faf4fb78" xml:space="preserve">
     <value>重新检查模组兼容性</value>
   </data>
@@ -168,6 +171,12 @@
   <data name="Text_61f93713ce39" xml:space="preserve">
     <value>尚未检查模组兼容性。</value>
   </data>
+  <data name="Text_8ef45228dc49" xml:space="preserve">
+    <value>确定要清空 Waypoint 中的所有日志视图吗？磁盘上的日志文件不会被更改。</value>
+  </data>
+  <data name="Text_98e6d9aa9398" xml:space="preserve">
+    <value>清除所有日志</value>
+  </data>
   <data name="Text_c9722a7a962a" xml:space="preserve">
     <value>隐藏详细信息</value>
   </data>
@@ -176,6 +185,9 @@
   </data>
   <data name="Text_da95a12215a0" xml:space="preserve">
     <value>所有已启用的模组均兼容</value>
+  </data>
+  <data name="Text_db2595a646f5" xml:space="preserve">
+    <value>清空所有日志视图；文件不会被更改</value>
   </data>
   <data name="Text_e2ce8eac3f5d" xml:space="preserve">
     <value>错误：{0}</value>
