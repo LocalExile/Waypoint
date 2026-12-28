@@ -20,6 +20,25 @@ below, each under its own license. They are separate works: none of them changes
   `DepotDownloader-3.4.0-source.zip`.
 - DepotDownloader is built on SteamKit2 (LGPL-2.1), protobuf-net and QRCoder, whose notices are in its own repository.
 
+## SteamKit2
+
+- **What:** [SteamKit2](https://github.com/SteamRE/SteamKit) 3.5.0, the .NET library Waypoint uses in `Launcher.Core` to
+  download targeted Steam depot chunks for mod-declared game assets without downloading a full client.
+- **License:** GNU Lesser General Public License, version 2.1 only (`LGPL-2.1-only`). Its full text is available at
+  <https://licenses.nuget.org/LGPL-2.1-only> and <https://github.com/SteamRE/SteamKit/blob/master/LICENSE>.
+- **Source:** <https://github.com/SteamRE/SteamKit> (tag/release `3.5.0`, commit
+  `49387aec55c24104946af7a7b160148358e538b4`).
+- **Relinking:** Waypoint is open-source under the MIT license. Anyone may rebuild Waypoint against a modified version of
+  `SteamKit2` by replacing the `SteamKit2` NuGet package reference in `src/Launcher.Core/Launcher.Core.csproj` and running
+  `dotnet build Waypoint.slnx` (Windows) or `dotnet build Waypoint.Linux.slnx` (Linux).
+- **Transitive dependencies carried with SteamKit2:**
+  - [protobuf-net](https://protobuf-net.dev/) 3.4.30 and `protobuf-net.Core` 3.4.30 by Marc Gravell — Apache License 2.0
+    (<https://licenses.nuget.org/Apache-2.0>).
+  - [ZstdSharp.Port](https://github.com/oleg-st/ZstdSharp) 0.8.8 by Oleg Stepanischev — MIT License
+    (<https://licenses.nuget.org/MIT>).
+  - [System.IO.Hashing](https://dot.net/) 10.0.12 by Microsoft — MIT License
+    (<https://licenses.nuget.org/MIT>).
+
 ## NeverSink's filter and FilterBlade's option file
 
 The loot filter editor ([docs/launcher.md](docs/launcher.md), "Tools: the loot filter") downloads these when the player

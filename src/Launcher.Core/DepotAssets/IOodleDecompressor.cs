@@ -1,0 +1,330 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Launcher.Core.DepotAssets;
+
+/// <summary>Decompresses a single Oodle-compressed PoE bundle chunk.</summary>
+public interface IOodleDecompressor : IDisposable
+{
+    byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize);
+}
+
+/// <summary>
+/// Windows-only native Oodle decompressor that dynamically loads the highest-versioned
+/// <c>oo2core_*_win64.dll</c> shipped in the player's own Path of Exile client folder.
+/// </summary>
+public sealed partial class NativeOodleDecompressor : IOodleDecompressor
+{
+    public const int MaxUncompressedBytes = 64 * 1024 * 1024;
+
+    [GeneratedRegex(@"\Aoo2core_(\d+)_win64\.dll\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OodleDllRegex();
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate nint OodleLzDecompressDelegate(
+        byte[] srcBuf,
+        nint srcLen,
+        byte[] dstBuf,
+        nint dstLen,
+        int fuzzSafe,
+        int checkCrc,
+        int verbosity,
+        nint decBufBase,
+        nint decBufSize,
+        nint fpCallback,
+        nint callbackUserData,
+        nint decoderMemory,
+        nint decoderMemorySize,
+        int threadPhase);
+
+    private nint _libraryHandle;
+    private readonly OodleLzDecompressDelegate _decompress;
+    private bool _disposed;
+
+    public string DllPath { get; }
+
+    private NativeOodleDecompressor(string dllPath, nint libraryHandle, OodleLzDecompressDelegate decompress)
+    {
+        DllPath = dllPath;
+        _libraryHandle = libraryHandle;
+        _decompress = decompress;
+    }
+
+    public static string? DiscoverHighestOodleDll(string? clientDir)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(clientDir) || !Directory.Exists(clientDir))
+            return null;
+
+        string? bestPath = null;
+        int bestVersion = -1;
+        foreach (string file in Directory.EnumerateFiles(clientDir, "oo2core_*_win64.dll", SearchOption.TopDirectoryOnly))
+        {
+            string name = Path.GetFileName(file);
+            var match = OodleDllRegex().Match(name);
+            if (!match.Success || !int.TryParse(match.Groups[1].Value, out int ver))
+                continue;
+
+            if (ver > bestVersion)
+            {
+                bestVersion = ver;
+                bestPath = file;
+            }
+        }
+
+        return bestPath;
+    }
+
+    public static bool TryCreate(string? clientDir, out NativeOodleDecompressor? decompressor)
+    {
+        decompressor = null;
+        if (!OperatingSystem.IsWindows())
+            return false;
+
+        string? dllPath = DiscoverHighestOodleDll(clientDir);
+        if (dllPath is null)
+            return false;
+
+        if (!NativeLibrary.TryLoad(dllPath, out nint handle))
+            return false;
+
+        if (!NativeLibrary.TryGetExport(handle, "OodleLZ_Decompress", out nint export))
+        {
+            NativeLibrary.Free(handle);
+            return false;
+        }
+
+        var fn = Marshal.GetDelegateForFunctionPointer<OodleLzDecompressDelegate>(export);
+        decompressor = new NativeOodleDecompressor(dllPath, handle, fn);
+        return true;
+    }
+
+    public byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (uncompressedSize < 0 || uncompressedSize > MaxUncompressedBytes)
+            throw new InvalidDataException($"Invalid Oodle uncompressed size {uncompressedSize}.");
+        if (uncompressedSize == 0)
+            return [];
+
+        byte[] src = compressed.ToArray();
+        byte[] dst = new byte[uncompressedSize];
+        nint written = _decompress(
+            src,
+            src.Length,
+            dst,
+            dst.Length,
+            fuzzSafe: 1,
+            checkCrc: 0,
+            verbosity: 0,
+            decBufBase: nint.Zero,
+            decBufSize: nint.Zero,
+            fpCallback: nint.Zero,
+            callbackUserData: nint.Zero,
+            decoderMemory: nint.Zero,
+            decoderMemorySize: nint.Zero,
+            threadPhase: 0);
+
+        if (written != uncompressedSize)
+            throw new InvalidDataException($"OodleLZ_Decompress failed: returned {written}, expected {uncompressedSize}.");
+
+        return dst;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        if (_libraryHandle != nint.Zero)
+        {
+            NativeLibrary.Free(_libraryHandle);
+            _libraryHandle = nint.Zero;
+        }
+    }
+}
+
+/// <summary>
+/// Out-of-process Oodle decompressor spawning <c>node</c> on <c>&lt;localExileRoot&gt;/Tools/ooz/ooz_worker.mjs</c>
+/// over the 8-byte little-endian binary stdio protocol (<c>u32 rawSize | u32 compLen | bytes</c>).
+/// </summary>
+public sealed class NodeOodleDecompressor : IOodleDecompressor
+{
+    public const int MaxOutputBytes = 64 * 1024 * 1024;
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
+
+    private readonly string _workerScript;
+    private readonly string _nodeExecutable;
+    private readonly TimeSpan _timeout;
+    private readonly Lock _gate = new();
+    private Process? _process;
+    private Stream? _toWorker;
+    private Stream? _fromWorker;
+    private bool _disposed;
+
+    public NodeOodleDecompressor(string workerScript, string nodeExecutable = "node", TimeSpan? timeout = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workerScript);
+        if (!File.Exists(workerScript))
+            throw new FileNotFoundException($"Oodle worker script not found: '{workerScript}'.", workerScript);
+
+        _workerScript = Path.GetFullPath(workerScript);
+        _nodeExecutable = string.IsNullOrWhiteSpace(nodeExecutable) ? "node" : nodeExecutable;
+        _timeout = timeout ?? DefaultTimeout;
+    }
+
+    public static string? DiscoverWorkerScript(string? localExileRoot)
+    {
+        if (string.IsNullOrWhiteSpace(localExileRoot))
+            return null;
+
+        string candidate = Path.Combine(localExileRoot, "Tools", "ooz", "ooz_worker.mjs");
+        return File.Exists(candidate) ? candidate : null;
+    }
+
+    public byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (uncompressedSize < 0 || uncompressedSize > MaxOutputBytes)
+            throw new InvalidDataException($"Invalid Oodle uncompressed size {uncompressedSize}.");
+        if (uncompressedSize == 0)
+            return [];
+
+        byte[] compressedCopy = compressed.ToArray();
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            EnsureStarted();
+
+            var task = Task.Run(() => RoundTrip(compressedCopy, uncompressedSize));
+            if (!task.Wait(_timeout))
+            {
+                KillProcess();
+                throw new TimeoutException($"Oodle node worker timed out after {_timeout.TotalSeconds:0.#}s.");
+            }
+
+            return task.GetAwaiter().GetResult();
+        }
+    }
+
+    private byte[] RoundTrip(byte[] compressed, int uncompressedSize)
+    {
+        byte[] reqHeader = new byte[8];
+        BinaryPrimitives.WriteUInt32LittleEndian(reqHeader.AsSpan(0, 4), (uint)uncompressedSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(reqHeader.AsSpan(4, 4), (uint)compressed.Length);
+
+        _toWorker!.Write(reqHeader, 0, reqHeader.Length);
+        _toWorker.Write(compressed, 0, compressed.Length);
+        _toWorker.Flush();
+
+        byte[] respHeader = new byte[8];
+        ReadExactly(_fromWorker!, respHeader);
+        uint status = BinaryPrimitives.ReadUInt32LittleEndian(respHeader.AsSpan(0, 4));
+        uint rawOutLen = BinaryPrimitives.ReadUInt32LittleEndian(respHeader.AsSpan(4, 4));
+        if (rawOutLen > MaxOutputBytes)
+            throw new InvalidDataException($"ooz_worker returned oversized payload ({rawOutLen} bytes, max {MaxOutputBytes}).");
+
+        int outLen = (int)rawOutLen;
+        byte[] payload = new byte[outLen];
+        ReadExactly(_fromWorker!, payload);
+
+        if (status != 0)
+            throw new InvalidDataException($"ooz_worker error: {Encoding.UTF8.GetString(payload)}");
+        if (payload.Length != uncompressedSize)
+            throw new InvalidDataException($"ooz_worker returned {payload.Length} bytes, expected {uncompressedSize}.");
+
+        return payload;
+    }
+
+    private void EnsureStarted()
+    {
+        if (_process is not null && !_process.HasExited)
+            return;
+
+        KillProcess();
+        var psi = new ProcessStartInfo
+        {
+            FileName = _nodeExecutable,
+            WorkingDirectory = Path.GetDirectoryName(_workerScript)!,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        psi.ArgumentList.Add(_workerScript);
+
+        _process = Process.Start(psi)
+            ?? throw new InvalidOperationException("Failed to start Node.js ooz_worker process.");
+        _toWorker = _process.StandardInput.BaseStream;
+        _fromWorker = _process.StandardOutput.BaseStream;
+        // Drain stderr asynchronously so the child cannot deadlock on a full pipe.
+        _process.BeginErrorReadLine();
+    }
+
+    private static void ReadExactly(Stream stream, byte[] buffer)
+    {
+        int offset = 0;
+        while (offset < buffer.Length)
+        {
+            int n = stream.Read(buffer, offset, buffer.Length - offset);
+            if (n == 0)
+                throw new EndOfStreamException("ooz_worker closed stdout unexpectedly.");
+            offset += n;
+        }
+    }
+
+    private void KillProcess()
+    {
+        if (_process is null)
+            return;
+
+        try { _toWorker?.Dispose(); } catch { }
+        try
+        {
+            if (!_process.HasExited)
+            {
+                if (!_process.WaitForExit(1000))
+                    _process.Kill(entireProcessTree: true);
+            }
+        }
+        catch { }
+
+        try { _process.Dispose(); } catch { }
+        _process = null;
+        _toWorker = null;
+        _fromWorker = null;
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            KillProcess();
+        }
+    }
+}
+
+/// <summary>Creates the best available <see cref="IOodleDecompressor"/> for the current platform and checkout.</summary>
+public static class OodleDecompressorFactory
+{
+    public static IOodleDecompressor Create(string? clientDir, string? localExileRoot)
+    {
+        if (OperatingSystem.IsWindows() && NativeOodleDecompressor.TryCreate(clientDir, out var native) && native is not null)
+            return native;
+
+        string? worker = NodeOodleDecompressor.DiscoverWorkerScript(localExileRoot);
+        if (worker is not null)
+            return new NodeOodleDecompressor(worker);
+
+        throw new InvalidOperationException(
+            "No Oodle decompressor is available. On Windows, ensure the Path of Exile Client directory contains oo2core_*_win64.dll, " +
+            "or ensure Node.js and LocalExile Tools/ooz/ooz_worker.mjs are installed.");
+    }
+}

@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Launcher.Core;
+using Launcher.Core.DepotAssets;
 using Launcher.Core.NativeMods;
 
 namespace LocalExile.Client.Waypoint;
@@ -65,6 +66,9 @@ public sealed record InstallOptions
     /// Set to <c>false</c> to preserve existing user enable/disable choices managed by Waypoint.
     /// </summary>
     public bool UpdateModState { get; init; } = true;
+
+    /// <summary>Optional override for <see cref="DepotAssetCache"/> root directory when restoring cached depot assets.</summary>
+    public string? DepotAssetCacheDirectory { get; init; }
 }
 
 /// <summary>A single file recorded in the deployment ledger.</summary>
@@ -571,6 +575,13 @@ public sealed class WaypointModInstaller
             {
                 deployedBundleFile = DeployClientFiles(packageDir, manifest, nc, clientStaging, options);
                 SwapDirectoryAtomically(clientStaging, clientTarget);
+
+                // Automatically restore any already-cached depot assets into Client/Mods/<id>/files/ (or files.off/) with zero network calls.
+                if (nc.DepotAssets.Count > 0)
+                {
+                    new DepotAssetCache(options.DepotAssetCacheDirectory)
+                        .RestoreCachedAssets(localExileRoot, manifest.Id, nc.DepotAssets);
+                }
 
                 foreach (string file in Directory.EnumerateFiles(clientTarget, "*", SearchOption.AllDirectories)
                     .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))

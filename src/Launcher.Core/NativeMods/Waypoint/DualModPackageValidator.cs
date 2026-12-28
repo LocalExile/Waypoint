@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Launcher.Core.DepotAssets;
 
 namespace LocalExile.Client.Waypoint;
 
@@ -925,6 +926,48 @@ public static class DualModPackageValidator
                 diagnostics.Add(new(DiagnosticSeverity.Error, "NC020", $"Invalid serverHalf.id '{sh.Id}'."));
             if (!SemVer.TryParse(sh.MinVersion, out _))
                 diagnostics.Add(new(DiagnosticSeverity.Error, "NC021", $"Invalid serverHalf.minVersion '{sh.MinVersion}'."));
+        }
+
+        if (nc.DepotAssets.Count > 0)
+        {
+            var seenTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < nc.DepotAssets.Count; i++)
+            {
+                var asset = nc.DepotAssets[i];
+                string label = string.IsNullOrWhiteSpace(asset.TargetPath) ? $"depotAssets[{i}]" : asset.TargetPath;
+
+                if (asset.AppId == 0)
+                    diagnostics.Add(new(DiagnosticSeverity.Error, "DEP001", $"nativeClient.depotAssets[{i}] must specify a positive appId.", label));
+
+                if (asset.DepotId == 0)
+                    diagnostics.Add(new(DiagnosticSeverity.Error, "DEP002", $"nativeClient.depotAssets[{i}] must specify a positive depotId.", label));
+
+                if (!asset.TryGetManifestId(out _))
+                    diagnostics.Add(new(DiagnosticSeverity.Error, "DEP003", $"nativeClient.depotAssets[{i}] has invalid manifestId '{asset.ManifestId}'. Expected a positive unsigned 64-bit integer string.", label));
+
+                if (!Enum.IsDefined(asset.Container))
+                    diagnostics.Add(new(DiagnosticSeverity.Error, "DEP004", $"nativeClient.depotAssets[{i}] has unsupported container '{asset.Container}'. Expected 'bundles2' or 'ggpk'.", label));
+
+                if (!IsSafeRelativeVirtualPath(asset.SourcePath))
+                    diagnostics.Add(new(DiagnosticSeverity.Error, "DEP005", $"Unsafe nativeClient.depotAssets[{i}].sourcePath '{asset.SourcePath}'.", label));
+
+                if (!IsSafeRelativeVirtualPath(asset.TargetPath))
+                {
+                    diagnostics.Add(new(DiagnosticSeverity.Error, "DEP006", $"Unsafe nativeClient.depotAssets[{i}].targetPath '{asset.TargetPath}'.", label));
+                }
+                else
+                {
+                    string normTarget = NormalizeVirtualPath(asset.TargetPath);
+                    if (!seenTargets.Add(normTarget))
+                        diagnostics.Add(new(DiagnosticSeverity.Error, "DEP009", $"Duplicate nativeClient.depotAssets targetPath '{normTarget}' within mod '{manifest.Id}'.", normTarget));
+                }
+
+                if (!DualModManifest.IsValidSha256(asset.Sha256))
+                    diagnostics.Add(new(DiagnosticSeverity.Error, "DEP007", $"nativeClient.depotAssets[{i}] must declare a valid 64-character hex sha256 digest.", label));
+
+                if (asset.EstimatedBytes is < 0)
+                    diagnostics.Add(new(DiagnosticSeverity.Error, "DEP008", $"nativeClient.depotAssets[{i}].estimatedBytes cannot be negative ({asset.EstimatedBytes}).", label));
+            }
         }
     }
 
