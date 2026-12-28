@@ -25,6 +25,7 @@ public partial class ModsTab : UserControl
     IReadOnlyDictionary<string, BrowseItem> _offers = new Dictionary<string, BrowseItem>();
     bool _busy, _filling;
     bool _compatSubscribed, _compatExpanded;
+    Task? _refreshingClient;
     ModSort _sort = ModSort.Name, _browseSort = ModSort.Name;
     bool _descending, _browseDescending;
     // The mod whose page is open (a repository's listing, the installed mod, or both), and the page it was opened from.
@@ -61,7 +62,11 @@ public partial class ModsTab : UserControl
         OutputView.Attach(shared);
         // A release cannot build, and live status needs the client bridge it does not have.
         if (Repo.IsInstall) BuildAllItem.Visibility = CheckModsItem.Visibility = Visibility.Collapsed;
-        shared.Workspace.Changed += () => Dispatcher.BeginInvoke(Render);
+        shared.Workspace.Changed += () => Dispatcher.BeginInvoke(() =>
+        {
+            Render();
+            _ = RefreshClientAsync();
+        });
         _browser.JobsChanged += () => Dispatcher.BeginInvoke(Render);
         _browser.IconsChanged += () => Dispatcher.BeginInvoke(Render);
         NativeModsLaunch.StateChanged += () => Dispatcher.BeginInvoke(Render);
@@ -108,8 +113,13 @@ public partial class ModsTab : UserControl
 
     async Task RefreshClientAsync()
     {
-        await ModBrowser.RefreshClientVersionAsync();
-        Render();
+        if (_refreshingClient is { IsCompleted: false }) return;
+        var previous = Repo.ClientVersion;
+        var task = ModBrowser.RefreshClientVersionAsync();
+        _refreshingClient = task;
+        await task;
+        if (_shared is not null && !Equals(previous, Repo.ClientVersion))
+            Render();
     }
 
     internal void RefreshAdvancedModdingUi()
@@ -151,7 +161,9 @@ public partial class ModsTab : UserControl
         CheckModsItem.IsEnabled = canUse && gateway?.Status == "Ready" && state!.GameRunning;
         OpenModsButton.IsEnabled = supported && Directory.Exists(state!.ModEnvironment!.Folder) && ModCatalog.Physical(state.ModEnvironment.Folder);
         AutoBackupItem.IsChecked = _shared.Settings.AutomaticBackups;
-        if (supported && !_busy)
+        if (!supported)
+            _shared.ModCompatibility.Clear();
+        else if (!_busy)
             _ = _browser.RequestCompatibilityCheck(_entries, force: false);
         RenderCompatibilityBar();
         Filter();
@@ -173,7 +185,7 @@ public partial class ModsTab : UserControl
         _compatSubscribed = false;
     }
 
-    void OnCompatibilityChanged(ModLoadoutCheckReport report) =>
+    void OnCompatibilityChanged(ModLoadoutCheckReport? report) =>
         _ = Dispatcher.InvokeAsync(() =>
         {
             if (_shared is null || !_compatSubscribed) return;
@@ -183,14 +195,16 @@ public partial class ModsTab : UserControl
 
     void RenderCompatibilityBar()
     {
-        bool supported = State?.ModEnvironment is { Supported: true };
+        var state = State;
+        bool supported = state?.ModEnvironment is { Supported: true };
         if (!supported)
         {
             CompatibilityBar.Visibility = Visibility.Collapsed;
             return;
         }
         CompatibilityBar.Visibility = Visibility.Visible;
-        var report = _shared.ModCompatibility.Current;
+        string root = !string.IsNullOrWhiteSpace(state!.Root) ? state.Root : Environment.CurrentDirectory;
+        var report = _shared.ModCompatibility.CurrentForRoot(root);
         bool checking = _shared.ModCompatibility.IsChecking;
         bool hasEnabled = _entries.Any(e => e.Enabled);
         var view = ModsText.LoadoutCompatibility(report, checking, hasEnabled);
@@ -254,8 +268,11 @@ public partial class ModsTab : UserControl
     void Filter()
     {
         string text = Search.Text.Trim();
-        var failures = GatewayMods.LoadErrors(State);
-        var compatReport = _shared.ModCompatibility.Current;
+        var state = State;
+        var failures = GatewayMods.LoadErrors(state);
+        ModLoadoutCheckReport? compatReport = state?.ModEnvironment is { Supported: true }
+            ? _shared.ModCompatibility.CurrentForRoot(!string.IsNullOrWhiteSpace(state.Root) ? state.Root : Environment.CurrentDirectory)
+            : null;
         bool nativeDisabled = !_browser.NativeModsEnabled;
         var rows = ModSorting.Sort(_entries.Select(e => new InstalledRow(e, _offers.GetValueOrDefault(e.Id))
         {

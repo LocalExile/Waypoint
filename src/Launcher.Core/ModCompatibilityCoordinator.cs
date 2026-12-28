@@ -7,6 +7,9 @@ namespace Launcher.Core;
 /// </summary>
 public sealed class ModCompatibilityCoordinator : IDisposable
 {
+    private static readonly StringComparison RootComparison =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     internal delegate ModLoadoutCheckReport Tier1Runner(
         string root,
         IReadOnlyList<ModEntry> mods,
@@ -22,6 +25,7 @@ public sealed class ModCompatibilityCoordinator : IDisposable
         ModLoadoutCheckReport baseReport,
         IReadOnlyList<ModEntry> mods,
         string? modFolder,
+        bool bypassCache,
         CancellationToken cancellationToken);
 
     private readonly object _gate = new();
@@ -29,8 +33,11 @@ public sealed class ModCompatibilityCoordinator : IDisposable
     private readonly Tier2Runner _tier2;
 
     private bool _disposed;
+    private long _requestSeq;
+    private long _lastAcceptedSeq;
     private long _generation;
     private string? _lastKey;
+    private string? _currentRoot;
     private CancellationTokenSource? _activeCts;
     private ModLoadoutCheckReport? _current;
     private bool _isChecking;
@@ -47,11 +54,22 @@ public sealed class ModCompatibilityCoordinator : IDisposable
         _tier2 = tier2;
     }
 
-    public event Action<ModLoadoutCheckReport>? Changed;
+    public event Action<ModLoadoutCheckReport?>? Changed;
 
     public ModLoadoutCheckReport? Current
     {
         get { lock (_gate) return _current; }
+    }
+
+    /// <summary>Returns <see cref="Current"/> only if it belongs to <paramref name="root"/>; otherwise null.</summary>
+    public ModLoadoutCheckReport? CurrentForRoot(string? root)
+    {
+        string normalized = NormalizeRoot(root);
+        lock (_gate)
+        {
+            if (_current is null || _currentRoot is null) return null;
+            return string.Equals(_currentRoot, normalized, RootComparison) ? _current : null;
+        }
     }
 
     public bool IsChecking
@@ -62,6 +80,29 @@ public sealed class ModCompatibilityCoordinator : IDisposable
     public string? LastLoadoutKey
     {
         get { lock (_gate) return _lastKey; }
+    }
+
+    /// <summary>Cancels any in-flight check and clears cached state (e.g. when leaving a supported workspace).</summary>
+    public void Clear()
+    {
+        CancellationTokenSource? cts;
+        bool hadState;
+        lock (_gate)
+        {
+            if (_disposed) return;
+            hadState = _current is not null || _isChecking || _lastKey is not null;
+            _generation++;
+            _lastAcceptedSeq = ++_requestSeq;
+            _lastKey = null;
+            _currentRoot = null;
+            _current = null;
+            _isChecking = false;
+            _activeTask = Task.FromResult<ModLoadoutCheckReport?>(null);
+            cts = _activeCts;
+            _activeCts = null;
+        }
+        CancelSafely(cts);
+        if (hadState) RaiseChanged(null);
     }
 
     /// <summary>
@@ -80,7 +121,8 @@ public sealed class ModCompatibilityCoordinator : IDisposable
             installedExtenderVersion, force: false);
 
     /// <summary>
-    /// Forces a fresh compatibility check even if the loadout key matches the previous check.
+    /// Forces a fresh compatibility check even if the loadout key matches the previous check,
+    /// bypassing both coordinator deduplication and the Tier 2 dry-run result cache.
     /// </summary>
     public Task<ModLoadoutCheckReport?> ForceRecheck(
         string root,
@@ -103,51 +145,83 @@ public sealed class ModCompatibilityCoordinator : IDisposable
         string? installedExtenderVersion,
         bool force)
     {
-        // Snapshot the mod list and compute key outside the lock (no I/O under locks).
+        // Snapshot the mod list on the caller thread; perform all disk I/O (including key hashing) off the UI thread.
         var modSnapshot = mods.ToArray();
-        string key = ModLoadoutChecker.ComputeLoadoutKey(
-            root, modSnapshot, modFolder, installedClientVersion, installedExtenderVersion);
-
-        CancellationTokenSource? previousCts;
-        CancellationTokenSource nextCts;
-        long generation;
-        var completion = new TaskCompletionSource<ModLoadoutCheckReport?>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-
+        string normalizedRoot = NormalizeRoot(root);
+        long requestSeq;
         lock (_gate)
         {
             if (_disposed) return Task.FromResult<ModLoadoutCheckReport?>(null);
-
-            if (!force && string.Equals(key, _lastKey, StringComparison.Ordinal))
-                return _activeTask;
-
-            previousCts = _activeCts;
-            nextCts = new CancellationTokenSource();
-            _activeCts = nextCts;
-            _lastKey = key;
-            _generation++;
-            generation = _generation;
-            _isChecking = true;
-            _activeTask = completion.Task;
+            requestSeq = ++_requestSeq;
         }
 
-        CancelSafely(previousCts);
-
-        bool hasEnabledScripts = modSnapshot.Any(m => m.Enabled && m.IsScript);
-        var token = nextCts.Token;
+        var completion = new TaskCompletionSource<ModLoadoutCheckReport?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
 
         _ = Task.Run(async () =>
         {
+            CancellationTokenSource? previousCts = null;
+            CancellationTokenSource? nextCts = null;
+            long generation = 0;
             ModLoadoutCheckReport? finalReport = null;
+            bool failed = false;
+
             try
             {
+                string key = ModLoadoutChecker.ComputeLoadoutKey(
+                    root, modSnapshot, modFolder, installedClientVersion, installedExtenderVersion);
+
+                Task<ModLoadoutCheckReport?>? existingTask = null;
+                lock (_gate)
+                {
+                    if (_disposed)
+                    {
+                        completion.TrySetResult(null);
+                        return;
+                    }
+
+                    if (requestSeq < _lastAcceptedSeq)
+                    {
+                        existingTask = _activeTask;
+                    }
+                    else if (!force && string.Equals(key, _lastKey, StringComparison.Ordinal))
+                    {
+                        _lastAcceptedSeq = requestSeq;
+                        existingTask = _activeTask;
+                    }
+                    else
+                    {
+                        _lastAcceptedSeq = requestSeq;
+                        previousCts = _activeCts;
+                        nextCts = new CancellationTokenSource();
+                        _activeCts = nextCts;
+                        _lastKey = key;
+                        _generation++;
+                        generation = _generation;
+                        _isChecking = true;
+                        _activeTask = completion.Task;
+                    }
+                }
+
+                if (existingTask is not null)
+                {
+                    var existing = await existingTask.ConfigureAwait(false);
+                    completion.TrySetResult(existing);
+                    return;
+                }
+
+                CancelSafely(previousCts);
+
+                bool hasEnabledScripts = modSnapshot.Any(m => m.Enabled && m.IsScript);
+                var token = nextCts!.Token;
+
                 token.ThrowIfCancellationRequested();
                 var tier1Report = _tier1(
                     root, modSnapshot, modFolder, installedClientVersion,
                     catalog, builtInModules, installedExtenderVersion, token);
 
                 bool runTier2 = tier1Report.GatewayDryRunAvailable && hasEnabledScripts && !token.IsCancellationRequested;
-                if (TryPublish(generation, tier1Report, stillChecking: runTier2))
+                if (TryPublish(generation, normalizedRoot, tier1Report, stillChecking: runTier2))
                 {
                     finalReport = tier1Report;
                     RaiseChanged(tier1Report);
@@ -159,9 +233,9 @@ public sealed class ModCompatibilityCoordinator : IDisposable
 
                 if (runTier2)
                 {
-                    var tier2Report = await _tier2(root, tier1Report, modSnapshot, modFolder, token)
+                    var tier2Report = await _tier2(root, tier1Report, modSnapshot, modFolder, force, token)
                         .ConfigureAwait(false);
-                    if (TryPublish(generation, tier2Report, stillChecking: false))
+                    if (TryPublish(generation, normalizedRoot, tier2Report, stillChecking: false))
                     {
                         finalReport = tier2Report;
                         RaiseChanged(tier2Report);
@@ -170,20 +244,30 @@ public sealed class ModCompatibilityCoordinator : IDisposable
             }
             catch (OperationCanceledException)
             {
-                // Superseded by a newer check or Dispose().
+                // Superseded by a newer check, Clear(), or Dispose().
+            }
+            catch (Exception)
+            {
+                failed = true;
             }
             finally
             {
+                bool shouldNotifyFailure = false;
                 lock (_gate)
                 {
-                    if (_generation == generation)
+                    if (nextCts is not null && _generation == generation)
                     {
                         _isChecking = false;
+                        if (failed && finalReport is null)
+                            _lastKey = null;
                         if (ReferenceEquals(_activeCts, nextCts))
                             _activeCts = null;
+                        shouldNotifyFailure = failed && !_disposed;
                     }
                 }
-                nextCts.Dispose();
+                nextCts?.Dispose();
+                if (shouldNotifyFailure)
+                    RaiseChanged(finalReport);
                 completion.TrySetResult(finalReport);
             }
         });
@@ -191,22 +275,28 @@ public sealed class ModCompatibilityCoordinator : IDisposable
         return completion.Task;
     }
 
-    private bool TryPublish(long generation, ModLoadoutCheckReport report, bool stillChecking)
+    private bool TryPublish(long generation, string normalizedRoot, ModLoadoutCheckReport report, bool stillChecking)
     {
         lock (_gate)
         {
             if (_disposed || _generation != generation) return false;
             _current = report;
+            _currentRoot = normalizedRoot;
             _isChecking = stillChecking;
             return true;
         }
     }
 
-    private void RaiseChanged(ModLoadoutCheckReport report)
+    private void RaiseChanged(ModLoadoutCheckReport? report)
     {
         var handler = Changed;
-        handler?.Invoke(report);
+        if (handler is null) return;
+        try { handler.Invoke(report); }
+        catch { }
     }
+
+    private static string NormalizeRoot(string? root) =>
+        string.IsNullOrWhiteSpace(root) ? "" : Path.GetFullPath(root);
 
     private static void CancelSafely(CancellationTokenSource? cts)
     {

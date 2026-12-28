@@ -107,7 +107,9 @@ public static class ModLoadoutChecker
     private const int MaxDryRunCacheEntries = 32;
     private const int MaxDryRunOutputBytes = 256 * 1024;
     private const int MaxDryRunOutputLines = 1024;
+    private const int MaxMetadataRecursionDepth = 32;
     private static readonly TimeSpan DryRunTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan DryRunDrainGrace = TimeSpan.FromSeconds(2);
 
     private static readonly ConcurrentDictionary<string, SymbolIndex> HostIndexCache = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, AssemblySymbols?> AssemblyCache = new(StringComparer.Ordinal);
@@ -152,8 +154,9 @@ public static class ModLoadoutChecker
         "GetInvocationList", "DynamicInvoke", "get_Target", "get_Method",
     };
 
-    private readonly record struct MethodKey(string Name, int ParamCount, bool IsStatic);
+    private readonly record struct MethodKey(string Name, int ParamCount, bool IsStatic, int GenericParamCount = 0);
     private readonly record struct TypeRefKey(string? AssemblyName, string FullName);
+    private enum TypeResolution { Found, Missing, External }
 
     private sealed class TypeSymbols
     {
@@ -176,7 +179,7 @@ public static class ModLoadoutChecker
 
         public bool ContainsAssembly(string assemblyName) => Assemblies.ContainsKey(assemblyName);
 
-        public bool TryResolveType(
+        public TypeResolution ResolveType(
             string assemblyName,
             string fullName,
             out TypeSymbols? type,
@@ -189,27 +192,34 @@ public static class ModLoadoutChecker
 
             for (int hop = 0; hop < 8; hop++)
             {
-                if (!visited.Add(currentAsm)) return false;
-                if (!Assemblies.TryGetValue(currentAsm, out var asm)) return false;
+                if (!visited.Add(currentAsm)) return TypeResolution.Missing;
+                if (!Assemblies.TryGetValue(currentAsm, out var asm)) return TypeResolution.External;
                 if (asm.Types.TryGetValue(fullName, out type))
                 {
                     resolvedAssembly = asm.Name;
-                    return true;
+                    return TypeResolution.Found;
                 }
                 if (asm.ForwardedTypes.TryGetValue(fullName, out string? targetAsm))
                 {
                     currentAsm = targetAsm;
                     continue;
                 }
-                return false;
+                int plusIdx = fullName.IndexOf('+');
+                if (plusIdx > 0 && asm.ForwardedTypes.TryGetValue(fullName[..plusIdx], out targetAsm))
+                {
+                    currentAsm = targetAsm;
+                    continue;
+                }
+                return TypeResolution.Missing;
             }
-            return false;
+            return TypeResolution.Missing;
         }
 
         public bool HasMethod(string assemblyName, string typeFullName, MethodKey method)
         {
-            if (!TryResolveType(assemblyName, typeFullName, out var type, out string resolvedAsm) || type is null)
-                return false;
+            var resolution = ResolveType(assemblyName, typeFullName, out var type, out string resolvedAsm);
+            if (resolution == TypeResolution.External) return true;
+            if (resolution != TypeResolution.Found || type is null) return false;
 
             if (type.Methods.Contains(method)) return true;
 
@@ -221,8 +231,9 @@ public static class ModLoadoutChecker
 
         public bool HasField(string assemblyName, string typeFullName, string fieldName)
         {
-            if (!TryResolveType(assemblyName, typeFullName, out var type, out string resolvedAsm) || type is null)
-                return false;
+            var resolution = ResolveType(assemblyName, typeFullName, out var type, out string resolvedAsm);
+            if (resolution == TypeResolution.External) return true;
+            if (resolution != TypeResolution.Found || type is null) return false;
 
             if (type.Fields.Contains(fieldName)) return true;
             return HasMemberInHierarchy(resolvedAsm, type, method: null, fieldName: fieldName);
@@ -251,8 +262,8 @@ public static class ModLoadoutChecker
                 var (currentAsm, target) = queue.Dequeue();
                 string targetAsm = target.AssemblyName ?? currentAsm;
 
-                if (TryResolveType(targetAsm, target.FullName, out var resolved, out string nextAsm)
-                    && resolved is not null)
+                var resolution = ResolveType(targetAsm, target.FullName, out var resolved, out string nextAsm);
+                if (resolution == TypeResolution.Found && resolved is not null)
                 {
                     if (method is { } m && resolved.Methods.Contains(m)) return true;
                     if (fieldName is not null && resolved.Fields.Contains(fieldName)) return true;
@@ -263,8 +274,11 @@ public static class ModLoadoutChecker
                 }
 
                 // Target lives in an external (non-indexed) assembly such as System.Runtime or a NuGet package.
-                if (IsExternalMemberPlausible(target.FullName, method, fieldName))
+                if (resolution == TypeResolution.External
+                    && IsExternalMemberPlausible(target.FullName, method, fieldName))
+                {
                     return true;
+                }
             }
 
             return false;
@@ -417,11 +431,35 @@ public static class ModLoadoutChecker
     /// Runs optional Tier 2 Gateway dry-run (<c>GameServer.Gateway check-mods</c>) when supported and enabled
     /// <c>.cs</c> script mods are present, merging findings into <paramref name="baseReport"/>.
     /// </summary>
-    public static async Task<ModLoadoutCheckReport> RunGatewayDryRunAsync(
+    public static Task<ModLoadoutCheckReport> RunGatewayDryRunAsync(
         string root,
         ModLoadoutCheckReport baseReport,
         IReadOnlyList<ModEntry> mods,
         string? modFolder = null,
+        CancellationToken cancellationToken = default) =>
+        RunGatewayDryRunAsync(root, baseReport, mods, modFolder, bypassCache: false, cancellationToken);
+
+    /// <summary>
+    /// Runs optional Tier 2 Gateway dry-run (<c>GameServer.Gateway check-mods</c>) when supported and enabled
+    /// <c>.cs</c> script mods are present, optionally bypassing the in-memory dry-run result cache.
+    /// </summary>
+    public static Task<ModLoadoutCheckReport> RunGatewayDryRunAsync(
+        string root,
+        ModLoadoutCheckReport baseReport,
+        IReadOnlyList<ModEntry> mods,
+        string? modFolder,
+        bool bypassCache,
+        CancellationToken cancellationToken = default) =>
+        RunGatewayDryRunWithExecutorAsync(
+            root, baseReport, mods, modFolder, bypassCache, ExecuteGatewayDryRunAsync, cancellationToken);
+
+    internal static async Task<ModLoadoutCheckReport> RunGatewayDryRunWithExecutorAsync(
+        string root,
+        ModLoadoutCheckReport baseReport,
+        IReadOnlyList<ModEntry> mods,
+        string? modFolder,
+        bool bypassCache,
+        Func<string, string, string?, CancellationToken, Task<IReadOnlyList<ModCheckFinding>>> executor,
         CancellationToken cancellationToken = default)
     {
         string fullRoot = string.IsNullOrWhiteSpace(root) ? "" : Path.GetFullPath(root);
@@ -437,13 +475,22 @@ public static class ModLoadoutChecker
         if (gatewayDll is null || !CanRunGatewayDryRun(fullRoot))
             return baseReport;
 
-        string scriptInputsHash = ComputeScriptInputsHash(gatewayDll, enabledScripts, modFolder);
-        if (!DryRunResultCache.TryGetValue(scriptInputsHash, out var dryRunFindings))
+        string scriptInputsHash = ComputeScriptInputsHash(
+            fullRoot, gatewayDll, baseReport.LoadoutKey, mods, enabledScripts, modFolder);
+
+        IReadOnlyList<ModCheckFinding>? dryRunFindings = null;
+        if (!bypassCache)
+            DryRunResultCache.TryGetValue(scriptInputsHash, out dryRunFindings);
+
+        if (dryRunFindings is null)
         {
-            dryRunFindings = await ExecuteGatewayDryRunAsync(fullRoot, gatewayDll, modFolder, cancellationToken)
+            dryRunFindings = await executor(fullRoot, gatewayDll, modFolder, cancellationToken)
                 .ConfigureAwait(false);
-            if (DryRunResultCache.Count >= MaxDryRunCacheEntries) DryRunResultCache.Clear();
-            DryRunResultCache[scriptInputsHash] = dryRunFindings;
+            if (!IsTransientScriptHostFailure(dryRunFindings))
+            {
+                if (DryRunResultCache.Count >= MaxDryRunCacheEntries) DryRunResultCache.Clear();
+                DryRunResultCache[scriptInputsHash] = dryRunFindings;
+            }
         }
 
         var merged = new List<ModCheckFinding>(baseReport.Findings.Count + dryRunFindings.Count);
@@ -458,6 +505,9 @@ public static class ModLoadoutChecker
             GatewayDryRunRan = true,
         };
     }
+
+    private static bool IsTransientScriptHostFailure(IReadOnlyList<ModCheckFinding> findings) =>
+        findings.Any(f => f.Code is "SCRIPT_HOST_TIMEOUT" or "SCRIPT_HOST_UNAVAILABLE" or "SCRIPT_HOST_ERROR");
 
     // -------------------------------------------------------------------------
     // Check 1: Static Server ABI
@@ -535,18 +585,20 @@ public static class ModLoadoutChecker
         string clientModsRoot = WaypointModInstaller.GetClientModsRoot(root);
         if (!Directory.Exists(clientModsRoot) || !ModCatalog.Physical(clientModsRoot)) return;
 
-        var enabledClientModIds = CollectEnabledClientModIds(root, mods);
-        foreach (string modId in enabledClientModIds)
+        var enabledClientMods = CollectEnabledClientModDirs(root, mods);
+        foreach (var (modId, folderName) in enabledClientMods)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string modClientDir = Path.Combine(clientModsRoot, modId);
+            if (!ModCatalog.ValidId(modId) || !ModCatalog.ValidId(folderName)) continue;
+            string modClientDir = Path.Combine(clientModsRoot, folderName);
             if (!Directory.Exists(modClientDir) || !ModCatalog.Physical(modClientDir)) continue;
 
-            IEnumerable<string> dlls;
+            string[] dlls;
             try
             {
                 dlls = Directory.EnumerateFiles(modClientDir, "*.dll", SearchOption.TopDirectoryOnly)
-                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase);
+                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -568,7 +620,8 @@ public static class ModLoadoutChecker
                     invalidAssemblyCode: "CLIENT_ABI_INVALID_ASSEMBLY",
                     missingTypeCode: "CLIENT_ABI_MISSING_TYPE",
                     missingMemberCode: "CLIENT_ABI_MISSING_MEMBER",
-                    findings: findings);
+                    findings: findings,
+                    skipNativeAssemblies: true);
             }
         }
     }
@@ -582,7 +635,8 @@ public static class ModLoadoutChecker
         string invalidAssemblyCode,
         string missingTypeCode,
         string missingMemberCode,
-        List<ModCheckFinding> findings)
+        List<ModCheckFinding> findings,
+        bool skipNativeAssemblies = false)
     {
         if (!ModCatalog.Physical(dllPath))
         {
@@ -629,6 +683,10 @@ public static class ModLoadoutChecker
             using var peReader = new PEReader(stream);
             if (!peReader.HasMetadata)
             {
+                // Valid native (non-.NET) PE helper DLLs in Client/Mods/<id>/ are allowed.
+                if (skipNativeAssemblies && peReader.PEHeaders.PEHeader is not null)
+                    return;
+
                 findings.Add(new ModCheckFinding(
                     modId, ModCheckSeverity.Error, category, invalidAssemblyCode,
                     $"Assembly '{Path.GetFileName(dllPath)}' does not contain .NET metadata.",
@@ -659,7 +717,7 @@ public static class ModLoadoutChecker
                 if (resolved is not { AssemblyName: { Length: > 0 } targetAsm } tr) continue;
                 if (!index.ContainsAssembly(targetAsm)) continue;
 
-                if (!index.TryResolveType(targetAsm, tr.FullName, out _, out _))
+                if (index.ResolveType(targetAsm, tr.FullName, out _, out _) == TypeResolution.Missing)
                 {
                     string key = targetAsm + "::" + tr.FullName;
                     if (missingTypes.Add(key))
@@ -684,7 +742,9 @@ public static class ModLoadoutChecker
                 if (missingTypes.Contains(typeKey)) continue;
 
                 // If the parent type came from a TypeSpecification whose TypeRef wasn't already flagged, verify it.
-                if (!index.TryResolveType(targetAsm, pr.FullName, out _, out _))
+                var parentResolution = index.ResolveType(targetAsm, pr.FullName, out _, out _);
+                if (parentResolution == TypeResolution.External) continue;
+                if (parentResolution == TypeResolution.Missing)
                 {
                     if (missingTypes.Add(typeKey))
                     {
@@ -717,20 +777,20 @@ public static class ModLoadoutChecker
                 else if (header.Kind == SignatureKind.Method)
                 {
                     bool isStatic = !header.IsInstance;
-                    if (header.IsGeneric)
-                        sigBlob.ReadCompressedInteger();
+                    int genericParamCount = header.IsGeneric ? sigBlob.ReadCompressedInteger() : 0;
                     int paramCount = sigBlob.ReadCompressedInteger();
 
-                    var methodKey = new MethodKey(memberName, paramCount, isStatic);
+                    var methodKey = new MethodKey(memberName, paramCount, isStatic, genericParamCount);
                     if (!index.HasMethod(targetAsm, pr.FullName, methodKey))
                     {
                         string kind = isStatic ? "static" : "instance";
-                        string dedupKey = $"M:{typeKey}::{memberName}/{paramCount}/{kind}";
+                        string genericSuffix = genericParamCount > 0 ? $"`{genericParamCount}" : "";
+                        string dedupKey = $"M:{typeKey}::{memberName}{genericSuffix}/{paramCount}/{kind}";
                         if (reportedMissingMembers.Add(dedupKey))
                         {
                             findings.Add(new ModCheckFinding(
                                 modId, ModCheckSeverity.Error, category, missingMemberCode,
-                                $"Missing {kind} method '{pr.FullName}.{memberName}' ({paramCount} params) in '{targetAsm}'.",
+                                $"Missing {kind} method '{pr.FullName}.{memberName}{genericSuffix}' ({paramCount} params) in '{targetAsm}'.",
                                 $"Referenced by {Path.GetFileName(dllPath)}"));
                         }
                     }
@@ -894,27 +954,17 @@ public static class ModLoadoutChecker
         if (!Directory.Exists(clientModsRoot) || !ModCatalog.Physical(clientModsRoot)) return;
 
         var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string modId in CollectEnabledClientModIds(root, mods))
+        foreach (var (modId, folderName) in CollectEnabledClientModDirs(root, mods))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string filesDir = Path.Combine(clientModsRoot, modId, "files");
+            if (!ModCatalog.ValidId(modId) || !ModCatalog.ValidId(folderName)) continue;
+            string filesDir = Path.Combine(clientModsRoot, folderName, "files");
             if (!Directory.Exists(filesDir) || !ModCatalog.Physical(filesDir)) continue;
 
-            IEnumerable<string> files;
-            try
-            {
-                files = Directory.EnumerateFiles(filesDir, "*", SearchOption.AllDirectories)
-                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
+            var files = EnumeratePhysicalFilesRecursive(filesDir, cancellationToken);
             foreach (string file in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!ModCatalog.Physical(file)) continue;
                 string rel = Path.GetRelativePath(filesDir, file).Replace('\\', '/').TrimStart('/');
                 if (rel.Length == 0) continue;
 
@@ -938,6 +988,65 @@ public static class ModLoadoutChecker
                 }
             }
         }
+    }
+
+    private static List<string> EnumeratePhysicalFilesRecursive(string rootDir, CancellationToken cancellationToken)
+    {
+        var results = new List<string>();
+        var pending = new Stack<string>();
+        pending.Push(rootDir);
+
+        while (pending.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string dir = pending.Pop();
+            if (!ModCatalog.Physical(dir)) continue;
+
+            string[] files;
+            string[] subDirs;
+            try
+            {
+                files = Directory.GetFiles(dir);
+                subDirs = Directory.GetDirectories(dir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            foreach (string file in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) continue;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+                if (ModCatalog.Physical(file))
+                    results.Add(file);
+            }
+
+            foreach (string subDir in subDirs)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if ((File.GetAttributes(subDir) & FileAttributes.ReparsePoint) != 0) continue;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+                if (ModCatalog.Physical(subDir))
+                    pending.Push(subDir);
+            }
+        }
+
+        results.Sort(StringComparer.OrdinalIgnoreCase);
+        return results;
     }
 
     // -------------------------------------------------------------------------
@@ -1105,12 +1214,26 @@ public static class ModLoadoutChecker
     }
 
     private static string ComputeScriptInputsHash(
+        string fullRoot,
         string gatewayDll,
+        string loadoutKey,
+        IReadOnlyList<ModEntry> mods,
         IReadOnlyList<ModEntry> enabledScripts,
         string? modFolder)
     {
         var sb = new StringBuilder();
+        sb.Append("loadout=").AppendLine(loadoutKey);
         AppendFileStamp(sb, "gateway", gatewayDll);
+        foreach (string hostDll in DiscoverServerHostDlls(fullRoot))
+            AppendFileStamp(sb, "host", hostDll);
+        foreach (var compiled in mods
+            .Where(m => m.Enabled && !m.IsScript && !string.IsNullOrWhiteSpace(m.AssemblyFile)
+                && !string.IsNullOrWhiteSpace(m.Folder))
+            .OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase))
+        {
+            string dllPath = Path.Combine(compiled.Folder, compiled.AssemblyFile!);
+            AppendFileStamp(sb, "moddll", dllPath);
+        }
         sb.Append("modFolder=").AppendLine(modFolder ?? "");
         foreach (var script in enabledScripts)
         {
@@ -1170,6 +1293,7 @@ public static class ModLoadoutChecker
         catch (OperationCanceledException)
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+            await ObserveReaderTasksAsync(stdoutTask, stderrTask).ConfigureAwait(false);
             if (cancellationToken.IsCancellationRequested) throw;
 
             return [new ModCheckFinding(
@@ -1193,21 +1317,72 @@ public static class ModLoadoutChecker
         return parsed;
     }
 
-    private static async Task<List<string>> ReadBoundedLinesAsync(StreamReader reader, CancellationToken ct)
+    private static async Task ObserveReaderTasksAsync(Task stdoutTask, Task stderrTask)
     {
-        var lines = new List<string>();
-        int totalBytes = 0;
         try
         {
-            while (lines.Count < MaxDryRunOutputLines && totalBytes < MaxDryRunOutputBytes)
-            {
-                string? line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-                if (line is null) break;
-                totalBytes += Encoding.UTF8.GetByteCount(line) + 1;
-                lines.Add(line);
-            }
+            var all = Task.WhenAll(stdoutTask, stderrTask);
+            await Task.WhenAny(all, Task.Delay(DryRunDrainGrace)).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) { }
+        catch { }
+    }
+
+    internal static async Task<List<string>> ReadBoundedLinesAsync(StreamReader reader, CancellationToken ct)
+    {
+        var lines = new List<string>();
+        var currentLine = new StringBuilder();
+        var buffer = new char[4096];
+        int totalBytes = 0;
+        bool capped = false;
+        bool lineTruncated = false;
+
+        try
+        {
+            while (true)
+            {
+                int read = await reader.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false);
+                if (read == 0) break;
+                if (capped) continue;
+
+                for (int i = 0; i < read; i++)
+                {
+                    char c = buffer[i];
+                    if (c == '\r') continue;
+                    if (c == '\n')
+                    {
+                        lines.Add(currentLine.ToString());
+                        currentLine.Clear();
+                        lineTruncated = false;
+                        totalBytes++;
+                        if (lines.Count >= MaxDryRunOutputLines || totalBytes >= MaxDryRunOutputBytes)
+                        {
+                            capped = true;
+                            break;
+                        }
+                        continue;
+                    }
+
+                    if (!lineTruncated)
+                    {
+                        int charBytes = c <= 0x7F ? 1 : c <= 0x7FF ? 2 : 3;
+                        if (totalBytes + charBytes >= MaxDryRunOutputBytes)
+                        {
+                            totalBytes = MaxDryRunOutputBytes;
+                            lineTruncated = true;
+                        }
+                        else
+                        {
+                            currentLine.Append(c);
+                            totalBytes += charBytes;
+                        }
+                    }
+                }
+            }
+
+            if (!capped && currentLine.Length > 0 && lines.Count < MaxDryRunOutputLines)
+                lines.Add(currentLine.ToString());
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
         return lines;
     }
 
@@ -1389,10 +1564,11 @@ public static class ModLoadoutChecker
             // Precompute full names and visibility for all type definitions so nested types resolve cleanly.
             var fullNames = new Dictionary<TypeDefinitionHandle, string>();
             var isPublic = new Dictionary<TypeDefinitionHandle, bool>();
+            var visiting = new HashSet<TypeDefinitionHandle>();
 
             foreach (var handle in reader.TypeDefinitions)
             {
-                ComputeTypeVisibilityAndName(reader, handle, fullNames, isPublic);
+                ComputeTypeVisibilityAndName(reader, handle, fullNames, isPublic, visiting, depth: 0);
             }
 
             foreach (var handle in reader.TypeDefinitions)
@@ -1401,12 +1577,12 @@ public static class ModLoadoutChecker
                 string fullName = fullNames[handle];
                 var typeDef = reader.GetTypeDefinition(handle);
 
-                var baseType = typeDef.BaseType.IsNil ? null : ResolveEntityTypeRef(reader, typeDef.BaseType, fullNames);
+                var baseType = typeDef.BaseType.IsNil ? null : ResolveEntityTypeRef(reader, typeDef.BaseType, fullNames, depth: 0);
                 var interfaces = new List<TypeRefKey>();
                 foreach (var ifaceHandle in typeDef.GetInterfaceImplementations())
                 {
                     var iface = reader.GetInterfaceImplementation(ifaceHandle);
-                    if (ResolveEntityTypeRef(reader, iface.Interface, fullNames) is { } ifaceRef)
+                    if (ResolveEntityTypeRef(reader, iface.Interface, fullNames, depth: 0) is { } ifaceRef)
                         interfaces.Add(ifaceRef);
                 }
 
@@ -1425,9 +1601,9 @@ public static class ModLoadoutChecker
 
                     string name = reader.GetString(methodDef.Name);
                     bool isStatic = (methodDef.Attributes & MethodAttributes.Static) != 0;
-                    int paramCount = ReadMethodParamCount(reader, methodDef.Signature);
+                    var (paramCount, genericParamCount) = ReadMethodSignatureArity(reader, methodDef.Signature);
                     if (paramCount >= 0)
-                        typeSym.Methods.Add(new MethodKey(name, paramCount, isStatic));
+                        typeSym.Methods.Add(new MethodKey(name, paramCount, isStatic, genericParamCount));
                 }
 
                 foreach (var fieldHandle in typeDef.GetFields())
@@ -1443,19 +1619,13 @@ public static class ModLoadoutChecker
                 symbols.Types[fullName] = typeSym;
             }
 
-            // Record [TypeForwardedTo] entries so forwarded types resolve to their target assembly.
+            // Record [TypeForwardedTo] entries (including nested forwarded types) so forwarded types resolve cleanly.
             foreach (var exportedHandle in reader.ExportedTypes)
             {
                 var exported = reader.GetExportedType(exportedHandle);
-                if (!exported.IsForwarder) continue;
-                if (exported.Implementation.Kind != HandleKind.AssemblyReference) continue;
-
-                var targetAsmRef = reader.GetAssemblyReference((AssemblyReferenceHandle)exported.Implementation);
-                string targetAsm = reader.GetString(targetAsmRef.Name);
-                string ns = reader.GetString(exported.Namespace);
-                string name = reader.GetString(exported.Name);
-                string fullName = string.IsNullOrEmpty(ns) ? name : ns + "." + name;
-                symbols.ForwardedTypes[fullName] = targetAsm;
+                if (!exported.IsForwarder && exported.Implementation.Kind != HandleKind.ExportedType) continue;
+                if (ResolveExportedTypeForwarder(reader, exportedHandle, depth: 0) is { } forwarded)
+                    symbols.ForwardedTypes[forwarded.FullName] = forwarded.TargetAssembly;
             }
 
             return symbols;
@@ -1466,76 +1636,145 @@ public static class ModLoadoutChecker
         }
     }
 
+    private static (string FullName, string TargetAssembly)? ResolveExportedTypeForwarder(
+        MetadataReader reader,
+        ExportedTypeHandle handle,
+        int depth)
+    {
+        if (depth >= MaxMetadataRecursionDepth) return null;
+        var exported = reader.GetExportedType(handle);
+        string name = reader.GetString(exported.Name);
+
+        if (exported.Implementation.Kind == HandleKind.AssemblyReference)
+        {
+            if (!exported.IsForwarder) return null;
+            var targetAsmRef = reader.GetAssemblyReference((AssemblyReferenceHandle)exported.Implementation);
+            string targetAsm = reader.GetString(targetAsmRef.Name);
+            string ns = reader.GetString(exported.Namespace);
+            string fullName = string.IsNullOrEmpty(ns) ? name : ns + "." + name;
+            return (fullName, targetAsm);
+        }
+
+        if (exported.Implementation.Kind == HandleKind.ExportedType)
+        {
+            var enclosing = ResolveExportedTypeForwarder(
+                reader, (ExportedTypeHandle)exported.Implementation, depth + 1);
+            if (enclosing is null) return null;
+            return (enclosing.Value.FullName + "+" + name, enclosing.Value.TargetAssembly);
+        }
+
+        return null;
+    }
+
     private static (bool IsPublic, string FullName) ComputeTypeVisibilityAndName(
         MetadataReader reader,
         TypeDefinitionHandle handle,
         Dictionary<TypeDefinitionHandle, string> fullNames,
-        Dictionary<TypeDefinitionHandle, bool> isPublic)
+        Dictionary<TypeDefinitionHandle, bool> isPublic,
+        HashSet<TypeDefinitionHandle> visiting,
+        int depth)
     {
         if (fullNames.TryGetValue(handle, out string? existingName))
             return (isPublic[handle], existingName);
 
-        var typeDef = reader.GetTypeDefinition(handle);
-        string name = reader.GetString(typeDef.Name);
-        var visibility = typeDef.Attributes & TypeAttributes.VisibilityMask;
+        if (depth >= MaxMetadataRecursionDepth || !visiting.Add(handle))
+            return (false, "");
 
-        if (typeDef.IsNested)
+        try
         {
-            var declaringHandle = typeDef.GetDeclaringType();
-            var (declPublic, declName) = ComputeTypeVisibilityAndName(reader, declaringHandle, fullNames, isPublic);
-            string nestedFullName = declName + "+" + name;
-            bool nestedPublic = declPublic && visibility == TypeAttributes.NestedPublic;
-            fullNames[handle] = nestedFullName;
-            isPublic[handle] = nestedPublic;
-            return (nestedPublic, nestedFullName);
-        }
+            var typeDef = reader.GetTypeDefinition(handle);
+            string name = reader.GetString(typeDef.Name);
+            var visibility = typeDef.Attributes & TypeAttributes.VisibilityMask;
 
-        string ns = reader.GetString(typeDef.Namespace);
-        string fullName = string.IsNullOrEmpty(ns) ? name : ns + "." + name;
-        bool pub = visibility == TypeAttributes.Public && name != "<Module>";
-        fullNames[handle] = fullName;
-        isPublic[handle] = pub;
-        return (pub, fullName);
+            if (typeDef.IsNested)
+            {
+                var declaringHandle = typeDef.GetDeclaringType();
+                var (declPublic, declName) = ComputeTypeVisibilityAndName(
+                    reader, declaringHandle, fullNames, isPublic, visiting, depth + 1);
+                if (declName.Length == 0)
+                {
+                    fullNames[handle] = name;
+                    isPublic[handle] = false;
+                    return (false, name);
+                }
+                string nestedFullName = declName + "+" + name;
+                bool nestedPublic = declPublic && visibility is TypeAttributes.NestedPublic
+                    or TypeAttributes.NestedFamily
+                    or TypeAttributes.NestedFamORAssem;
+                fullNames[handle] = nestedFullName;
+                isPublic[handle] = nestedPublic;
+                return (nestedPublic, nestedFullName);
+            }
+
+            string ns = reader.GetString(typeDef.Namespace);
+            string fullName = string.IsNullOrEmpty(ns) ? name : ns + "." + name;
+            bool pub = visibility == TypeAttributes.Public && name != "<Module>";
+            fullNames[handle] = fullName;
+            isPublic[handle] = pub;
+            return (pub, fullName);
+        }
+        finally
+        {
+            visiting.Remove(handle);
+        }
     }
 
-    private static int ReadMethodParamCount(MetadataReader reader, BlobHandle signatureHandle)
+    private static (int ParamCount, int GenericParamCount) ReadMethodSignatureArity(
+        MetadataReader reader,
+        BlobHandle signatureHandle)
     {
         try
         {
             var blob = reader.GetBlobReader(signatureHandle);
             var header = blob.ReadSignatureHeader();
-            if (header.Kind != SignatureKind.Method) return -1;
-            if (header.IsGeneric) blob.ReadCompressedInteger();
-            return blob.ReadCompressedInteger();
+            if (header.Kind != SignatureKind.Method) return (-1, 0);
+            int genericParamCount = header.IsGeneric ? blob.ReadCompressedInteger() : 0;
+            int paramCount = blob.ReadCompressedInteger();
+            return (paramCount, genericParamCount);
         }
         catch (BadImageFormatException)
         {
-            return -1;
+            return (-1, 0);
         }
     }
 
-    private static TypeRefKey? ResolveTypeReference(MetadataReader reader, TypeReferenceHandle handle)
+    private static TypeRefKey? ResolveTypeReference(
+        MetadataReader reader,
+        TypeReferenceHandle handle,
+        int depth = 0,
+        HashSet<TypeReferenceHandle>? visiting = null)
     {
-        var typeRef = reader.GetTypeReference(handle);
-        string name = reader.GetString(typeRef.Name);
-        string ns = reader.GetString(typeRef.Namespace);
-        var scope = typeRef.ResolutionScope;
+        if (depth >= MaxMetadataRecursionDepth) return null;
+        if (visiting is not null && !visiting.Add(handle)) return null;
 
-        if (scope.Kind == HandleKind.AssemblyReference)
+        try
         {
-            string asmName = reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
-            string fullName = string.IsNullOrEmpty(ns) ? name : ns + "." + name;
-            return new TypeRefKey(asmName, fullName);
-        }
+            var typeRef = reader.GetTypeReference(handle);
+            string name = reader.GetString(typeRef.Name);
+            string ns = reader.GetString(typeRef.Namespace);
+            var scope = typeRef.ResolutionScope;
 
-        if (scope.Kind == HandleKind.TypeReference)
+            if (scope.Kind == HandleKind.AssemblyReference)
+            {
+                string asmName = reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
+                string fullName = string.IsNullOrEmpty(ns) ? name : ns + "." + name;
+                return new TypeRefKey(asmName, fullName);
+            }
+
+            if (scope.Kind == HandleKind.TypeReference)
+            {
+                visiting ??= [handle];
+                var enclosing = ResolveTypeReference(reader, (TypeReferenceHandle)scope, depth + 1, visiting);
+                if (enclosing is null) return null;
+                return new TypeRefKey(enclosing.Value.AssemblyName, enclosing.Value.FullName + "+" + name);
+            }
+
+            return null;
+        }
+        finally
         {
-            var enclosing = ResolveTypeReference(reader, (TypeReferenceHandle)scope);
-            if (enclosing is null) return null;
-            return new TypeRefKey(enclosing.Value.AssemblyName, enclosing.Value.FullName + "+" + name);
+            visiting?.Remove(handle);
         }
-
-        return null;
     }
 
     private static TypeRefKey? ResolveMemberParent(MetadataReader reader, EntityHandle parentHandle)
@@ -1544,7 +1783,7 @@ public static class ModLoadoutChecker
             return ResolveTypeReference(reader, (TypeReferenceHandle)parentHandle);
 
         if (parentHandle.Kind == HandleKind.TypeSpecification)
-            return ResolveTypeSpecGenericDefinition(reader, (TypeSpecificationHandle)parentHandle, fullNames: null);
+            return ResolveTypeSpecGenericDefinition(reader, (TypeSpecificationHandle)parentHandle, fullNames: null, depth: 0);
 
         return null;
     }
@@ -1552,10 +1791,13 @@ public static class ModLoadoutChecker
     private static TypeRefKey? ResolveEntityTypeRef(
         MetadataReader reader,
         EntityHandle handle,
-        Dictionary<TypeDefinitionHandle, string>? fullNames)
+        Dictionary<TypeDefinitionHandle, string>? fullNames,
+        int depth)
     {
+        if (depth >= MaxMetadataRecursionDepth) return null;
+
         if (handle.Kind == HandleKind.TypeReference)
-            return ResolveTypeReference(reader, (TypeReferenceHandle)handle);
+            return ResolveTypeReference(reader, (TypeReferenceHandle)handle, depth + 1);
 
         if (handle.Kind == HandleKind.TypeDefinition)
         {
@@ -1569,7 +1811,7 @@ public static class ModLoadoutChecker
         }
 
         if (handle.Kind == HandleKind.TypeSpecification)
-            return ResolveTypeSpecGenericDefinition(reader, (TypeSpecificationHandle)handle, fullNames);
+            return ResolveTypeSpecGenericDefinition(reader, (TypeSpecificationHandle)handle, fullNames, depth + 1);
 
         return null;
     }
@@ -1577,8 +1819,11 @@ public static class ModLoadoutChecker
     private static TypeRefKey? ResolveTypeSpecGenericDefinition(
         MetadataReader reader,
         TypeSpecificationHandle specHandle,
-        Dictionary<TypeDefinitionHandle, string>? fullNames)
+        Dictionary<TypeDefinitionHandle, string>? fullNames,
+        int depth)
     {
+        if (depth >= MaxMetadataRecursionDepth) return null;
+
         try
         {
             var spec = reader.GetTypeSpecification(specHandle);
@@ -1591,7 +1836,7 @@ public static class ModLoadoutChecker
             if (kindByte is not (0x11 or 0x12)) return null;
 
             var genericDefHandle = blob.ReadTypeHandle();
-            return ResolveEntityTypeRef(reader, genericDefHandle, fullNames);
+            return ResolveEntityTypeRef(reader, genericDefHandle, fullNames, depth + 1);
         }
         catch (BadImageFormatException)
         {
@@ -1603,63 +1848,104 @@ public static class ModLoadoutChecker
     // Client mod discovery & formatting helpers
     // -------------------------------------------------------------------------
 
-    private static List<string> CollectEnabledClientModIds(string root, IReadOnlyList<ModEntry> mods)
+    private static Dictionary<string, string> EnumerateClientModDirsById(string clientModsRoot)
     {
-        var ids = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!Directory.Exists(clientModsRoot) || !ModCatalog.Physical(clientModsRoot))
+            return map;
+
+        try
+        {
+            foreach (string dir in Directory.GetDirectories(clientModsRoot))
+            {
+                string folder = Path.GetFileName(dir);
+                if (string.IsNullOrEmpty(folder) || folder.StartsWith('.') || !ModCatalog.ValidId(folder))
+                    continue;
+                try
+                {
+                    if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) continue;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+                if (ModCatalog.Physical(dir))
+                    map.TryAdd(folder, folder);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
+        return map;
+    }
+
+    private static List<(string ModId, string FolderName)> CollectEnabledClientModDirs(
+        string root,
+        IReadOnlyList<ModEntry> mods)
+    {
+        string clientModsRoot = WaypointModInstaller.GetClientModsRoot(root);
+        var actualDirs = EnumerateClientModDirsById(clientModsRoot);
+        var byId = new Dictionary<string, (string ModId, string FolderName)>(StringComparer.OrdinalIgnoreCase);
+
+        void AddEnabled(string id)
+        {
+            if (!ModCatalog.ValidId(id)) return;
+            string folderName = actualDirs.TryGetValue(id, out string? actual) ? actual : id;
+            byId.TryAdd(id, (id, folderName));
+        }
+
         var knownServerIds = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in mods)
         {
             knownServerIds[entry.Id] = entry.Enabled;
-            if (entry.Enabled) ids.Add(entry.Id);
+            if (entry.Enabled) AddEnabled(entry.Id);
         }
 
         var ledger = WaypointModInstaller.ReadLedger(root);
         foreach (var standalone in NativeModsClientStore.StandaloneClientMods(root, ledger))
         {
             if (!knownServerIds.TryGetValue(standalone.Id, out bool serverEnabled) || serverEnabled)
-                ids.Add(standalone.Id);
+                AddEnabled(standalone.Id);
         }
 
         // Also include enabled mods in Client/Mods/<id> that aren't in the server mods list or ledger.
-        string clientModsRoot = WaypointModInstaller.GetClientModsRoot(root);
-        if (Directory.Exists(clientModsRoot) && ModCatalog.Physical(clientModsRoot))
+        if (actualDirs.Count > 0)
         {
             var states = NativeModsClientStore.ReadClientModStates(root);
-            try
+            foreach (string folder in actualDirs.Values)
             {
-                foreach (string dir in Directory.EnumerateDirectories(clientModsRoot))
+                if (knownServerIds.TryGetValue(folder, out bool serverEnabled))
                 {
-                    string folder = Path.GetFileName(dir);
-                    if (string.IsNullOrEmpty(folder) || folder.StartsWith('.')) continue;
-                    if (knownServerIds.TryGetValue(folder, out bool serverEnabled))
-                    {
-                        if (serverEnabled) ids.Add(folder);
-                        continue;
-                    }
-                    if (Directory.Exists(Path.Combine(dir, "files.off")) && !Directory.Exists(Path.Combine(dir, "files")))
-                        continue;
-                    if (states.GetValueOrDefault(folder, true))
-                        ids.Add(folder);
+                    if (serverEnabled) AddEnabled(folder);
+                    continue;
                 }
+                string dir = Path.Combine(clientModsRoot, folder);
+                if (Directory.Exists(Path.Combine(dir, "files.off")) && !Directory.Exists(Path.Combine(dir, "files")))
+                    continue;
+                if (states.GetValueOrDefault(folder, true))
+                    AddEnabled(folder);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
-        return [.. ids];
+        return byId.Values.OrderBy(x => x.ModId, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private static List<DualModManifest> CollectEnabledClientManifests(string root, IReadOnlyList<ModEntry> mods)
     {
         var byId = new Dictionary<string, DualModManifest>(StringComparer.OrdinalIgnoreCase);
         string clientModsRoot = WaypointModInstaller.GetClientModsRoot(root);
+        var actualDirs = EnumerateClientModDirsById(clientModsRoot);
 
         foreach (var entry in mods.Where(m => m.Enabled).OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase))
         {
             string? manifestPath = null;
-            string clientManifest = Path.Combine(clientModsRoot, entry.Id, "mod.json");
-            if (File.Exists(clientManifest) && ModCatalog.Physical(clientManifest))
-                manifestPath = clientManifest;
-            else if (!string.IsNullOrWhiteSpace(entry.Folder))
+            if (ModCatalog.ValidId(entry.Id))
+            {
+                string folderName = actualDirs.TryGetValue(entry.Id, out string? actual) ? actual : entry.Id;
+                string clientManifest = Path.Combine(clientModsRoot, folderName, "mod.json");
+                if (File.Exists(clientManifest) && ModCatalog.Physical(clientManifest))
+                    manifestPath = clientManifest;
+            }
+            if (manifestPath is null && !string.IsNullOrWhiteSpace(entry.Folder))
             {
                 string serverManifest = Path.Combine(entry.Folder, "mod.json");
                 if (File.Exists(serverManifest) && ModCatalog.Physical(serverManifest))

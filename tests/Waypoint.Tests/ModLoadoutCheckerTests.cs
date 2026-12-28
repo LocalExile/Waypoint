@@ -600,6 +600,7 @@ public sealed class ModLoadoutCheckerTests : IDisposable
     {
         int tier1Calls = 0;
         int tier2Calls = 0;
+        var bypassFlags = new List<bool>();
         var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var gateFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -627,15 +628,16 @@ public sealed class ModLoadoutCheckerTests : IDisposable
                 bool hasScript = mods.Any(m => m.Enabled && m.IsScript);
                 return new ModLoadoutCheckReport(key, DateTime.UtcNow, [], GatewayDryRunAvailable: hasScript, GatewayDryRunRan: false);
             },
-            tier2: async (root, baseReport, mods, modFolder, ct) =>
+            tier2: async (root, baseReport, mods, modFolder, bypassCache, ct) =>
             {
                 Interlocked.Increment(ref tier2Calls);
+                lock (bypassFlags) bypassFlags.Add(bypassCache);
                 await Task.Yield();
                 ct.ThrowIfCancellationRequested();
                 return baseReport with { GatewayDryRunRan = true };
             });
 
-        var reports = new List<ModLoadoutCheckReport>();
+        var reports = new List<ModLoadoutCheckReport?>();
         coordinator.Changed += r => { lock (reports) reports.Add(r); };
 
         var modV1 = MakeMod("alpha", fingerprint: "v1");
@@ -662,18 +664,22 @@ public sealed class ModLoadoutCheckerTests : IDisposable
         Assert.Equal(2, tier1Calls);
         Assert.Equal(1, tier2Calls);
 
-        // 3) ForceRecheck bypasses dedup.
+        // 3) ForceRecheck bypasses dedup and passes bypassCache: true to Tier 2.
         var forced = await coordinator.ForceRecheck(_root, [modV2]).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.NotNull(forced);
         Assert.Equal(3, tier1Calls);
         Assert.Equal(2, tier2Calls);
+        lock (bypassFlags)
+        {
+            Assert.Equal([false, true], bypassFlags);
+        }
 
         // Tier 1 and Tier 2 both raised Changed.
         lock (reports)
         {
             Assert.True(reports.Count >= 4);
-            Assert.Contains(reports, r => !r.GatewayDryRunRan);
-            Assert.Contains(reports, r => r.GatewayDryRunRan);
+            Assert.Contains(reports, r => r is { GatewayDryRunRan: false });
+            Assert.Contains(reports, r => r is { GatewayDryRunRan: true });
         }
 
         // 4) Dispose is idempotent and subsequent requests return null without running.
@@ -682,5 +688,336 @@ public sealed class ModLoadoutCheckerTests : IDisposable
         var afterDispose = await coordinator.RequestCheck(_root, [modV1]);
         Assert.Null(afterDispose);
         Assert.Equal(3, tier1Calls);
+    }
+
+    [Fact]
+    public void ServerAbi_generic_method_arity_mismatch_reports_ABI_MISSING_MEMBER()
+    {
+        string hostBin = CreateHostBinDir();
+        string hostDll = Path.Combine(hostBin, "GameServer.Core.dll");
+        string modDir = CreateModDir("generic-arity-mod");
+        string modDll = Path.Combine(modDir, "generic-arity-mod.dll");
+
+        // Compile mod against host v1 with Transform<T>(int).
+        var hostV1 = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Core"), typeof(object).Assembly);
+        var hostV1Mod = hostV1.DefineDynamicModule("GameServer.Core");
+        var svcV1 = hostV1Mod.DefineType("GameServer.Core.Pipeline", TypeAttributes.Public | TypeAttributes.Class);
+        var mV1 = svcV1.DefineMethod("Transform", MethodAttributes.Public | MethodAttributes.Static);
+        mV1.DefineGenericParameters("T");
+        mV1.SetParameters(typeof(int));
+        mV1.SetReturnType(typeof(void));
+        mV1.GetILGenerator().Emit(OpCodes.Ret);
+        svcV1.CreateType();
+
+        var modAb = new PersistedAssemblyBuilder(new AssemblyName("generic-arity-mod"), typeof(object).Assembly);
+        var modModule = modAb.DefineDynamicModule("generic-arity-mod");
+        var modType = modModule.DefineType("Mod.Caller", TypeAttributes.Public | TypeAttributes.Class);
+        var run = modType.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(void), Type.EmptyTypes);
+        var il = run.GetILGenerator();
+        il.Emit(OpCodes.Ldc_I4_1);
+        il.Emit(OpCodes.Call, mV1.MakeGenericMethod(typeof(string)));
+        il.Emit(OpCodes.Ret);
+        modType.CreateType();
+        modAb.Save(modDll);
+
+        // Save host v2 on disk where Transform now has TWO generic parameters Transform<T, U>(int).
+        var hostV2 = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Core"), typeof(object).Assembly);
+        var hostV2Mod = hostV2.DefineDynamicModule("GameServer.Core");
+        var svcV2 = hostV2Mod.DefineType("GameServer.Core.Pipeline", TypeAttributes.Public | TypeAttributes.Class);
+        var mV2 = svcV2.DefineMethod("Transform", MethodAttributes.Public | MethodAttributes.Static);
+        mV2.DefineGenericParameters("T", "U");
+        mV2.SetParameters(typeof(int));
+        mV2.SetReturnType(typeof(void));
+        mV2.GetILGenerator().Emit(OpCodes.Ret);
+        svcV2.CreateType();
+        hostV2.Save(hostDll);
+
+        var mod = MakeMod("generic-arity-mod", folder: modDir, assemblyFile: "generic-arity-mod.dll");
+        var report = ModLoadoutChecker.Check(_root, [mod]);
+
+        var finding = Assert.Single(report.Findings);
+        Assert.Equal("ABI_MISSING_MEMBER", finding.Code);
+        Assert.Contains("Transform`1", finding.Summary);
+    }
+
+    [Fact]
+    public void ServerAbi_protected_nested_family_type_is_indexed_without_false_positive()
+    {
+        string hostBin = CreateHostBinDir();
+        string hostDll = Path.Combine(hostBin, "GameServer.Core.dll");
+        string modDir = CreateModDir("nested-family-mod");
+        string modDll = Path.Combine(modDir, "nested-family-mod.dll");
+
+        var hostAb = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Core"), typeof(object).Assembly);
+        var hostMod = hostAb.DefineDynamicModule("GameServer.Core");
+        var outer = hostMod.DefineType("GameServer.Core.BaseHandler", TypeAttributes.Public | TypeAttributes.Class);
+        outer.DefineDefaultConstructor(MethodAttributes.Public);
+        var protectedNested = outer.DefineNestedType("ProtectedState", TypeAttributes.NestedFamily | TypeAttributes.Class);
+        var nestedCtor = protectedNested.DefineDefaultConstructor(MethodAttributes.Public);
+        protectedNested.CreateType();
+        outer.CreateType();
+        hostAb.Save(hostDll);
+
+        var modAb = new PersistedAssemblyBuilder(new AssemblyName("nested-family-mod"), typeof(object).Assembly);
+        var modModule = modAb.DefineDynamicModule("nested-family-mod");
+        var derived = modModule.DefineType("Mod.CustomHandler", TypeAttributes.Public | TypeAttributes.Class, outer);
+        var run = derived.DefineMethod("Create", MethodAttributes.Public, typeof(object), Type.EmptyTypes);
+        var il = run.GetILGenerator();
+        il.Emit(OpCodes.Newobj, nestedCtor);
+        il.Emit(OpCodes.Ret);
+        derived.CreateType();
+        modAb.Save(modDll);
+
+        var mod = MakeMod("nested-family-mod", folder: modDir, assemblyFile: "nested-family-mod.dll");
+        var report = ModLoadoutChecker.Check(_root, [mod]);
+
+        Assert.True(report.IsClean, report.FormatDetails());
+    }
+
+    [Fact]
+    public void ClientAbi_skips_valid_native_dll_without_clr_metadata_but_flags_corrupt_dll()
+    {
+        string hostDir = WaypointExtenderManager.GetManagedHostDir(_root);
+        Directory.CreateDirectory(hostDir);
+        string sdkDll = Path.Combine(hostDir, "LocalExile.Client.Sdk.dll");
+
+        var sdkAb = new PersistedAssemblyBuilder(new AssemblyName("LocalExile.Client.Sdk"), typeof(object).Assembly);
+        var sdkMod = sdkAb.DefineDynamicModule("LocalExile.Client.Sdk");
+        sdkMod.DefineType("LocalExile.Client.Sdk.HudApi", TypeAttributes.Public | TypeAttributes.Class).CreateType();
+        sdkAb.Save(sdkDll);
+
+        string clientModDir = Path.Combine(WaypointModInstaller.GetClientModsRoot(_root), "native-helper-mod");
+        Directory.CreateDirectory(clientModDir);
+
+        // Minimal valid PE32+ (AMD64) DLL with no CLR metadata directory.
+        byte[] minimalNativePe = BuildMinimalNativePeDll();
+        File.WriteAllBytes(Path.Combine(clientModDir, "helper_native.dll"), minimalNativePe);
+
+        var mod = MakeMod("native-helper-mod", enabled: true);
+        var cleanReport = ModLoadoutChecker.Check(_root, [mod]);
+        Assert.True(cleanReport.IsClean, cleanReport.FormatDetails());
+
+        // Adding a truly corrupt DLL still reports CLIENT_ABI_INVALID_ASSEMBLY.
+        File.WriteAllBytes(Path.Combine(clientModDir, "broken.dll"), Encoding.ASCII.GetBytes("NOT_A_PE"));
+        var brokenReport = ModLoadoutChecker.Check(_root, [mod]);
+        var finding = Assert.Single(brokenReport.Findings);
+        Assert.Equal("CLIENT_ABI_INVALID_ASSEMBLY", finding.Code);
+        Assert.Contains("broken.dll", finding.Summary);
+    }
+
+    [Fact]
+    public async Task GatewayDryRun_does_not_cache_transient_failures_and_ForceRecheck_bypasses_cache()
+    {
+        string hostBin = CreateHostBinDir();
+        string gatewayDll = Path.Combine(hostBin, "GameServer.Gateway.dll");
+
+        var gw = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Gateway"), typeof(object).Assembly);
+        var gwMod = gw.DefineDynamicModule("GameServer.Gateway");
+        var modCheck = gwMod.DefineType("GameServer.Gateway.ModCheck", TypeAttributes.Public | TypeAttributes.Class);
+        var run = modCheck.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(string[])]);
+        run.GetILGenerator().Emit(OpCodes.Ldc_I4_0);
+        run.GetILGenerator().Emit(OpCodes.Ret);
+        modCheck.CreateType();
+        gw.Save(gatewayDll);
+
+        var scriptMod = MakeMod("script-cache-test", enabled: true, isScript: true, fingerprint: Guid.NewGuid().ToString("N"));
+        var baseReport = new ModLoadoutCheckReport(
+            LoadoutKey: "key-" + Guid.NewGuid().ToString("N"),
+            CheckedUtc: DateTime.UtcNow,
+            Findings: [],
+            GatewayDryRunAvailable: true,
+            GatewayDryRunRan: false);
+
+        int calls = 0;
+
+        // 1) Transient failure (SCRIPT_HOST_TIMEOUT) must NOT be cached.
+        var first = await ModLoadoutChecker.RunGatewayDryRunWithExecutorAsync(
+            _root, baseReport, [scriptMod], modFolder: null, bypassCache: false,
+            executor: (_, _, _, _) =>
+            {
+                calls++;
+                return Task.FromResult<IReadOnlyList<ModCheckFinding>>(
+                    [new ModCheckFinding("script-host", ModCheckSeverity.Warning, ModCheckCategory.ScriptHost, "SCRIPT_HOST_TIMEOUT", "Timed out")]);
+            });
+        Assert.Equal(1, calls);
+        Assert.Contains(first.Findings, f => f.Code == "SCRIPT_HOST_TIMEOUT");
+
+        // 2) Next call with same inputs executes again (not cached) and returns a clean result, which IS cached.
+        var second = await ModLoadoutChecker.RunGatewayDryRunWithExecutorAsync(
+            _root, baseReport, [scriptMod], modFolder: null, bypassCache: false,
+            executor: (_, _, _, _) =>
+            {
+                calls++;
+                return Task.FromResult<IReadOnlyList<ModCheckFinding>>([]);
+            });
+        Assert.Equal(2, calls);
+        Assert.Empty(second.Findings);
+
+        // 3) Third call without bypassCache hits the cache (executor not invoked).
+        var third = await ModLoadoutChecker.RunGatewayDryRunWithExecutorAsync(
+            _root, baseReport, [scriptMod], modFolder: null, bypassCache: false,
+            executor: (_, _, _, _) =>
+            {
+                calls++;
+                return Task.FromResult<IReadOnlyList<ModCheckFinding>>([]);
+            });
+        Assert.Equal(2, calls);
+        Assert.True(third.GatewayDryRunRan);
+
+        // 4) Fourth call with bypassCache: true bypasses the cache and invokes executor again.
+        var fourth = await ModLoadoutChecker.RunGatewayDryRunWithExecutorAsync(
+            _root, baseReport, [scriptMod], modFolder: null, bypassCache: true,
+            executor: (_, _, _, _) =>
+            {
+                calls++;
+                return Task.FromResult<IReadOnlyList<ModCheckFinding>>([]);
+            });
+        Assert.Equal(3, calls);
+        Assert.True(fourth.GatewayDryRunRan);
+    }
+
+    [Fact]
+    public async Task Coordinator_recovers_from_unexpected_exception_and_isolates_roots()
+    {
+        int tier1Calls = 0;
+        using var coordinator = new ModCompatibilityCoordinator(
+            tier1: (root, mods, modFolder, clientVer, catalog, modules, extVer, ct) =>
+            {
+                int call = Interlocked.Increment(ref tier1Calls);
+                if (call == 1) throw new InvalidOperationException("Simulated I/O failure");
+                string key = ModLoadoutChecker.ComputeLoadoutKey(root, mods, modFolder, clientVer, extVer);
+                return new ModLoadoutCheckReport(key, DateTime.UtcNow, [], GatewayDryRunAvailable: false, GatewayDryRunRan: false);
+            },
+            tier2: (_, report, _, _, _, _) => Task.FromResult(report));
+
+        int changedCount = 0;
+        coordinator.Changed += _ => Interlocked.Increment(ref changedCount);
+
+        var mod = MakeMod("alpha", fingerprint: "fp1");
+
+        // First call fails unexpectedly: _lastKey is cleared, IsChecking resets to false, Changed fires.
+        var failed = await coordinator.RequestCheck(_root, [mod]).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Null(failed);
+        Assert.False(coordinator.IsChecking);
+        Assert.Null(coordinator.LastLoadoutKey);
+        Assert.Equal(1, changedCount);
+
+        // Second call with the exact same key retries instead of being permanently poisoned.
+        var recovered = await coordinator.RequestCheck(_root, [mod]).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotNull(recovered);
+        Assert.Equal(2, tier1Calls);
+        Assert.NotNull(coordinator.CurrentForRoot(_root));
+        Assert.Null(coordinator.CurrentForRoot(Path.Combine(_root, "other-workspace")));
+
+        // Clear resets state.
+        coordinator.Clear();
+        Assert.Null(coordinator.Current);
+        Assert.Null(coordinator.LastLoadoutKey);
+    }
+
+    [Fact]
+    public void CrossMod_physical_client_files_skips_symlink_or_junction_directories()
+    {
+        string clientModsRoot = WaypointModInstaller.GetClientModsRoot(_root);
+        string modAFiles = Path.Combine(clientModsRoot, "mod-a", "files");
+        string modBFiles = Path.Combine(clientModsRoot, "mod-b", "files");
+        string externalDir = Path.Combine(_root, "outside-target");
+        Directory.CreateDirectory(modAFiles);
+        Directory.CreateDirectory(modBFiles);
+        Directory.CreateDirectory(externalDir);
+
+        File.WriteAllText(Path.Combine(externalDir, "shared.dds"), "outside");
+        File.WriteAllText(Path.Combine(modBFiles, "linked", "shared.dds") is string p
+            ? CreateParentAndReturn(p) : "", "inside");
+
+        string linkPath = Path.Combine(modAFiles, "linked");
+        if (!TryCreateDirectoryLink(linkPath, externalDir))
+            return;
+
+        var report = ModLoadoutChecker.Check(_root, [MakeMod("mod-a"), MakeMod("mod-b")]);
+        Assert.DoesNotContain(report.Findings, f => f.Code == "CONFLICT_CLIENT_FILE");
+    }
+
+    [Fact]
+    public async Task ReadBoundedLinesAsync_drains_stream_to_eof_past_line_cap()
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < 2000; i++)
+            sb.Append("line-").Append(i).Append('\n');
+
+        using var ms = new MemoryStream(Encoding.UTF8.GetBytes(sb.ToString()));
+        using var reader = new StreamReader(ms, Encoding.UTF8);
+
+        var lines = await ModLoadoutChecker.ReadBoundedLinesAsync(reader, CancellationToken.None);
+
+        Assert.Equal(1024, lines.Count);
+        Assert.Equal(ms.Length, ms.Position);
+    }
+
+    private static string CreateParentAndReturn(string filePath)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+        return filePath;
+    }
+
+    private static bool TryCreateDirectoryLink(string linkPath, string targetPath)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = $"/c mklink /J \"{linkPath}\" \"{targetPath}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                });
+                proc?.WaitForExit(5000);
+                return Directory.Exists(linkPath)
+                    && (File.GetAttributes(linkPath) & FileAttributes.ReparsePoint) != 0;
+            }
+            Directory.CreateSymbolicLink(linkPath, targetPath);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static byte[] BuildMinimalNativePeDll()
+    {
+        // Minimal valid PE32+ (AMD64) DLL with 0 sections and 0 data directories (no CLR header).
+        byte[] pe = new byte[512];
+        // DOS header: "MZ" + e_lfanew = 0x80 at offset 0x3C
+        pe[0] = (byte)'M';
+        pe[1] = (byte)'Z';
+        BitConverter.GetBytes(0x80).CopyTo(pe, 0x3C);
+
+        // PE signature at 0x80: "PE\0\0"
+        int peOffset = 0x80;
+        pe[peOffset] = (byte)'P';
+        pe[peOffset + 1] = (byte)'E';
+
+        // COFF header (20 bytes at 0x84): Machine = AMD64 (0x8664), SizeOfOptionalHeader = 0x70 (112), Characteristics = DLL | Executable (0x2002)
+        int coff = peOffset + 4;
+        BitConverter.GetBytes((ushort)0x8664).CopyTo(pe, coff + 0);  // Machine
+        BitConverter.GetBytes((ushort)0).CopyTo(pe, coff + 2);       // NumberOfSections
+        BitConverter.GetBytes((ushort)0x70).CopyTo(pe, coff + 16);   // SizeOfOptionalHeader (PE32+ standard + Windows fields, 0 data dirs)
+        BitConverter.GetBytes((ushort)0x2002).CopyTo(pe, coff + 18); // Characteristics
+
+        // Optional header PE32+ (at 0x98): Magic = 0x020B, SectionAlignment = 0x1000, FileAlignment = 0x200, SizeOfImage = 0x1000, SizeOfHeaders = 0x200, NumberOfRvaAndSizes = 0
+        int opt = coff + 20;
+        BitConverter.GetBytes((ushort)0x020B).CopyTo(pe, opt + 0);   // Magic (PE32+)
+        BitConverter.GetBytes(0x1000u).CopyTo(pe, opt + 32);         // SectionAlignment
+        BitConverter.GetBytes(0x200u).CopyTo(pe, opt + 36);          // FileAlignment
+        BitConverter.GetBytes(0x1000u).CopyTo(pe, opt + 56);         // SizeOfImage
+        BitConverter.GetBytes(0x200u).CopyTo(pe, opt + 60);          // SizeOfHeaders
+        BitConverter.GetBytes((ushort)3).CopyTo(pe, opt + 68);       // Subsystem (CUI)
+        BitConverter.GetBytes(0u).CopyTo(pe, opt + 108);             // NumberOfRvaAndSizes = 0
+        return pe;
     }
 }
