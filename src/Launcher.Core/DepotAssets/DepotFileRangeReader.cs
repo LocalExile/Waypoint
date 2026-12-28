@@ -63,6 +63,7 @@ public sealed class DepotFileRangeReader
 {
     public const int MaxSingleReadBytes = 256 * 1024 * 1024;
     public const int MaxMemoryCacheChunks = 64;
+    public const long MaxMemoryCacheBytes = 64L * 1024 * 1024;
 
     private readonly IDepotChunkSource _source;
     private readonly uint _appId;
@@ -70,10 +71,15 @@ public sealed class DepotFileRangeReader
     private readonly ulong _manifestId;
     private readonly DepotChunkDescriptor[] _sortedChunks;
     private readonly ulong[] _prefixMaxEnd;
+    private readonly string? _chunkCacheRoot;
     private readonly string? _chunkCacheDir;
+    private readonly int _maxMemoryCacheChunks;
+    private readonly long _maxMemoryCacheBytes;
+    private readonly long _maxDiskChunkCacheBytes;
     private readonly Lock _cacheGate = new();
     private readonly Dictionary<string, LinkedListNode<(string Key, byte[] Data)>> _memoryCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly LinkedList<(string Key, byte[] Data)> _cacheLru = new();
+    private long _memoryCacheBytes;
     private long _downloadedBytes;
 
     public DepotFileRangeReader(
@@ -82,10 +88,27 @@ public sealed class DepotFileRangeReader
         uint depotId,
         ulong manifestId,
         DepotFileDescriptor file,
-        string? chunkCacheRoot = null)
+        string? chunkCacheRoot)
+        : this(source, appId, depotId, manifestId, file, chunkCacheRoot, MaxMemoryCacheBytes, MaxMemoryCacheChunks, DepotAssetCache.DefaultMaxChunksBytes)
+    {
+    }
+
+    public DepotFileRangeReader(
+        IDepotChunkSource source,
+        uint appId,
+        uint depotId,
+        ulong manifestId,
+        DepotFileDescriptor file,
+        string? chunkCacheRoot = null,
+        long maxMemoryCacheBytes = MaxMemoryCacheBytes,
+        int maxMemoryCacheChunks = MaxMemoryCacheChunks,
+        long maxDiskChunkCacheBytes = DepotAssetCache.DefaultMaxChunksBytes)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(file);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxMemoryCacheBytes, 0, nameof(maxMemoryCacheBytes));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxMemoryCacheChunks, 0, nameof(maxMemoryCacheChunks));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxDiskChunkCacheBytes, 0, nameof(maxDiskChunkCacheBytes));
         if (file.TotalSize > long.MaxValue)
             throw new InvalidDataException($"Depot file '{file.FileName}' size {file.TotalSize} exceeds supported 64-bit signed range.");
 
@@ -95,6 +118,9 @@ public sealed class DepotFileRangeReader
         _manifestId = manifestId;
         FileName = file.FileName;
         TotalSize = (long)file.TotalSize;
+        _maxMemoryCacheBytes = maxMemoryCacheBytes;
+        _maxMemoryCacheChunks = maxMemoryCacheChunks;
+        _maxDiskChunkCacheBytes = maxDiskChunkCacheBytes;
         _sortedChunks = file.Chunks.OrderBy(c => c.Offset).ToArray();
         _prefixMaxEnd = new ulong[_sortedChunks.Length];
         ulong maxEnd = 0;
@@ -105,10 +131,15 @@ public sealed class DepotFileRangeReader
                 maxEnd = end;
             _prefixMaxEnd[i] = maxEnd;
         }
-        _chunkCacheDir = string.IsNullOrWhiteSpace(chunkCacheRoot)
+        _chunkCacheRoot = string.IsNullOrWhiteSpace(chunkCacheRoot) ? null : Path.GetFullPath(chunkCacheRoot);
+        _chunkCacheDir = _chunkCacheRoot is null
             ? null
-            : Path.Combine(chunkCacheRoot, depotId.ToString(System.Globalization.CultureInfo.InvariantCulture), manifestId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            : Path.Combine(_chunkCacheRoot, depotId.ToString(System.Globalization.CultureInfo.InvariantCulture), manifestId.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
+
+    internal long MemoryCacheBytes { get { lock (_cacheGate) return _memoryCacheBytes; } }
+
+    internal int MemoryCacheChunkCount { get { lock (_cacheGate) return _memoryCache.Count; } }
 
     public string FileName { get; }
 
@@ -214,18 +245,25 @@ public sealed class DepotFileRangeReader
         {
             if (_memoryCache.TryGetValue(key, out var existing))
             {
+                _memoryCacheBytes -= existing.Value.Data.Length;
                 _cacheLru.Remove(existing);
-                existing.Value = (key, data);
-                _cacheLru.AddFirst(existing);
-                return;
+                _memoryCache.Remove(key);
             }
+
+            if (data.Length > _maxMemoryCacheBytes)
+                return;
 
             var node = _cacheLru.AddFirst((key, data));
             _memoryCache[key] = node;
-            while (_memoryCache.Count > MaxMemoryCacheChunks && _cacheLru.Last is { } oldest)
+            _memoryCacheBytes = data.Length > long.MaxValue - _memoryCacheBytes
+                ? long.MaxValue
+                : _memoryCacheBytes + data.Length;
+            while ((_memoryCache.Count > _maxMemoryCacheChunks || _memoryCacheBytes > _maxMemoryCacheBytes)
+                && _cacheLru.Last is { } oldest)
             {
                 _cacheLru.RemoveLast();
                 _memoryCache.Remove(oldest.Value.Key);
+                _memoryCacheBytes -= oldest.Value.Data.Length;
             }
         }
     }
@@ -249,6 +287,7 @@ public sealed class DepotFileRangeReader
                     bool checksumMatches = chunk.Checksum == 0 || ComputeSteamAdler32(diskBytes) == chunk.Checksum;
                     if (lengthMatches && checksumMatches)
                     {
+                        try { File.SetLastWriteTimeUtc(diskPath, DateTime.UtcNow); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                         PutInMemoryCache(hex, diskBytes);
                         return diskBytes;
                     }
@@ -286,6 +325,8 @@ public sealed class DepotFileRangeReader
                         await File.WriteAllBytesAsync(tmpPath, downloaded, ct).ConfigureAwait(false);
                         File.Move(tmpPath, diskPath, overwrite: true);
                         tmpPath = null;
+                        if (_chunkCacheRoot is not null)
+                            DepotAssetCache.EnforceDirectoryLimitThrottled(_chunkCacheRoot, _maxDiskChunkCacheBytes, SearchOption.AllDirectories, downloaded.Length, protectedPath: diskPath);
                     }
                 }
             }

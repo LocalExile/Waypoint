@@ -253,10 +253,13 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
 
         Exception? lastError = null;
         int attempts = Math.Min(servers.Count, MaxServerFailoverAttempts);
+        TimeSpan perAttemptTimeout = ComputePerAttemptTimeout(DefaultManifestTimeout, attempts);
         for (int i = 0; i < attempts; i++)
         {
             ct.ThrowIfCancellationRequested();
             var server = servers[i];
+            using var attemptCts = CreateLinkedTimeout(ct, perAttemptTimeout);
+            CancellationToken attemptToken = attemptCts.Token;
             try
             {
                 var skManifest = await _cdnClient.DownloadManifestAsync(
@@ -264,13 +267,13 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
                     manifestId,
                     requestCode,
                     server,
-                    depotKey).WaitAsync(linked).ConfigureAwait(false);
+                    depotKey).WaitAsync(attemptToken).ConfigureAwait(false);
 
                 return ConvertManifest(skManifest);
             }
-            catch (OperationCanceledException) when (linked.IsCancellationRequested && !ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (attemptToken.IsCancellationRequested && !ct.IsCancellationRequested)
             {
-                throw new TimeoutException($"Timed out downloading manifest {depotId}/{manifestId} after {DefaultManifestTimeout.TotalSeconds:0}s.");
+                lastError = new TimeoutException($"Timed out downloading manifest {depotId}/{manifestId} from CDN attempt {i + 1}/{attempts} after {perAttemptTimeout.TotalSeconds:0.#}s.");
             }
             catch (Exception ex) when (ex is HttpRequestException or SteamKitWebRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
             {
@@ -278,6 +281,8 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
             }
         }
 
+        if (lastError is TimeoutException timeoutEx)
+            throw timeoutEx;
         throw new IOException($"Failed to download manifest {depotId}/{manifestId} from Steam CDN.", lastError);
     }
 
@@ -315,13 +320,16 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
             chunk.CompressedLength,
             chunk.UncompressedLength);
 
-        byte[] buffer = new byte[chunk.UncompressedLength];
         Exception? lastError = null;
         int attempts = Math.Min(servers.Count, MaxServerFailoverAttempts);
+        TimeSpan perAttemptTimeout = ComputePerAttemptTimeout(DefaultChunkTimeout, attempts);
         for (int i = 0; i < attempts; i++)
         {
             ct.ThrowIfCancellationRequested();
+            byte[] buffer = new byte[chunk.UncompressedLength];
             var server = servers[i];
+            using var attemptCts = CreateLinkedTimeout(ct, perAttemptTimeout);
+            CancellationToken attemptToken = attemptCts.Token;
             try
             {
                 int written = await _cdnClient.DownloadDepotChunkAsync(
@@ -329,7 +337,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
                     skChunk,
                     server,
                     buffer,
-                    depotKey).WaitAsync(linked).ConfigureAwait(false);
+                    depotKey).WaitAsync(attemptToken).ConfigureAwait(false);
 
                 if (written < 0 || written > buffer.Length)
                     throw new InvalidDataException($"Depot chunk '{chunk.ChunkIdHex}' returned invalid byte count {written} (buffer {buffer.Length}).");
@@ -341,9 +349,9 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
                 Buffer.BlockCopy(buffer, 0, exact, 0, written);
                 return exact;
             }
-            catch (OperationCanceledException) when (linked.IsCancellationRequested && !ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (attemptToken.IsCancellationRequested && !ct.IsCancellationRequested)
             {
-                throw new TimeoutException($"Timed out downloading chunk {chunk.ChunkIdHex} after {DefaultChunkTimeout.TotalSeconds:0}s.");
+                lastError = new TimeoutException($"Timed out downloading chunk {chunk.ChunkIdHex} from CDN attempt {i + 1}/{attempts} after {perAttemptTimeout.TotalSeconds:0.#}s.");
             }
             catch (Exception ex) when (ex is HttpRequestException or SteamKitWebRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
             {
@@ -351,6 +359,8 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
             }
         }
 
+        if (lastError is TimeoutException timeoutEx)
+            throw timeoutEx;
         throw new IOException($"Failed to download chunk {chunk.ChunkIdHex} for depot {depotId} from Steam CDN.", lastError);
     }
 
@@ -490,6 +500,13 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
 
         Volatile.Write(ref _cdnServers, list);
         return list;
+    }
+
+    internal static TimeSpan ComputePerAttemptTimeout(TimeSpan totalBudget, int attempts)
+    {
+        int clamped = Math.Max(1, attempts);
+        long ticks = Math.Max(TimeSpan.FromSeconds(1).Ticks, totalBudget.Ticks / clamped);
+        return TimeSpan.FromTicks(ticks);
     }
 
     private static CancellationTokenSource CreateLinkedTimeout(CancellationToken ct, TimeSpan timeout)

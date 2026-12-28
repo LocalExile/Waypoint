@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Threading;
 
@@ -19,12 +20,22 @@ static class Dialog
             Title = title, Width = 520, SizeToContent = SizeToContent.Height, CanResize = false,
             WindowStartupLocation = owner is { IsVisible: true } ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
         };
-        var panel = new StackPanel { Margin = new Thickness(20), Spacing = 12 };
-        panel.Children.Add(new TextBlock { Text = title, FontSize = 17, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-        panel.Children.Add(new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-        if (!string.IsNullOrEmpty(details))
-            panel.Children.Add(new ScrollViewer { MaxHeight = 220, Content = new SelectableTextBlock { Text = details, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 } });
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
+        var (workWidth, workHeight) = WorkAreaSize(box, owner);
+        box.MaxWidth = DialogBounds.MaxWidth(workWidth, 560);
+        box.MaxHeight = DialogBounds.MaxHeight(workHeight);
+
+        var header = new TextBlock
+        {
+            Text = title, FontSize = 17, FontWeight = Avalonia.Media.FontWeight.SemiBold,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12),
+        };
+        DockPanel.SetDock(header, Dock.Top);
+
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8, Margin = new Thickness(0, 12, 0, 0),
+        };
         int chosen = -1;
         for (int i = 0; i < buttons.Length; i++)
         {
@@ -34,13 +45,35 @@ static class Dialog
             button.Click += (_, _) => { chosen = index; box.Close(); };
             row.Children.Add(button);
         }
-        panel.Children.Add(row);
-        box.Content = panel;
+        DockPanel.SetDock(row, Dock.Bottom);
+
+        var body = new StackPanel { Spacing = 12 };
+        body.Children.Add(new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        if (!string.IsNullOrEmpty(details))
+            body.Children.Add(new ScrollViewer { MaxHeight = 220, Content = new SelectableTextBlock { Text = details, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 } });
+
+        var layout = new DockPanel { Margin = new Thickness(20) };
+        layout.Children.Add(header);
+        layout.Children.Add(row);
+        layout.Children.Add(new ScrollViewer
+        {
+            Content = body,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        });
+        box.Content = layout;
         var frame = new DispatcherFrame();
         box.Closed += (_, _) => frame.Continue = false;
         if (owner is { IsVisible: true }) _ = box.ShowDialog(owner); else box.Show();
         Dispatcher.UIThread.PushFrame(frame);
         return chosen;
+    }
+
+    static (double? Width, double? Height) WorkAreaSize(Window dialog, Window? owner)
+    {
+        var screen = owner is { IsVisible: true } ? owner.Screens.ScreenFromWindow(owner) : dialog.Screens.Primary;
+        if (screen is null || !double.IsFinite(screen.Scaling) || screen.Scaling <= 0) return (null, null);
+        return (screen.WorkingArea.Width / screen.Scaling, screen.WorkingArea.Height / screen.Scaling);
     }
 
     /// <summary>A question: true for the main button.</summary>

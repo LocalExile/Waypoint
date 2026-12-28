@@ -1309,6 +1309,8 @@ def _inspect_schema(db, check_import=True):
             if table in ("accounts", "account_characters", "characters"):
                 require(set(expected) <= {r[1] for r in info}, "The account storage layout is not supported.")
             compatible &= known_shape(info, table, expected)
+            if table == "stash_tabs":
+                compatible &= all(r[6] == 0 for r in table_xinfo(db, schema, table, xcol_cache))
             if table in ("accounts", "account_characters", "characters", "deleted_characters", "stashes", "stash_tabs", "account_friends", "updates"):
                 compatible &= not foreign_keys(db, schema, table, fk_cache)
         compatible &= not has_tv[schema]
@@ -2100,8 +2102,13 @@ def catalog(accounts, writable, root, can_register=False):
 
 def _tab_is_hidden(tab):
     for key, value in tab.items():
-        if fold(key) == "hidden":
-            return isinstance(value, int) and not isinstance(value, bool) and value == 1
+        folded = fold(key)
+        if folded == "hidden":
+            if isinstance(value, int) and not isinstance(value, bool) and value == 1:
+                return True
+        elif folded == "unique_category":
+            if isinstance(value, int) and not isinstance(value, bool) and value != 0:
+                return True
     return False
 
 

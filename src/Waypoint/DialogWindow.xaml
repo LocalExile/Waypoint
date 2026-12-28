@@ -12,7 +12,7 @@
         <Border.Effect>
             <DropShadowEffect BlurRadius="20" ShadowDepth="3" Opacity="0.28" />
         </Border.Effect>
-        <DockPanel MinWidth="400" MaxWidth="540">
+        <DockPanel x:Name="ContentPanel" MaxWidth="540">
             <DockPanel DockPanel.Dock="Top" Margin="22,20,22,0" Background="Transparent" MouseLeftButtonDown="Drag">
                 <Grid Width="36" Height="36" VerticalAlignment="Top">
                     <Ellipse x:Name="IconBack" Opacity="0.14" />
@@ -25,15 +25,17 @@
                     BorderThickness="0,1,0,0" CornerRadius="0,0,8,8" Padding="22,12">
                 <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" />
             </Border>
-            <StackPanel Margin="72,6,24,18">
-                <TextBlock x:Name="Message" TextWrapping="Wrap" LineHeight="19" />
-                <Border x:Name="DetailsBox" Visibility="Collapsed" Margin="0,12,0,0" Padding="10,8" CornerRadius="4"
-                        Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1">
-                    <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-                        <TextBlock x:Name="Details" FontFamily="{StaticResource Mono}" FontSize="12" />
-                    </ScrollViewer>
-                </Border>
-            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="72,6,24,18">
+                <StackPanel>
+                    <TextBlock x:Name="Message" TextWrapping="Wrap" LineHeight="19" />
+                    <Border x:Name="DetailsBox" Visibility="Collapsed" Margin="0,12,0,0" Padding="10,8" CornerRadius="4"
+                            Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1">
+                        <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="Details" FontFamily="{StaticResource Mono}" FontSize="12" />
+                        </ScrollViewer>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>
