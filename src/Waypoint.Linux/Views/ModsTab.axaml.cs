@@ -26,6 +26,13 @@ partial class ModsTab : UserControl
     ModEntry[] _entries = [];
     IReadOnlyDictionary<string, BrowseItem> _offers = new Dictionary<string, BrowseItem>();
     bool _busy, _filling;
+    bool _compatSubscribed, _compatExpanded;
+    Task? _refreshingClient;
+    string? _compatIconBrushKey;
+    string? _compatBadgeBrushKey;
+    IDisposable? _compatIconBrushSub;
+    IDisposable? _compatBadgeBorderSub;
+    IDisposable? _compatBadgeTextSub;
     ModSort _sort = ModSort.Name, _browseSort = ModSort.Name;
     bool _descending, _browseDescending;
     BrowseItem? _pageItem;
@@ -61,7 +68,11 @@ partial class ModsTab : UserControl
         OutputView.Attach(shared);
         // A release cannot build, and live status needs the client bridge it does not have.
         if (Repo.IsInstall) BuildAllItem.IsVisible = CheckModsItem.IsVisible = false;
-        shared.Workspace.Changed += () => Dispatcher.UIThread.Post(Render);
+        shared.Workspace.Changed += () => Dispatcher.UIThread.Post(() =>
+        {
+            Render();
+            _ = RefreshClientAsync();
+        });
         _browser.JobsChanged += () => Dispatcher.UIThread.Post(Render);
         _browser.IconsChanged += () => Dispatcher.UIThread.Post(Render);
         NativeModsLaunch.StateChanged += () => Dispatcher.UIThread.Post(Render);
@@ -76,6 +87,21 @@ partial class ModsTab : UserControl
             FillSources();
             Render();
         };
+        AttachedToVisualTree += (_, _) =>
+        {
+            SubscribeCompatibility();
+            if (_shared is not null)
+            {
+                RenderCompatibilityBar();
+                Filter();
+            }
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            UnsubscribeCompatibility();
+            DisposeCompatibilityBrushSubscriptions();
+        };
+        SubscribeCompatibility();
         AppTheme.Changed += () => Dispatcher.UIThread.Post(() =>
         {
             if (!PageOpen) return;
@@ -104,8 +130,13 @@ partial class ModsTab : UserControl
 
     async Task RefreshClientAsync()
     {
-        await ModBrowser.RefreshClientVersionAsync();
-        Render();
+        if (_refreshingClient is { IsCompleted: false }) return;
+        var previous = Repo.ClientVersion;
+        var task = ModBrowser.RefreshClientVersionAsync();
+        _refreshingClient = task;
+        await task;
+        if (_shared is not null && !Equals(previous, Repo.ClientVersion))
+            Render();
     }
 
     public void RefreshAdvancedModdingUi()
@@ -146,9 +177,124 @@ partial class ModsTab : UserControl
         CheckModsItem.IsEnabled = canUse && gateway?.Status == "Ready" && state!.GameRunning;
         OpenModsButton.IsEnabled = supported && Directory.Exists(state!.ModEnvironment!.Folder) && ModCatalog.Physical(state.ModEnvironment.Folder);
         AutoBackupItem.IsChecked = _shared.Settings.AutomaticBackups;
+        if (!supported)
+            _shared.ModCompatibility.Clear();
+        else if (!_busy)
+            _ = _browser.RequestCompatibilityCheck(_entries, force: false);
+        RenderCompatibilityBar();
         Filter();
         ShowBrowse();
         if (PageOpen) RefreshPage();
+    }
+
+    void SubscribeCompatibility()
+    {
+        if (_shared is null || _compatSubscribed) return;
+        _shared.ModCompatibility.Changed += OnCompatibilityChanged;
+        _compatSubscribed = true;
+    }
+
+    void UnsubscribeCompatibility()
+    {
+        if (_shared is null || !_compatSubscribed) return;
+        _shared.ModCompatibility.Changed -= OnCompatibilityChanged;
+        _compatSubscribed = false;
+    }
+
+    void OnCompatibilityChanged(ModLoadoutCheckReport? report) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_shared is null || !_compatSubscribed) return;
+            RenderCompatibilityBar();
+            Filter();
+        });
+
+    void DisposeCompatibilityBrushSubscriptions()
+    {
+        _compatIconBrushSub?.Dispose();
+        _compatIconBrushSub = null;
+        _compatIconBrushKey = null;
+        _compatBadgeBorderSub?.Dispose();
+        _compatBadgeBorderSub = null;
+        _compatBadgeTextSub?.Dispose();
+        _compatBadgeTextSub = null;
+        _compatBadgeBrushKey = null;
+    }
+
+    void RenderCompatibilityBar()
+    {
+        var state = State;
+        bool supported = state?.ModEnvironment is { Supported: true };
+        if (!supported)
+        {
+            CompatibilityBar.IsVisible = false;
+            return;
+        }
+        CompatibilityBar.IsVisible = true;
+        string root = !string.IsNullOrWhiteSpace(state!.Root) ? state.Root : Environment.CurrentDirectory;
+        var report = _shared.ModCompatibility.CurrentForRoot(root);
+        bool checking = _shared.ModCompatibility.IsChecking;
+        bool hasEnabled = _entries.Any(e => e.Enabled);
+        var view = ModsText.LoadoutCompatibility(report, checking, hasEnabled);
+
+        CompatibilityHeadline.Text = view.Headline;
+        CompatibilityProgress.IsVisible = view.State == LoadoutCompatState.Checking;
+        var (iconKind, brushKey) = view.State switch
+        {
+            LoadoutCompatState.Checking => (MaterialIconKind.Refresh, "Shell.Accent"),
+            LoadoutCompatState.Clean => (MaterialIconKind.CheckCircleOutline, "Shell.Good"),
+            LoadoutCompatState.Warning => (MaterialIconKind.AlertOutline, "Shell.Warning"),
+            LoadoutCompatState.Error => (MaterialIconKind.AlertCircleOutline, "Shell.Error"),
+            _ => (MaterialIconKind.ShieldCheckOutline, "Shell.TextSecondary"),
+        };
+        CompatibilityIcon.Kind = iconKind;
+        if (!string.Equals(_compatIconBrushKey, brushKey, StringComparison.Ordinal))
+        {
+            _compatIconBrushSub?.Dispose();
+            _compatIconBrushSub = CompatibilityIcon.Bind(
+                TemplatedControl.ForegroundProperty,
+                new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(brushKey));
+            _compatIconBrushKey = brushKey;
+        }
+
+        CompatibilityBadge.IsVisible = view.ShowBadge;
+        if (view.ShowBadge)
+        {
+            string badgeBrush = report is { ErrorCount: > 0 } ? "Shell.Error" : "Shell.Warning";
+            CompatibilityBadgeText.Text = view.BadgeText;
+            if (!string.Equals(_compatBadgeBrushKey, badgeBrush, StringComparison.Ordinal))
+            {
+                _compatBadgeBorderSub?.Dispose();
+                _compatBadgeTextSub?.Dispose();
+                _compatBadgeBorderSub = CompatibilityBadge.Bind(
+                    Border.BorderBrushProperty,
+                    new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(badgeBrush));
+                _compatBadgeTextSub = CompatibilityBadgeText.Bind(
+                    TextBlock.ForegroundProperty,
+                    new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(badgeBrush));
+                _compatBadgeBrushKey = badgeBrush;
+            }
+        }
+
+        if (!view.CanExpand) _compatExpanded = false;
+        CompatibilityToggleButton.IsVisible = view.CanExpand;
+        CompatibilityToggleButton.Content = _compatExpanded ? L.Text("Hide details") : L.Text("Details");
+        CompatibilityDetailsText.Text = view.DetailsText;
+        CompatibilityDetailsPanel.IsVisible = view.CanExpand && _compatExpanded;
+        CompatibilityRecheckButton.IsEnabled = !checking && !_busy;
+    }
+
+    void ToggleCompatibilityDetails(object? sender, RoutedEventArgs e)
+    {
+        _compatExpanded = !_compatExpanded;
+        RenderCompatibilityBar();
+    }
+
+    void RecheckCompatibility(object? sender, RoutedEventArgs e)
+    {
+        if (_shared is null || State?.ModEnvironment is not { Supported: true } || _busy) return;
+        _ = _browser.RequestCompatibilityCheck(_entries, force: true);
+        RenderCompatibilityBar();
     }
 
     /// <summary>Whether a mod operation can start: a checkout with a mod host, nothing else running, no conflicts.</summary>
@@ -166,9 +312,20 @@ partial class ModsTab : UserControl
     void Filter()
     {
         string text = (Search.Text ?? "").Trim();
-        var failures = GatewayMods.LoadErrors(State);
+        var state = State;
+        var failures = GatewayMods.LoadErrors(state);
+        ModLoadoutCheckReport? compatReport = state?.ModEnvironment is { Supported: true }
+            ? _shared.ModCompatibility.CurrentForRoot(!string.IsNullOrWhiteSpace(state.Root) ? state.Root : Environment.CurrentDirectory)
+            : null;
         bool nativeDisabled = !_browser.NativeModsEnabled;
-        var rows = ModSorting.Sort(_entries.Select(e => new InstalledRow(e, _offers.GetValueOrDefault(e.Id)) { SourceProblem = _browser.SourceProblem(e.Id), Job = _browser.Job(e.Id), LoadError = failures.GetValueOrDefault(e.Id, ""), NativeModsDisabled = nativeDisabled })
+        var rows = ModSorting.Sort(_entries.Select(e => new InstalledRow(e, _offers.GetValueOrDefault(e.Id))
+        {
+            SourceProblem = _browser.SourceProblem(e.Id),
+            Job = _browser.Job(e.Id),
+            LoadError = failures.GetValueOrDefault(e.Id, ""),
+            NativeModsDisabled = nativeDisabled,
+            CompatibilityFindings = compatReport?.ForMod(e.Id) ?? [],
+        })
             .Where(r => r.SearchText.Contains(text, StringComparison.OrdinalIgnoreCase)), _sort, _descending).ToList();
         ShowHeadings();
         int updates = _entries.Count(e => _offers.GetValueOrDefault(e.Id)?.Offer == ModOffer.Update);

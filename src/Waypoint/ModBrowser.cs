@@ -403,6 +403,13 @@ sealed record InstalledRow(ModEntry Entry, BrowseItem? Offer)
             : "";
     public bool HasProblem => Problem.Length > 0;
     public string? ProblemTip => HasProblem ? Problem : null;
+    public IReadOnlyList<ModCheckFinding> CompatibilityFindings { get; init; } = [];
+    public bool HasCompatibilityErrors => CompatibilityFindings.Any(f => f.Severity == ModCheckSeverity.Error);
+    public bool HasCompatibilityWarnings => !HasCompatibilityErrors && CompatibilityFindings.Any(f => f.Severity == ModCheckSeverity.Warning);
+    public bool HasCompatibilityIssues => HasCompatibilityErrors || HasCompatibilityWarnings;
+    public string CompatibilityBadgeText => ModsText.ModCompatibilityBadge(CompatibilityFindings);
+    public string CompatibilityLine => ModsText.ModCompatibilitySummaryLine(CompatibilityFindings);
+    public string? CompatibilityTip => ModsText.ModCompatibilityTooltip(CompatibilityFindings);
     public string SearchText => $"{SourceLabel} {Entry.SearchText} {Title} {Description} {Author}";
 }
 
@@ -796,6 +803,35 @@ sealed class ModBrowser(Shared shared) : IDisposable
 
     /// <summary>The last launch's warning that the enabled mods' game data could not be built; null when there was none.</summary>
     public string? NativeModsWarning => shared.NativeModsWarning;
+
+    /// <summary>Schedules a background loadout compatibility check (deduplicated by loadout key unless <paramref name="force"/> is true).</summary>
+    public Task<ModLoadoutCheckReport?> RequestCompatibilityCheck(IReadOnlyList<ModEntry> entries, bool force = false)
+    {
+        var state = shared.Workspace.Latest;
+        if (state is not { ModEnvironment.Supported: true })
+            return Task.FromResult<ModLoadoutCheckReport?>(null);
+
+        string root = !string.IsNullOrWhiteSpace(state.Root) ? state.Root : Environment.CurrentDirectory;
+        string? modFolder = state.ModEnvironment.Folder;
+        string? installedClientVersion = Repo.ClientVersion?.ToString();
+        var catalog = CatalogListings(entries);
+        var builtIn = BuiltInModules();
+        return force
+            ? shared.ModCompatibility.ForceRecheck(root, entries, modFolder, installedClientVersion, catalog, builtIn)
+            : shared.ModCompatibility.RequestCheck(root, entries, modFolder, installedClientVersion, catalog, builtIn);
+    }
+
+    void TriggerCompatibilityCheckFromCurrentState()
+    {
+        var state = shared.Workspace.Latest;
+        if (state is not { ModEnvironment.Supported: true }) return;
+        try
+        {
+            var entries = ModCatalog.Read(state);
+            _ = RequestCompatibilityCheck(entries, force: false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+    }
 
     /// <summary>The rows of a repository (or the Archives community catalogue) read before, matched to the installed mods by id.</summary>
     public IReadOnlyList<BrowseItem> Items(ModSource source, IReadOnlyList<ModEntry> installed)
@@ -1315,6 +1351,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
                 NativeModsLaunch.NotifyStateChanged();
             }
             NoteRestart(unique.Any(m => m.RestartToApply));
+            TriggerCompatibilityCheckFromCurrentState();
         });
     }
 
@@ -1342,6 +1379,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
                         shared.Logs.Write("[nativemods] removed .merged-cache after uninstall.", Severity.Info);
                 });
                 NativeModsLaunch.NotifyStateChanged();
+                TriggerCompatibilityCheckFromCurrentState();
             }
             return Installed(result, mod.RestartToApply);
         }
@@ -1363,6 +1401,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
                 return await Finish(job, serverResult);
 
             var (finalResult, deployedClient) = await DeployBuiltSourceClientAsync(job, mod.Id, serverResult, confirmAudit, ensureExtender);
+            if (finalResult is { Ok: true }) TriggerCompatibilityCheckFromCurrentState();
             return Installed(await Finish(job, finalResult), mod.RestartToApply || deployedClient);
         }
         catch { End(job); throw; }
@@ -1390,9 +1429,11 @@ sealed class ModBrowser(Shared shared) : IDisposable
             .Select(x => x.Id)
             .ToArray();
 
-        return await RunBuildAllClientStepsAsync(serverResult, modIds,
+        var finalBuild = await RunBuildAllClientStepsAsync(serverResult, modIds,
             id => DeployBuiltSourceClientAsync(job: null, id, serverResult, confirmAudit, ensureExtender),
             NoteRestart);
+        if (finalBuild.Ok) TriggerCompatibilityCheckFromCurrentState();
+        return finalBuild;
     }
 
     internal static async Task<BridgeResult> RunBuildAllClientStepsAsync(
@@ -2208,6 +2249,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
                 });
                 NativeModsLaunch.NotifyStateChanged();
             }
+            if (result?.Ok == true) TriggerCompatibilityCheckFromCurrentState();
             return Installed(await Finish(job, result), restart || native);
         }
         finally { if (native) _nativeInstall.Release(); }
@@ -2892,4 +2934,127 @@ static class ModsText
         if (newerCount <= 0) newerCount = 1;
         return L.Text("Update available: {0} → {1} ({2} newer version(s))", installed, item.Latest, newerCount);
     }
+
+    /// <summary>Builds the compact Loadout Compatibility bar presentation from the latest report and coordinator state.</summary>
+    public static LoadoutCompatibilityPresentation LoadoutCompatibility(
+        ModLoadoutCheckReport? report, bool isChecking, bool hasEnabledMods)
+    {
+        if (isChecking)
+        {
+            bool hasIssues = report is { IsClean: false };
+            bool canExpand = report is { Findings.Count: > 0 };
+            return new LoadoutCompatibilityPresentation(
+                LoadoutCompatState.Checking,
+                L.Text("Checking mod compatibility…"),
+                hasIssues ? ModCompatibilityBadge(report!.Findings) : "",
+                ShowBadge: hasIssues,
+                CanExpand: canExpand,
+                DetailsText: canExpand ? FormatCompatibilityDetails(report!) : "");
+        }
+
+        if (report is null)
+        {
+            return new LoadoutCompatibilityPresentation(
+                LoadoutCompatState.Idle,
+                L.Text("Mod compatibility not checked yet."),
+                "",
+                ShowBadge: false,
+                CanExpand: false,
+                DetailsText: "");
+        }
+
+        if (report.ErrorCount > 0)
+        {
+            return new LoadoutCompatibilityPresentation(
+                LoadoutCompatState.Error,
+                L.Text("Compatibility issues found"),
+                ModCompatibilityBadge(report.Findings),
+                ShowBadge: true,
+                CanExpand: true,
+                DetailsText: FormatCompatibilityDetails(report));
+        }
+
+        if (report.WarningCount > 0)
+        {
+            return new LoadoutCompatibilityPresentation(
+                LoadoutCompatState.Warning,
+                L.Text("Compatibility warnings found"),
+                ModCompatibilityBadge(report.Findings),
+                ShowBadge: true,
+                CanExpand: true,
+                DetailsText: FormatCompatibilityDetails(report));
+        }
+
+        bool hasInfo = report.Findings.Count > 0;
+        return new LoadoutCompatibilityPresentation(
+            LoadoutCompatState.Clean,
+            hasEnabledMods ? L.Text("All enabled mods compatible") : L.Text("No enabled mods to check"),
+            "",
+            ShowBadge: false,
+            CanExpand: hasInfo,
+            DetailsText: hasInfo ? FormatCompatibilityDetails(report) : "");
+    }
+
+    private static string FormatCompatibilityDetails(ModLoadoutCheckReport report)
+    {
+        string badge = ModCompatibilityBadge(report.Findings);
+        string summary = badge.Length > 0 ? badge : L.Text("All compatibility checks passed.");
+        return report.FormatDetails(summary);
+    }
+
+    /// <summary>Compact badge text for a single mod's compatibility findings (errors/warnings only).</summary>
+    public static string ModCompatibilityBadge(IReadOnlyList<ModCheckFinding> findings)
+    {
+        if (findings.Count == 0) return "";
+        int errors = findings.Count(f => f.Severity == ModCheckSeverity.Error);
+        int warnings = findings.Count(f => f.Severity == ModCheckSeverity.Warning);
+        if (errors == 0 && warnings == 0) return "";
+        if (errors > 0 && warnings > 0)
+            return L.Text("Errors: {0}, Warnings: {1}", errors, warnings);
+        if (errors > 0)
+            return L.Text("Errors: {0}", errors);
+        return L.Text("Warnings: {0}", warnings);
+    }
+
+    /// <summary>Single-line summary of the highest-severity compatibility finding for a mod row.</summary>
+    public static string ModCompatibilitySummaryLine(IReadOnlyList<ModCheckFinding> findings)
+    {
+        var actionable = findings
+            .Where(f => f.Severity is ModCheckSeverity.Error or ModCheckSeverity.Warning)
+            .OrderByDescending(f => f.Severity)
+            .ToArray();
+        if (actionable.Length == 0) return "";
+        return actionable.Length == 1
+            ? actionable[0].Summary
+            : L.Text("{0} (+{1} more)", actionable[0].Summary, actionable.Length - 1);
+    }
+
+    /// <summary>Multi-line tooltip detailing all warning/error findings for a single mod.</summary>
+    public static string? ModCompatibilityTooltip(IReadOnlyList<ModCheckFinding> findings)
+    {
+        var actionable = findings
+            .Where(f => f.Severity is ModCheckSeverity.Error or ModCheckSeverity.Warning)
+            .OrderByDescending(f => f.Severity)
+            .ToArray();
+        if (actionable.Length == 0) return null;
+        var sb = new System.Text.StringBuilder();
+        foreach (var f in actionable)
+        {
+            if (sb.Length > 0) sb.AppendLine();
+            sb.Append('[').Append(f.Severity).Append("] [").Append(f.Code).Append("] ").Append(f.Summary);
+            if (!string.IsNullOrWhiteSpace(f.Detail))
+                sb.AppendLine().Append("  ").Append(f.Detail);
+        }
+        return sb.ToString();
+    }
 }
+
+enum LoadoutCompatState { Idle, Checking, Clean, Warning, Error }
+
+sealed record LoadoutCompatibilityPresentation(
+    LoadoutCompatState State,
+    string Headline,
+    string BadgeText,
+    bool ShowBadge,
+    bool CanExpand,
+    string DetailsText);

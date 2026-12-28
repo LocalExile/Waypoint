@@ -1166,6 +1166,13 @@ or Accounts: it blocks only a start, and the message names it. **Update** and
 **Update all** appear when the confirmed repository has a newer version. The ⋮ menu holds the rarer tools: Install from folder…,
 Build all mods, Check live status (Python with Frida), Gateway log, the operation log, and the backup choice.
 
+A **Loadout compatibility** bar sits above the **My Mods** list and checks enabled mods in the background without
+loading mod assemblies into Waypoint: static server ABI against the checkout's server binaries, static LECE client ABI
+against `LocalExile.Client.Sdk.dll`, cross-mod conflicts/overlaps/dependencies, client and LECE SDK version ranges, and
+an optional Gateway script dry-run (`check-mods`) when the checkout's Gateway supports it and `.cs` scripts are enabled.
+The bar displays the current status, an error/warning count badge, expandable details, and per-mod badges and tooltips on
+affected rows. **Re-check** forces a fresh check and bypasses cached dry-run results.
+
 **Browse** opens on **All mods**. Each row has a small **Official**, **Community** or **Custom** badge.
 The picker can narrow the list to the official repository, the community catalogue or a repository you added.
 When a repository you added also appears in the catalogue, All mods shows its own listing once per mod and channel.
