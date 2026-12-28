@@ -88,6 +88,7 @@ public partial class SetupWizard : FormWindow
     int _logFlushQueued;
     long _lastLogFlush;
     readonly CancellationTokenSource _closing = new();
+    CancellationTokenSource? _inspectArchiveStop;
     Page _page = Page.Install;
     CancellationTokenSource? _stop;
     Task? _running;
@@ -212,6 +213,7 @@ public partial class SetupWizard : FormWindow
 
     void Show(Page page)
     {
+        _inspectArchiveStop?.Cancel();
         _page = page;
         (FrameworkElement, Page)[] pages = [(WelcomePage, Page.Welcome), (SourcePage, Page.Source), (InstallPage, Page.Install), (RequirementsPage, Page.Requirements), (CheckoutPage, Page.Checkout),
             (ClientPage, Page.Client), (SettingsPage, Page.Settings), (SwitchPage, Page.Switch), (AccountPage, Page.Account), (RunPage, Page.Run), (DonePage, Page.Done)];
@@ -726,7 +728,9 @@ public partial class SetupWizard : FormWindow
 
     async void ImportArchive(object sender, RoutedEventArgs e)
     {
+        if (_inspectArchiveStop is not null) return;
         ImportArchiveButton.IsEnabled = false;
+        using var stop = _inspectArchiveStop = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         try
         {
             var dialog = new OpenFileDialog
@@ -735,7 +739,7 @@ public partial class SetupWizard : FormWindow
                 Filter = L.Text("Zip archives (*.zip)|*.zip"),
             };
             if (dialog.ShowDialog(this) != true) return;
-            if (_closing.IsCancellationRequested || _page != Page.Client) return;
+            if (stop.IsCancellationRequested || _page != Page.Client) return;
             string path = dialog.FileName;
             string? folder = ChosenCheckout();
             ClientNote.Text = L.Text("Inspecting archive…");
@@ -744,9 +748,9 @@ public partial class SetupWizard : FormWindow
                 bool hasNeeds = folder is not null && ClientLocator.Needed(folder) is not null;
                 var supported = hasNeeds && folder is not null ? ClientLocator.Supported(folder) : null;
                 var listed = hasNeeds && folder is not null ? LocalExileBuilds.Of(folder) : null;
-                return ClientArchiveImport.Inspect(path, supported, listed, allowOlderStandalone: !hasNeeds, _closing.Token, allowUnlistedSteam: !hasNeeds);
-            }, _closing.Token);
-            if (_closing.IsCancellationRequested || _page != Page.Client || !string.Equals(ChosenCheckout(), folder, StringComparison.OrdinalIgnoreCase))
+                return ClientArchiveImport.Inspect(path, supported, listed, allowOlderStandalone: !hasNeeds, stop.Token, allowUnlistedSteam: !hasNeeds);
+            }, stop.Token);
+            if (stop.IsCancellationRequested || _page != Page.Client || !string.Equals(ChosenCheckout(), folder, StringComparison.OrdinalIgnoreCase))
                 return;
             if (!inspection.Ok || inspection.Info is not { } info)
             {
@@ -769,9 +773,18 @@ public partial class SetupWizard : FormWindow
             UpdateClientSourceUi();
         }
         catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!stop.IsCancellationRequested && _page == Page.Client)
+                ClientNote.Text = ex.Message;
+        }
         finally
         {
-            ImportArchiveButton.IsEnabled = true;
+            if (ReferenceEquals(_inspectArchiveStop, stop))
+            {
+                _inspectArchiveStop = null;
+                ImportArchiveButton.IsEnabled = true;
+            }
         }
     }
 

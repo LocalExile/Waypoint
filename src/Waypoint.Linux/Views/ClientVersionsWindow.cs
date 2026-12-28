@@ -610,11 +610,17 @@ sealed class ClientVersionsWindow : FormWindow
 
     async Task SwitchSteamAccountAsync()
     {
-        if (_busy) return;
+        if (_busy || _inspecting || Running || _closed) return;
         var build = _notAvailableBuild;
         var kept = _notAvailableKept;
         _shared.Settings.SteamAccount = null;
-        _shared.Settings.Save();
+        try { _shared.Settings.Save(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Say(e.Message);
+            Log(e.Message);
+            return;
+        }
         HideSteamRecovery();
         Enable();
         if (kept is not null && build is not null) await FinishKeptAsync(kept, build);

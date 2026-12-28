@@ -83,7 +83,7 @@ public static class ClientCopy
 
     /// <summary>A link that leads to no client only stands in the way, and deleting it removes the link and nothing it points
     /// at. One that leads to a client is in use, and stays.</summary>
-    static void RemoveDeadLink(string target)
+    internal static void RemoveDeadLink(string target)
     {
         if (new DirectoryInfo(target).LinkTarget is null) return;
         if (ClientLocator.IsClient(target))

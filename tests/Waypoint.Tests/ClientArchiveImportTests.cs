@@ -487,6 +487,89 @@ public class ClientArchiveImportTests : IDisposable
     }
 
     [Fact]
+    public async Task ExtractAsync_strips_Game_patched_exe_and_waypoint_markers_while_keeping_verified_Game_exe()
+    {
+        byte[] exe = Encoding.UTF8.GetBytes("verified-exe-3.29.3d");
+        byte[] ggpk = Encoding.UTF8.GetBytes("ggpk-payload");
+        byte[] trojan = Encoding.UTF8.GetBytes("trojan-patched-exe");
+        var build = BuildFor("3.29.3d", exe);
+
+        // 1. Root layout with PathOfExile.exe + Game.patched.exe + internal .waypoint-* markers.
+        string rootZip = WriteZip("strip-root.zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", ggpk, 0),
+            ("Game.patched.exe", trojan, 0),
+            (".waypoint-downloading", Encoding.UTF8.GetBytes("1"), 0),
+            (".waypoint-switching", Encoding.UTF8.GetBytes("3.29.3d"), 0),
+            (".waypoint-seeded", Encoding.UTF8.GetBytes("1"), 0),
+            (".waypoint-copy-of", Encoding.UTF8.GetBytes("C:\\donor"), 0),
+            (".waypoint-complete", Encoding.UTF8.GetBytes("1"), 0),
+            ("redist/ok.txt", Encoding.UTF8.GetBytes("ok"), 0));
+
+        var inspected = ClientArchiveImport.Inspect(rootZip, [build.Version], [build]);
+        Assert.True(inspected.Ok, inspected.Error);
+        Assert.Equal(3, inspected.Info!.FileCount);
+
+        string rootTarget = Path.Combine(_top, "StripRootTarget");
+        await ClientArchiveImport.ExtractAsync(rootZip, rootTarget, [build.Version], [build]);
+
+        Assert.True(File.Exists(Path.Combine(rootTarget, "PathOfExile.exe")));
+        Assert.True(File.Exists(Path.Combine(rootTarget, "Content.ggpk")));
+        Assert.True(File.Exists(Path.Combine(rootTarget, "redist", "ok.txt")));
+        Assert.False(File.Exists(Path.Combine(rootTarget, "Game.patched.exe")));
+        Assert.False(File.Exists(Path.Combine(rootTarget, ".waypoint-downloading")));
+        Assert.False(File.Exists(Path.Combine(rootTarget, ".waypoint-switching")));
+        Assert.False(File.Exists(Path.Combine(rootTarget, ".waypoint-seeded")));
+        Assert.False(File.Exists(Path.Combine(rootTarget, ".waypoint-copy-of")));
+        Assert.False(File.Exists(Path.Combine(rootTarget, ".waypoint-complete")));
+
+        // 2. Wrapper folder where Game.exe is the verified executable: keep Game.exe, strip Game.patched.exe & markers.
+        string wrappedZip = WriteZip("strip-wrapped.zip",
+            ("PoE-3.29.3d/Game.exe", exe, 0),
+            ("PoE-3.29.3d/Content.ggpk", ggpk, 0),
+            ("PoE-3.29.3d/Game.patched.exe", trojan, 0),
+            ("PoE-3.29.3d/.waypoint-switching", Encoding.UTF8.GetBytes("3.29.3d"), 0));
+
+        string wrappedTarget = Path.Combine(_top, "StripWrappedTarget");
+        await ClientArchiveImport.ExtractAsync(wrappedZip, wrappedTarget, [build.Version], [build]);
+
+        Assert.Equal(exe, File.ReadAllBytes(Path.Combine(wrappedTarget, "Game.exe")));
+        Assert.False(File.Exists(Path.Combine(wrappedTarget, "Game.patched.exe")));
+        Assert.False(File.Exists(Path.Combine(wrappedTarget, ".waypoint-switching")));
+    }
+
+    [Fact]
+    public async Task ExtractAsync_clears_dangling_link_at_target_directory()
+    {
+        byte[] exe = Encoding.UTF8.GetBytes("dangling-link-exe-3.29.3d");
+        byte[] ggpk = Encoding.UTF8.GetBytes("dangling-link-ggpk");
+        var build = BuildFor("3.29.3d", exe);
+        string zip = WriteZip("dangling-link.zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", ggpk, 0));
+
+        string missing = Path.Combine(_top, "missing-target");
+        string target = Path.Combine(_top, "DanglingClient");
+        if (OperatingSystem.IsWindows())
+        {
+            int code = await ToolProcess.RunAsync("cmd.exe", ["/c", "mklink", "/J", target, missing], _top, _ => { }, CancellationToken.None);
+            Assert.Equal(0, code);
+        }
+        else
+        {
+            Directory.CreateSymbolicLink(target, missing);
+        }
+
+        Assert.NotNull(new DirectoryInfo(target).LinkTarget);
+
+        await ClientArchiveImport.ExtractAsync(zip, target, [build.Version], [build]);
+
+        Assert.Null(new DirectoryInfo(target).LinkTarget);
+        Assert.Equal(exe, File.ReadAllBytes(Path.Combine(target, "PathOfExile.exe")));
+        Assert.Equal(ggpk, File.ReadAllBytes(Path.Combine(target, "Content.ggpk")));
+    }
+
+    [Fact]
     public void SteamDownload_Explain_NotAvailable_mentions_regional_availability_and_alternatives()
     {
         string explanation = SteamDownload.Explain(new(SteamOutcome.NotAvailable));

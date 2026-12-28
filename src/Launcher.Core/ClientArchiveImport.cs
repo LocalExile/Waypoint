@@ -93,6 +93,9 @@ public static class ClientArchiveImport
             if (!relativeSeen.Add(item.RelativePath))
                 return (new(false, Error: L.Text("The archive contains duplicate or case-colliding file paths: {0}", item.RelativePath)), []);
 
+        // Never extract unverified prepared executables or internal Waypoint markers from an archive.
+        scopedFiles = scopedFiles.Where(f => !IsExcludedClientArtifact(f.RelativePath)).ToList();
+
         var byPath = scopedFiles.ToDictionary(f => f.RelativePath, f => f.Entry, StringComparer.OrdinalIgnoreCase);
 
         // Verify executable hash before any extraction.
@@ -249,6 +252,7 @@ public static class ClientArchiveImport
                 throw new IOException(inspection.Error ?? L.Text("The archive is not a supported Path of Exile client."));
 
             string fullTarget = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory));
+            ClientCopy.RemoveDeadLink(fullTarget);
             if (Directory.Exists(fullTarget) && Directory.EnumerateFileSystemEntries(fullTarget).Any())
                 throw new IOException(L.Text("{0} already has files in it, so Waypoint will not overwrite it.", fullTarget));
 
@@ -356,6 +360,10 @@ public static class ClientArchiveImport
     }
 
     sealed record ArchiveFile(string NormalizedPath, string RelativePath, ZipArchiveEntry Entry);
+
+    static bool IsExcludedClientArtifact(string relativePath) =>
+        relativePath.Equals("Game.patched.exe", StringComparison.OrdinalIgnoreCase)
+        || relativePath.StartsWith(".waypoint-", StringComparison.OrdinalIgnoreCase);
 
     static bool IsUnixSymlink(ZipArchiveEntry entry) =>
         ((entry.ExternalAttributes >> 16) & UnixFileTypeMask) == UnixSymlinkMode;
