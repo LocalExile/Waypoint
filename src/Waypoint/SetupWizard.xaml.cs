@@ -726,24 +726,28 @@ public partial class SetupWizard : FormWindow
 
     async void ImportArchive(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
-        {
-            Title = L.Text("Choose a Path of Exile client archive (.zip)"),
-            Filter = L.Text("Zip archives (*.zip)|*.zip"),
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        string path = dialog.FileName;
         ImportArchiveButton.IsEnabled = false;
-        ClientNote.Text = L.Text("Inspecting archive…");
         try
         {
+            var dialog = new OpenFileDialog
+            {
+                Title = L.Text("Choose a Path of Exile client archive (.zip)"),
+                Filter = L.Text("Zip archives (*.zip)|*.zip"),
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            if (_closing.IsCancellationRequested || _page != Page.Client) return;
+            string path = dialog.FileName;
             string? folder = ChosenCheckout();
+            ClientNote.Text = L.Text("Inspecting archive…");
             var inspection = await Task.Run(() =>
             {
-                var supported = FolderNeeds is not null && folder is not null ? ClientLocator.Supported(folder) : null;
-                var listed = FolderNeeds is not null && folder is not null ? LocalExileBuilds.Of(folder) : null;
-                return ClientArchiveImport.Inspect(path, supported, listed, allowOlderStandalone: FolderNeeds is null, _closing.Token);
+                bool hasNeeds = folder is not null && ClientLocator.Needed(folder) is not null;
+                var supported = hasNeeds && folder is not null ? ClientLocator.Supported(folder) : null;
+                var listed = hasNeeds && folder is not null ? LocalExileBuilds.Of(folder) : null;
+                return ClientArchiveImport.Inspect(path, supported, listed, allowOlderStandalone: !hasNeeds, _closing.Token, allowUnlistedSteam: !hasNeeds);
             }, _closing.Token);
+            if (_closing.IsCancellationRequested || _page != Page.Client || !string.Equals(ChosenCheckout(), folder, StringComparison.OrdinalIgnoreCase))
+                return;
             if (!inspection.Ok || inspection.Info is not { } info)
             {
                 ClientNote.Text = inspection.Error ?? L.Text("The archive is not a supported Path of Exile client.");
@@ -966,16 +970,20 @@ public partial class SetupWizard : FormWindow
     async Task ImportArchiveStepAsync(ClientArchiveInfo archive, string checkout, Action<string> detail, CancellationToken stop)
     {
         string target = Path.Combine(checkout, "Client");
+        bool allowOlder = OlderToSetUp is not null;
         Write($"> import {archive.ArchivePath} -> {target} ({archive.TotalBytes / 1e9:0.#} GB)");
-        var supported = ClientLocator.Supported(checkout);
-        var listed = LocalExileBuilds.Of(checkout);
-        await ClientArchiveImport.ExtractAsync(archive.ArchivePath, target, supported.Count > 0 ? supported : null, listed,
-            allowOlderStandalone: OlderToSetUp is not null,
-            progress => Dispatcher.BeginInvoke(() =>
-            {
-                detail(L.Text("Extracting: {0:0.0} of {1:0.0} GB · {2}", progress.DoneBytes / 1e9, progress.TotalBytes / 1e9, progress.CurrentFile));
-                ShowProgress(progress.DoneBytes, progress.TotalBytes);
-            }), stop);
+        await Task.Run(async () =>
+        {
+            var supported = ClientLocator.Supported(checkout);
+            var listed = LocalExileBuilds.Of(checkout);
+            await ClientArchiveImport.ExtractAsync(archive.ArchivePath, target, supported.Count > 0 ? supported : null, listed,
+                allowOlderStandalone: allowOlder,
+                progress => Dispatcher.BeginInvoke(() =>
+                {
+                    detail(L.Text("Extracting: {0:0.0} of {1:0.0} GB · {2}", progress.DoneBytes / 1e9, progress.TotalBytes / 1e9, progress.CurrentFile));
+                    ShowProgress(progress.DoneBytes, progress.TotalBytes);
+                }), stop, allowUnlistedSteam: false).ConfigureAwait(false);
+        }, CancellationToken.None);
         Dispatcher.Invoke(() => Progress.IsIndeterminate = true);
     }
 

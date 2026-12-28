@@ -350,8 +350,8 @@ public static class ClientVersions
             foreach (string name in new[] { CopyOf, Seeded, Marker, OwnClient.Complete })
                 if (File.Exists(Path.Combine(side, name))) File.Delete(Path.Combine(side, name));
             string settings = Path.Combine(client, "config.json");
-            if (!linked && File.Exists(settings) && !File.Exists(Path.Combine(side, "config.json")))
-                File.Copy(settings, Path.Combine(side, "config.json"));
+            if (!linked && File.Exists(settings))
+                File.Copy(settings, Path.Combine(side, "config.json"), overwrite: true);
 
             string? aside = SetAside(folder, linked);
             try { Directory.Move(side, client); }

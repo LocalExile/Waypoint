@@ -107,7 +107,9 @@ sealed class ClientVersionsWindow : FormWindow
     /// <summary>The build of the client in use, when its executable is one LocalExile lists.</summary>
     ListedBuild? _currentBuild;
     CancellationTokenSource? _stop;
+    CancellationTokenSource? _inspectStop;
     bool _busy;
+    bool _inspecting;
     /// <summary>A download ended with a client that can be played: closing the window is the next step.</summary>
     bool _ready;
     /// <summary>The window is closed: nothing more is started from it.</summary>
@@ -224,6 +226,7 @@ sealed class ClientVersionsWindow : FormWindow
         Closed += (_, _) =>
         {
             _closed = true;
+            _inspectStop?.Cancel();
             _shared.Monitor.Sampled -= Sampled;
         };
         Content = root;
@@ -518,7 +521,7 @@ sealed class ClientVersionsWindow : FormWindow
     void Enable()
     {
         var row = Selected;
-        bool free = !_busy && !Running;
+        bool free = !_busy && !_inspecting && !Running;
         // A link is someone else's folder: nothing is swapped into its place or downloaded over it, and a switch that did
         // not finish there is that folder's to finish.
         bool link = _layout == ClientLayout.Link;
@@ -634,7 +637,7 @@ sealed class ClientVersionsWindow : FormWindow
             {
                 try { await work(stop.Token); }
                 catch (OperationCanceledException) { Say(L.Text("Stopped. What was downloaded is kept, and the next try goes on from it.")); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException or System.ComponentModel.Win32Exception)
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Net.Http.HttpRequestException or System.ComponentModel.Win32Exception)
                 {
                     Say(e.Message);
                     Log(e.Message);
@@ -795,26 +798,45 @@ sealed class ClientVersionsWindow : FormWindow
     /// <summary>"Import archive…", beside Browse: verifies a local .zip archive before extracting it into Client.</summary>
     async Task ImportArchiveAsync()
     {
-        if (_busy) return;
-        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
-        {
-            Title = L.Text("Choose a Path of Exile client archive (.zip)"),
-            AllowMultiple = false,
-            FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType(L.Text("Zip archives (*.zip)")) { Patterns = ["*.zip"] }],
-        });
-        if (files.FirstOrDefault()?.TryGetLocalPath() is not { Length: > 0 } chosen) return;
-        var (builds, runs) = (_builds, _runs);
-        HideSteamRecovery();
-        Say(L.Text("Inspecting archive…"), working: true);
+        if (_busy || _inspecting || Running) return;
         ClientArchiveInspection inspection;
+        IReadOnlyList<ListedBuild>? builds;
+        IReadOnlyList<string> runs;
+        using var inspectStop = new CancellationTokenSource();
+        _inspectStop = inspectStop;
+        _inspecting = true;
+        Enable();
         try
         {
-            inspection = await Task.Run(() => ClientArchiveImport.Inspect(chosen, runs.Count > 0 ? runs : null, builds, allowOlderStandalone: false));
+            var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+            {
+                Title = L.Text("Choose a Path of Exile client archive (.zip)"),
+                AllowMultiple = false,
+                FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType(L.Text("Zip archives (*.zip)")) { Patterns = ["*.zip"] }],
+            });
+            if (files.FirstOrDefault()?.TryGetLocalPath() is not { Length: > 0 } chosen) return;
+            if (_closed || _busy || Running) return;
+            (builds, runs) = (_builds, _runs);
+            HideSteamRecovery();
+            Say(L.Text("Inspecting archive…"), working: true);
+            inspection = await Task.Run(() => ClientArchiveImport.Inspect(chosen, runs.Count > 0 ? runs : null, builds, allowOlderStandalone: false, inspectStop.Token, allowUnlistedSteam: false), inspectStop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_closed) Say("");
+            return;
         }
         finally
         {
-            _bar.IsVisible = false;
+            _inspectStop = null;
+            _inspecting = false;
+            if (!_closed)
+            {
+                _bar.IsVisible = false;
+                Enable();
+            }
         }
+        if (_closed || _busy || Running) return;
         if (!inspection.Ok || inspection.Info is not { } info)
         {
             Say(inspection.Error ?? L.Text("The archive is not a supported Path of Exile client."));
@@ -837,14 +859,16 @@ sealed class ClientVersionsWindow : FormWindow
         };
         if (GivesWay.Length > 0) texts.Add(GivesWay);
         if (Ask(DialogKind.Question, title, string.Join("\n\n", texts), details, L.Text("Import now"), L.Text("Cancel")) != 0) return;
+        if (_closed || _busy || Running) return;
         await WorkAsync(L.Text("Importing the game client"), async stop =>
         {
             Say(L.Text("Importing the game client"), working: true);
+            bool extracting = true;
             try
             {
                 await Task.Run(() => ClientVersions.ImportArchiveAsync(_folder, info.ArchivePath, runs.Count > 0 ? runs : null, builds, progress => Dispatcher.UIThread.Post(() =>
                 {
-                    if (_busy && progress.TotalBytes > 0)
+                    if (_busy && extracting && progress.TotalBytes > 0)
                         Say(L.Text("Importing the game client") + ": " + L.Text("{0:0.0} of {1:0.0} GB", progress.DoneBytes / 1e9, progress.TotalBytes / 1e9), (double)progress.DoneBytes / progress.TotalBytes, working: true);
                 }), stop), CancellationToken.None);
             }
@@ -852,6 +876,10 @@ sealed class ClientVersionsWindow : FormWindow
             {
                 Say(L.Text("The import was stopped, and nothing was changed."));
                 return;
+            }
+            finally
+            {
+                extracting = false;
             }
             Changed = true;
             _shared.Logs.Write($"the game client ({info.Build}) was imported from {info.ArchivePath}", Severity.Info);

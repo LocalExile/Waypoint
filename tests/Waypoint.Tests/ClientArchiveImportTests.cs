@@ -244,13 +244,246 @@ public class ClientArchiveImportTests : IDisposable
         var build = BuildFor("3.29.3d", newExe);
         string zip = WriteZip("import-switch.zip",
             ("PathOfExile.exe", newExe, 0),
-            ("Content.ggpk", newGgpk, 0));
+            ("Content.ggpk", newGgpk, 0),
+            ("config.json", Encoding.UTF8.GetBytes("{\"fromArchive\":true}"), 0));
 
         var imported = await ClientVersions.ImportArchiveAsync(folder, zip, [build.Version], [build], progress: null, stop: CancellationToken.None);
         Assert.Equal("3.29.3d", imported.Build);
         Assert.Equal(newExe, File.ReadAllBytes(Path.Combine(client, "PathOfExile.exe")));
         Assert.Equal("{\"keep\":true}", File.ReadAllText(Path.Combine(client, "config.json")));
         Assert.False(Directory.Exists(Path.Combine(folder, ClientVersions.ImportedFolder)));
+    }
+
+    [Theory]
+    [InlineData("CON.txt")]
+    [InlineData("NUL")]
+    [InlineData("com1/file.txt")]
+    [InlineData("LPT9.dat")]
+    [InlineData("dir/a.txt.")]
+    [InlineData("dir/a.txt ")]
+    [InlineData("dir./a.txt")]
+    [InlineData("bad<name>.txt")]
+    [InlineData("bad|name.txt")]
+    [InlineData("bad\u0001name.txt")]
+    public void Rejects_unsafe_windows_names_trailing_dots_spaces_and_invalid_chars(string badEntry)
+    {
+        byte[] exe = Encoding.UTF8.GetBytes("exe-safe-check");
+        var build = BuildFor("3.29.3d", exe);
+        string zip = WriteZip("unsafe-" + Guid.NewGuid().ToString("N") + ".zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", Encoding.UTF8.GetBytes("ggpk"), 0),
+            (badEntry, Encoding.UTF8.GetBytes("x"), 0));
+
+        var inspected = ClientArchiveImport.Inspect(zip, [build.Version], [build]);
+        Assert.False(inspected.Ok);
+    }
+
+    [Fact]
+    public void Rejects_file_vs_directory_collisions_case_insensitively()
+    {
+        byte[] exe = Encoding.UTF8.GetBytes("exe-collision");
+        byte[] index = Encoding.UTF8.GetBytes("idx-collision");
+        var build = BuildFor("3.29.3d", exe, index);
+
+        string fileBeforeDir = WriteZip("collision-file-first.zip",
+            ("PathOfExileSteam.exe", exe, 0),
+            ("Bundles2", Encoding.UTF8.GetBytes("not-a-dir"), 0),
+            ("Bundles2/_.index.bin", index, 0));
+        Assert.False(ClientArchiveImport.Inspect(fileBeforeDir, [build.Version], [build]).Ok);
+
+        string dirBeforeFile = WriteZip("collision-dir-first.zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", Encoding.UTF8.GetBytes("ggpk"), 0),
+            ("Data/sub.txt", Encoding.UTF8.GetBytes("a"), 0),
+            ("data", Encoding.UTF8.GetBytes("b"), 0));
+        Assert.False(ClientArchiveImport.Inspect(dirBeforeFile, [build.Version], [build]).Ok);
+    }
+
+    [Fact]
+    public async Task Rejects_steam_archive_when_listed_builds_missing_or_empty()
+    {
+        byte[] exe = Encoding.UTF8.GetBytes("steam-unlisted-exe-" + Guid.NewGuid().ToString("N"));
+        byte[] index = Encoding.UTF8.GetBytes("steam-unlisted-index");
+        var build = BuildFor("3.29.3d", exe, index);
+        ClientLocator.Learn([build]);
+
+        string zip = WriteZip("steam-unlisted.zip",
+            ("PathOfExileSteam.exe", exe, 0),
+            ("Bundles2/_.index.bin", index, 0));
+
+        Assert.False(ClientArchiveImport.Inspect(zip, ["3.29.3d"], listedBuilds: null).Ok);
+        Assert.False(ClientArchiveImport.Inspect(zip, ["3.29.3d"], listedBuilds: []).Ok);
+        Assert.True(ClientArchiveImport.Inspect(zip, ["3.29.3d"], listedBuilds: null, allowUnlistedSteam: true).Ok);
+
+        string target = Path.Combine(_top, "SteamUnlistedTarget");
+        await Assert.ThrowsAsync<IOException>(() =>
+            ClientArchiveImport.ExtractAsync(zip, target, ["3.29.3d"], listedBuilds: null));
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Fact]
+    public async Task Rejects_spoofed_uncompressed_length_in_inspect_and_extract()
+    {
+        byte[] exe = Encoding.UTF8.GetBytes("spoof-exe-payload-1234567890");
+        byte[] ggpk = Encoding.UTF8.GetBytes("spoof-ggpk-payload-much-longer-than-header");
+        var build = BuildFor("3.29.3d", exe);
+
+        // 1. Spoofed Content.ggpk length (mismatched vs actual decompressed stream): ExtractAsync rejects and cleans up.
+        string zipGgpk = WriteZip("spoof-ggpk.zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", ggpk, 0));
+        PatchZipUncompressedSize(zipGgpk, "Content.ggpk", (uint)(ggpk.Length + 1024));
+
+        string target = Path.Combine(_top, "SpoofGgpkTarget");
+        await Assert.ThrowsAsync<IOException>(() =>
+            ClientArchiveImport.ExtractAsync(zipGgpk, target, [build.Version], [build]));
+        Assert.False(Directory.Exists(target));
+        Assert.False(Directory.Exists(target + ".importing"));
+
+        // 2. Spoofed PathOfExile.exe length (mismatched vs actual stream): Inspect's HashEntry rejects it.
+        string zipExe = WriteZip("spoof-exe.zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", ggpk, 0));
+        PatchZipUncompressedSize(zipExe, "PathOfExile.exe", (uint)(exe.Length + 1024));
+        Assert.False(ClientArchiveImport.Inspect(zipExe, [build.Version], [build]).Ok);
+
+        // 3. Oversized PathOfExile.exe header (> 512 MiB cap): Inspect rejects immediately without decompressing.
+        string zipBombExe = WriteZip("spoof-bomb-exe.zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", ggpk, 0));
+        PatchZipUncompressedSize(zipBombExe, "PathOfExile.exe", 600u << 20);
+        Assert.False(ClientArchiveImport.Inspect(zipBombExe, [build.Version], [build]).Ok);
+    }
+
+    [Fact]
+    public async Task Rejects_corrupt_entry_with_IOException_and_cleans_staging()
+    {
+        byte[] exe = Encoding.UTF8.GetBytes("corrupt-test-exe");
+        byte[] ggpk = new byte[4096];
+        new Random(7).NextBytes(ggpk);
+        var build = BuildFor("3.29.3d", exe);
+        string zip = WriteZip("corrupt-ggpk.zip",
+            ("PathOfExile.exe", exe, 0),
+            ("Content.ggpk", ggpk, 0));
+
+        // Corrupt the deflated payload bytes of Content.ggpk so Inspect (which only hashes PathOfExile.exe) passes,
+        // and ExtractAsync hits InvalidDataException and wraps it as IOException.
+        CorruptZipEntryData(zip, "Content.ggpk");
+
+        Assert.True(ClientArchiveImport.Inspect(zip, [build.Version], [build]).Ok);
+
+        string target = Path.Combine(_top, "CorruptTarget");
+        var ex = await Assert.ThrowsAsync<IOException>(() =>
+            ClientArchiveImport.ExtractAsync(zip, target, [build.Version], [build]));
+        Assert.IsType<InvalidDataException>(ex.InnerException);
+        Assert.False(Directory.Exists(target));
+        Assert.False(Directory.Exists(target + ".importing"));
+    }
+
+    [Fact]
+    public async Task Rejects_tampered_executable_between_inspect_and_extract()
+    {
+        byte[] goodExe = Encoding.UTF8.GetBytes("toctou-good-exe-payload-0001");
+        byte[] evilExe = Encoding.UTF8.GetBytes("toctou-evil-exe-payload-9999");
+        byte[] ggpk = Encoding.UTF8.GetBytes("toctou-ggpk-payload");
+        var build = BuildFor("3.29.3d", goodExe);
+
+        // Build a stored-mode zip in memory so we can flip the exe payload bytes after InspectArchive reads them.
+        byte[] zipBytes;
+        using (var ms = new MemoryStream())
+        {
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                var exeEntry = zip.CreateEntry("PathOfExile.exe", CompressionLevel.NoCompression);
+                using (var s = exeEntry.Open()) s.Write(goodExe);
+                var ggpkEntry = zip.CreateEntry("Content.ggpk", CompressionLevel.NoCompression);
+                using (var s = ggpkEntry.Open()) s.Write(ggpk);
+            }
+            zipBytes = ms.ToArray();
+        }
+
+        int exeOffset = zipBytes.AsSpan().IndexOf(goodExe);
+        Assert.True(exeOffset >= 0);
+
+        using var stream = new SwapOnSecondReadStream(zipBytes, exeOffset, goodExe.Length, evilExe);
+        string target = Path.Combine(_top, "ToctouTarget");
+        var ex = await Assert.ThrowsAsync<IOException>(() =>
+            ClientArchiveImport.ExtractStreamAsync(stream, Path.Combine(_top, "toctou.zip"), target, [build.Version], [build]));
+        Assert.Contains("changed", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(target));
+        Assert.False(Directory.Exists(target + ".importing"));
+    }
+
+    static void PatchZipUncompressedSize(string zipPath, string entryName, uint spoofedSize)
+    {
+        byte[] data = File.ReadAllBytes(zipPath);
+        byte[] nameBytes = Encoding.UTF8.GetBytes(entryName);
+        int patched = 0;
+
+        for (int i = 0; i <= data.Length - 46 - nameBytes.Length; i++)
+        {
+            // Central directory file header signature: 0x02014b50
+            if (data[i] == 0x50 && data[i + 1] == 0x4B && data[i + 2] == 0x01 && data[i + 3] == 0x02)
+            {
+                ushort nameLen = BitConverter.ToUInt16(data, i + 28);
+                if (nameLen == nameBytes.Length && data.AsSpan(i + 46, nameLen).SequenceEqual(nameBytes))
+                {
+                    BitConverter.GetBytes(spoofedSize).CopyTo(data, i + 24);
+                    patched++;
+                }
+            }
+            // Local file header signature: 0x04034b50
+            else if (data[i] == 0x50 && data[i + 1] == 0x4B && data[i + 2] == 0x03 && data[i + 3] == 0x04)
+            {
+                ushort nameLen = BitConverter.ToUInt16(data, i + 26);
+                if (nameLen == nameBytes.Length && data.AsSpan(i + 30, nameLen).SequenceEqual(nameBytes))
+                {
+                    BitConverter.GetBytes(spoofedSize).CopyTo(data, i + 22);
+                    patched++;
+                }
+            }
+        }
+        Assert.True(patched >= 2);
+        File.WriteAllBytes(zipPath, data);
+    }
+
+    static void CorruptZipEntryData(string zipPath, string entryName)
+    {
+        byte[] data = File.ReadAllBytes(zipPath);
+        byte[] nameBytes = Encoding.UTF8.GetBytes(entryName);
+        for (int i = 0; i <= data.Length - 30 - nameBytes.Length; i++)
+        {
+            if (data[i] == 0x50 && data[i + 1] == 0x4B && data[i + 2] == 0x03 && data[i + 3] == 0x04)
+            {
+                ushort nameLen = BitConverter.ToUInt16(data, i + 26);
+                ushort extraLen = BitConverter.ToUInt16(data, i + 28);
+                if (nameLen == nameBytes.Length && data.AsSpan(i + 30, nameLen).SequenceEqual(nameBytes))
+                {
+                    int dataStart = i + 30 + nameLen + extraLen;
+                    for (int j = 0; j < 32 && dataStart + j < data.Length; j++)
+                        data[dataStart + j] ^= 0xFF;
+                    File.WriteAllBytes(zipPath, data);
+                    return;
+                }
+            }
+        }
+        Assert.Fail($"Entry {entryName} not found in {zipPath}");
+    }
+
+    sealed class SwapOnSecondReadStream(byte[] backing, int watchOffset, int watchLength, byte[] replacement) : MemoryStream(backing, writable: false)
+    {
+        bool _swapped;
+        readonly byte[] _backing = backing;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_swapped && Position < watchOffset + watchLength && Position + buffer.Length > watchOffset)
+            {
+                _swapped = true;
+                Array.Copy(replacement, 0, _backing, watchOffset, watchLength);
+            }
+            return base.ReadAsync(buffer, cancellationToken);
+        }
     }
 
     [Fact]
