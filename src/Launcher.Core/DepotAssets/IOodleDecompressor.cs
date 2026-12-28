@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using LocalExile.Client.Waypoint;
 
 namespace Launcher.Core.DepotAssets;
 
@@ -58,11 +59,16 @@ public sealed partial class NativeOodleDecompressor : IOodleDecompressor
     {
         if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(clientDir) || !Directory.Exists(clientDir))
             return null;
+        if (!DualModPackageValidator.IsPhysicalPath(clientDir))
+            return null;
 
         string? bestPath = null;
         int bestVersion = -1;
         foreach (string file in Directory.EnumerateFiles(clientDir, "oo2core_*_win64.dll", SearchOption.TopDirectoryOnly))
         {
+            if (!DualModPackageValidator.IsPhysicalPath(file))
+                continue;
+
             string name = Path.GetFileName(file);
             var match = OodleDllRegex().Match(name);
             if (!match.Success || !int.TryParse(match.Groups[1].Value, out int ver))
@@ -81,14 +87,16 @@ public sealed partial class NativeOodleDecompressor : IOodleDecompressor
     public static bool TryCreate(string? clientDir, out NativeOodleDecompressor? decompressor)
     {
         decompressor = null;
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(clientDir))
+            return false;
+        if (!DualModPackageValidator.IsPhysicalPath(clientDir))
             return false;
 
         string? dllPath = DiscoverHighestOodleDll(clientDir);
-        if (dllPath is null)
+        if (dllPath is null || !DualModPackageValidator.IsPhysicalPath(dllPath))
             return false;
 
-        if (!NativeLibrary.TryLoad(dllPath, out nint handle))
+        if (!NativeLibrary.TryLoad(dllPath, typeof(NativeOodleDecompressor).Assembly, DllImportSearchPath.SafeDirectories, out nint handle))
             return false;
 
         if (!NativeLibrary.TryGetExport(handle, "OodleLZ_Decompress", out nint export))
@@ -164,6 +172,7 @@ public sealed partial class NativeOodleDecompressor : IOodleDecompressor
 public sealed class NodeOodleDecompressor : IOodleDecompressor
 {
     public const int MaxOutputBytes = 64 * 1024 * 1024;
+    private const int MaxErrorMessageBytes = 4096;
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
 
     private readonly string _workerScript;
@@ -178,21 +187,62 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
     public NodeOodleDecompressor(string workerScript, string nodeExecutable = "node", TimeSpan? timeout = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workerScript);
-        if (!File.Exists(workerScript))
-            throw new FileNotFoundException($"Oodle worker script not found: '{workerScript}'.", workerScript);
+        TimeSpan resolvedTimeout = timeout ?? DefaultTimeout;
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(resolvedTimeout, TimeSpan.Zero, nameof(timeout));
 
-        _workerScript = Path.GetFullPath(workerScript);
-        _nodeExecutable = string.IsNullOrWhiteSpace(nodeExecutable) ? "node" : nodeExecutable;
-        _timeout = timeout ?? DefaultTimeout;
+        string fullWorker = Path.GetFullPath(workerScript);
+        if (!File.Exists(fullWorker))
+            throw new FileNotFoundException($"Oodle worker script not found: '{workerScript}'.", workerScript);
+        if (!DualModPackageValidator.IsPhysicalPath(fullWorker))
+            throw new IOException($"Refusing to run Oodle worker script from redirected path '{fullWorker}'.");
+
+        _workerScript = fullWorker;
+        _nodeExecutable = ResolveNodeExecutable(string.IsNullOrWhiteSpace(nodeExecutable) ? "node" : nodeExecutable);
+        _timeout = resolvedTimeout;
     }
 
     public static string? DiscoverWorkerScript(string? localExileRoot)
     {
-        if (string.IsNullOrWhiteSpace(localExileRoot))
+        if (string.IsNullOrWhiteSpace(localExileRoot) || !DualModPackageValidator.IsPhysicalPath(localExileRoot))
             return null;
 
         string candidate = Path.Combine(localExileRoot, "Tools", "ooz", "ooz_worker.mjs");
-        return File.Exists(candidate) ? candidate : null;
+        return File.Exists(candidate) && DualModPackageValidator.IsPhysicalPath(candidate) ? candidate : null;
+    }
+
+    private static string ResolveNodeExecutable(string nodeExecutable)
+    {
+        if (Path.IsPathRooted(nodeExecutable) || nodeExecutable.Contains(Path.DirectorySeparatorChar) || nodeExecutable.Contains(Path.AltDirectorySeparatorChar))
+        {
+            string full = Path.GetFullPath(nodeExecutable);
+            if (!File.Exists(full))
+                throw new FileNotFoundException($"Node executable not found: '{nodeExecutable}'.", nodeExecutable);
+            return full;
+        }
+
+        string? pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(pathEnv))
+        {
+            string[] candidates = OperatingSystem.IsWindows() && !Path.HasExtension(nodeExecutable)
+                ? [nodeExecutable + ".exe", nodeExecutable]
+                : [nodeExecutable];
+
+            foreach (string rawDir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                string dir = OperatingSystem.IsWindows() ? rawDir.Trim().Trim('"') : rawDir.Trim();
+                if (string.IsNullOrWhiteSpace(dir) || !Path.IsPathRooted(dir) || !Directory.Exists(dir))
+                    continue;
+
+                foreach (string name in candidates)
+                {
+                    string candidate = Path.Combine(dir, name);
+                    if (File.Exists(candidate))
+                        return Path.GetFullPath(candidate);
+                }
+            }
+        }
+
+        throw new FileNotFoundException($"Could not locate '{nodeExecutable}' executable on PATH.", nodeExecutable);
     }
 
     public byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize, CancellationToken ct = default)
@@ -268,7 +318,10 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
         ReadExactly(fromWorker, payload);
 
         if (status != 0)
-            throw new InvalidDataException($"ooz_worker error: {Encoding.UTF8.GetString(payload)}");
+        {
+            int msgLen = Math.Min(payload.Length, MaxErrorMessageBytes);
+            throw new InvalidDataException($"ooz_worker error: {Encoding.UTF8.GetString(payload, 0, msgLen)}");
+        }
         if (payload.Length != uncompressedSize)
             throw new InvalidDataException($"ooz_worker returned {payload.Length} bytes, expected {uncompressedSize}.");
 
@@ -318,21 +371,18 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
         if (_process is null)
             return;
 
-        try { _toWorker?.Dispose(); } catch { }
-        try { _fromWorker?.Dispose(); } catch { }
         try
         {
             if (!_process.HasExited)
             {
-                if (!_process.WaitForExit(1000))
-                {
-                    _process.Kill(entireProcessTree: true);
-                    _process.WaitForExit(1000);
-                }
+                _process.Kill(entireProcessTree: true);
+                _process.WaitForExit(1000);
             }
         }
         catch { }
 
+        try { _toWorker?.Dispose(); } catch { }
+        try { _fromWorker?.Dispose(); } catch { }
         try { _process.Dispose(); } catch { }
         _process = null;
         _toWorker = null;

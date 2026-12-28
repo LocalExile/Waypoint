@@ -24,7 +24,8 @@ below, each under its own license. They are separate works: none of them changes
 
 - **What:** [SteamKit2](https://github.com/SteamRE/SteamKit) 3.5.0, the .NET library Waypoint uses in `Launcher.Core` to
   download targeted Steam depot chunks for mod-declared game assets without downloading a full client.
-- **License:** GNU Lesser General Public License, version 2.1 only (`LGPL-2.1-only`). Its full text is available at
+- **License:** GNU Lesser General Public License, version 2.1 only (`LGPL-2.1-only`). Its full text is in
+  [LICENSES/LGPL-2.1-only.txt](LICENSES/LGPL-2.1-only.txt), and at
   <https://licenses.nuget.org/LGPL-2.1-only> and <https://github.com/SteamRE/SteamKit/blob/master/LICENSE>.
 - **Source:** <https://github.com/SteamRE/SteamKit> (tag/release `3.5.0`, commit
   `49387aec55c24104946af7a7b160148358e538b4`).

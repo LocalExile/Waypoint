@@ -119,6 +119,7 @@ sealed class SteamChunkSignInWindow : FormWindow
         {
             _closed = true;
             _password.Clear();
+            _guardCode.Text = "";
             CancelCurrentAuth();
         };
         Loaded += (_, _) => _ = RunQrAsync();
@@ -128,17 +129,19 @@ sealed class SteamChunkSignInWindow : FormWindow
     {
         _guardTcs?.TrySetCanceled();
         _guardTcs = null;
-        if (_authCts is not null)
+        var cts = _authCts;
+        _authCts = null;
+        if (cts is not null)
         {
-            try { _authCts.Cancel(); } catch { }
-            _authCts.Dispose();
-            _authCts = null;
+            try { cts.Cancel(); } catch { }
         }
     }
 
     void ToggleMode()
     {
         CancelCurrentAuth();
+        _password.Clear();
+        _guardCode.Text = "";
         _passwordMode = !_passwordMode;
         _qrPanel.Visibility = _passwordMode ? Visibility.Collapsed : Visibility.Visible;
         _passwordPanel.Visibility = _passwordMode ? Visibility.Visible : Visibility.Collapsed;
@@ -157,6 +160,7 @@ sealed class SteamChunkSignInWindow : FormWindow
     {
         CancelCurrentAuth();
         var cts = new CancellationTokenSource();
+        CancellationToken token = cts.Token;
         _authCts = cts;
         _newCode.Visibility = Visibility.Collapsed;
         _qrStatus.Text = L.Text("Asking Steam for a code …");
@@ -166,18 +170,21 @@ sealed class SteamChunkSignInWindow : FormWindow
         {
             var creds = await _session.AuthenticateViaQrAsync(url =>
             {
-                bool[][] rows = SteamQrEncoder.Encode(url);
+                bool[][] rows;
+                try { rows = SteamQrEncoder.Encode(url); }
+                catch { return; }
+
                 Dispatcher.BeginInvoke(() =>
                 {
-                    if (_closed || cts.IsCancellationRequested) return;
+                    if (_closed || token.IsCancellationRequested) return;
                     shown = true;
                     _code.Source = Picture(rows);
                     _code.Opacity = 1;
                     _qrStatus.Text = L.Text("Waiting for you to scan and approve …");
                 });
-            }, cts.Token);
+            }, token);
 
-            if (_closed || cts.IsCancellationRequested) return;
+            if (_closed || token.IsCancellationRequested) return;
             Credentials = creds;
             DialogResult = true;
             Close();
@@ -185,12 +192,18 @@ sealed class SteamChunkSignInWindow : FormWindow
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (_closed || cts.IsCancellationRequested) return;
+            if (_closed || token.IsCancellationRequested) return;
             _code.Opacity = 0.15;
             _qrStatus.Text = shown
                 ? L.Text("Code expired or sign-in failed: {0}", ex.Message)
                 : L.Text("Could not connect to Steam: {0}", ex.Message);
             _newCode.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            if (ReferenceEquals(_authCts, cts))
+                _authCts = null;
+            cts.Dispose();
         }
     }
 
@@ -206,6 +219,7 @@ sealed class SteamChunkSignInWindow : FormWindow
 
         CancelCurrentAuth();
         var cts = new CancellationTokenSource();
+        CancellationToken token = cts.Token;
         _authCts = cts;
         _signInButton.IsEnabled = false;
         _username.IsEnabled = false;
@@ -215,9 +229,9 @@ sealed class SteamChunkSignInWindow : FormWindow
 
         try
         {
-            var authenticator = new WindowAuthenticator(this, cts.Token);
-            var creds = await _session.AuthenticateViaCredentialsAsync(user, pass, authenticator, cts.Token);
-            if (_closed || cts.IsCancellationRequested) return;
+            var authenticator = new WindowAuthenticator(this, token);
+            var creds = await _session.AuthenticateViaCredentialsAsync(user, pass, authenticator, token);
+            if (_closed || token.IsCancellationRequested) return;
             Credentials = creds;
             DialogResult = true;
             Close();
@@ -225,45 +239,52 @@ sealed class SteamChunkSignInWindow : FormWindow
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (_closed || cts.IsCancellationRequested) return;
+            if (_closed || token.IsCancellationRequested) return;
             _guardPanel.Visibility = Visibility.Collapsed;
             _passwordStatus.Text = L.Text("Steam sign-in failed: {0}", ex.Message);
         }
         finally
         {
-            if (!_closed && ReferenceEquals(_authCts, cts))
+            if (ReferenceEquals(_authCts, cts))
             {
-                _signInButton.IsEnabled = true;
-                _username.IsEnabled = true;
-                _password.IsEnabled = true;
+                _authCts = null;
+                if (!_closed)
+                {
+                    _signInButton.IsEnabled = true;
+                    _username.IsEnabled = true;
+                    _password.IsEnabled = true;
+                }
             }
+            cts.Dispose();
         }
     }
 
-    Task<string> PromptGuardCodeAsync(string prompt, CancellationToken ct)
+    async Task<string> PromptGuardCodeAsync(string prompt, CancellationToken ct)
     {
         var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        ct.Register(() => tcs.TrySetCanceled(ct));
-        Dispatcher.BeginInvoke(() =>
+        using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
+        _ = Dispatcher.BeginInvoke(() =>
         {
             if (_closed || ct.IsCancellationRequested)
             {
                 tcs.TrySetCanceled(ct);
                 return;
             }
+            _guardTcs?.TrySetCanceled();
             _guardTcs = tcs;
             _guardPrompt.Text = prompt;
             _guardCode.Text = "";
             _guardPanel.Visibility = Visibility.Visible;
             _guardCode.Focus();
         });
-        return tcs.Task;
+        return await tcs.Task;
     }
 
     void SubmitGuardCode()
     {
         string code = _guardCode.Text.Trim();
         if (code.Length == 0) return;
+        _guardCode.Text = "";
         _guardPanel.Visibility = Visibility.Collapsed;
         _passwordStatus.Text = L.Text("Verifying Steam Guard code …");
         _guardTcs?.TrySetResult(code);

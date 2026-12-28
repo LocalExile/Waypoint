@@ -22,6 +22,7 @@ public sealed record SteamChunkCredentials(
 public sealed class SteamChunkAuthStore
 {
     public const string FileName = "steam-chunk-auth.dat";
+    public const int MaxCredentialFileBytes = 64 * 1024;
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Waypoint.SteamChunkAuth.v1");
 
     private readonly string _filePath;
@@ -43,8 +44,12 @@ public sealed class SteamChunkAuthStore
         byte[]? plaintext = null;
         try
         {
+            var info = new FileInfo(_filePath);
+            if (info.Length <= 0 || info.Length > MaxCredentialFileBytes)
+                return null;
+
             byte[] raw = File.ReadAllBytes(_filePath);
-            if (raw.Length == 0)
+            if (raw.Length == 0 || raw.Length > MaxCredentialFileBytes)
                 return null;
 
             plaintext = OperatingSystem.IsWindows()
@@ -80,7 +85,16 @@ public sealed class SteamChunkAuthStore
         if (!DualModPackageValidator.IsPhysicalPath(dir) || !DualModPackageValidator.IsPhysicalPath(_filePath))
             throw new IOException($"Refusing to write Steam credentials to redirected path '{_filePath}'.");
 
-        Directory.CreateDirectory(dir);
+        if (!OperatingSystem.IsWindows())
+        {
+#pragma warning disable CA1416 // Guarded by !OperatingSystem.IsWindows()
+            Directory.CreateDirectory(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+#pragma warning restore CA1416
+        }
+        else
+        {
+            Directory.CreateDirectory(dir);
+        }
         if (!DualModPackageValidator.IsPhysicalPath(dir))
             throw new IOException($"Refusing to write Steam credentials to redirected directory '{dir}'.");
 
@@ -129,7 +143,7 @@ public sealed class SteamChunkAuthStore
 
     public void Clear()
     {
-        if (File.Exists(_filePath))
+        if (File.Exists(_filePath) && DualModPackageValidator.IsPhysicalPath(_filePath))
             File.Delete(_filePath);
     }
 

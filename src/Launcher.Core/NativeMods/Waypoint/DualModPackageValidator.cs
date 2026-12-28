@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Launcher.Core.DepotAssets;
@@ -52,12 +54,12 @@ public static class DualModPackageValidator
         "3.29.3d", "3.29.3c"
     };
 
-    private static readonly HashSet<string> WindowsReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenSet<string> WindowsReservedDeviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL",
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    };
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private static readonly char[] InvalidVirtualSegmentChars = ['<', '>', '"', '|', '?', '*'];
 
@@ -682,11 +684,11 @@ public static class DualModPackageValidator
                 return false;
             foreach (char c in part)
             {
-                if (c < 0x20 || c == 0x7F)
+                if (c < 0x20 || c == 0x7F || (c >= 0x80 && c <= 0x9F) || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.Format)
                     return false;
             }
             int dot = part.IndexOf('.');
-            string baseName = dot >= 0 ? part[..dot] : part;
+            string baseName = (dot >= 0 ? part[..dot] : part).TrimEnd(' ', '.');
             if (WindowsReservedDeviceNames.Contains(baseName))
                 return false;
         }

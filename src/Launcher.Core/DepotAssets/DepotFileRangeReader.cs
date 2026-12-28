@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using LocalExile.Client.Waypoint;
 
 namespace Launcher.Core.DepotAssets;
@@ -63,14 +62,19 @@ public interface IDepotChunkSource
 public sealed class DepotFileRangeReader
 {
     public const int MaxSingleReadBytes = 256 * 1024 * 1024;
+    public const int MaxMemoryCacheChunks = 64;
 
     private readonly IDepotChunkSource _source;
     private readonly uint _appId;
     private readonly uint _depotId;
     private readonly ulong _manifestId;
     private readonly DepotChunkDescriptor[] _sortedChunks;
+    private readonly ulong[] _prefixMaxEnd;
     private readonly string? _chunkCacheDir;
-    private readonly ConcurrentDictionary<string, byte[]> _memoryCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _cacheGate = new();
+    private readonly Dictionary<string, LinkedListNode<(string Key, byte[] Data)>> _memoryCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly LinkedList<(string Key, byte[] Data)> _cacheLru = new();
+    private long _downloadedBytes;
 
     public DepotFileRangeReader(
         IDepotChunkSource source,
@@ -82,14 +86,25 @@ public sealed class DepotFileRangeReader
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(file);
+        if (file.TotalSize > long.MaxValue)
+            throw new InvalidDataException($"Depot file '{file.FileName}' size {file.TotalSize} exceeds supported 64-bit signed range.");
 
         _source = source;
         _appId = appId;
         _depotId = depotId;
         _manifestId = manifestId;
         FileName = file.FileName;
-        TotalSize = checked((long)file.TotalSize);
+        TotalSize = (long)file.TotalSize;
         _sortedChunks = file.Chunks.OrderBy(c => c.Offset).ToArray();
+        _prefixMaxEnd = new ulong[_sortedChunks.Length];
+        ulong maxEnd = 0;
+        for (int i = 0; i < _sortedChunks.Length; i++)
+        {
+            ulong end = GetChunkEnd(_sortedChunks[i]);
+            if (end > maxEnd)
+                maxEnd = end;
+            _prefixMaxEnd[i] = maxEnd;
+        }
         _chunkCacheDir = string.IsNullOrWhiteSpace(chunkCacheRoot)
             ? null
             : Path.Combine(chunkCacheRoot, depotId.ToString(System.Globalization.CultureInfo.InvariantCulture), manifestId.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -99,7 +114,7 @@ public sealed class DepotFileRangeReader
 
     public long TotalSize { get; }
 
-    public long DownloadedBytes { get; private set; }
+    public long DownloadedBytes => Interlocked.Read(ref _downloadedBytes);
 
     /// <summary>Reads exactly <paramref name="length"/> bytes starting at <paramref name="offset"/>.</summary>
     public async Task<byte[]> ReadRangeAsync(long offset, int length, CancellationToken ct = default)
@@ -169,8 +184,7 @@ public sealed class DepotFileRangeReader
         while (lo < hi)
         {
             int mid = lo + ((hi - lo) / 2);
-            var chunk = _sortedChunks[mid];
-            if (GetChunkEnd(chunk) <= targetOffset)
+            if (_prefixMaxEnd[mid] <= targetOffset)
                 lo = mid + 1;
             else
                 hi = mid;
@@ -178,10 +192,48 @@ public sealed class DepotFileRangeReader
         return lo;
     }
 
+    private bool TryGetFromMemoryCache(string key, out byte[] data)
+    {
+        lock (_cacheGate)
+        {
+            if (_memoryCache.TryGetValue(key, out var node))
+            {
+                _cacheLru.Remove(node);
+                _cacheLru.AddFirst(node);
+                data = node.Value.Data;
+                return true;
+            }
+        }
+        data = [];
+        return false;
+    }
+
+    private void PutInMemoryCache(string key, byte[] data)
+    {
+        lock (_cacheGate)
+        {
+            if (_memoryCache.TryGetValue(key, out var existing))
+            {
+                _cacheLru.Remove(existing);
+                existing.Value = (key, data);
+                _cacheLru.AddFirst(existing);
+                return;
+            }
+
+            var node = _cacheLru.AddFirst((key, data));
+            _memoryCache[key] = node;
+            while (_memoryCache.Count > MaxMemoryCacheChunks && _cacheLru.Last is { } oldest)
+            {
+                _cacheLru.RemoveLast();
+                _memoryCache.Remove(oldest.Value.Key);
+            }
+        }
+    }
+
     private async Task<byte[]> GetChunkBytesAsync(DepotChunkDescriptor chunk, CancellationToken ct)
     {
         string hex = chunk.ChunkId.Length > 0 ? chunk.ChunkIdHex : string.Empty;
-        if (hex.Length > 0 && _memoryCache.TryGetValue(hex, out byte[]? cached))
+        if (hex.Length > 0 && TryGetFromMemoryCache(hex, out byte[] cached))
             return cached;
 
         bool canCacheOnDisk = _chunkCacheDir is not null && hex.Length > 0;
@@ -197,7 +249,7 @@ public sealed class DepotFileRangeReader
                     bool checksumMatches = chunk.Checksum == 0 || ComputeSteamAdler32(diskBytes) == chunk.Checksum;
                     if (lengthMatches && checksumMatches)
                     {
-                        _memoryCache[hex] = diskBytes;
+                        PutInMemoryCache(hex, diskBytes);
                         return diskBytes;
                     }
 
@@ -209,9 +261,14 @@ public sealed class DepotFileRangeReader
         }
 
         byte[] downloaded = await _source.DownloadChunkAsync(_appId, _depotId, _manifestId, chunk, ct).ConfigureAwait(false);
-        DownloadedBytes += chunk.CompressedLength > 0 ? chunk.CompressedLength : downloaded.Length;
+        if ((uint)downloaded.Length != chunk.UncompressedLength)
+            throw new InvalidDataException($"Downloaded chunk '{chunk.ChunkIdHex}' returned {downloaded.Length} bytes, expected {chunk.UncompressedLength}.");
+        if (chunk.Checksum != 0 && ComputeSteamAdler32(downloaded) != chunk.Checksum)
+            throw new InvalidDataException($"Downloaded chunk '{chunk.ChunkIdHex}' failed Steam Adler-32 verification.");
+
+        Interlocked.Add(ref _downloadedBytes, chunk.CompressedLength > 0 ? chunk.CompressedLength : downloaded.Length);
         if (hex.Length > 0)
-            _memoryCache[hex] = downloaded;
+            PutInMemoryCache(hex, downloaded);
 
         if (canCacheOnDisk && DualModPackageValidator.IsPhysicalPath(_chunkCacheDir!))
         {

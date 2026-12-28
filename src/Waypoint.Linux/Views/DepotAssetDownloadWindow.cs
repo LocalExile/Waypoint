@@ -177,10 +177,14 @@ sealed class DepotAssetDownloadWindow : FormWindow
                     signedIn = true;
                 }
                 catch (OperationCanceledException) { throw; }
+                catch (DepotAccessException ex) when (ex.IsAuthRejected)
+                {
+                    _log?.Invoke($"[depot-assets] saved Steam session expired or rejected ({ex.Message}); clearing token.");
+                    authStore.Clear();
+                }
                 catch (Exception ex)
                 {
-                    _log?.Invoke($"[depot-assets] saved Steam session expired or failed ({ex.Message}); clearing token.");
-                    authStore.Clear();
+                    _log?.Invoke($"[depot-assets] saved Steam session sign-in failed transiently ({ex.Message}); keeping saved token.");
                 }
             }
 

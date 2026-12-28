@@ -165,8 +165,8 @@ public sealed class Bundles2ChunkExtractor
         for (int idx = 0; idx < header.ChunkCount && decompOffset < sliceEnd; idx++)
         {
             int chunkSize = header.ChunkCompressedSizes[idx];
-            if (chunkSize < 0)
-                throw new InvalidDataException($"Negative Oodle chunk size {chunkSize} at index {idx}.");
+            if (chunkSize < 0 || chunkSize > MaxSliceBytes)
+                throw new InvalidDataException($"Invalid Oodle chunk size {chunkSize} at index {idx}.");
 
             long decompChunkSizeLong = idx == header.ChunkCount - 1
                 ? header.DecompressedSize - decompOffset
@@ -323,7 +323,7 @@ public sealed class Bundles2ChunkExtractor
 
         int bundleCount = BinaryPrimitives.ReadInt32LittleEndian(indexContent.AsSpan(offset, 4));
         offset += 4;
-        if (bundleCount < 0 || bundleCount > 1_000_000)
+        if (bundleCount < 0 || bundleCount > 1_000_000 || (long)bundleCount * 8 > indexContent.Length - offset)
             throw new InvalidDataException($"Invalid Bundles2 bundle count {bundleCount}.");
 
         string[] bundleFiles = new string[bundleCount];

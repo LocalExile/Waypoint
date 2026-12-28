@@ -680,6 +680,117 @@ public sealed class DepotAssetsTests : IDisposable
         Assert.False(File.Exists(Path.Combine(modDir, "files", "Mods", "fast-mod", "a.dds")));
     }
 
+    [Theory]
+    [InlineData("Mods/m/CON .txt")]
+    [InlineData("Mods/m/NUL .bin")]
+    [InlineData("Mods/m/COM1 .png")]
+    [InlineData("Mods/m/CONIN$.txt")]
+    [InlineData("Mods/m/CONOUT$.dds")]
+    [InlineData("Mods/m/bad\u0085ctrl.dds")]
+    [InlineData("Mods/m/bad\u009Fctrl.dds")]
+    [InlineData("Mods/m/bidi\u202Eoverride.dds")]
+    [InlineData("Mods/m/bidi\u2066isolate.dds")]
+    public void IsSafeRelativeVirtualPath_RejectsPaddedDosDevicesC1ControlsAndBidiFormatChars(string badPath)
+    {
+        Assert.False(DualModPackageValidator.IsSafeRelativeVirtualPath(badPath));
+    }
+
+    [Fact]
+    public async Task DepotFileRangeReader_PrefixMaxEndFindsEarlierSpanningOverlappingChunk()
+    {
+        // Chunk 0 spans [0, 1000); Chunk 1 is nested [100, 200). Reading [500, 600) must find Chunk 0!
+        byte[] spanData = Enumerable.Range(0, 1000).Select(i => (byte)(i & 0xFF)).ToArray();
+        byte[] nestedData = Enumerable.Repeat((byte)0xAA, 100).ToArray();
+        byte[] idSpan = SHA1.HashData("span-chunk"u8);
+        byte[] idNested = SHA1.HashData("nested-chunk"u8);
+
+        var file = new DepotFileDescriptor(
+            "overlap.bin",
+            1000,
+            [
+                new DepotChunkDescriptor(idSpan, Offset: 0, CompressedLength: 1000, UncompressedLength: 1000, DepotFileRangeReader.ComputeSteamAdler32(spanData)),
+                new DepotChunkDescriptor(idNested, Offset: 100, CompressedLength: 100, UncompressedLength: 100, DepotFileRangeReader.ComputeSteamAdler32(nestedData)),
+            ]);
+
+        var source = new SingleChunkMapSource(new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            [Convert.ToHexStringLower(idSpan)] = spanData,
+            [Convert.ToHexStringLower(idNested)] = nestedData,
+        });
+
+        var reader = new DepotFileRangeReader(source, 238960, 238961, 10UL, file);
+        byte[] slice = await reader.ReadRangeAsync(500, 100);
+        Assert.Equal(spanData.AsSpan(500, 100).ToArray(), slice);
+    }
+
+    [Fact]
+    public async Task DepotFileRangeReader_RejectsFreshlyDownloadedBadAdler32WithoutCaching()
+    {
+        byte[] expectedBytes = Encoding.UTF8.GetBytes("expected-good-chunk-content");
+        byte[] badBytes = Enumerable.Repeat((byte)0xEE, expectedBytes.Length).ToArray();
+        uint expectedChecksum = DepotFileRangeReader.ComputeSteamAdler32(expectedBytes);
+        byte[] chunkId = SHA1.HashData("bad-adler-chunk"u8);
+        string hex = Convert.ToHexStringLower(chunkId);
+
+        string chunkCacheRoot = Path.Combine(_tempRoot, "bad-adler-cache");
+        var file = new DepotFileDescriptor(
+            "bad.bin",
+            (ulong)expectedBytes.Length,
+            [new DepotChunkDescriptor(chunkId, 0, (uint)expectedBytes.Length, (uint)expectedBytes.Length, expectedChecksum)]);
+
+        var source = new SingleChunkMapSource(new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            [hex] = badBytes,
+        });
+
+        var reader = new DepotFileRangeReader(source, 238960, 238961, 77UL, file, chunkCacheRoot);
+        await Assert.ThrowsAsync<InvalidDataException>(() => reader.ReadRangeAsync(0, expectedBytes.Length));
+        Assert.False(File.Exists(Path.Combine(chunkCacheRoot, "238961", "77", hex)));
+
+        // Second read must hit source again (proving the corrupt chunk was NOT placed in memory cache).
+        await Assert.ThrowsAsync<InvalidDataException>(() => reader.ReadRangeAsync(0, expectedBytes.Length));
+        Assert.Equal(2, source.DownloadCalls);
+    }
+
+    [Fact]
+    public async Task Bundles2ChunkExtractor_RejectsMalformedHugeBundleCountBeforeAllocation()
+    {
+        // Uncompressed index payload with bundleCount = 1_000_000 in only 8 bytes (chunkSize == decompSize -> stored raw).
+        byte[] rawIndex = new byte[8];
+        BinaryPrimitives.WriteInt32LittleEndian(rawIndex.AsSpan(0, 4), 1_000_000);
+
+        byte[] bundle = new byte[Bundles2ChunkExtractor.BundleFixedHeaderSize + 4 + rawIndex.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(bundle.AsSpan(0, 4), rawIndex.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(bundle.AsSpan(36, 4), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(bundle.AsSpan(40, 4), rawIndex.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(bundle.AsSpan(Bundles2ChunkExtractor.BundleFixedHeaderSize, 4), rawIndex.Length);
+        Buffer.BlockCopy(rawIndex, 0, bundle, Bundles2ChunkExtractor.BundleFixedHeaderSize + 4, rawIndex.Length);
+
+        var source = new FakeDepotChunkSource(depotId: 238961, manifestId: 505UL);
+        source.AddFile("Bundles2/_.index.bin", bundle, chunkSize: 1024);
+        var manifest = await source.GetManifestAsync(238960, 238961, 505UL);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Bundles2ChunkExtractor.OpenAsync(manifest, source, 238960, new FakeOodleDecompressor()));
+    }
+
+    [Fact]
+    public void DepotAssetCache_TryGetVerifiedPath_DeletesCorruptCachedEntry()
+    {
+        byte[] goodBytes = Encoding.UTF8.GetBytes("good-cached-asset-bytes");
+        string sha = Convert.ToHexStringLower(SHA256.HashData(goodBytes));
+
+        string cacheDir = Path.Combine(_tempRoot, "corrupt-delete-cache");
+        var cache = new DepotAssetCache(cacheDir);
+        string cachedPath = cache.StoreVerified(goodBytes, sha);
+        Assert.True(File.Exists(cachedPath));
+
+        // Tamper with the cached file on disk.
+        File.WriteAllBytes(cachedPath, Encoding.UTF8.GetBytes("tampered-corrupt-bytes"));
+        Assert.False(cache.TryGetVerifiedPath(sha, out _));
+        Assert.False(File.Exists(cachedPath));
+    }
+
     private sealed class SingleChunkMapSource(Dictionary<string, byte[]> chunks) : IDepotChunkSource
     {
         public int DownloadCalls { get; private set; }

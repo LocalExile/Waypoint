@@ -58,6 +58,8 @@ public sealed class DepotAssetCache
                 verifiedPath = candidate;
                 return true;
             }
+
+            try { File.Delete(candidate); } catch { }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
