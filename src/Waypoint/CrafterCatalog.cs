@@ -529,7 +529,8 @@ sealed class CrafterCatalog
     public void RenumberEnchantments(List<CraftedMod> mods, IEnumerable<CraftEnchanting> methods, int first = 0)
     {
         first = Math.Clamp(first, 0, mods.Count);
-        // An enchantment is numbered by the first method whose pool has it, so two methods with overlapping pools do not rewrite it twice.
+        // An enchantment is numbered by the first method that holds every enchantment and, when one does, also has room for them
+        // all (below), so two methods with overlapping pools do not rewrite it twice.
         var claimed = new HashSet<CraftedMod>();
         var used = new HashSet<string>(StringComparer.Ordinal);
         var passiveMethods = methods.Where(e => e.Passives).ToList();
