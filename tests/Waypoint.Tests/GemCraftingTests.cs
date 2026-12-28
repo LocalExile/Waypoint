@@ -384,6 +384,8 @@ public class GemCraftingTests
         Assert.True(GemCrafting.Matches(skill, "skill", "fire", "Fireball"));
         Assert.False(GemCrafting.Matches(skill, "skill", "ice", "Fireball"));
         Assert.True(GemCrafting.Matches(trarthan, "trarthan", "", "Herald"));
+        // An older Gateway words a Trarthan gem as an ordinary one: it is listed under Trarthan gems only, not under Skill gems too.
+        Assert.False(GemCrafting.Matches(trarthan, "skill", "", "Herald"));
         Assert.True(GemCrafting.Matches(Gem("vaal"), "vaal", "", "Vaal"));
         Assert.True(GemCrafting.Matches(skill, "all", "", "Fireball"));
     }

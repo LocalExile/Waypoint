@@ -16827,8 +16827,8 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ed077f3d8125" xml:space="preserve">
     <value>打开</value>
   </data>
-  <data name="Text_ed175549bd14" xml:space="preserve">
-    <value>技能宝石可镶嵌一个辅助宝石。它视为仅与此宝石相连的1级辅助，若无法辅助该技能则不起作用。</value>
+  <data name="Text_fb918a075347" xml:space="preserve">
+    <value>技能宝石可镶嵌一个辅助宝石。它视为1级辅助，作用于此宝石、同一物品中与其相连的所有技能，以及该物品赋予的技能；若无法辅助该技能则不起作用。</value>
   </data>
   <data name="Text_ed1a5a81b812" xml:space="preserve">
     <value>魔法</value>

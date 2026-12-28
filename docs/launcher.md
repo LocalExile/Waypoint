@@ -1820,7 +1820,7 @@ the same Waypoint Tools mod as the other crafters. A Gateway without `gem` lines
   uncorrupted limits (level above the maximum, quality above 20%) marks the gem Corrupted. **Corrupted** can be unticked
   to uncorrupt it, which brings the level and quality back to the limits; a Vaal gem stays corrupted.
 - **Mirrored** is a state the gem can carry.
-- **Imbued support** (left): a skill gem takes one support, which counts as a level 1 support linked only to that gem and
+- **Imbued support** (left): a skill gem takes one support, which counts as a level 1 support for that gem, every skill linked to it in the same item and a skill the item grants, and
   does nothing if it cannot support the skill. Supports that can be imbued are listed there; a support gem has none. A
   Gateway whose catalog marks no support as imbuable says so there. A saved gem whose imbued support the Gateway no longer
   lists as imbuable loses it when opened, and the status line says so.

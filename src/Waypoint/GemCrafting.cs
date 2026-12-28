@@ -55,7 +55,7 @@ static class GemCrafting
 
     static bool InFilter(CraftGem gem, string filter) => filter switch
     {
-        "skill" => gem.Kind == "ordinary" && !gem.Support,
+        "skill" => gem.Kind == "ordinary" && !gem.Support && !IsTrarthan(gem),
         "support" => gem.Kind == "ordinary" && gem.Support,
         "transfigured" => gem.Kind == "transfigured",
         "vaal" => gem.Kind == "vaal",

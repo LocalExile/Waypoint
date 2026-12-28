@@ -234,7 +234,7 @@ public partial class GemCrafterWindow : FormWindow
         ImbueHint.Text = _gem is { Support: true }
             ? L.Text("Only skill gems can be imbued: choose a skill gem on the left to add a support.")
             : !_catalog.Gems.Any(g => g.Imbues && g.Support) ? L.Text("This Gateway lists no imbued supports: update LocalExile to imbue a gem.")
-            : L.Text("A skill gem can have one imbued support. It counts as a level 1 support linked only to this gem, and does nothing if it cannot support the skill.");
+            : L.Text("A skill gem can have one imbued support. It counts as a level 1 support for this gem, for every skill linked to it in the same item and for a skill the item grants, and does nothing if it cannot support the skill.");
         string search = ImbueSearch.Text.Trim();
         var rows = _gem is { Support: true } ? []
             : _catalog.Gems.Where(g => g.Imbues && g.Support && GemCrafting.Matches(g, "all", search, GemName(g)))

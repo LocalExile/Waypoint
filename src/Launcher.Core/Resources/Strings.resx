@@ -16827,8 +16827,8 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_ed077f3d8125" xml:space="preserve">
     <value>Open</value>
   </data>
-  <data name="Text_ed175549bd14" xml:space="preserve">
-    <value>A skill gem can have one imbued support. It counts as a level 1 support linked only to this gem, and does nothing if it cannot support the skill.</value>
+  <data name="Text_fb918a075347" xml:space="preserve">
+    <value>A skill gem can have one imbued support. It counts as a level 1 support for this gem, for every skill linked to it in the same item and for a skill the item grants, and does nothing if it cannot support the skill.</value>
   </data>
   <data name="Text_ed1a5a81b812" xml:space="preserve">
     <value>Magic</value>

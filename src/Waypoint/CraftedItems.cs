@@ -99,16 +99,20 @@ static class CraftedItems
     internal static List<CraftedItem> LoadFrom(string file, out string? problem)
     {
         problem = null;
+        // The file is read once: the copy kept of an unreadable file holds the bytes that were found unreadable, not a valid save another
+        // window wrote between two reads.
+        byte[] bytes = [];
         try
         {
             if (!System.IO.File.Exists(file)) return [];
-            return Sanitized(JsonSerializer.Deserialize<List<CraftedItem>>(System.IO.File.ReadAllText(file), Json) ?? throw new JsonException("null"));
+            bytes = System.IO.File.ReadAllBytes(file);
+            return Sanitized(JsonSerializer.Deserialize<List<CraftedItem>>(bytes, Json) ?? throw new JsonException("null"));
         }
         catch (JsonException)
         {
             try
             {
-                string kept = KeepCopy(file);
+                string kept = KeepCopy(file, bytes);
                 problem = L.Text("The saved list could not be read, so it starts empty. The unreadable file is kept as {0}.", kept);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -127,9 +131,8 @@ static class CraftedItems
     /// <summary>Copies the file to the first free <c>.bad</c>, <c>.bad2</c> … name, or returns the one that already holds the same
     /// bytes (opening the crafter again without saving makes no more copies). The copy is created exclusively, so two windows opening
     /// at once never write into one name.</summary>
-    static string KeepCopy(string file)
+    static string KeepCopy(string file, byte[] bytes)
     {
-        byte[] bytes = System.IO.File.ReadAllBytes(file);
         for (int n = 1; ; n++)
         {
             string kept = n == 1 ? file + ".bad" : file + ".bad" + n;
