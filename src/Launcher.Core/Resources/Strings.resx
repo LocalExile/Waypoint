@@ -18007,4 +18007,129 @@ This replaces the saved choices only. Mod DLLs and saves are not restored. The c
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>Atlas sextant modifiers keep their old sextant weights (a Winged Scarab's 50 against a Rusted's 520); the others are as likely as the most common. Off: all as likely.</value>
   </data>
+  <data name="Text_003977f0b57d" xml:space="preserve">
+    <value>Download now</value>
+  </data>
+  <data name="Text_050af438bd72" xml:space="preserve">
+    <value>{0} needs Steam depot assets</value>
+  </data>
+  <data name="Text_14c342cf91cd" xml:space="preserve">
+    <value>Steam depot sources:</value>
+  </data>
+  <data name="Text_1c57ed57da23" xml:space="preserve">
+    <value>Steam denied access to this historical depot. It may be region-locked or unavailable on the signed-in Steam account.
+
+{0}</value>
+  </data>
+  <data name="Text_202b7e24b2db" xml:space="preserve">
+    <value>Download Steam depot assets</value>
+  </data>
+  <data name="Text_21dea6f94905" xml:space="preserve">
+    <value>Steam sign-in failed: {0}</value>
+  </data>
+  <data name="Text_263e3f3b41c8" xml:space="preserve">
+    <value>Downloaded {0} / {1}</value>
+  </data>
+  <data name="Text_2a430ae99185" xml:space="preserve">
+    <value>Steam sign-in was cancelled.</value>
+  </data>
+  <data name="Text_2ace1d3304ba" xml:space="preserve">
+    <value>Steam account name</value>
+  </data>
+  <data name="Text_2d7494122ed5" xml:space="preserve">
+    <value>Targeted Steam chunk downloads use a separate Steam login (SteamKit2) when needed. Clicking Cancel leaves the mod installed without these assets.</value>
+  </data>
+  <data name="Text_40185e88b7aa" xml:space="preserve">
+    <value>Sign in with your Steam account name and password for targeted depot asset downloads.</value>
+  </data>
+  <data name="Text_443118ac8109" xml:space="preserve">
+    <value>Missing files: {0} · Estimated download: {1}</value>
+  </data>
+  <data name="Text_46456331f9ef" xml:space="preserve">
+    <value>Signing in to Steam …</value>
+  </data>
+  <data name="Text_4caa3f134e03" xml:space="preserve">
+    <value>{0}: {1} ({2}/{3})</value>
+  </data>
+  <data name="Text_554e6b9a9321" xml:space="preserve">
+    <value>Enter your Steam account name and password.</value>
+  </data>
+  <data name="Text_5570b6b830bb" xml:space="preserve">
+    <value>Launch anyway</value>
+  </data>
+  <data name="Text_568cbf3b2bea" xml:space="preserve">
+    <value>Scan with the Steam mobile app (Steam Guard) to download the mod's Steam depot assets.</value>
+  </data>
+  <data name="Text_578ac49ac228" xml:space="preserve">
+    <value>Could not connect to Steam: {0}</value>
+  </data>
+  <data name="Text_60cc9b943af9" xml:space="preserve">
+    <value>Approve the sign-in in your Steam mobile app …</value>
+  </data>
+  <data name="Text_6313962eb2cf" xml:space="preserve">
+    <value>Missing required Steam depot assets</value>
+  </data>
+  <data name="Text_663b3525a5db" xml:space="preserve">
+    <value>Signing in to Steam as {0} …</value>
+  </data>
+  <data name="Text_6e5ef7f24b3e" xml:space="preserve">
+    <value>{0} mods need Steam depot assets</value>
+  </data>
+  <data name="Text_738f5c73b306" xml:space="preserve">
+    <value>Remember Steam session</value>
+  </data>
+  <data name="Text_79310fd77f50" xml:space="preserve">
+    <value>Download cancelled.</value>
+  </data>
+  <data name="Text_7abc1d7e2e85" xml:space="preserve">
+    <value>Sign in with QR code</value>
+  </data>
+  <data name="Text_833a3a4cefd5" xml:space="preserve">
+    <value>Submit code</value>
+  </data>
+  <data name="Text_843839ce9fba" xml:space="preserve">
+    <value>Download Steam assets…</value>
+  </data>
+  <data name="Text_8d44b886b5d6" xml:space="preserve">
+    <value>Enabled mod(s) ({0}) are missing {1} required Steam depot asset(s) (estimated download: {2}). Download them from Steam before launching?</value>
+  </data>
+  <data name="Text_8f1559a029f7" xml:space="preserve">
+    <value>Waiting for Steam sign-in …</value>
+  </data>
+  <data name="Text_94d853f83317" xml:space="preserve">
+    <value>Previous Steam Guard code was incorrect. Enter the code from your Steam mobile app:</value>
+  </data>
+  <data name="Text_9ce9754cd5f4" xml:space="preserve">
+    <value>Enter the Steam Guard code sent to {0}:</value>
+  </data>
+  <data name="Text_aa17700bed0a" xml:space="preserve">
+    <value>Code expired or sign-in failed: {0}</value>
+  </data>
+  <data name="Text_b5f0529add7f" xml:space="preserve">
+    <value>Downloaded {0}</value>
+  </data>
+  <data name="Text_bb98c351e176" xml:space="preserve">
+    <value>Verifying Steam Guard code …</value>
+  </data>
+  <data name="Text_bd362ddfe574" xml:space="preserve">
+    <value>Cancelling download …</value>
+  </data>
+  <data name="Text_bedac809a0ca" xml:space="preserve">
+    <value>Sign in with password</value>
+  </data>
+  <data name="Text_bfd402b2f6f3" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Text_c035701fd7af" xml:space="preserve">
+    <value>Connecting to Steam …</value>
+  </data>
+  <data name="Text_c2fea3a9f883" xml:space="preserve">
+    <value>Depot asset download did not complete.</value>
+  </data>
+  <data name="Text_d1b5cb7e47bd" xml:space="preserve">
+    <value>Enter the Steam Guard code from your Steam mobile app:</value>
+  </data>
+  <data name="Text_da1c1402e959" xml:space="preserve">
+    <value>Previous code was incorrect. Enter the Steam Guard code sent to {0}:</value>
+  </data>
 </root>

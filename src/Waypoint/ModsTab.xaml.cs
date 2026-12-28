@@ -377,6 +377,14 @@ public partial class ModsTab : UserControl
             if (Repo.IsInstall == false && entry.Fingerprint.Length > 0 && CanUse && State?.Services.FirstOrDefault(s => s.Name == "Gateway") is { Status: "Ready" } && State.GameRunning)
                 Add(L.Text("Reload mod"), "Reload", () => _ = _shared.Workspace.OperateAsync("ReloadMod", L.Text("Reload mod"), mod: new(entry.Id)));
             if (entry.Project.Length > 0 && !Repo.IsInstall) Add(L.Text("Build mod"), "Hammer", () => _ = BuildAsync(entry), CanUse && _browser.Job(entry.Id) is null);
+            if (DepotAssetLaunchUi.HasMissingDepotAssetsFast(Environment.CurrentDirectory, entry))
+                Add(L.Text("Download Steam assets…"), "DownloadOutline", () =>
+                {
+                    var depotReq = DepotAssetLaunchUi.TryBuildDownloadRequest(Environment.CurrentDirectory, entry);
+                    if (depotReq is null) { Render(); return; }
+                    if (DepotAssetDownloadWindow.ShowForMod(Owner, Environment.CurrentDirectory, depotReq, line => _shared.Logs.Write(line)))
+                        Render();
+                }, CanUse);
             menu.Items.Add(new Separator());
             Add(L.Text("Uninstall"), "TrashCanOutline", () => _ = UninstallAsync(entry), CanUse && _browser.Job(entry.Id) is null);
         }
@@ -983,6 +991,8 @@ public partial class ModsTab : UserControl
         {
             var result = await _browser.InstallAsync(item, ConfirmNativeAudit, (req, report) => EnsureLeceForModAsync(req, report));
             if (result is { Ok: false, Cancelled: false }) { ShowLog(true); return false; }
+            if (result is { Ok: true })
+                DepotAssetLaunchUi.PromptAfterInstall(Owner, Environment.CurrentDirectory, item.Listing.Id, item.Title, line => _shared.Logs.Write(line));
             return result is { Ok: true };
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
