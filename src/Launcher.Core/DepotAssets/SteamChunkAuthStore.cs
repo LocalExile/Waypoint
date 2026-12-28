@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LocalExile.Client.Waypoint;
 
 namespace Launcher.Core.DepotAssets;
 
@@ -35,16 +37,17 @@ public sealed class SteamChunkAuthStore
 
     public SteamChunkCredentials? Load()
     {
-        if (!File.Exists(_filePath))
+        if (!File.Exists(_filePath) || !DualModPackageValidator.IsPhysicalPath(_filePath))
             return null;
 
+        byte[]? plaintext = null;
         try
         {
             byte[] raw = File.ReadAllBytes(_filePath);
             if (raw.Length == 0)
                 return null;
 
-            byte[] plaintext = OperatingSystem.IsWindows()
+            plaintext = OperatingSystem.IsWindows()
                 ? DpapiUnprotect(raw)
                 : raw;
 
@@ -58,6 +61,11 @@ public sealed class SteamChunkAuthStore
         {
             return null;
         }
+        finally
+        {
+            if (plaintext is not null)
+                CryptographicOperations.ZeroMemory(plaintext);
+        }
     }
 
     public void Save(SteamChunkCredentials credentials)
@@ -69,29 +77,53 @@ public sealed class SteamChunkAuthStore
             throw new ArgumentException("RefreshToken cannot be empty.", nameof(credentials));
 
         string dir = Path.GetDirectoryName(_filePath)!;
+        if (!DualModPackageValidator.IsPhysicalPath(dir) || !DualModPackageValidator.IsPhysicalPath(_filePath))
+            throw new IOException($"Refusing to write Steam credentials to redirected path '{_filePath}'.");
+
         Directory.CreateDirectory(dir);
+        if (!DualModPackageValidator.IsPhysicalPath(dir))
+            throw new IOException($"Refusing to write Steam credentials to redirected directory '{dir}'.");
 
         byte[] plaintext = JsonSerializer.SerializeToUtf8Bytes(credentials);
-        byte[] payload = OperatingSystem.IsWindows()
-            ? DpapiProtect(plaintext)
-            : plaintext;
-
         string tmp = Path.Combine(dir, $".tmp-steam-auth-{Guid.NewGuid():N}");
         try
         {
-            File.WriteAllBytes(tmp, payload);
+            byte[] payload = OperatingSystem.IsWindows()
+                ? DpapiProtect(plaintext)
+                : plaintext;
+
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+            };
             if (!OperatingSystem.IsWindows())
             {
 #pragma warning disable CA1416 // Guarded by !OperatingSystem.IsWindows()
-                File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 #pragma warning restore CA1416
             }
+
+            using (var fs = new FileStream(tmp, options))
+            {
+                fs.Write(payload);
+                fs.Flush(flushToDisk: true);
+            }
+
+            if (!DualModPackageValidator.IsPhysicalPath(_filePath))
+                throw new IOException($"Refusing to overwrite redirected credential path '{_filePath}'.");
+
             File.Move(tmp, _filePath, overwrite: true);
         }
         catch
         {
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             throw;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
         }
     }
 
@@ -149,7 +181,10 @@ public sealed class SteamChunkAuthStore
             FreeManagedBlob(dataIn);
             FreeManagedBlob(entropy);
             if (dataOut.PbData != nint.Zero)
+            {
+                ZeroUnmanaged(dataOut.PbData, dataOut.CbData);
                 LocalFree(dataOut.PbData);
+            }
         }
     }
 
@@ -163,7 +198,25 @@ public sealed class SteamChunkAuthStore
     private static void FreeManagedBlob(DataBlob blob)
     {
         if (blob.PbData != nint.Zero)
+        {
+            ZeroUnmanaged(blob.PbData, blob.CbData);
             Marshal.FreeHGlobal(blob.PbData);
+        }
+    }
+
+    private static void ZeroUnmanaged(nint ptr, int length)
+    {
+        if (ptr == nint.Zero || length <= 0)
+            return;
+
+        byte[] zeros = new byte[Math.Min(length, 4096)];
+        int offset = 0;
+        while (offset < length)
+        {
+            int chunk = Math.Min(zeros.Length, length - offset);
+            Marshal.Copy(zeros, 0, ptr + offset, chunk);
+            offset += chunk;
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]

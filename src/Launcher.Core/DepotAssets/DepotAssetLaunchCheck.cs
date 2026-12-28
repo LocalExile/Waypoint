@@ -27,7 +27,7 @@ public sealed record DepotAssetLaunchCheckResult(
 
     public int TotalMissingRequiredAssets => MissingMods.Sum(m => m.MissingRequiredAssets.Count);
 
-    public long TotalEstimatedBytes => MissingMods.Sum(m => m.Plan.TotalEstimatedBytes);
+    public long TotalEstimatedBytes => DepotAssetPromptFormatter.SumBytes(MissingMods.Select(m => m.Plan.TotalEstimatedBytes));
 }
 
 /// <summary>
@@ -139,6 +139,60 @@ public static class DepotAssetLaunchCheck
         return (restored, plan);
     }
 
+    /// <summary>
+    /// Fast, read-only check suitable for UI menu construction: returns true if any declared depot asset
+    /// is not currently present as a physical file under <c>Client/Mods/&lt;modId&gt;/files/</c> (or <c>files.off/</c>),
+    /// without SHA-256 hashing or mutating disk.
+    /// </summary>
+    public static bool HasMissingDepotAssetsFast(
+        string localExileRoot,
+        string modId,
+        IReadOnlyList<DepotAssetDeclaration> assets)
+    {
+        if (string.IsNullOrWhiteSpace(localExileRoot)
+            || !DualModManifest.IsValidId(modId)
+            || assets is not { Count: > 0 })
+            return false;
+
+        try
+        {
+            string clientModsRoot = WaypointModInstaller.GetClientModsRoot(localExileRoot);
+            string modDir = Path.Combine(clientModsRoot, modId);
+            if (!Directory.Exists(modDir) || !DualModPackageValidator.IsPhysicalPath(modDir))
+                return true;
+
+            string filesDir = DepotAssetCache.ResolveModFilesRoot(modDir);
+            string fullFilesRoot = Path.GetFullPath(filesDir);
+            string rootWithSep = fullFilesRoot.EndsWith(Path.DirectorySeparatorChar)
+                ? fullFilesRoot
+                : fullFilesRoot + Path.DirectorySeparatorChar;
+            StringComparison cmp = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+
+            foreach (var asset in assets)
+            {
+                if (!DualModPackageValidator.IsSafeRelativeVirtualPath(asset.TargetPath))
+                    continue;
+
+                string normalizedTarget = DualModPackageValidator.NormalizeVirtualPath(asset.TargetPath);
+                string destPath = Path.Combine(filesDir, Path.Combine(normalizedTarget.Split('/')));
+                string fullDest = Path.GetFullPath(destPath);
+                if (!fullDest.StartsWith(rootWithSep, cmp))
+                    continue;
+
+                if (!File.Exists(destPath) || !DualModPackageValidator.IsPhysicalPath(destPath))
+                    return true;
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private static DepotAssetPlan BuildPlanForMissing(
         string modId,
         string modName,
@@ -155,7 +209,7 @@ public static class DepotAssetLaunchCheck
             .Select(g => new DepotManifestGroup(g.Key.AppId, g.Key.DepotId, g.Key.manifestId, g.ToList()))
             .ToList();
 
-        long totalEstimated = missing.Sum(a => Math.Max(0L, a.EstimatedBytes ?? 0L));
+        long totalEstimated = DepotAssetPromptFormatter.SumBytes(missing.Select(a => a.EstimatedBytes ?? 0L));
         string displayName = string.IsNullOrWhiteSpace(modName) ? modId : modName;
         return new DepotAssetPlan(modId, displayName, satisfied, missing, groups, totalEstimated);
     }

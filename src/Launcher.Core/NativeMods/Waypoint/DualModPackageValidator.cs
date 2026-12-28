@@ -52,6 +52,15 @@ public static class DualModPackageValidator
         "3.29.3d", "3.29.3c"
     };
 
+    private static readonly HashSet<string> WindowsReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    private static readonly char[] InvalidVirtualSegmentChars = ['<', '>', '"', '|', '?', '*'];
+
     /// <summary>
     /// Validates a <see cref="DualModManifest"/> without inspecting disk files.
     /// </summary>
@@ -303,6 +312,12 @@ public static class DualModPackageValidator
         string payloadFullDir = Path.Combine(packageDir, Path.Combine(payloadDirRel.Replace('\\', '/').Split('/')));
         var actualPayloadFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        var declaredDepotAssetTargets = new HashSet<string>(
+            nc.DepotAssets
+                .Where(a => IsSafeRelativeVirtualPath(a.TargetPath))
+                .Select(a => NormalizeVirtualPath(a.TargetPath)),
+            StringComparer.OrdinalIgnoreCase);
+
         if (Directory.Exists(payloadFullDir))
         {
             foreach (string file in Directory.EnumerateFiles(payloadFullDir, "*", SearchOption.AllDirectories))
@@ -311,7 +326,11 @@ public static class DualModPackageValidator
                 actualPayloadFiles[virtualPath] = file;
             }
         }
-        else if (nc.Overlays.Count > 0 || nc.Replaces.Count > 0 || nc.DatPatches.Count > 0 || nc.TextPatches.Count > 0 || nc.AnimationPatches.Count > 0)
+        else if (nc.Overlays.Count > 0
+            || nc.Replaces.Any(r => !declaredDepotAssetTargets.Contains(NormalizeVirtualPath(r)))
+            || nc.DatPatches.Count > 0
+            || nc.TextPatches.Count > 0
+            || nc.AnimationPatches.Count > 0)
         {
             diagnostics.Add(new(DiagnosticSeverity.Error, "PAY002",
                 $"Manifest declares overlays/replaces/datPatches/textPatches/animationPatches but payload directory '{payloadDirRel}/' does not exist."));
@@ -370,10 +389,10 @@ public static class DualModPackageValidator
             }
         }
 
-        // Check declared replaces exist in client/
+        // Check declared replaces exist in client/ (or are fulfilled by declared depotAssets)
         foreach (string rep in declaredReplaces)
         {
-            if (!actualPayloadFiles.ContainsKey(rep))
+            if (!actualPayloadFiles.ContainsKey(rep) && !declaredDepotAssetTargets.Contains(rep))
             {
                 diagnostics.Add(new(
                     DiagnosticSeverity.Error,
@@ -512,8 +531,10 @@ public static class DualModPackageValidator
             if (mod.NativeClient is not { } nc)
                 continue;
 
-            // Check both replaces and overlays for virtual path collisions
-            var allPaths = nc.Replaces.Concat(nc.Overlays)
+            // Check replaces, overlays, and depotAssets target paths for virtual path collisions
+            var allPaths = nc.Replaces
+                .Concat(nc.Overlays)
+                .Concat(nc.DepotAssets.Where(a => !string.IsNullOrWhiteSpace(a.TargetPath)).Select(a => a.TargetPath))
                 .Select(NormalizeVirtualPath)
                 .Distinct(StringComparer.OrdinalIgnoreCase);
 
@@ -648,7 +669,29 @@ public static class DualModPackageValidator
             return false;
 
         string[] parts = normalized.Split('/');
-        return parts.Length > 0 && parts.All(p => p is not ("" or "." or ".."));
+        if (parts.Length == 0)
+            return false;
+
+        foreach (string part in parts)
+        {
+            if (part is "" or "." or "..")
+                return false;
+            if (part.Length != part.TrimEnd(' ', '.').Length || char.IsWhiteSpace(part[0]))
+                return false;
+            if (part.IndexOfAny(InvalidVirtualSegmentChars) >= 0)
+                return false;
+            foreach (char c in part)
+            {
+                if (c < 0x20 || c == 0x7F)
+                    return false;
+            }
+            int dot = part.IndexOf('.');
+            string baseName = dot >= 0 ? part[..dot] : part;
+            if (WindowsReservedDeviceNames.Contains(baseName))
+                return false;
+        }
+
+        return true;
     }
 
     public static bool IsPhysicalPath(string path)
@@ -930,6 +973,9 @@ public static class DualModPackageValidator
 
         if (nc.DepotAssets.Count > 0)
         {
+            var declaredReplaces = new HashSet<string>(
+                nc.Replaces.Where(IsSafeRelativeVirtualPath).Select(NormalizeVirtualPath),
+                StringComparer.OrdinalIgnoreCase);
             var seenTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < nc.DepotAssets.Count; i++)
             {
@@ -959,7 +1005,18 @@ public static class DualModPackageValidator
                 {
                     string normTarget = NormalizeVirtualPath(asset.TargetPath);
                     if (!seenTargets.Add(normTarget))
+                    {
                         diagnostics.Add(new(DiagnosticSeverity.Error, "DEP009", $"Duplicate nativeClient.depotAssets targetPath '{normTarget}' within mod '{manifest.Id}'.", normTarget));
+                    }
+                    else if (!IsModNamespacedPath(normTarget, manifest.Id) && !declaredReplaces.Contains(normTarget))
+                    {
+                        diagnostics.Add(new(
+                            DiagnosticSeverity.Error,
+                            "PAY003",
+                            $"Depot asset targetPath '{normTarget}' is outside the 'Mods/<namespace>/' namespace and is not declared in nativeClient.replaces. " +
+                            "Either move it under a Mods/<id>/ segment or explicitly declare it in nativeClient.replaces.",
+                            normTarget));
+                    }
                 }
 
                 if (!DualModManifest.IsValidSha256(asset.Sha256))

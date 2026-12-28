@@ -8,6 +8,19 @@ namespace Launcher.Core.DepotAssets;
 /// </summary>
 public static class DepotAssetPromptFormatter
 {
+    public static long SumBytes(IEnumerable<long> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        long total = 0;
+        foreach (long value in values)
+        {
+            if (value <= 0)
+                continue;
+            total = total > long.MaxValue - value ? long.MaxValue : total + value;
+        }
+        return total;
+    }
+
     public static string FormatBytes(long bytes)
     {
         if (bytes <= 0)

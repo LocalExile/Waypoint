@@ -9,7 +9,7 @@ namespace Launcher.Core.DepotAssets;
 /// <summary>Decompresses a single Oodle-compressed PoE bundle chunk.</summary>
 public interface IOodleDecompressor : IDisposable
 {
-    byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize);
+    byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -40,6 +40,7 @@ public sealed partial class NativeOodleDecompressor : IOodleDecompressor
         nint decoderMemorySize,
         int threadPhase);
 
+    private readonly Lock _gate = new();
     private nint _libraryHandle;
     private readonly OodleLzDecompressDelegate _decompress;
     private bool _disposed;
@@ -101,9 +102,9 @@ public sealed partial class NativeOodleDecompressor : IOodleDecompressor
         return true;
     }
 
-    public byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize)
+    public byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize, CancellationToken ct = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ct.ThrowIfCancellationRequested();
         if (uncompressedSize < 0 || uncompressedSize > MaxUncompressedBytes)
             throw new InvalidDataException($"Invalid Oodle uncompressed size {uncompressedSize}.");
         if (uncompressedSize == 0)
@@ -111,21 +112,27 @@ public sealed partial class NativeOodleDecompressor : IOodleDecompressor
 
         byte[] src = compressed.ToArray();
         byte[] dst = new byte[uncompressedSize];
-        nint written = _decompress(
-            src,
-            src.Length,
-            dst,
-            dst.Length,
-            fuzzSafe: 1,
-            checkCrc: 0,
-            verbosity: 0,
-            decBufBase: nint.Zero,
-            decBufSize: nint.Zero,
-            fpCallback: nint.Zero,
-            callbackUserData: nint.Zero,
-            decoderMemory: nint.Zero,
-            decoderMemorySize: nint.Zero,
-            threadPhase: 0);
+        nint written;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            ct.ThrowIfCancellationRequested();
+            written = _decompress(
+                src,
+                src.Length,
+                dst,
+                dst.Length,
+                fuzzSafe: 1,
+                checkCrc: 0,
+                verbosity: 0,
+                decBufBase: nint.Zero,
+                decBufSize: nint.Zero,
+                fpCallback: nint.Zero,
+                callbackUserData: nint.Zero,
+                decoderMemory: nint.Zero,
+                decoderMemorySize: nint.Zero,
+                threadPhase: 0);
+        }
 
         if (written != uncompressedSize)
             throw new InvalidDataException($"OodleLZ_Decompress failed: returned {written}, expected {uncompressedSize}.");
@@ -135,14 +142,17 @@ public sealed partial class NativeOodleDecompressor : IOodleDecompressor
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-
-        _disposed = true;
-        if (_libraryHandle != nint.Zero)
+        lock (_gate)
         {
-            NativeLibrary.Free(_libraryHandle);
-            _libraryHandle = nint.Zero;
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            if (_libraryHandle != nint.Zero)
+            {
+                NativeLibrary.Free(_libraryHandle);
+                _libraryHandle = nint.Zero;
+            }
         }
     }
 }
@@ -185,9 +195,10 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
         return File.Exists(candidate) ? candidate : null;
     }
 
-    public byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize)
+    public byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ct.ThrowIfCancellationRequested();
         if (uncompressedSize < 0 || uncompressedSize > MaxOutputBytes)
             throw new InvalidDataException($"Invalid Oodle uncompressed size {uncompressedSize}.");
         if (uncompressedSize == 0)
@@ -197,31 +208,56 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            ct.ThrowIfCancellationRequested();
             EnsureStarted();
 
-            var task = Task.Run(() => RoundTrip(compressedCopy, uncompressedSize));
-            if (!task.Wait(_timeout))
+            Stream toWorker = _toWorker!;
+            Stream fromWorker = _fromWorker!;
+            var task = Task.Run(() => RoundTrip(toWorker, fromWorker, compressedCopy, uncompressedSize));
+
+            bool completed;
+            try
+            {
+                completed = task.Wait((int)Math.Min(_timeout.TotalMilliseconds, int.MaxValue), ct);
+            }
+            catch (OperationCanceledException)
             {
                 KillProcess();
+                _ = task.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                throw;
+            }
+
+            if (!completed)
+            {
+                KillProcess();
+                _ = task.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                 throw new TimeoutException($"Oodle node worker timed out after {_timeout.TotalSeconds:0.#}s.");
             }
 
-            return task.GetAwaiter().GetResult();
+            try
+            {
+                return task.GetAwaiter().GetResult();
+            }
+            catch
+            {
+                KillProcess();
+                throw;
+            }
         }
     }
 
-    private byte[] RoundTrip(byte[] compressed, int uncompressedSize)
+    private static byte[] RoundTrip(Stream toWorker, Stream fromWorker, byte[] compressed, int uncompressedSize)
     {
         byte[] reqHeader = new byte[8];
         BinaryPrimitives.WriteUInt32LittleEndian(reqHeader.AsSpan(0, 4), (uint)uncompressedSize);
         BinaryPrimitives.WriteUInt32LittleEndian(reqHeader.AsSpan(4, 4), (uint)compressed.Length);
 
-        _toWorker!.Write(reqHeader, 0, reqHeader.Length);
-        _toWorker.Write(compressed, 0, compressed.Length);
-        _toWorker.Flush();
+        toWorker.Write(reqHeader, 0, reqHeader.Length);
+        toWorker.Write(compressed, 0, compressed.Length);
+        toWorker.Flush();
 
         byte[] respHeader = new byte[8];
-        ReadExactly(_fromWorker!, respHeader);
+        ReadExactly(fromWorker, respHeader);
         uint status = BinaryPrimitives.ReadUInt32LittleEndian(respHeader.AsSpan(0, 4));
         uint rawOutLen = BinaryPrimitives.ReadUInt32LittleEndian(respHeader.AsSpan(4, 4));
         if (rawOutLen > MaxOutputBytes)
@@ -229,7 +265,7 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
 
         int outLen = (int)rawOutLen;
         byte[] payload = new byte[outLen];
-        ReadExactly(_fromWorker!, payload);
+        ReadExactly(fromWorker, payload);
 
         if (status != 0)
             throw new InvalidDataException($"ooz_worker error: {Encoding.UTF8.GetString(payload)}");
@@ -283,12 +319,16 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
             return;
 
         try { _toWorker?.Dispose(); } catch { }
+        try { _fromWorker?.Dispose(); } catch { }
         try
         {
             if (!_process.HasExited)
             {
                 if (!_process.WaitForExit(1000))
+                {
                     _process.Kill(entireProcessTree: true);
+                    _process.WaitForExit(1000);
+                }
             }
         }
         catch { }

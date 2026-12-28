@@ -24,6 +24,7 @@ sealed class DepotAssetDownloadWindow : FormWindow
 
     CancellationTokenSource? _downloadCts;
     bool _downloading;
+    bool _closed;
 
     public bool DownloadedAll { get; private set; }
 
@@ -47,7 +48,7 @@ sealed class DepotAssetDownloadWindow : FormWindow
         DialogLayout.Configure(this, owner, L.Text("Download Steam depot assets"), 560);
 
         int missingCount = requests.Sum(r => r.Plan.MissingAssets.Count);
-        long estimatedBytes = requests.Sum(r => r.Plan.TotalEstimatedBytes);
+        long estimatedBytes = DepotAssetPromptFormatter.SumBytes(requests.Select(r => r.Plan.TotalEstimatedBytes));
         string modNames = string.Join(", ", requests.Select(r => r.ModName));
         var manifestLines = DepotAssetPromptFormatter.FormatManifestLines(requests.Select(r => r.Plan));
 
@@ -145,7 +146,11 @@ sealed class DepotAssetDownloadWindow : FormWindow
         root.Children.Add(buttons);
 
         Content = root;
-        Closed += (_, _) => _downloadCts?.Cancel();
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _downloadCts?.Cancel();
+        };
     }
 
     async Task RunDownloadAsync()
@@ -165,7 +170,7 @@ sealed class DepotAssetDownloadWindow : FormWindow
 
         try
         {
-            using var session = new SteamDepotSession();
+            await using var session = new SteamDepotSession();
             var authStore = new SteamChunkAuthStore();
 
             bool signedIn = false;
@@ -178,7 +183,7 @@ sealed class DepotAssetDownloadWindow : FormWindow
                     signedIn = true;
                 }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception ex) when (ex is DepotAccessException or IOException or InvalidOperationException)
+                catch (Exception ex)
                 {
                     _log?.Invoke($"[depot-assets] saved Steam session expired or failed ({ex.Message}); clearing token.");
                     authStore.Clear();
@@ -187,6 +192,7 @@ sealed class DepotAssetDownloadWindow : FormWindow
 
             if (!signedIn)
             {
+                if (_closed) return;
                 _statusText.Text = L.Text("Waiting for Steam sign-in …");
                 var signIn = new SteamChunkSignInWindow(this, session);
                 if (signIn.ShowDialog() != true || signIn.Credentials is null)
@@ -214,6 +220,7 @@ sealed class DepotAssetDownloadWindow : FormWindow
                 ct.ThrowIfCancellationRequested();
                 var progress = new Progress<DepotAssetProgress>(p =>
                 {
+                    if (_closed) return;
                     int overallDone = completedBeforeCurrentMod + p.CompletedAssets;
                     _progressBar.IsIndeterminate = totalFiles <= 0;
                     if (totalFiles > 0)
@@ -251,6 +258,7 @@ sealed class DepotAssetDownloadWindow : FormWindow
                 _log?.Invoke($"[depot-assets] {req.ModId}: {result.Message}");
             }
 
+            if (_closed) return;
             DownloadedAll = true;
             DialogResult = true;
             Close();
@@ -264,7 +272,7 @@ sealed class DepotAssetDownloadWindow : FormWindow
             _log?.Invoke($"[depot-assets] Steam denied depot access: {ex.Message}");
             ShowFailure(FormatDepotAccessError(ex.IsRegionLocked, ex.IsNotAvailable, ex.Message));
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex)
         {
             _log?.Invoke($"[depot-assets] download failed: {ex.Message}");
             ShowFailure(ex.Message);
@@ -279,6 +287,7 @@ sealed class DepotAssetDownloadWindow : FormWindow
 
     void ShowFailure(string message)
     {
+        if (_closed) return;
         _progressBar.IsIndeterminate = false;
         _statusText.Text = L.Text("Depot asset download did not complete.");
         _errorText.Text = message;

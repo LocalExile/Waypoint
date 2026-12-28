@@ -183,7 +183,7 @@ sealed class SteamChunkSignInWindow : FormWindow
             Close();
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is DepotAccessException or AuthenticationException or IOException or InvalidOperationException)
+        catch (Exception ex)
         {
             if (_closed || cts.IsCancellationRequested) return;
             _code.Opacity = 0.15;
@@ -223,7 +223,7 @@ sealed class SteamChunkSignInWindow : FormWindow
             Close();
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is DepotAccessException or AuthenticationException or IOException or InvalidOperationException)
+        catch (Exception ex)
         {
             if (_closed || cts.IsCancellationRequested) return;
             _guardPanel.Visibility = Visibility.Collapsed;
@@ -231,7 +231,7 @@ sealed class SteamChunkSignInWindow : FormWindow
         }
         finally
         {
-            if (!_closed)
+            if (!_closed && ReferenceEquals(_authCts, cts))
             {
                 _signInButton.IsEnabled = true;
                 _username.IsEnabled = true;

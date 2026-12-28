@@ -48,7 +48,7 @@ public sealed class DepotAssetDownloader
             .Select(g => new DepotManifestGroup(g.Key.AppId, g.Key.DepotId, g.Key.manifestId, g.ToList()))
             .ToList();
 
-        long totalEstimated = missing.Sum(a => Math.Max(0L, a.EstimatedBytes ?? 0L));
+        long totalEstimated = DepotAssetPromptFormatter.SumBytes(missing.Select(a => a.EstimatedBytes ?? 0L));
         return new DepotAssetPlan(modId, string.IsNullOrWhiteSpace(modName) ? modId : modName, cached, missing, groups, totalEstimated);
     }
 
@@ -176,6 +176,7 @@ public sealed class DepotAssetDownloader
 
                     var extractor = await Bundles2ChunkExtractor.OpenAsync(
                         manifest, source, group.AppId, oodle, _cache.ChunksDirectory, ct).ConfigureAwait(false);
+                    downloadedBytes += extractor.DownloadedBytes;
 
                     foreach (var asset in bundles2Assets)
                     {
@@ -212,6 +213,7 @@ public sealed class DepotAssetDownloader
                 {
                     var extractor = await GgpkChunkExtractor.OpenAsync(
                         manifest, source, group.AppId, _cache.ChunksDirectory, ct).ConfigureAwait(false);
+                    downloadedBytes += extractor.DownloadedBytes;
 
                     foreach (var asset in ggpkAssets)
                     {

@@ -21,6 +21,7 @@ public sealed class DepotAccessException(string message, EResult result, bool is
 public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDisposable
 {
     private const int MaxServerFailoverAttempts = 5;
+    public const uint MaxChunkUncompressedBytes = 64 * 1024 * 1024;
 
     private readonly SteamClient _client;
     private readonly CallbackManager _callbacks;
@@ -35,7 +36,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
     private IReadOnlyList<Server>? _cdnServers;
     private TaskCompletionSource<bool>? _connectTcs;
     private TaskCompletionSource<SteamUser.LoggedOnCallback>? _logOnTcs;
-    private bool _disposed;
+    private int _disposed;
 
     public SteamDepotSession()
     {
@@ -46,16 +47,17 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
         _steamContent = _client.GetHandler<SteamContent>()!;
         _cdnClient = new Client(_client);
 
-        _callbacks.Subscribe<SteamClient.ConnectedCallback>(_ => _connectTcs?.TrySetResult(true));
+        _callbacks.Subscribe<SteamClient.ConnectedCallback>(_ => Volatile.Read(ref _connectTcs)?.TrySetResult(true));
         _callbacks.Subscribe<SteamClient.DisconnectedCallback>(cb =>
         {
-            _connectTcs?.TrySetException(new IOException("Disconnected from Steam before connection completed."));
+            Volatile.Read(ref _connectTcs)?.TrySetException(new IOException("Disconnected from Steam before connection completed."));
             if (!cb.UserInitiated)
-                _logOnTcs?.TrySetException(new IOException("Disconnected from Steam while logging on."));
+                Volatile.Read(ref _logOnTcs)?.TrySetException(new IOException("Disconnected from Steam while logging on."));
         });
-        _callbacks.Subscribe<SteamUser.LoggedOnCallback>(cb => _logOnTcs?.TrySetResult(cb));
+        _callbacks.Subscribe<SteamUser.LoggedOnCallback>(cb => Volatile.Read(ref _logOnTcs)?.TrySetResult(cb));
 
-        _pumpTask = Task.Run(PumpCallbacksLoop);
+        var pumpToken = _pumpCts.Token;
+        _pumpTask = Task.Run(() => PumpCallbacksLoop(pumpToken));
     }
 
     public bool IsConnected => _client.IsConnected;
@@ -66,14 +68,15 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (_client.IsConnected)
             return;
 
-        _connectTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var reg = ct.Register(() => _connectTcs.TrySetCanceled(ct));
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Volatile.Write(ref _connectTcs, tcs);
+        using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
         _client.Connect();
-        await _connectTcs.Task.ConfigureAwait(false);
+        await tcs.Task.ConfigureAwait(false);
     }
 
     public async Task LogOnWithRefreshTokenAsync(string accountName, string refreshToken, CancellationToken ct = default)
@@ -96,7 +99,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
         {
             IsPersistentSession = true,
             DeviceFriendlyName = "Waypoint",
-        }).ConfigureAwait(false);
+        }).WaitAsync(ct).ConfigureAwait(false);
 
         onChallengeUrl(session.ChallengeURL);
         session.ChallengeURLChanged = () => onChallengeUrl(session.ChallengeURL);
@@ -125,7 +128,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
             IsPersistentSession = true,
             DeviceFriendlyName = "Waypoint",
             Authenticator = authenticator,
-        }).ConfigureAwait(false);
+        }).WaitAsync(ct).ConfigureAwait(false);
 
         var result = await session.PollingWaitForResultAsync(ct).ConfigureAwait(false);
         await LogOnCoreAsync(result.AccountName, result.RefreshToken, ct).ConfigureAwait(false);
@@ -142,7 +145,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
         byte[] depotKey = await GetDepotKeyAsync(appId, depotId, ct).ConfigureAwait(false);
         var servers = await GetCdnServersAsync(ct).ConfigureAwait(false);
 
-        ulong requestCode = await _steamContent.GetManifestRequestCode(depotId, appId, manifestId, "public", "").ConfigureAwait(false);
+        ulong requestCode = await _steamContent.GetManifestRequestCode(depotId, appId, manifestId, "public", "").WaitAsync(ct).ConfigureAwait(false);
         if (requestCode == 0)
         {
             throw new DepotAccessException(
@@ -165,7 +168,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
                     manifestId,
                     requestCode,
                     server,
-                    depotKey).ConfigureAwait(false);
+                    depotKey).WaitAsync(ct).ConfigureAwait(false);
 
                 return ConvertManifest(skManifest);
             }
@@ -185,6 +188,10 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
         DepotChunkDescriptor chunk,
         CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(chunk);
+        if (chunk.UncompressedLength > MaxChunkUncompressedBytes)
+            throw new InvalidDataException($"Depot chunk '{chunk.ChunkIdHex}' uncompressed length {chunk.UncompressedLength} exceeds limit {MaxChunkUncompressedBytes}.");
+
         EnsureLoggedOn();
         byte[] depotKey = await GetDepotKeyAsync(appId, depotId, ct).ConfigureAwait(false);
         var servers = await GetCdnServersAsync(ct).ConfigureAwait(false);
@@ -210,7 +217,10 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
                     skChunk,
                     server,
                     buffer,
-                    depotKey).ConfigureAwait(false);
+                    depotKey).WaitAsync(ct).ConfigureAwait(false);
+
+                if (written < 0 || written > buffer.Length)
+                    throw new InvalidDataException($"Depot chunk '{chunk.ChunkIdHex}' returned invalid byte count {written} (buffer {buffer.Length}).");
 
                 if (written == buffer.Length)
                     return buffer;
@@ -230,8 +240,9 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
 
     private async Task LogOnCoreAsync(string accountName, string refreshToken, CancellationToken ct)
     {
-        _logOnTcs = new TaskCompletionSource<SteamUser.LoggedOnCallback>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var reg = ct.Register(() => _logOnTcs.TrySetCanceled(ct));
+        var tcs = new TaskCompletionSource<SteamUser.LoggedOnCallback>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Volatile.Write(ref _logOnTcs, tcs);
+        using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
 
         _steamUser.LogOn(new SteamUser.LogOnDetails
         {
@@ -240,7 +251,7 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
             ShouldRememberPassword = true,
         });
 
-        var cb = await _logOnTcs.Task.ConfigureAwait(false);
+        var cb = await tcs.Task.ConfigureAwait(false);
         if (cb.Result != EResult.OK)
         {
             bool regionLocked = cb.Result is EResult.Blocked or EResult.AccountLockedDown or EResult.AccessDenied;
@@ -330,14 +341,14 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
 
     private void EnsureLoggedOn()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (!IsLoggedOn || !_client.IsConnected)
             throw new InvalidOperationException("SteamDepotSession is not signed in.");
     }
 
-    private void PumpCallbacksLoop()
+    private void PumpCallbacksLoop(CancellationToken token)
     {
-        while (!_pumpCts.IsCancellationRequested)
+        while (!token.IsCancellationRequested)
         {
             try
             {
@@ -356,20 +367,40 @@ public sealed class SteamDepotSession : IDepotChunkSource, IAsyncDisposable, IDi
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        _disposed = true;
+        Interlocked.Exchange(ref _connectTcs, null)?.TrySetCanceled();
+        Interlocked.Exchange(ref _logOnTcs, null)?.TrySetCanceled();
         _pumpCts.Cancel();
         try { _client.Disconnect(); } catch { }
         try { _pumpTask.Wait(TimeSpan.FromSeconds(2)); } catch { }
         _cdnClient.Dispose();
-        _pumpCts.Dispose();
+        if (_pumpTask.IsCompleted)
+            _pumpCts.Dispose();
+        else
+            _ = _pumpTask.ContinueWith(_ => _pumpCts.Dispose(), TaskScheduler.Default);
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        Dispose();
-        return ValueTask.CompletedTask;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        Interlocked.Exchange(ref _connectTcs, null)?.TrySetCanceled();
+        Interlocked.Exchange(ref _logOnTcs, null)?.TrySetCanceled();
+        _pumpCts.Cancel();
+        try { _client.Disconnect(); } catch { }
+        try
+        {
+            await _pumpTask.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch { }
+
+        _cdnClient.Dispose();
+        if (_pumpTask.IsCompleted)
+            _pumpCts.Dispose();
+        else
+            _ = _pumpTask.ContinueWith(_ => _pumpCts.Dispose(), TaskScheduler.Default);
     }
 }

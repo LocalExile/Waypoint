@@ -377,9 +377,11 @@ public partial class ModsTab : UserControl
             if (Repo.IsInstall == false && entry.Fingerprint.Length > 0 && CanUse && State?.Services.FirstOrDefault(s => s.Name == "Gateway") is { Status: "Ready" } && State.GameRunning)
                 Add(L.Text("Reload mod"), "Reload", () => _ = _shared.Workspace.OperateAsync("ReloadMod", L.Text("Reload mod"), mod: new(entry.Id)));
             if (entry.Project.Length > 0 && !Repo.IsInstall) Add(L.Text("Build mod"), "Hammer", () => _ = BuildAsync(entry), CanUse && _browser.Job(entry.Id) is null);
-            if (DepotAssetLaunchUi.TryBuildDownloadRequest(Environment.CurrentDirectory, entry) is { } depotReq)
+            if (DepotAssetLaunchUi.HasMissingDepotAssetsFast(Environment.CurrentDirectory, entry))
                 Add(L.Text("Download Steam assets…"), "DownloadOutline", () =>
                 {
+                    var depotReq = DepotAssetLaunchUi.TryBuildDownloadRequest(Environment.CurrentDirectory, entry);
+                    if (depotReq is null) { Render(); return; }
                     if (DepotAssetDownloadWindow.ShowForMod(Owner, Environment.CurrentDirectory, depotReq, line => _shared.Logs.Write(line)))
                         Render();
                 }, CanUse);

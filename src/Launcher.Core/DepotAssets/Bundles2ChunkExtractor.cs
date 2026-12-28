@@ -125,7 +125,7 @@ public sealed class Bundles2ChunkExtractor
 
         var indexReader = new DepotFileRangeReader(source, appId, manifest.DepotId, manifest.ManifestId, indexFile, chunkCacheRoot);
         byte[] indexBundleBytes = await indexReader.ReadRangeAsync(0, checked((int)indexFile.TotalSize), ct).ConfigureAwait(false);
-        byte[] indexContent = DecompressWholeBundle(indexBundleBytes, decompressor);
+        byte[] indexContent = DecompressWholeBundle(indexBundleBytes, decompressor, ct);
 
         var (bundleFiles, fileMap) = ParseIndexContent(indexContent);
         var extractor = new Bundles2ChunkExtractor(manifest, source, appId, decompressor, chunkCacheRoot, bundleFiles, fileMap);
@@ -153,13 +153,14 @@ public sealed class Bundles2ChunkExtractor
         var header = await GetOrReadBundleHeaderAsync(loc.BundleIndex, reader, ct).ConfigureAwait(false);
 
         if ((long)loc.Offset + loc.Size > header.DecompressedSize)
-            throw new InvalidDataException($"Slice [{loc.Offset}, {loc.Offset + loc.Size}) exceeds bundle decompressed size {header.DecompressedSize}.");
+            throw new InvalidDataException($"Slice [{loc.Offset}, {(long)loc.Offset + loc.Size}) exceeds bundle decompressed size {header.DecompressedSize}.");
 
         byte[] result = new byte[loc.Size];
         long chunkBegin = BundleFixedHeaderSize + ((long)header.ChunkCount * 4);
-        int decompOffset = 0;
+        long decompOffset = 0;
         int destOffset = 0;
-        int sliceEnd = loc.Offset + loc.Size;
+        long sliceStart = loc.Offset;
+        long sliceEnd = sliceStart + loc.Size;
 
         for (int idx = 0; idx < header.ChunkCount && decompOffset < sliceEnd; idx++)
         {
@@ -167,23 +168,26 @@ public sealed class Bundles2ChunkExtractor
             if (chunkSize < 0)
                 throw new InvalidDataException($"Negative Oodle chunk size {chunkSize} at index {idx}.");
 
-            int decompChunkSize = idx == header.ChunkCount - 1
+            long decompChunkSizeLong = idx == header.ChunkCount - 1
                 ? header.DecompressedSize - decompOffset
                 : header.Granularity;
 
-            if (decompChunkSize < 0)
-                throw new InvalidDataException($"Invalid decompressed chunk size {decompChunkSize} at index {idx}.");
+            if (decompChunkSizeLong < 0 || decompChunkSizeLong > MaxSliceBytes || decompChunkSizeLong > header.DecompressedSize - decompOffset)
+                throw new InvalidDataException($"Invalid decompressed chunk size {decompChunkSizeLong} at index {idx}.");
+
+            int decompChunkSize = (int)decompChunkSizeLong;
+            long decompChunkEnd = decompOffset + decompChunkSizeLong;
 
             if (decompChunkSize > 0
-                && Math.Max(decompOffset, loc.Offset) < Math.Min(decompOffset + decompChunkSize, sliceEnd))
+                && Math.Max(decompOffset, sliceStart) < Math.Min(decompChunkEnd, sliceEnd))
             {
-                int begin = Math.Max(loc.Offset - decompOffset, 0);
-                int end = Math.Min(sliceEnd - decompOffset, decompChunkSize);
+                int begin = checked((int)Math.Max(sliceStart - decompOffset, 0L));
+                int end = checked((int)Math.Min(sliceEnd - decompOffset, decompChunkSizeLong));
 
                 byte[] chunkCompressed = await reader.ReadRangeAsync(chunkBegin, chunkSize, ct).ConfigureAwait(false);
                 byte[] chunkData = chunkSize == decompChunkSize
                     ? chunkCompressed
-                    : _decompressor.Decompress(chunkCompressed, decompChunkSize);
+                    : _decompressor.Decompress(chunkCompressed, decompChunkSize, ct);
 
                 if (chunkData.Length < end)
                     throw new InvalidDataException($"Oodle chunk {idx} produced {chunkData.Length} bytes, expected at least {end}.");
@@ -192,7 +196,7 @@ public sealed class Bundles2ChunkExtractor
                 destOffset += end - begin;
             }
 
-            decompOffset += decompChunkSize;
+            decompOffset = decompChunkEnd;
             chunkBegin += chunkSize;
         }
 
@@ -231,7 +235,13 @@ public sealed class Bundles2ChunkExtractor
         int chunkCount = BinaryPrimitives.ReadInt32LittleEndian(fixedHeader.AsSpan(36, 4));
         int granularity = BinaryPrimitives.ReadInt32LittleEndian(fixedHeader.AsSpan(40, 4));
 
-        if (decompressedSize < 0 || chunkCount < 0 || chunkCount > MaxBundleChunkCount || granularity < 0)
+        if (decompressedSize < 0
+            || chunkCount < 0
+            || chunkCount > MaxBundleChunkCount
+            || granularity < 0
+            || (chunkCount == 0 && decompressedSize > 0)
+            || (chunkCount > 0 && granularity <= 0)
+            || (chunkCount > 1 && (long)(chunkCount - 1) * granularity > decompressedSize))
             throw new InvalidDataException($"Malformed bundle header in '{reader.FileName}' (size={decompressedSize}, chunks={chunkCount}, granularity={granularity}).");
 
         int tableBytes = checked(chunkCount * 4);
@@ -248,7 +258,7 @@ public sealed class Bundles2ChunkExtractor
         return parsed;
     }
 
-    private static byte[] DecompressWholeBundle(ReadOnlySpan<byte> bundle, IOodleDecompressor decompressor)
+    private static byte[] DecompressWholeBundle(ReadOnlySpan<byte> bundle, IOodleDecompressor decompressor, CancellationToken ct)
     {
         if (bundle.Length < BundleFixedHeaderSize)
             throw new InvalidDataException($"Bundles2 index bundle too small ({bundle.Length} bytes).");
@@ -257,32 +267,44 @@ public sealed class Bundles2ChunkExtractor
         int chunkCount = BinaryPrimitives.ReadInt32LittleEndian(bundle.Slice(36, 4));
         int granularity = BinaryPrimitives.ReadInt32LittleEndian(bundle.Slice(40, 4));
 
-        if (decompressedSize < 0 || decompressedSize > MaxIndexBytes || chunkCount < 0 || chunkCount > MaxBundleChunkCount)
-            throw new InvalidDataException($"Invalid Bundles2 index header (decompressed={decompressedSize}, chunks={chunkCount}).");
+        if (decompressedSize < 0
+            || decompressedSize > MaxIndexBytes
+            || chunkCount < 0
+            || chunkCount > MaxBundleChunkCount
+            || granularity < 0
+            || (chunkCount == 0 && decompressedSize > 0)
+            || (chunkCount > 0 && granularity <= 0)
+            || (chunkCount > 1 && (long)(chunkCount - 1) * granularity > decompressedSize))
+            throw new InvalidDataException($"Invalid Bundles2 index header (decompressed={decompressedSize}, chunks={chunkCount}, granularity={granularity}).");
 
-        int chunkBegin = BundleFixedHeaderSize + (chunkCount * 4);
+        long chunkBegin = BundleFixedHeaderSize + ((long)chunkCount * 4);
         if (chunkBegin > bundle.Length)
             throw new InvalidDataException("Bundles2 index chunk table exceeds bundle length.");
 
         byte[] output = new byte[decompressedSize];
-        int decompOffset = 0;
+        long decompOffset = 0;
 
         for (int idx = 0; idx < chunkCount; idx++)
         {
+            ct.ThrowIfCancellationRequested();
             int chunkSize = BinaryPrimitives.ReadInt32LittleEndian(bundle.Slice(BundleFixedHeaderSize + (idx * 4), 4));
-            int decompChunkSize = idx == chunkCount - 1 ? decompressedSize - decompOffset : granularity;
-            if (chunkSize < 0 || decompChunkSize < 0 || chunkBegin + chunkSize > bundle.Length)
+            long decompChunkSizeLong = idx == chunkCount - 1 ? decompressedSize - decompOffset : granularity;
+            if (chunkSize < 0
+                || decompChunkSizeLong < 0
+                || chunkSize > bundle.Length - chunkBegin
+                || decompChunkSizeLong > decompressedSize - decompOffset)
                 throw new InvalidDataException($"Bundles2 index chunk {idx} out of bounds.");
 
-            ReadOnlySpan<byte> comp = bundle.Slice(chunkBegin, chunkSize);
+            int decompChunkSize = (int)decompChunkSizeLong;
+            ReadOnlySpan<byte> comp = bundle.Slice((int)chunkBegin, chunkSize);
             byte[] raw = chunkSize == decompChunkSize
                 ? comp.ToArray()
-                : decompressor.Decompress(comp, decompChunkSize);
+                : decompressor.Decompress(comp, decompChunkSize, ct);
 
             if (raw.Length < decompChunkSize)
                 throw new InvalidDataException($"Bundles2 index chunk {idx} produced {raw.Length} bytes, expected {decompChunkSize}.");
 
-            raw.AsSpan(0, decompChunkSize).CopyTo(output.AsSpan(decompOffset));
+            raw.AsSpan(0, decompChunkSize).CopyTo(output.AsSpan((int)decompOffset));
             decompOffset += decompChunkSize;
             chunkBegin += chunkSize;
         }
@@ -307,11 +329,11 @@ public sealed class Bundles2ChunkExtractor
         string[] bundleFiles = new string[bundleCount];
         for (int i = 0; i < bundleCount; i++)
         {
-            if (offset + 4 > indexContent.Length)
+            if (indexContent.Length - offset < 4)
                 throw new InvalidDataException("Unexpected end of Bundles2 index while reading bundle name length.");
             int nameLen = BinaryPrimitives.ReadInt32LittleEndian(indexContent.AsSpan(offset, 4));
             offset += 4;
-            if (nameLen < 0 || offset + nameLen + 4 > indexContent.Length)
+            if (nameLen < 0 || (long)offset + nameLen + 4 > indexContent.Length)
                 throw new InvalidDataException($"Invalid bundle name length {nameLen} at bundle {i}.");
 
             string name = Encoding.UTF8.GetString(indexContent, offset, nameLen);
@@ -326,7 +348,7 @@ public sealed class Bundles2ChunkExtractor
             bundleFiles[i] = name;
         }
 
-        if (offset + 4 > indexContent.Length)
+        if (indexContent.Length - offset < 4)
             throw new InvalidDataException("Unexpected end of Bundles2 index while reading file count.");
         int fileCount = BinaryPrimitives.ReadInt32LittleEndian(indexContent.AsSpan(offset, 4));
         offset += 4;

@@ -340,7 +340,7 @@ public sealed class WaypointModInstaller
             HasNativeClient: nc is not null,
             RawAccessRequested: nc?.RawAccess ?? false,
             RawAccessJustification: nc?.RawAccessJustification,
-            ReplacedStockPaths: nc?.Replaces ?? [],
+            ReplacedStockPaths: BuildReplacedStockPaths(manifest.Id, nc),
             AddedOverlayPaths: nc?.Overlays ?? [],
             CustomOpcodes: nc?.CustomOpcodes ?? [],
             GealBuiltins: nc?.GealBuiltins ?? [],
@@ -354,6 +354,31 @@ public sealed class WaypointModInstaller
             BundleFile: null,
             FailureReason: failureReason,
             DatPatches: nc?.DatPatches ?? []);
+    }
+
+    private static IReadOnlyList<string> BuildReplacedStockPaths(string modId, NativeClientManifest? nc)
+    {
+        if (nc is null)
+            return [];
+
+        if (nc.DepotAssets.Count == 0)
+            return nc.Replaces;
+
+        var result = new List<string>(nc.Replaces);
+        var seen = new HashSet<string>(
+            nc.Replaces.Select(DualModPackageValidator.NormalizeVirtualPath),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var asset in nc.DepotAssets)
+        {
+            if (!DualModPackageValidator.IsSafeRelativeVirtualPath(asset.TargetPath))
+                continue;
+            string norm = DualModPackageValidator.NormalizeVirtualPath(asset.TargetPath);
+            if (!DualModPackageValidator.IsModNamespacedPath(norm, modId) && seen.Add(norm))
+                result.Add(norm);
+        }
+
+        return result;
     }
 
     private static ValidationReport MergeValidation(

@@ -83,6 +83,8 @@ public sealed class DepotAssetCache
                 $"SHA-256 mismatch: expected {expectedSha256.ToLowerInvariant()}, actual {actual}.");
         }
 
+        if (!DualModPackageValidator.IsPhysicalPath(_rootDir))
+            throw new IOException($"Refusing to write to redirected depot asset cache '{_rootDir}'.");
         Directory.CreateDirectory(_rootDir);
         if (!DualModPackageValidator.IsPhysicalPath(_rootDir))
             throw new IOException($"Refusing to write to redirected depot asset cache '{_rootDir}'.");
@@ -136,6 +138,8 @@ public sealed class DepotAssetCache
         EnsureWithinDirectory(destPath, filesDir);
 
         string destParent = Path.GetDirectoryName(destPath)!;
+        if (!DualModPackageValidator.IsPhysicalPath(destParent))
+            throw new IOException($"Refusing to deploy into redirected target directory '{destParent}'.");
         Directory.CreateDirectory(destParent);
         if (!DualModPackageValidator.IsPhysicalPath(destParent))
             throw new IOException($"Refusing to deploy into redirected target directory '{destParent}'.");

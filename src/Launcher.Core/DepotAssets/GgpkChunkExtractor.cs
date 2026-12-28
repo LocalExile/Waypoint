@@ -119,7 +119,7 @@ public sealed class GgpkChunkExtractor
         for (int i = 0; i < childCount; i++)
         {
             ulong candidateOffset = BinaryPrimitives.ReadUInt64LittleEndian(offsetsBuf.AsSpan(i * 8, 8));
-            if (candidateOffset == 0 || candidateOffset + 8 > (ulong)reader.TotalSize)
+            if (candidateOffset == 0 || reader.TotalSize < 8 || candidateOffset > (ulong)reader.TotalSize - 8)
                 continue;
 
             byte[] childHead = await reader.ReadRangeAsync(checked((long)candidateOffset), 8, ct).ConfigureAwait(false);
@@ -186,7 +186,7 @@ public sealed class GgpkChunkExtractor
             if (!matchHashOnly && entry.NameHash == targetHash)
                 continue; // Already checked in the hash-matched pass.
 
-            if (entry.Offset == 0 || entry.Offset + 12 > (ulong)_reader.TotalSize)
+            if (entry.Offset == 0 || _reader.TotalSize < 12 || entry.Offset > (ulong)_reader.TotalSize - 12)
                 continue;
 
             var (tag, name) = await PeekRecordTagAndNameAsync(entry.Offset, ct).ConfigureAwait(false);
@@ -221,7 +221,7 @@ public sealed class GgpkChunkExtractor
             return (tag, string.Empty);
 
         int nameByteLen = checked((int)(nameLen * 2));
-        if ((long)nameOffsetInRecord + nameByteLen > recordLen || off + nameOffsetInRecord + nameByteLen > _reader.TotalSize)
+        if ((long)nameOffsetInRecord + nameByteLen > recordLen || (long)nameOffsetInRecord + nameByteLen > _reader.TotalSize - off)
             return (tag, string.Empty);
 
         byte[] nameBytes = await _reader.ReadRangeAsync(off + nameOffsetInRecord, nameByteLen, ct).ConfigureAwait(false);
@@ -234,7 +234,7 @@ public sealed class GgpkChunkExtractor
             return cached;
 
         long off = checked((long)recordOffset);
-        if (off + 48 > _reader.TotalSize)
+        if (_reader.TotalSize < 48 || off > _reader.TotalSize - 48)
             throw new InvalidDataException($"PDIR record at offset {recordOffset} is truncated.");
 
         byte[] head = await _reader.ReadRangeAsync(off, 16, ct).ConfigureAwait(false);
@@ -245,7 +245,7 @@ public sealed class GgpkChunkExtractor
 
         if (!string.Equals(tag, "PDIR", StringComparison.Ordinal))
             throw new InvalidDataException($"Expected 'PDIR' at offset {recordOffset}, found '{tag}'.");
-        if (recordLen > MaxDirectoryRecordBytes || off + recordLen > _reader.TotalSize)
+        if (recordLen > MaxDirectoryRecordBytes || recordLen > _reader.TotalSize - off)
             throw new InvalidDataException($"PDIR record at offset {recordOffset} has invalid length {recordLen}.");
         if (nameLen > MaxNameCodeUnits)
             throw new InvalidDataException($"PDIR record at offset {recordOffset} has invalid name length {nameLen}.");
@@ -277,7 +277,7 @@ public sealed class GgpkChunkExtractor
     private async Task<byte[]> ReadFilePayloadAsync(ulong recordOffset, string expectedName, CancellationToken ct)
     {
         long off = checked((long)recordOffset);
-        if (off + 44 > _reader.TotalSize)
+        if (_reader.TotalSize < 44 || off > _reader.TotalSize - 44)
             throw new InvalidDataException($"FILE record at offset {recordOffset} is truncated.");
 
         byte[] head = await _reader.ReadRangeAsync(off, 12, ct).ConfigureAwait(false);
@@ -292,7 +292,7 @@ public sealed class GgpkChunkExtractor
 
         int nameByteLen = checked((int)(nameLen * 2));
         long headerSize = 44L + nameByteLen;
-        if (headerSize > recordLen || off + recordLen > _reader.TotalSize)
+        if (headerSize > recordLen || recordLen > _reader.TotalSize - off)
             throw new InvalidDataException($"FILE record at offset {recordOffset} has invalid length {recordLen}.");
 
         byte[] nameBytes = await _reader.ReadRangeAsync(off + 44, nameByteLen, ct).ConfigureAwait(false);

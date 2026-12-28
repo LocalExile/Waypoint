@@ -41,21 +41,50 @@ static class DepotAssetLaunchUi
     }
 
     /// <summary>
+    /// Fast, read-only check for context-menu construction: returns true if <paramref name="entry"/> declares
+    /// depot assets and at least one target file is not currently present on disk (no SHA-256 hashing or disk writes).
+    /// </summary>
+    public static bool HasMissingDepotAssetsFast(string localExileRoot, ModEntry entry)
+    {
+        try
+        {
+            var assets = entry.NativeClient?.DepotAssets;
+            if (assets is not { Count: > 0 })
+                assets = ReadDeclaredDepotAssets(localExileRoot, entry.Id, entry.Folder);
+            if (assets is not { Count: > 0 })
+                return false;
+
+            return DepotAssetLaunchCheck.HasMissingDepotAssetsFast(localExileRoot, entry.Id, assets);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Returns a download request if <paramref name="entry"/> declares depot assets and has any missing files
     /// (after silently restoring cached hits); null when satisfied or when no depot assets are declared.
     /// </summary>
     public static DepotAssetDownloadRequest? TryBuildDownloadRequest(string localExileRoot, ModEntry entry)
     {
-        var assets = entry.NativeClient?.DepotAssets;
-        if (assets is not { Count: > 0 })
-            assets = ReadDeclaredDepotAssets(localExileRoot, entry.Id, entry.Folder);
-        if (assets is not { Count: > 0 })
-            return null;
+        try
+        {
+            var assets = entry.NativeClient?.DepotAssets;
+            if (assets is not { Count: > 0 })
+                assets = ReadDeclaredDepotAssets(localExileRoot, entry.Id, entry.Folder);
+            if (assets is not { Count: > 0 })
+                return null;
 
-        var (_, plan) = DepotAssetLaunchCheck.CheckMod(localExileRoot, entry.Id, entry.DisplayTitle, assets);
-        return plan.IsSatisfied
-            ? null
-            : new DepotAssetDownloadRequest(entry.Id, entry.DisplayTitle, assets, plan);
+            var (_, plan) = DepotAssetLaunchCheck.CheckMod(localExileRoot, entry.Id, entry.DisplayTitle, assets);
+            return plan.IsSatisfied
+                ? null
+                : new DepotAssetDownloadRequest(entry.Id, entry.DisplayTitle, assets, plan);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

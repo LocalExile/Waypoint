@@ -476,6 +476,224 @@ public sealed class DepotAssetsTests : IDisposable
         Assert.All(qr, row => Assert.Equal(qr.Length, row.Length));
     }
 
+    [Fact]
+    public void ManifestValidation_EnforcesPay003AndCnf002ForDepotAssetsTargetPath()
+    {
+        string sha = Convert.ToHexStringLower(SHA256.HashData("stock-override"u8));
+
+        // 1. Un-namespaced depotAssets targetPath without nativeClient.replaces -> PAY003 error.
+        var unnamespaced = new DualModManifest
+        {
+            Id = "override-mod",
+            Version = "1.0.0",
+            CompatibleClientVersions = ["0.5.2-beta"],
+            NativeClient = new NativeClientManifest
+            {
+                DepotAssets =
+                [
+                    new DepotAssetDeclaration(238960, 238961, "1001", DepotAssetContainer.Bundles2,
+                        "Art/Textures/StockUi.dds", "Art/Textures/StockUi.dds", sha)
+                ]
+            }
+        };
+        var reportFail = DualModPackageValidator.ValidateManifest(unnamespaced);
+        Assert.False(reportFail.IsValid);
+        Assert.Contains(reportFail.Errors, d => d.Code == "PAY003");
+
+        // 2. Declaring the path in nativeClient.replaces passes manifest & package validation (no PAY002/PAY005).
+        var declared = unnamespaced with
+        {
+            NativeClient = unnamespaced.NativeClient! with { Replaces = ["Art/Textures/StockUi.dds"] }
+        };
+        var reportPass = DualModPackageValidator.ValidateManifest(declared);
+        Assert.True(reportPass.IsValid, string.Join("; ", reportPass.Errors.Select(e => $"{e.Code}: {e.Message}")));
+
+        string pkgDir = Path.Combine(_tempRoot, "pkg-override-mod");
+        Directory.CreateDirectory(pkgDir);
+        File.WriteAllText(Path.Combine(pkgDir, "mod.json"), declared.ToJson());
+        var pkgReport = DualModPackageValidator.ValidatePackageDirectory(pkgDir);
+        Assert.True(pkgReport.IsValid, string.Join("; ", pkgReport.Errors.Select(e => $"{e.Code}: {e.Message}")));
+
+        // 3. Cross-mod conflict detection (CNF002) catches depotAssets vs depotAssets and depotAssets vs replaces.
+        var modB = new DualModManifest
+        {
+            Id = "other-mod",
+            Version = "1.0.0",
+            CompatibleClientVersions = ["0.5.2-beta"],
+            NativeClient = new NativeClientManifest
+            {
+                Replaces = ["Art/Textures/StockUi.dds"],
+                DepotAssets =
+                [
+                    new DepotAssetDeclaration(238960, 238961, "1001", DepotAssetContainer.Bundles2,
+                        "Art/Textures/StockUi.dds", "Art/Textures/StockUi.dds", sha)
+                ]
+            }
+        };
+        var conflicts = DualModPackageValidator.DetectConflicts([unnamespaced, modB]);
+        Assert.Contains(conflicts, c => c.Code == "CNF002" && c.Resource.Equals("Art/Textures/StockUi.dds", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("Mods/m/foo.")]
+    [InlineData("Mods/m/foo ")]
+    [InlineData("Mods/m/ CON.dds")]
+    [InlineData("Mods/m/CON.dds")]
+    [InlineData("Mods/m/nul")]
+    [InlineData("Mods/m/COM1.bin")]
+    [InlineData("Mods/m/LPT9.dds")]
+    [InlineData("Mods/m/a\0b.dds")]
+    [InlineData("Mods/m/bad<name>.dds")]
+    public void IsSafeRelativeVirtualPath_RejectsTrailingDotsSpacesControlCharsAndDosDevices(string badPath)
+    {
+        Assert.False(DualModPackageValidator.IsSafeRelativeVirtualPath(badPath));
+
+        string sha = Convert.ToHexStringLower(SHA256.HashData("x"u8));
+        var manifest = new DualModManifest
+        {
+            Id = "m",
+            Version = "1.0.0",
+            CompatibleClientVersions = ["0.5.2-beta"],
+            NativeClient = new NativeClientManifest
+            {
+                DepotAssets =
+                [
+                    new DepotAssetDeclaration(238960, 238961, "1001", DepotAssetContainer.Bundles2,
+                        "Art/ok.dds", badPath, sha)
+                ]
+            }
+        };
+        var report = DualModPackageValidator.ValidateManifest(manifest);
+        Assert.False(report.IsValid);
+        Assert.Contains(report.Errors, d => d.Code == "DEP006");
+    }
+
+    [Fact]
+    public void EstimatedBytes_SaturatesInsteadOfOverflowing()
+    {
+        string shaA = Convert.ToHexStringLower(SHA256.HashData("big-a"u8));
+        string shaB = Convert.ToHexStringLower(SHA256.HashData("big-b"u8));
+        DepotAssetDeclaration[] assets =
+        [
+            new(238960, 238961, "1001", DepotAssetContainer.Bundles2, "Art/a.dds", "Mods/big/a.dds", shaA, EstimatedBytes: long.MaxValue),
+            new(238960, 238961, "1001", DepotAssetContainer.Bundles2, "Art/b.dds", "Mods/big/b.dds", shaB, EstimatedBytes: long.MaxValue),
+        ];
+
+        Assert.Equal(long.MaxValue, DepotAssetPromptFormatter.SumBytes([long.MaxValue, long.MaxValue]));
+
+        var cache = new DepotAssetCache(Path.Combine(_tempRoot, "sat-cache"));
+        var downloader = new DepotAssetDownloader(cache);
+        var plan = downloader.Plan("big", "Big Mod", assets);
+        Assert.Equal(long.MaxValue, plan.TotalEstimatedBytes);
+
+        var (_, checkPlan) = DepotAssetLaunchCheck.CheckMod(_tempRoot, "big", "Big Mod", assets, cache);
+        Assert.Equal(long.MaxValue, checkPlan.TotalEstimatedBytes);
+        Assert.NotEmpty(DepotAssetPromptFormatter.FormatEstimatedSize(checkPlan.TotalEstimatedBytes));
+    }
+
+    [Fact]
+    public async Task DepotFileRangeReader_RejectsOverlappingChunkGapAndRefetchesCorruptDiskCache()
+    {
+        // 1. Overlapping chunks [0, 100) + [0, 100) with a gap at [100, 200) must throw InvalidDataException.
+        byte[] chunkData = Enumerable.Repeat((byte)0x42, 100).ToArray();
+        byte[] idA = SHA1.HashData("chunk-a"u8);
+        byte[] idB = SHA1.HashData("chunk-b"u8);
+        var overlapFile = new DepotFileDescriptor(
+            "test.bin",
+            200,
+            [
+                new DepotChunkDescriptor(idA, Offset: 0, CompressedLength: 100, UncompressedLength: 100),
+                new DepotChunkDescriptor(idB, Offset: 0, CompressedLength: 100, UncompressedLength: 100),
+            ]);
+        var overlapSource = new SingleChunkMapSource(new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            [Convert.ToHexStringLower(idA)] = chunkData,
+            [Convert.ToHexStringLower(idB)] = chunkData,
+        });
+        var overlapReader = new DepotFileRangeReader(overlapSource, 238960, 238961, 1UL, overlapFile);
+        await Assert.ThrowsAsync<InvalidDataException>(() => overlapReader.ReadRangeAsync(0, 200));
+
+        // 2. Corrupt disk-cached chunk (same length, bad Adler32 checksum) is deleted and re-fetched.
+        byte[] goodBytes = Encoding.UTF8.GetBytes("valid-depot-chunk-payload-for-adler32-check");
+        uint goodChecksum = DepotFileRangeReader.ComputeSteamAdler32(goodBytes);
+        byte[] chunkId = SHA1.HashData("good-chunk"u8);
+        string hex = Convert.ToHexStringLower(chunkId);
+
+        string chunkCacheRoot = Path.Combine(_tempRoot, "chunk-cache");
+        string chunkDir = Path.Combine(chunkCacheRoot, "238961", "99");
+        Directory.CreateDirectory(chunkDir);
+        byte[] corruptBytes = Enumerable.Repeat((byte)0xFF, goodBytes.Length).ToArray();
+        File.WriteAllBytes(Path.Combine(chunkDir, hex), corruptBytes);
+
+        var singleFile = new DepotFileDescriptor(
+            "good.bin",
+            (ulong)goodBytes.Length,
+            [new DepotChunkDescriptor(chunkId, 0, (uint)goodBytes.Length, (uint)goodBytes.Length, goodChecksum)]);
+        var mapSource = new SingleChunkMapSource(new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            [hex] = goodBytes,
+        });
+        var reader = new DepotFileRangeReader(mapSource, 238960, 238961, 99UL, singleFile, chunkCacheRoot);
+        byte[] read = await reader.ReadRangeAsync(0, goodBytes.Length);
+        Assert.Equal(goodBytes, read);
+        Assert.Equal(1, mapSource.DownloadCalls);
+        Assert.Equal(goodBytes, File.ReadAllBytes(Path.Combine(chunkDir, hex)));
+    }
+
+    [Theory]
+    [InlineData(2048, 2, 0)]
+    [InlineData(2048, 3, 1_500_000_000)]
+    [InlineData(1024, 2, 2048)]
+    public async Task Bundles2ChunkExtractor_RejectsInvalidGranularity(int decompressedSize, int chunkCount, int granularity)
+    {
+        byte[] badIndex = new byte[Bundles2ChunkExtractor.BundleFixedHeaderSize + (chunkCount * 4)];
+        BinaryPrimitives.WriteInt32LittleEndian(badIndex.AsSpan(0, 4), decompressedSize);
+        BinaryPrimitives.WriteInt32LittleEndian(badIndex.AsSpan(36, 4), chunkCount);
+        BinaryPrimitives.WriteInt32LittleEndian(badIndex.AsSpan(40, 4), granularity);
+
+        var source = new FakeDepotChunkSource(depotId: 238961, manifestId: 404UL);
+        source.AddFile("Bundles2/_.index.bin", badIndex, chunkSize: 1024);
+        var manifest = await source.GetManifestAsync(238960, 238961, 404UL);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Bundles2ChunkExtractor.OpenAsync(manifest, source, 238960, new FakeOodleDecompressor()));
+    }
+
+    [Fact]
+    public void DepotAssetLaunchCheck_HasMissingDepotAssetsFast_IsReadOnly()
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes("fast-check-asset");
+        string sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        string checkout = Path.Combine(_tempRoot, "fast-checkout");
+        string cacheDir = Path.Combine(_tempRoot, "fast-cache");
+        var cache = new DepotAssetCache(cacheDir);
+        cache.StoreVerified(bytes, sha);
+
+        string modDir = Path.Combine(checkout, "Client", "Mods", "fast-mod");
+        Directory.CreateDirectory(modDir);
+        DepotAssetDeclaration[] assets =
+        [
+            new(238960, 238961, "1001", DepotAssetContainer.Bundles2, "Art/a.dds", "Mods/fast-mod/a.dds", sha)
+        ];
+
+        Assert.True(DepotAssetLaunchCheck.HasMissingDepotAssetsFast(checkout, "fast-mod", assets));
+        Assert.False(File.Exists(Path.Combine(modDir, "files", "Mods", "fast-mod", "a.dds")));
+    }
+
+    private sealed class SingleChunkMapSource(Dictionary<string, byte[]> chunks) : IDepotChunkSource
+    {
+        public int DownloadCalls { get; private set; }
+
+        public Task<DepotManifestDescriptor> GetManifestAsync(uint appId, uint depotId, ulong manifestId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<byte[]> DownloadChunkAsync(uint appId, uint depotId, ulong manifestId, DepotChunkDescriptor chunk, CancellationToken ct = default)
+        {
+            DownloadCalls++;
+            return Task.FromResult(chunks[chunk.ChunkIdHex].ToArray());
+        }
+    }
+
     private void InstallTestMod(
         WaypointModInstaller installer,
         string checkout,
@@ -529,8 +747,9 @@ public sealed class DepotAssetsTests : IDisposable
             return comp;
         }
 
-        public byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize)
+        public byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize, CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             DecompressCallCount++;
             if (compressed.Length != uncompressedSize + 1 || compressed[0] != 0xEE)
                 throw new InvalidDataException("Invalid fake Oodle chunk.");

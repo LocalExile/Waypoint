@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using LocalExile.Client.Waypoint;
 
 namespace Launcher.Core.DepotAssets;
 
@@ -109,15 +110,15 @@ public sealed class DepotFileRangeReader
             throw new ArgumentOutOfRangeException(nameof(length), length, $"Read length must be between 0 and {MaxSingleReadBytes}.");
         if (length == 0)
             return [];
-        if (offset > TotalSize || offset + length > TotalSize)
-            throw new EndOfStreamException($"Requested range [{offset}, {offset + length}) exceeds file '{FileName}' size {TotalSize}.");
+        if (offset > TotalSize || length > TotalSize - offset)
+            throw new EndOfStreamException($"Requested range [{offset}, {(ulong)offset + (ulong)length}) exceeds file '{FileName}' size {TotalSize}.");
 
         byte[] output = new byte[length];
         ulong reqStart = (ulong)offset;
         ulong reqEnd = reqStart + (ulong)length;
 
         int firstIdx = FindFirstIntersectingChunk(reqStart);
-        int written = 0;
+        ulong nextExpected = reqStart;
 
         for (int i = firstIdx; i < _sortedChunks.Length; i++)
         {
@@ -125,28 +126,40 @@ public sealed class DepotFileRangeReader
             if (chunk.Offset >= reqEnd)
                 break;
 
-            ulong chunkEnd = chunk.Offset + chunk.UncompressedLength;
-            if (chunkEnd <= reqStart)
+            ulong chunkEnd = GetChunkEnd(chunk);
+            if (chunkEnd <= nextExpected)
                 continue;
+
+            if (chunk.Offset > nextExpected)
+                throw new InvalidDataException($"Gap in depot chunks for '{FileName}' at offset {nextExpected} (next chunk starts at {chunk.Offset}).");
 
             byte[] chunkBytes = await GetChunkBytesAsync(chunk, ct).ConfigureAwait(false);
             if ((uint)chunkBytes.Length < chunk.UncompressedLength)
                 throw new InvalidDataException($"Chunk '{chunk.ChunkIdHex}' returned {chunkBytes.Length} bytes, expected {chunk.UncompressedLength}.");
 
-            ulong overlapStart = Math.Max(reqStart, chunk.Offset);
+            ulong overlapStart = nextExpected;
             ulong overlapEnd = Math.Min(reqEnd, chunkEnd);
             int srcOffset = checked((int)(overlapStart - chunk.Offset));
             int dstOffset = checked((int)(overlapStart - reqStart));
             int count = checked((int)(overlapEnd - overlapStart));
 
             Buffer.BlockCopy(chunkBytes, srcOffset, output, dstOffset, count);
-            written += count;
+            nextExpected = overlapEnd;
+            if (nextExpected == reqEnd)
+                break;
         }
 
-        if (written != length)
-            throw new InvalidDataException($"Incomplete sparse read on '{FileName}' [{offset}, {offset + length}): assembled {written} of {length} bytes.");
+        if (nextExpected != reqEnd)
+            throw new InvalidDataException($"Incomplete sparse read on '{FileName}' [{offset}, {reqEnd}): assembled {nextExpected - reqStart} of {length} bytes.");
 
         return output;
+    }
+
+    private static ulong GetChunkEnd(DepotChunkDescriptor chunk)
+    {
+        if (chunk.UncompressedLength > ulong.MaxValue - chunk.Offset)
+            throw new InvalidDataException($"Chunk '{chunk.ChunkIdHex}' offset {chunk.Offset} + length {chunk.UncompressedLength} overflows 64-bit range.");
+        return chunk.Offset + chunk.UncompressedLength;
     }
 
     private int FindFirstIntersectingChunk(ulong targetOffset)
@@ -157,7 +170,7 @@ public sealed class DepotFileRangeReader
         {
             int mid = lo + ((hi - lo) / 2);
             var chunk = _sortedChunks[mid];
-            if (chunk.Offset + chunk.UncompressedLength <= targetOffset)
+            if (GetChunkEnd(chunk) <= targetOffset)
                 lo = mid + 1;
             else
                 hi = mid;
@@ -167,23 +180,29 @@ public sealed class DepotFileRangeReader
 
     private async Task<byte[]> GetChunkBytesAsync(DepotChunkDescriptor chunk, CancellationToken ct)
     {
-        string hex = chunk.ChunkIdHex;
-        if (_memoryCache.TryGetValue(hex, out byte[]? cached))
+        string hex = chunk.ChunkId.Length > 0 ? chunk.ChunkIdHex : string.Empty;
+        if (hex.Length > 0 && _memoryCache.TryGetValue(hex, out byte[]? cached))
             return cached;
 
-        if (_chunkCacheDir is not null)
+        bool canCacheOnDisk = _chunkCacheDir is not null && hex.Length > 0;
+        if (canCacheOnDisk)
         {
-            string diskPath = Path.Combine(_chunkCacheDir, hex);
-            if (File.Exists(diskPath))
+            string diskPath = Path.Combine(_chunkCacheDir!, hex);
+            if (File.Exists(diskPath) && DualModPackageValidator.IsPhysicalPath(diskPath))
             {
                 try
                 {
                     byte[] diskBytes = await File.ReadAllBytesAsync(diskPath, ct).ConfigureAwait(false);
-                    if ((uint)diskBytes.Length == chunk.UncompressedLength)
+                    bool lengthMatches = (uint)diskBytes.Length == chunk.UncompressedLength;
+                    bool checksumMatches = chunk.Checksum == 0 || ComputeSteamAdler32(diskBytes) == chunk.Checksum;
+                    if (lengthMatches && checksumMatches)
                     {
                         _memoryCache[hex] = diskBytes;
                         return diskBytes;
                     }
+
+                    // Delete corrupted cached chunk so it is re-fetched cleanly.
+                    try { File.Delete(diskPath); } catch { }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
@@ -191,21 +210,56 @@ public sealed class DepotFileRangeReader
 
         byte[] downloaded = await _source.DownloadChunkAsync(_appId, _depotId, _manifestId, chunk, ct).ConfigureAwait(false);
         DownloadedBytes += chunk.CompressedLength > 0 ? chunk.CompressedLength : downloaded.Length;
-        _memoryCache[hex] = downloaded;
+        if (hex.Length > 0)
+            _memoryCache[hex] = downloaded;
 
-        if (_chunkCacheDir is not null)
+        if (canCacheOnDisk && DualModPackageValidator.IsPhysicalPath(_chunkCacheDir!))
         {
+            string? tmpPath = null;
             try
             {
-                Directory.CreateDirectory(_chunkCacheDir);
-                string diskPath = Path.Combine(_chunkCacheDir, hex);
-                string tmpPath = Path.Combine(_chunkCacheDir, $".tmp-{hex}-{Guid.NewGuid():N}");
-                await File.WriteAllBytesAsync(tmpPath, downloaded, ct).ConfigureAwait(false);
-                File.Move(tmpPath, diskPath, overwrite: true);
+                Directory.CreateDirectory(_chunkCacheDir!);
+                if (DualModPackageValidator.IsPhysicalPath(_chunkCacheDir!))
+                {
+                    string diskPath = Path.Combine(_chunkCacheDir!, hex);
+                    if (DualModPackageValidator.IsPhysicalPath(diskPath))
+                    {
+                        tmpPath = Path.Combine(_chunkCacheDir!, $".tmp-{hex}-{Guid.NewGuid():N}");
+                        await File.WriteAllBytesAsync(tmpPath, downloaded, ct).ConfigureAwait(false);
+                        File.Move(tmpPath, diskPath, overwrite: true);
+                        tmpPath = null;
+                    }
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (tmpPath is not null)
+                    try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+            }
+            catch
+            {
+                if (tmpPath is not null)
+                    try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                throw;
+            }
         }
 
         return downloaded;
+    }
+
+    /// <summary>Computes Steam's zero-seeded Adler-32 checksum matching <c>DepotManifest.ChunkData.Checksum</c>.</summary>
+    public static uint ComputeSteamAdler32(ReadOnlySpan<byte> data)
+    {
+        const uint mod = 65521;
+        uint a = 0;
+        uint b = 0;
+        for (int i = 0; i < data.Length; i++)
+        {
+            a += data[i];
+            if (a >= mod) a -= mod;
+            b += a;
+            if (b >= mod) b -= mod;
+        }
+        return (b << 16) | a;
     }
 }
