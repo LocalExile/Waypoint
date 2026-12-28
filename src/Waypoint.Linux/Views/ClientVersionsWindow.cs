@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Material.Icons;
 using Material.Icons.Avalonia;
@@ -80,7 +81,11 @@ sealed class ClientVersionsWindow : FormWindow
     readonly TextBlock _note = new() { Margin = new Thickness(12, 0, 0, 0), IsVisible = false, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     /// <summary>The Steam account a download uses, once there is one.</summary>
     readonly TextBlock _steam = new() { Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-    readonly Button _use, _move, _copy, _delete, _open, _download, _browse, _forget, _stopButton, _close;
+    readonly WrapPanel _steamRecovery = new() { Margin = new Thickness(0, 8, 0, 0), IsVisible = false };
+    readonly Button _use, _move, _copy, _delete, _open, _download, _browse, _importArchive, _forget, _stopButton, _close;
+    readonly Button _switchSteamAccount, _recoveryBrowse, _recoveryImport;
+    ListedBuild? _notAvailableBuild;
+    KeptClient? _notAvailableKept;
     /// <summary>The folder in use is a source copy: the adapter prepares its client, and LocalExile's launcher is not there to ask.</summary>
     readonly bool _source = !Repo.IsInstall;
     /// <summary>Advanced mode: a link can be changed for a copy and a copy for a link.</summary>
@@ -149,8 +154,18 @@ sealed class ClientVersionsWindow : FormWindow
         var below = new StackPanel();
         _stopButton = new Button { Content = L.Text("Stop"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0), IsVisible = false };
         _stopButton.Click += (_, _) => _stop?.Cancel();
+        _switchSteamAccount = new Button { Content = L.Text("Switch Steam account"), Margin = new Thickness(0, 0, 8, 6) };
+        _switchSteamAccount.Click += (_, _) => _ = SwitchSteamAccountAsync();
+        _recoveryBrowse = new Button { Content = L.Text("Browse for a client…"), Margin = new Thickness(0, 0, 8, 6) };
+        _recoveryBrowse.Click += (_, _) => _ = BrowseAsync();
+        _recoveryImport = new Button { Content = L.Text("Import archive…"), Margin = new Thickness(0, 0, 8, 6) };
+        _recoveryImport.Click += (_, _) => _ = ImportArchiveAsync();
+        _steamRecovery.Children.Add(_switchSteamAccount);
+        _steamRecovery.Children.Add(_recoveryBrowse);
+        _steamRecovery.Children.Add(_recoveryImport);
         below.Children.Add(_detail);
         below.Children.Add(_status);
+        below.Children.Add(_steamRecovery);
         below.Children.Add(_bar);
         below.Children.Add(_stopButton);
         var line = new Border { Height = 1, Margin = new Thickness(0, 18, 0, 0), Background = App.Brush("Shell.Border") };
@@ -167,6 +182,10 @@ sealed class ClientVersionsWindow : FormWindow
         _browse.Click += (_, _) => _ = BrowseAsync();
         DockPanel.SetDock(_browse, Dock.Left);
         get.Children.Add(_browse);
+        _importArchive = new Button { Content = L.Text("Import archive…"), Margin = new Thickness(8, 0, 0, 0) };
+        _importArchive.Click += (_, _) => _ = ImportArchiveAsync();
+        DockPanel.SetDock(_importArchive, Dock.Left);
+        get.Children.Add(_importArchive);
         get.Children.Add(_note);
         below.Children.Add(get);
         DockPanel.SetDock(below, Dock.Bottom);
@@ -522,6 +541,10 @@ sealed class ClientVersionsWindow : FormWindow
         _copy.IsVisible = row is { Here: true, InUse: true } && _linked is not null && !unfit;
         _copy.IsEnabled = free;
         _browse.IsEnabled = free;
+        _importArchive.IsEnabled = free;
+        _switchSteamAccount.IsEnabled = free;
+        _recoveryBrowse.IsEnabled = free;
+        _recoveryImport.IsEnabled = free;
         _delete.IsVisible = row is { Here: true, Kept: not null };
         _delete.IsEnabled = free;
         _open.IsVisible = row is not null;
@@ -568,12 +591,40 @@ sealed class ClientVersionsWindow : FormWindow
         // The last button is the one Enter presses: a box that opens while its user types starts nothing long.
         Dialog.Show(this, kind, title, message, details, buttons, buttons.Length - 1);
 
+    void ShowSteamRecovery(ListedBuild? build, KeptClient? kept = null)
+    {
+        _notAvailableBuild = build;
+        _notAvailableKept = kept;
+        _steamRecovery.IsVisible = true;
+    }
+
+    void HideSteamRecovery()
+    {
+        _notAvailableBuild = null;
+        _notAvailableKept = null;
+        _steamRecovery.IsVisible = false;
+    }
+
+    async Task SwitchSteamAccountAsync()
+    {
+        if (_busy) return;
+        var build = _notAvailableBuild;
+        var kept = _notAvailableKept;
+        _shared.Settings.SteamAccount = null;
+        _shared.Settings.Save();
+        HideSteamRecovery();
+        Enable();
+        if (kept is not null && build is not null) await FinishKeptAsync(kept, build);
+        else if (build is not null) await GetAsync(build);
+    }
+
     /// <summary>One piece of work at a time, with the folder held as any other work holds it.</summary>
     async Task WorkAsync(string name, Func<CancellationToken, Task> work, bool stoppable = true)
     {
         if (_busy) return;
         _busy = true;
         _ready = false;
+        HideSteamRecovery();
         using var stop = _stop = new CancellationTokenSource();
         _stopButton.IsVisible = stoppable;
         Enable();
@@ -739,6 +790,73 @@ sealed class ClientVersionsWindow : FormWindow
         if (!usable) Say(L.Text("{0} has no Path of Exile client that LocalExile can use.", chosen));
         else if (!fits) Say(_runs.Count > 0 ? L.Text("This LocalExile runs Path of Exile {0}.", Runs) : ClientExtractionFailure.Refused);
         else await TakeAsync(chosen, version, linkable: true);
+    }
+
+    /// <summary>"Import archive…", beside Browse: verifies a local .zip archive before extracting it into Client.</summary>
+    async Task ImportArchiveAsync()
+    {
+        if (_busy) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = L.Text("Choose a Path of Exile client archive (.zip)"),
+            AllowMultiple = false,
+            FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType(L.Text("Zip archives (*.zip)")) { Patterns = ["*.zip"] }],
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is not { Length: > 0 } chosen) return;
+        var (builds, runs) = (_builds, _runs);
+        HideSteamRecovery();
+        Say(L.Text("Inspecting archive…"), working: true);
+        ClientArchiveInspection inspection;
+        try
+        {
+            inspection = await Task.Run(() => ClientArchiveImport.Inspect(chosen, runs.Count > 0 ? runs : null, builds, allowOlderStandalone: false));
+        }
+        finally
+        {
+            _bar.IsVisible = false;
+        }
+        if (!inspection.Ok || inspection.Info is not { } info)
+        {
+            Say(inspection.Error ?? L.Text("The archive is not a supported Path of Exile client."));
+            return;
+        }
+        Say("");
+        long? free = ClientCopy.FreeSpace(_folder);
+        long needed = info.TotalBytes + ClientCopy.Margin;
+        string room = free is { } f ? L.Text("{0:0.#} GB is free on this drive.", f / 1e9) : "";
+        string title = L.Text("Import this client archive?");
+        string details = L.Text("Archive:") + "\n  " + info.ArchivePath + "\n" + L.Text("The folder in use:") + "\n  " + _folder;
+        if (free is { } has && has < needed)
+        {
+            Ask(DialogKind.Warning, title, L.Text("The drive is too full: {0} needs {1:0.#} GB.", Version(info.Build), needed / 1e9) + " " + room, details, L.Text("OK"));
+            return;
+        }
+        var texts = new List<string>
+        {
+            L.Text("Waypoint extracts {0} ({1:0.#} GB) from this archive into the folder in use.", Version(info.Build), info.TotalBytes / 1e9) + (room.Length > 0 ? " " + room : "")
+        };
+        if (GivesWay.Length > 0) texts.Add(GivesWay);
+        if (Ask(DialogKind.Question, title, string.Join("\n\n", texts), details, L.Text("Import now"), L.Text("Cancel")) != 0) return;
+        await WorkAsync(L.Text("Importing the game client"), async stop =>
+        {
+            Say(L.Text("Importing the game client"), working: true);
+            try
+            {
+                await Task.Run(() => ClientVersions.ImportArchiveAsync(_folder, info.ArchivePath, runs.Count > 0 ? runs : null, builds, progress => Dispatcher.UIThread.Post(() =>
+                {
+                    if (_busy && progress.TotalBytes > 0)
+                        Say(L.Text("Importing the game client") + ": " + L.Text("{0:0.0} of {1:0.0} GB", progress.DoneBytes / 1e9, progress.TotalBytes / 1e9), (double)progress.DoneBytes / progress.TotalBytes, working: true);
+                }), stop), CancellationToken.None);
+            }
+            catch (OperationCanceledException)
+            {
+                Say(L.Text("The import was stopped, and nothing was changed."));
+                return;
+            }
+            Changed = true;
+            _shared.Logs.Write($"the game client ({info.Build}) was imported from {info.ArchivePath}", Severity.Info);
+            await PrepareAsync(info.Build, L.Text("{0} is imported.", Version(info.Build)), stop);
+        });
     }
 
     /// <summary>
@@ -907,6 +1025,7 @@ sealed class ClientVersionsWindow : FormWindow
                 result = await Run();
             }
             Say(result.Outcome == SteamOutcome.Done ? L.Text("{0} is whole now, and kept in this folder.", Label(build.Version, build)) : SteamDownload.Explain(result));
+            if (result.Outcome == SteamOutcome.NotAvailable) ShowSteamRecovery(build, kept);
         });
     }
 
@@ -1001,6 +1120,7 @@ sealed class ClientVersionsWindow : FormWindow
             if (bytes is not { } size)
             {
                 Say(SteamDownload.Explain(sized));
+                if (sized.Outcome == SteamOutcome.NotAvailable) ShowSteamRecovery(build);
                 return;
             }
             long current = _layout == ClientLayout.None ? 0 : await Task.Run(() => ClientVersions.SizeOf(Path.Combine(_folder, "Client")));
@@ -1015,6 +1135,7 @@ sealed class ClientVersionsWindow : FormWindow
             if (result.Outcome != SteamOutcome.Done)
             {
                 Say(SteamDownload.Explain(result));
+                if (result.Outcome == SteamOutcome.NotAvailable) ShowSteamRecovery(build);
                 return;
             }
             Changed = true;

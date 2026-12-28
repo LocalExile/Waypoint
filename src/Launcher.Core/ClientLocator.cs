@@ -115,6 +115,14 @@ public static class ClientLocator
             return [.. Builds.Where(b => b.Name == build).Select(b => b.Hash), .. Learned.Where(l => l.Value == build).Select(l => l.Key.ToLowerInvariant())];
     }
 
+    /// <summary>The build name for a known executable SHA-256 hash; null when unknown.</summary>
+    internal static string? BuildForHash(string sha256)
+    {
+        if (Builds.FirstOrDefault(b => b.Hash.Equals(sha256, StringComparison.OrdinalIgnoreCase)).Name is { } known)
+            return known;
+        lock (Learned) return Learned.GetValueOrDefault(sha256);
+    }
+
     /// <summary>The last LocalExile made for an older build; null for the current build or one Waypoint does not know.</summary>
     public static OlderVersion? LastVersionFor(string build) => Builds.FirstOrDefault(b => b.Name == build).Older;
 

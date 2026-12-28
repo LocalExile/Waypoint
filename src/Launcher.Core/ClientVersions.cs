@@ -49,6 +49,8 @@ public static class ClientVersions
     const string Seeded = ".waypoint-seeded";
     /// <summary>Beside <c>Client</c> while a client that is on this PC is copied in (<see cref="CopyInAsync"/>).</summary>
     public const string CopiedFolder = ".waypoint-copied-client";
+    /// <summary>Beside <c>Client</c> while a local <c>.zip</c> archive is imported (<see cref="ImportArchiveAsync"/>).</summary>
+    public const string ImportedFolder = ".waypoint-imported-client";
     /// <summary>In <see cref="CopiedFolder"/>: the folder the copy is of, so that a copy of another one starts over.</summary>
     const string CopyOf = ".waypoint-copy-of";
     /// <summary>Room left over on the drive, beyond what a switch is known to need.</summary>
@@ -320,6 +322,56 @@ public static class ClientVersions
             throw;
         }
         if (linked && aside is not null) RemoveLink(aside);
+    }
+
+    /// <summary>
+    /// Verifies and extracts a local <c>.zip</c> client archive into the folder's <c>Client</c>, keeping any existing
+    /// client in <c>Clients\</c> (or removing only the link) and preserving <c>config.json</c>. Extracts into
+    /// <see cref="ImportedFolder"/> first and cleans up on failure or cancellation.
+    /// </summary>
+    public static async Task<ClientArchiveInfo> ImportArchiveAsync(
+        string folder,
+        string archivePath,
+        IReadOnlyList<string>? supportedBuilds,
+        IReadOnlyList<ListedBuild>? listedBuilds,
+        Action<ClientArchiveProgress>? progress,
+        CancellationToken stop)
+    {
+        string client = Client(folder), side = Path.Combine(folder, ImportedFolder);
+        bool linked = Layout(folder) == ClientLayout.Link;
+        if (!linked && Unfinished(folder) is not null)
+            throw new IOException(L.Text("The game client in use is half-way to another version. Finish that switch first."));
+        CheckoutIgnores.Ensure(folder);
+        if (Directory.Exists(side)) ClientLocator.DeleteTree(side);
+        var info = await ClientArchiveImport.ExtractAsync(archivePath, side, supportedBuilds, listedBuilds, allowOlderStandalone: false, progress, stop);
+        try
+        {
+            stop.ThrowIfCancellationRequested();
+            foreach (string name in new[] { CopyOf, Seeded, Marker, OwnClient.Complete })
+                if (File.Exists(Path.Combine(side, name))) File.Delete(Path.Combine(side, name));
+            string settings = Path.Combine(client, "config.json");
+            if (!linked && File.Exists(settings) && !File.Exists(Path.Combine(side, "config.json")))
+                File.Copy(settings, Path.Combine(side, "config.json"));
+
+            string? aside = SetAside(folder, linked);
+            try { Directory.Move(side, client); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (aside is not null) Directory.Move(aside, client);
+                throw;
+            }
+            if (linked && aside is not null) RemoveLink(aside);
+            return info;
+        }
+        catch
+        {
+            if (Directory.Exists(side))
+            {
+                try { ClientLocator.DeleteTree(side); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+            throw;
+        }
     }
 
     /// <summary>Deletes a client that was set aside: renamed first, which fails as a whole while anything holds one of its
