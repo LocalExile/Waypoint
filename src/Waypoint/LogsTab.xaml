@@ -27,6 +27,7 @@
             <Button Content="{l:Loc 'Copy'}" Click="Copy" ToolTip="{l:Loc 'The shown lines to the clipboard'}" />
             <Button Content="{l:Loc 'Open file'}" Click="OpenFile" />
             <Button Content="{l:Loc 'Clear'}" Click="Clear" ToolTip="{l:Loc 'Clears the view; the file is not changed'}" />
+            <Button Content="{l:Loc 'Clear all'}" Click="ClearAll" ToolTip="{l:Loc 'Clears every log view; the files are not changed'}" />
             <Button Content="{l:Loc 'Diagnostic report'}" Click="DiagnosticReportClicked" ToolTip="{l:Loc 'A redacted report for a bug: previewed first, copied only when you ask'}" />
             <TextBlock x:Name="Count" VerticalAlignment="Center" Foreground="{DynamicResource Shell.TextSecondary}" Margin="6,0,0,6" />
         </WrapPanel>

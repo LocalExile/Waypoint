@@ -156,6 +156,9 @@
   <data name="Text_24fcca00ea50" xml:space="preserve">
     <value>Re-check</value>
   </data>
+  <data name="Text_29a390f9237e" xml:space="preserve">
+    <value>Clear all</value>
+  </data>
   <data name="Text_4349faf4fb78" xml:space="preserve">
     <value>Re-check mod compatibility</value>
   </data>
@@ -168,6 +171,12 @@
   <data name="Text_61f93713ce39" xml:space="preserve">
     <value>Mod compatibility not checked yet.</value>
   </data>
+  <data name="Text_8ef45228dc49" xml:space="preserve">
+    <value>Clear every log view in Waypoint? Log files on disk are not changed.</value>
+  </data>
+  <data name="Text_98e6d9aa9398" xml:space="preserve">
+    <value>Clear all logs</value>
+  </data>
   <data name="Text_c9722a7a962a" xml:space="preserve">
     <value>Hide details</value>
   </data>
@@ -176,6 +185,9 @@
   </data>
   <data name="Text_da95a12215a0" xml:space="preserve">
     <value>All enabled mods compatible</value>
+  </data>
+  <data name="Text_db2595a646f5" xml:space="preserve">
+    <value>Clears every log view; the files are not changed</value>
   </data>
   <data name="Text_e2ce8eac3f5d" xml:space="preserve">
     <value>Errors: {0}</value>

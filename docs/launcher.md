@@ -1637,6 +1637,10 @@ checkout, and its own log goes with its window), and the errors behind "Could no
 Sessions follow one another in the file; at 1 MB it is set aside as `waypoint.1.log`, and two older files are kept. Every
 line is redacted as a report is before it is written. On the launcher's log, **Open file** opens it.
 
+**Clear** empties the selected log view and resets its error count; **Clear all** asks for confirmation first (with Cancel as
+the default) and empties every log view, including "All errors" (and is a no-op when no log lines are buffered). Neither
+changes the log files on disk.
+
 **Diagnostic report** builds the report a user gives when someone asks for their logs (`SupportReport`): the versions,
 the LocalExile release or source checkout, the services, what is missing, the recent operations, the end of Waypoint's
 log on disk and the newest lines of every server log and the game's, with paths, account and character names and

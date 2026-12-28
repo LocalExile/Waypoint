@@ -25,6 +25,7 @@
       <Button x:Name="CopyButton" Click="Copy" />
       <Button x:Name="OpenFileButton" Click="OpenFile" />
       <Button x:Name="ClearButton" Click="Clear" />
+      <Button x:Name="ClearAllButton" Click="ClearAll" />
       <Button x:Name="ReportButton" Click="DiagnosticReportClicked" />
       <TextBlock x:Name="Count" VerticalAlignment="Center" Foreground="{DynamicResource Shell.TextSecondary}" />
     </WrapPanel>

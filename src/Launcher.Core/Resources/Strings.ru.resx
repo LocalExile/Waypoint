@@ -156,6 +156,9 @@
   <data name="Text_24fcca00ea50" xml:space="preserve">
     <value>Проверить снова</value>
   </data>
+  <data name="Text_29a390f9237e" xml:space="preserve">
+    <value>Очистить все</value>
+  </data>
   <data name="Text_4349faf4fb78" xml:space="preserve">
     <value>Повторно проверить совместимость модов</value>
   </data>
@@ -168,6 +171,12 @@
   <data name="Text_61f93713ce39" xml:space="preserve">
     <value>Совместимость модов ещё не проверена.</value>
   </data>
+  <data name="Text_8ef45228dc49" xml:space="preserve">
+    <value>Очистить все окна журналов в Waypoint? Файлы журналов на диске не изменятся.</value>
+  </data>
+  <data name="Text_98e6d9aa9398" xml:space="preserve">
+    <value>Очистить все журналы</value>
+  </data>
   <data name="Text_c9722a7a962a" xml:space="preserve">
     <value>Скрыть сведения</value>
   </data>
@@ -176,6 +185,9 @@
   </data>
   <data name="Text_da95a12215a0" xml:space="preserve">
     <value>Все включённые моды совместимы</value>
+  </data>
+  <data name="Text_db2595a646f5" xml:space="preserve">
+    <value>Очищает все окна журналов; файлы не меняются</value>
   </data>
   <data name="Text_e2ce8eac3f5d" xml:space="preserve">
     <value>Ошибки: {0}</value>
