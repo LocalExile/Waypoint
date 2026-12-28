@@ -147,6 +147,42 @@
   <data name="Text_01f6aefc4008" xml:space="preserve">
     <value>关闭窗口会完全退出 Waypoint。</value>
   </data>
+  <data name="Text_0a321ec4ae3c" xml:space="preserve">
+    <value>没有需要检查的已启用模组</value>
+  </data>
+  <data name="Text_122af7fd6dc8" xml:space="preserve">
+    <value>正在检查模组兼容性…</value>
+  </data>
+  <data name="Text_24fcca00ea50" xml:space="preserve">
+    <value>重新检查</value>
+  </data>
+  <data name="Text_4349faf4fb78" xml:space="preserve">
+    <value>重新检查模组兼容性</value>
+  </data>
+  <data name="Text_4fda4c0b8745" xml:space="preserve">
+    <value>错误：{0}，警告：{1}</value>
+  </data>
+  <data name="Text_5e78340bd023" xml:space="preserve">
+    <value>{0}（另有 {1} 项）</value>
+  </data>
+  <data name="Text_61f93713ce39" xml:space="preserve">
+    <value>尚未检查模组兼容性。</value>
+  </data>
+  <data name="Text_c9722a7a962a" xml:space="preserve">
+    <value>隐藏详细信息</value>
+  </data>
+  <data name="Text_d389f307c698" xml:space="preserve">
+    <value>发现兼容性问题</value>
+  </data>
+  <data name="Text_da95a12215a0" xml:space="preserve">
+    <value>所有已启用的模组均兼容</value>
+  </data>
+  <data name="Text_e2ce8eac3f5d" xml:space="preserve">
+    <value>错误：{0}</value>
+  </data>
+  <data name="Text_ff90b4895549" xml:space="preserve">
+    <value>所有兼容性检查均已通过。</value>
+  </data>
   <data name="Text_dcee6bcc22dc" xml:space="preserve">
     <value>此操作会删除此账号、其所有角色和进度，以及其在所有联盟中的个人、账号专属公会和商人仓库（包括上架物品、收益和销售记录）。共享公会仓库和其他账号不受影响。</value>
   </data>
@@ -16736,6 +16772,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_eeaf954d8d43" xml:space="preserve">
     <value>安装与兼容性</value>
+  </data>
+  <data name="Text_eeb2ceab2890" xml:space="preserve">
+    <value>发现兼容性警告</value>
   </data>
   <data name="Text_eeb569895a88" xml:space="preserve">
     <value>这个副本是在切换到另一个版本的中途被保留的，因此并不完整，无法使用。</value>

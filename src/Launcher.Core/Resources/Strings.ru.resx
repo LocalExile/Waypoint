@@ -147,6 +147,42 @@
   <data name="Text_01f6aefc4008" xml:space="preserve">
     <value>Закрытие окна полностью завершает работу Waypoint.</value>
   </data>
+  <data name="Text_0a321ec4ae3c" xml:space="preserve">
+    <value>Нет включённых модов для проверки</value>
+  </data>
+  <data name="Text_122af7fd6dc8" xml:space="preserve">
+    <value>Проверка совместимости модов…</value>
+  </data>
+  <data name="Text_24fcca00ea50" xml:space="preserve">
+    <value>Проверить снова</value>
+  </data>
+  <data name="Text_4349faf4fb78" xml:space="preserve">
+    <value>Повторно проверить совместимость модов</value>
+  </data>
+  <data name="Text_4fda4c0b8745" xml:space="preserve">
+    <value>Ошибки: {0}, предупреждения: {1}</value>
+  </data>
+  <data name="Text_5e78340bd023" xml:space="preserve">
+    <value>{0} (ещё +{1})</value>
+  </data>
+  <data name="Text_61f93713ce39" xml:space="preserve">
+    <value>Совместимость модов ещё не проверена.</value>
+  </data>
+  <data name="Text_c9722a7a962a" xml:space="preserve">
+    <value>Скрыть сведения</value>
+  </data>
+  <data name="Text_d389f307c698" xml:space="preserve">
+    <value>Обнаружены проблемы совместимости</value>
+  </data>
+  <data name="Text_da95a12215a0" xml:space="preserve">
+    <value>Все включённые моды совместимы</value>
+  </data>
+  <data name="Text_e2ce8eac3f5d" xml:space="preserve">
+    <value>Ошибки: {0}</value>
+  </data>
+  <data name="Text_ff90b4895549" xml:space="preserve">
+    <value>Все проверки совместимости пройдены.</value>
+  </data>
   <data name="Text_dcee6bcc22dc" xml:space="preserve">
     <value>Будут удалены этот аккаунт, все его персонажи и прогресс, а также его личные, привязанные к аккаунту гильдейские и торговые тайники (включая лоты, выручку и историю продаж) во всех лигах. Общее хранилище гильдии и другие аккаунты не изменятся.</value>
   </data>
@@ -16736,6 +16772,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_eeaf954d8d43" xml:space="preserve">
     <value>Подготовка и совместимость</value>
+  </data>
+  <data name="Text_eeb2ceab2890" xml:space="preserve">
+    <value>Обнаружены предупреждения о совместимости</value>
   </data>
   <data name="Text_eeb569895a88" xml:space="preserve">
     <value>Эта копия была отложена на полпути к другой версии, поэтому она неполная и использовать её нельзя.</value>
