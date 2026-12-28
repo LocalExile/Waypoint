@@ -185,7 +185,7 @@ static class ItemImport
                     }
                     else Note(i, ImportStatus.Skipped);
                     return true;
-                case "CatalystQuality" when !game && !BigInteger.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out _):
+                case "CatalystQuality" when !game && !BigInteger.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _):
                     // Not a whole number: it neither replaces a valid quality nor counts as used.
                     Note(i, ImportStatus.Skipped);
                     return true;
@@ -462,16 +462,21 @@ static class ItemImport
         // A line no pool of the chosen method words: it may be one another method words, which an item cannot have beside it.
         if (notTaken.Count > 0)
         {
+            // A method with room for some words a line the item cannot have beside the chosen method's; one with room for
+            // none words a line the item cannot have at all.
             var wordedElsewhere = new HashSet<int>();
+            var wordedByNone = new HashSet<int>();
             var numbers = notTaken.Select(n => n.Number).ToHashSet();
-            foreach (var method in otherMethods.Where(m => m != chosen && catalog.EffectiveMax(m) > 0))
+            foreach (var method in otherMethods.Where(m => m != chosen))
             {
                 var elsewhere = catalog.Pools.GetValueOrDefault(method.Pool, []).Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+                var found = catalog.EffectiveMax(method) > 0 ? wordedElsewhere : wordedByNone;
                 Match(catalog, [.. enchantLines.Where(l => numbers.Contains(l.Number))], "enchant", [], (number, status, _) =>
-                    { if (status == ImportStatus.Mod) wordedElsewhere.Add(number); }, (mod, _) => 0, Raise("enchant"), mod => elsewhere.Contains(mod.Id));
+                    { if (status == ImportStatus.Mod) found.Add(number); }, (mod, _) => 0, Raise("enchant"), mod => elsewhere.Contains(mod.Id));
             }
             foreach (var (number, unmatched) in notTaken)
-                Note(number, ImportStatus.Unmatched, wordedElsewhere.Contains(number) ? L.Text("An item has the enchantments of one method only") : unmatched);
+                Note(number, ImportStatus.Unmatched, wordedElsewhere.Contains(number) ? L.Text("An item has the enchantments of one method only")
+                    : wordedByNone.Contains(number) ? L.Text("The item cannot have more enchantments") : unmatched);
         }
         foreach (var m in mods) ids.Remove(m.Id);
         // Ids PoB gave whose lines were not found (a mod the game shows no line for): rolled where PoB rolled them.

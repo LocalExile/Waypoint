@@ -430,6 +430,8 @@ public class CrafterCatalogTests
         var read = ItemImport.Read("Rarity: MAGIC\nZero Flask\nImplicits: 0\n{enchant}+85 to maximum Life", catalog);
         Assert.DoesNotContain(read.Item.Mods, m => m.Section == "enchant");
         Assert.DoesNotContain(read.Lines, l => l.Note == "An item has the enchantments of one method only");
+        // The method that words the line has room for none, so that is the reason given.
+        Assert.Contains(read.Lines, l => l.Status == ImportStatus.Unmatched && l.Note == "The item cannot have more enchantments");
     }
 
     [Fact]
@@ -929,10 +931,12 @@ public class CrafterCatalogTests
         mods = [Enchant("GrantedPassive2", 1), Enchant("GrantedPassive3", 2)];
         catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
         Assert.Equal(["GrantedPassive2", "GrantedPassive3"], mods.Select(m => m.Id));
-        // Two of B (the second pool's first mod) cannot both be numbered by the second method either: the first takes none of them.
+        // Two of B are held by both pools and both pools fit them (two mods each), so the first method runs first, claims both and
+        // numbers them from its own pool: A, B.
         mods = [Enchant("GrantedPassive2", 1), Enchant("GrantedPassive2", 2)];
         catalog.RenumberEnchantments(mods, catalog.Enchantings(flask));
-        Assert.Equal(2, mods.Count);
+        Assert.Equal(["GrantedPassive", "GrantedPassive2"], mods.Select(m => m.Id));
+        Assert.Equal([1, 2], mods.Select(m => m.Values[0]));
     }
 
     const string SubFull = """
@@ -955,7 +959,8 @@ public class CrafterCatalogTests
         Assert.Equal([1, 2, 3], mods.Select(m => m.Values[0]));
         var direct = new List<CraftedMod> { Enchant("GrantedPassive", 1), Enchant("GrantedPassive2", 2), Enchant("GrantedPassive", 3) };
         catalog.RenumberEnchantments(direct, catalog.Enchantings(flask));
-        Assert.Equal(3, direct.Count);
+        Assert.Equal(["GrantedPassive", "GrantedPassive2", "GrantedPassive3"], direct.Select(m => m.Id));
+        Assert.Equal([1, 2, 3], direct.Select(m => m.Values[0]));
     }
 
     [Fact]
