@@ -419,6 +419,9 @@
   <data name="Text_0543defbc095" xml:space="preserve">
     <value>当前源码构建版本</value>
   </data>
+  <data name="Text_0558f49d893e" xml:space="preserve">
+    <value>物品不能有更多附魔</value>
+  </data>
   <data name="Text_056aedb91f2f" xml:space="preserve">
     <value>登录时开启</value>
   </data>
@@ -451,6 +454,9 @@
   </data>
   <data name="Text_05bf5b37b1f4" xml:space="preserve">
     <value>自定义仓库归类规则</value>
+  </data>
+  <data name="Text_05c070cb9f6f" xml:space="preserve">
+    <value>此传奇物品没有可添加的附魔方式或已污染固定词缀。</value>
   </data>
   <data name="Text_05d24ec2ceeb" xml:space="preserve">
     <value>按顺序判定，前一次成功才判定下一次，最后一个几率重复使用。例如 100,30,10,1 表示首次必定成功，第二次 30%，第三次 10%，第四次及以后每次 1%。</value>
@@ -1453,6 +1459,9 @@
   </data>
   <data name="Text_137c715de8b9" xml:space="preserve">
     <value>调整这些卖家中工匠（业余、熟练、专家、镜级）相对专职刷取者的数量。100 为默认（约每 10 人中 6 名工匠），200 为工匠翻倍，0 则只有刷取者。</value>
+  </data>
+  <data name="Text_138115c1bfde" xml:space="preserve">
+    <value>瓦尔污染：在“添加词缀”中、类型为“已污染固定词缀”的列表里选一个已污染固定词缀；隐藏词缀保留。</value>
   </data>
   <data name="Text_13aa2f3dfce2" xml:space="preserve">
     <value>恢复熔火冥狱赛季，包括武器和盾牌天赋树、赛季掉落、精晶、遗迹、泰坦熔炉的合成台和熔炉，以及可选的 LECE 原生熔炉界面插件。</value>
@@ -3397,6 +3406,9 @@
   <data name="Text_2db432a7964b" xml:space="preserve">
     <value>获取 {0}</value>
   </data>
+  <data name="Text_2dbe0f867f09" xml:space="preserve">
+    <value>请在“添加词缀”中、类型为“已污染固定词缀”的列表里选择一个已污染固定词缀，或改选“无”或“不稳定的瓦尔宝珠”。</value>
+  </data>
   <data name="Text_2dc9323270b1" xml:space="preserve">
     <value>此客户端：</value>
   </data>
@@ -3971,9 +3983,6 @@
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>完成安装前，LocalExile 还无法游玩。你可以稍后再次运行此向导。</value>
   </data>
-  <data name="Text_35865fc715c4" xml:space="preserve">
-    <value>选择此已污染固定词缀</value>
-  </data>
   <data name="Text_358cc201f87d" xml:space="preserve">
     <value>操作</value>
   </data>
@@ -4440,6 +4449,9 @@
   <data name="Text_3c04f76896c5" xml:space="preserve">
     <value>词缀：{0}</value>
   </data>
+  <data name="Text_3c18433328a4" xml:space="preserve">
+    <value>物品只能有一种方式的附魔</value>
+  </data>
   <data name="Text_3c1e7be1b5a0" xml:space="preserve">
     <value>密码（至少 4 个字符；启动器不会保存）</value>
   </data>
@@ -4721,6 +4733,9 @@
   </data>
   <data name="Text_408e255abcd2" xml:space="preserve">
     <value>仍然启用</value>
+  </data>
+  <data name="Text_4092b64d35c1" xml:space="preserve">
+    <value>请先选择一件传奇物品：其基础类型决定可以添加哪些词缀。</value>
   </data>
   <data name="Text_40bb50da160c" xml:space="preserve">
     <value>下移</value>
@@ -5162,9 +5177,6 @@
   </data>
   <data name="Text_4700b9ee6a2f" xml:space="preserve">
     <value>使用色轮、滑块上的方向键或精确的十六进制颜色值。Escape 取消此次颜色更改。</value>
-  </data>
-  <data name="Text_4709a224b4c0" xml:space="preserve">
-    <value>物品制作器不制作附魔</value>
   </data>
   <data name="Text_473c0bd78c0b" xml:space="preserve">
     <value>链接到游戏文件夹</value>
@@ -9112,9 +9124,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>搜索分支名称、PR 标题、作者或提交哈希</value>
   </data>
-  <data name="Text_7fdb817b3bdf" xml:space="preserve">
-    <value>选择此附魔</value>
-  </data>
   <data name="Text_7fe8f088bca8" xml:space="preserve">
     <value>正在校验已下载文件 · {0}</value>
   </data>
@@ -10075,9 +10084,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8e588cd18774" xml:space="preserve">
     <value>中</value>
   </data>
-  <data name="Text_8e635e9fbcf8" xml:space="preserve">
-    <value>请在“已污染固定词缀”页面选择一条已污染固定词缀，或切换为“无”或“不稳定的瓦尔宝珠”。</value>
-  </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>步长</value>
   </data>
@@ -10815,9 +10821,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9814c443a469" xml:space="preserve">
     <value>退出时会先停止此源码副本的服务，再关闭 Waypoint。如果游戏处于打开状态，你可以取消，或让一切保持运行。</value>
   </data>
-  <data name="Text_98193821d64c" xml:space="preserve">
-    <value>附魔方式</value>
-  </data>
   <data name="Text_98210ede903e" xml:space="preserve">
     <value>安装 Node.js（LocalExile 的设置指南使用 Node 24），然后点击“再次检查”：Waypoint 会重新读取 PATH，无需重启。</value>
   </data>
@@ -11308,9 +11311,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9ea238c03a99" xml:space="preserve">
     <value>未声明模块依赖项。</value>
   </data>
-  <data name="Text_9ea733da1bd6" xml:space="preserve">
-    <value>搜索已污染固定词缀</value>
-  </data>
   <data name="Text_9eae7576c191" xml:space="preserve">
     <value>钴蓝</value>
   </data>
@@ -11571,9 +11571,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>内存</value>
-  </data>
-  <data name="Text_a27eebe31c77" xml:space="preserve">
-    <value>瓦尔污染：请在“已污染固定词缀”页面选择一条已污染固定词缀；隐藏词缀会保留。</value>
   </data>
   <data name="Text_a29a23961a2a" xml:space="preserve">
     <value>圣所：莱西亚的传奇物品和圣物</value>
@@ -12042,9 +12039,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a8871e029144" xml:space="preserve">
     <value>每件外观都有特定来源，例如赛勒斯的外观来自赛勒斯，赛季外观来自对应玩法，其余来自特定地图地形。用 /cosmetics where &lt;name&gt; 查询。每次击杀的几率为 1/X，0 表示永不掉落。</value>
-  </data>
-  <data name="Text_a88a044b4d1f" xml:space="preserve">
-    <value>附魔</value>
   </data>
   <data name="Text_a89b896cdcfb" xml:space="preserve">
     <value>包含此文本的行（不区分大小写）</value>
@@ -12665,6 +12659,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_b2366092d10e" xml:space="preserve">
     <value>此 LocalExile 文件夹的游戏客户端：正在使用哪个版本，以及如何换成另一个</value>
+  </data>
+  <data name="Text_b23737568522" xml:space="preserve">
+    <value>此 Gateway 没有被动技能 {0}</value>
   </data>
   <data name="Text_b239a87356cd" xml:space="preserve">
     <value>{0} 个源码副本与上游 HEAD 一致。请在下方选择一个，或“浏览”其他位置。</value>
@@ -13701,9 +13698,6 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_c057cbc9d604" xml:space="preserve">
     <value>LocalExile 源码的旧版本，不会更新。它有自己的角色。</value>
   </data>
-  <data name="Text_c05dcf989e17" xml:space="preserve">
-    <value>搜索附魔</value>
-  </data>
   <data name="Text_c06ebfe76d4a" xml:space="preserve">
     <value>赋予目标物品词缀时，保留从来源物品提取的整数数值。</value>
   </data>
@@ -14280,9 +14274,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_c8a65cc9f35a" xml:space="preserve">
     <value>没有与搜索条件匹配的设置。</value>
-  </data>
-  <data name="Text_c8adf0c412ec" xml:space="preserve">
-    <value>请先选择一件传奇物品：其基础类型决定可用的已污染固定词缀。</value>
   </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway 在同一监视进程下启动了新进程。如果游戏回到了登录界面，请重新登录。</value>
@@ -14981,6 +14972,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d3f1ddb5e543" xml:space="preserve">
     <value>此几率包含在双节点几率内。例如 0.15 和 0.001 对应双节点 14.9%、三节点 0.1%。</value>
+  </data>
+  <data name="Text_d404cfc9b600" xml:space="preserve">
+    <value>物品已经有这个附魔</value>
   </data>
   <data name="Text_d40afb35e5e4" xml:space="preserve">
     <value>属于此联盟自身的模块组。停用前会先询问。</value>

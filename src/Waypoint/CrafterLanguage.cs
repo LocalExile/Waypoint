@@ -193,7 +193,7 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
         if (pool.Count == 0) return rows;
         if (method.Passives)
         {
-            foreach (var passive in catalog.Passives.Values.OrderBy(p => p.Name, StringComparer.Create(L.Current.Culture, false)))
+            foreach (var passive in catalog.Passives.Values.OrderBy(p => p.Name, StringComparer.Create(L.Current.Culture, true)))
             {
                 string text = string.Join("\n", PassiveRowLines(pool[0], passive));
                 string oils = PassiveOils(passive);

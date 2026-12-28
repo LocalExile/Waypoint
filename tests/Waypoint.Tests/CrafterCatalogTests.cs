@@ -12,7 +12,8 @@ public class CrafterCatalogTests
         {"type":"mod","id":"IncreasedLife6","name":"Robust","generation":1,"domain":1,"level":36,"families":[0],"tags":["life"],"stats":[{"id":"base_maximum_life","min":80,"max":99}]}
         {"type":"mod","id":"IncreasedLife7","name":"Virile","generation":1,"domain":1,"level":44,"families":[0],"tags":["life"],"stats":[{"id":"base_maximum_life","min":100,"max":114}]}
         {"type":"mod","id":"ReducedMana1","name":"","generation":2,"domain":1,"level":1,"families":[1],"tags":[],"stats":[{"id":"mana_+%","min":-20,"max":-10},{"id":"mana_regeneration_rate_per_minute","min":60,"max":90}]}
-        {"type":"base","id":"Metadata/Items/Rings/Ring1","name":"Iron Ring","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0}
+        {"type":"base","id":"Metadata/Items/Rings/Ring1","name":"Iron Ring","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"qualityTypes":["Resist"]}
+        {"type":"quality","id":"Resist","name":"Quality (Resistance Modifiers)","item":"Resistance Catalyst","tags":[],"raises":["prefix","suffix","explicit"]}
         {"type":"desc","stats":["base_maximum_life"],"variants":[{"when":["#"],"text":"{0:+d} to maximum Life","handlers":[]}]}
         {"type":"desc","stats":["mana_+%"],"variants":[{"when":["1|#"],"text":"{0}% increased maximum Mana","handlers":[]},{"when":["#|-1"],"text":"{0}% reduced maximum Mana","handlers":[["negate",1]]}]}
         {"type":"desc","stats":["mana_regeneration_rate_per_minute"],"variants":[{"when":["!0"],"text":"Regenerate {0} Mana per second","handlers":[["per_minute_to_per_second",1]]}]}
@@ -280,6 +281,330 @@ public class CrafterCatalogTests
         Assert.Empty(CrafterCatalog.Parse(Lines).NewMods(ring));
     }
 
+    // An amulet with a passives method (its pool 3 holds the passives' mods) and the ring's quality type; a passive is
+    // "Allocates" and its name.
+    const string AmuletLines = """
+        {"type":"class","id":"Amulet","name":"Amulets"}
+        {"type":"pool","id":3,"mods":["PassiveHash1","PassiveHash2"]}
+        {"type":"pool","id":4,"mods":["IncreasedLife7"]}
+        {"type":"mod","id":"PassiveHash1","name":"","generation":1,"domain":1,"level":1,"families":[5],"tags":[],"stats":[{"id":"passive_hash","min":1,"max":300000}]}
+        {"type":"mod","id":"PassiveHash2","name":"","generation":1,"domain":1,"level":1,"families":[6],"tags":[],"stats":[{"id":"passive_hash","min":1,"max":300000}]}
+        {"type":"passive","value":31337,"name":"Twin Terrors","oils":[],"stats":[]}
+        {"type":"passive","value":4242,"name":"Iron Will","oils":[],"stats":[]}
+        {"type":"base","id":"Metadata/Items/Amulets/Amulet1","name":"Iron Amulet","class":"Amulet","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":true,"implicits":[],"pool":4,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Anointment (Oils)","pool":3,"max":2,"passives":true}],"qualityTypes":["Resist"]}
+        {"type":"desc","stats":["passive_hash"],"variants":[{"when":["#"],"text":"Allocates {0}","handlers":[["passive_hash",1]]}]}
+        """;
+
+    [Fact]
+    public void A_Path_of_Building_enchantment_and_catalyst_are_read()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        // The catalyst's quality is kept whatever order its lines come in: "Quality: 0" after CatalystQuality does not reset it.
+        var read = ItemImport.Read("""
+            Rarity: MAGIC
+            Iron Amulet
+            Catalyst: Resistance
+            CatalystQuality: 20
+            Quality: 0
+            Implicits: 0
+            {enchant}Allocates Twin Terrors
+            +107 to maximum Life
+            """, catalog);
+        Assert.Equal(("Resist", 20), (read.Item.QualityType, read.Item.Quality));
+        Assert.Equal([("PassiveHash1", "enchant"), ("IncreasedLife7", "explicit")], read.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Equal([[31337], [107]], read.Item.Mods.Select(m => m.Values));
+        Assert.Empty(read.Unmatched);
+    }
+
+    [Fact]
+    public void A_game_copy_reads_its_quality_type_and_the_values_it_raised()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        // Plain Ctrl+C: the 100 roll shows raised by 20%.
+        var plain = ItemImport.Read("""
+            Item Class: Rings
+            Rarity: Rare
+            Sol Hold
+            Iron Ring
+            --------
+            Item Level: 84
+            Quality (Resistance Modifiers): +20% (augmented)
+            --------
+            +120 to maximum Life
+            """, catalog);
+        Assert.Equal(("Resist", 20), (plain.Item.QualityType, plain.Item.Quality));
+        Assert.Equal(["IncreasedLife7"], plain.Item.Mods.Select(m => m.Id));
+        Assert.Equal([100], plain.Item.Mods[0].Values);
+        Assert.Equal(ImportStatus.Used, plain.Lines.Single(l => l.Text.StartsWith("Quality", StringComparison.Ordinal)).Status);
+
+        // Ctrl+Alt+C: the numbers are the roll's, before the catalyst, and keep it.
+        var detailed = ItemImport.Read("""
+            Item Class: Rings
+            Rarity: Rare
+            Sol Hold
+            Iron Ring
+            --------
+            Item Level: 84
+            Quality (Resistance Modifiers): +20% (augmented)
+            --------
+            { Prefix Modifier "Virile" (Tier: 1) — Life }
+            +100(100-114) to maximum Life
+            """, catalog);
+        Assert.Equal(["IncreasedLife7"], detailed.Item.Mods.Select(m => m.Id));
+        Assert.Equal([100], detailed.Item.Mods[0].Values);
+        Assert.Equal(20, detailed.Item.Quality);
+    }
+
+    [Fact]
+    public void A_game_copys_quality_stands_whatever_comes_before_or_after_it()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        // The quality line before the item level, and a plain "Quality: 0" after it, change nothing.
+        var read = ItemImport.Read("Item Class: Rings\nRarity: Rare\nSol Hold\nIron Ring\n--------\nQuality (Resistance Modifiers): +20% (augmented)\nItem Level: 84\nQuality: 0\n--------\n+120 to maximum Life", catalog);
+        Assert.Equal(("Resist", 20, 84), (read.Item.QualityType, read.Item.Quality, read.Item.ItemLevel));
+        Assert.Equal([100], read.Item.Mods.Single().Values);
+        // A game copy has no PoB catalyst lines: they are not read there.
+        var game = ItemImport.Read("Item Class: Rings\nRarity: Rare\nSol Hold\nIron Ring\n--------\nItem Level: 84\nQuality (Resistance Modifiers): +20% (augmented)\nCatalyst: Resistance\nCatalystQuality: 5\n--------\n+120 to maximum Life", catalog);
+        Assert.Equal(20, game.Item.Quality);
+    }
+
+    [Fact]
+    public void An_import_without_an_item_level_keeps_the_default_and_a_repeated_passive_is_not_read()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        var none = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nImplicits: 0\n{enchant}Allocates Twin Terrors\n+107 to maximum Life", catalog);
+        Assert.Equal(new CraftedItem().ItemLevel, none.Item.ItemLevel);
+        Assert.Equal(["PassiveHash1"], none.Item.Mods.Where(m => m.Section == "enchant").Select(m => m.Id));
+        // The amulet's passives method takes two: a third "Allocates" line is not read, and a repeated passive is not doubled.
+        var many = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nImplicits: 0\n{enchant}Allocates Twin Terrors\n{enchant}Allocates Twin Terrors\n{enchant}Allocates Twin Terrors\n+107 to maximum Life", catalog);
+        Assert.Single(many.Item.Mods, m => m.Section == "enchant");
+        Assert.Equal(2, many.Unmatched.Count);
+    }
+
+    [Fact]
+    public void A_passive_past_the_max_or_the_pool_a_repeat_and_an_unknown_one_each_say_why_they_are_not_read()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines + "\n"
+            + """{"type":"passive","value":777,"name":"Third One","oils":[],"stats":[]}""");
+        var read = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nImplicits: 0\n{enchant}Allocates Twin Terrors\n{enchant}Allocates Twin Terrors\n"
+            + "{enchant}Allocates Iron Will\n{enchant}Allocates Third One\n{enchant}Allocates Nobody\n+107 to maximum Life", catalog);
+        Assert.Equal(["PassiveHash1", "PassiveHash2"], read.Item.Mods.Where(m => m.Section == "enchant").Select(m => m.Id));
+        string Note(string text) => read.Lines.Single(l => l.Text.Contains(text, StringComparison.Ordinal)).Note;
+        Assert.Equal(["The item already has this enchantment"], read.Unmatched.Where(l => l.Text.Contains("Twin", StringComparison.Ordinal)).Select(l => l.Note));
+        Assert.Equal("The item cannot have more enchantments", Note("Third One"));
+        Assert.Equal("This Gateway has no passive Nobody", Note("Nobody"));
+    }
+
+    [Fact]
+    public void A_method_with_a_pool_smaller_than_its_max_and_one_with_no_pool_cap_what_an_import_reads()
+    {
+        string bases = """
+            {"type":"base","id":"Metadata/Items/Flasks/Flask5","name":"Ghost Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Ghost","pool":99,"max":3,"passives":true}]}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + Odd + "\n" + bases);
+        // "One" (pool of one mod, max 9) takes one passive; the second is not read and says why.
+        var odd = ItemImport.Read("Rarity: MAGIC\nOdd Flask\nImplicits: 0\n{enchant}Allocates Twin Terrors\n{enchant}Allocates Fast Lane", catalog);
+        Assert.Equal([("IncreasedLife6", 6)], odd.Item.Mods.Where(m => m.Section == "enchant").Select(m => (m.Id, m.Values[0])));
+        Assert.Equal("The item cannot have more enchantments", odd.Unmatched.Single().Note);
+        // A passives method with no pool is not offered, so its flask reads no passive and does not fail.
+        var ghost = ItemImport.Read("Rarity: MAGIC\nGhost Flask\nImplicits: 0\n{enchant}Allocates Twin Terrors", catalog);
+        Assert.DoesNotContain(ghost.Item.Mods, m => m.Section == "enchant");
+        Assert.Single(ghost.Unmatched);
+    }
+
+    [Fact]
+    public void A_passives_pool_that_lists_a_mod_twice_gives_each_imported_passive_its_own_mod()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines.Replace("\"PassiveHash1\",\"PassiveHash2\"", "\"PassiveHash1\",\"PassiveHash1\",\"PassiveHash2\""));
+        var read = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nImplicits: 0\n{enchant}Allocates Twin Terrors\n{enchant}Allocates Iron Will\n+107 to maximum Life", catalog);
+        Assert.Equal(["PassiveHash1", "PassiveHash2"], read.Item.Mods.Where(m => m.Section == "enchant").Select(m => m.Id));
+    }
+
+    [Fact]
+    public void A_line_no_method_with_room_words_is_not_blamed_on_a_method_with_none()
+    {
+        string bases = """
+            {"type":"base","id":"Metadata/Items/Flasks/Flask7","name":"Zero Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Zero","pool":5,"max":0}]}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + bases);
+        var read = ItemImport.Read("Rarity: MAGIC\nZero Flask\nImplicits: 0\n{enchant}+85 to maximum Life", catalog);
+        Assert.DoesNotContain(read.Item.Mods, m => m.Section == "enchant");
+        Assert.DoesNotContain(read.Lines, l => l.Note == "An item has the enchantments of one method only");
+        // The method that words the line has room for none, so that is the reason given.
+        Assert.Contains(read.Lines, l => l.Status == ImportStatus.Unmatched && l.Note == "The item cannot have more enchantments");
+    }
+
+    [Fact]
+    public void A_CatalystQuality_that_is_not_a_whole_number_keeps_the_quality_and_is_skipped()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        foreach (string bad in new[] { "abc", "15.5", "" })
+        {
+            var read = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: 15\nCatalystQuality: " + bad + "\nImplicits: 0\n+107 to maximum Life", catalog);
+            Assert.Equal(15, read.Item.Quality);
+            Assert.Equal(ImportStatus.Skipped, read.Lines.Last(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
+            Assert.Equal(ImportStatus.Used, read.Lines.First(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
+        }
+        var alone = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: abc\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal(20, alone.Item.Quality);
+    }
+
+    [Fact]
+    public void The_method_an_import_picks_is_judged_by_the_kinds_it_takes_not_by_repeated_lines()
+    {
+        string bases = """
+            {"type":"pool","id":11,"mods":["IncreasedLife7","GrantedPassive"]}
+            {"type":"base","id":"Metadata/Items/Flasks/Flask6","name":"Twin Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"First","pool":11,"max":2},{"name":"Second","pool":6,"max":2}]}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + bases);
+        // First words the Life line twice (one kind) and nothing else; Second words Life once and the mana lines: it takes more.
+        var read = ItemImport.Read("Rarity: MAGIC\nTwin Flask\nImplicits: 0\n{enchant}+105 to maximum Life\n{enchant}+105 to maximum Life\n"
+            + "{enchant}15% reduced maximum Mana\n{enchant}Regenerate 1.5 Mana per second", catalog);
+        Assert.Equal(["IncreasedLife7", "ReducedMana1"], read.Item.Mods.Where(m => m.Section == "enchant").Select(m => m.Id).Order());
+    }
+
+    [Fact]
+    public void A_second_CatalystQuality_line_replaces_the_first_and_a_number_too_big_for_an_int_is_the_limit_not_zero()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        var twice = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: 12\nCatalystQuality: 15\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal(15, twice.Item.Quality);
+        var first = twice.Lines.First(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal));
+        Assert.Equal(ImportStatus.Skipped, first.Status);
+        Assert.Equal(ImportStatus.Used, twice.Lines.Last(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
+        Assert.Equal("Quality 15", twice.Lines.Single(l => l.Text == "Catalyst: Resistance").Note);
+        // The value may wait before its catalyst line: a later CatalystQuality still replaces it.
+        var early = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalystQuality: 10\nCatalyst: Resistance\nCatalystQuality: 15\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal(15, early.Item.Quality);
+        Assert.Equal(ImportStatus.Skipped, early.Lines.First(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
+        Assert.Equal(ImportStatus.Used, early.Lines.Last(l => l.Text.StartsWith("CatalystQuality", StringComparison.Ordinal)).Status);
+        var huge = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: 99999999999\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal(30, huge.Item.Quality);
+        var negative = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalystQuality: -99999999999\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal(0, negative.Item.Quality);
+    }
+
+    [Fact]
+    public void Quality_raising_values_near_the_int_limit_clamps_instead_of_overflowing()
+    {
+        var catalog = CrafterCatalog.Parse(Lines);
+        var life = catalog.Mods["IncreasedLife7"];
+        Assert.Equal([int.MaxValue], CrafterCatalog.RaisedValues([int.MaxValue], life, 30));
+        Assert.Equal([int.MinValue], CrafterCatalog.RaisedValues([int.MinValue], life, 30));
+        Assert.Equal([int.MaxValue - 1], CrafterCatalog.RaisedValues([int.MaxValue - 1], life, 0));
+    }
+
+    [Fact]
+    public void An_import_takes_an_enchantment_of_a_kind_once_and_says_when_another_method_words_a_line()
+    {
+        string bases = """
+            {"type":"base","id":"Metadata/Items/Flasks/Flask3","name":"Triple Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Single","pool":5},{"name":"Triple","pool":6,"max":3}]}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + bases);
+        var twice = ItemImport.Read("Rarity: MAGIC\nTriple Flask\nImplicits: 0\n{enchant}+105 to maximum Life\n{enchant}+105 to maximum Life", catalog);
+        Assert.Equal(["IncreasedLife7"], twice.Item.Mods.Where(m => m.Section == "enchant").Select(m => m.Id));
+        Assert.Equal("The item already has this enchantment", twice.Unmatched.Single().Note);
+        // Instilling Orb takes +90 (a repeat of it too, outside its range); the mana lines are of Enkindling Orb, not unworded.
+        var mixed = ItemImport.Read("Rarity: MAGIC\nDiamond Flask\nImplicits: 0\n{enchant}+90 to maximum Life\n{enchant}15% reduced maximum Mana\n{enchant}Regenerate 1.5 Mana per second", catalog);
+        Assert.Equal(["IncreasedLife6"], mixed.Item.Mods.Where(m => m.Section == "enchant").Select(m => m.Id));
+        Assert.Equal(["An item has the enchantments of one method only", "An item has the enchantments of one method only"], mixed.Unmatched.Select(l => l.Note));
+        // A line no method words is still unworded.
+        var none = ItemImport.Read("Rarity: MAGIC\nTriple Flask\nImplicits: 0\n{enchant}+105 to maximum Life\n{enchant}Nothing like it", catalog);
+        Assert.Equal("No modifier is worded like this", none.Unmatched.Single().Note);
+    }
+
+    [Fact]
+    public void A_game_copys_quality_line_replaces_an_earlier_plain_one_and_a_second_catalyst_changes_nothing()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        var game = ItemImport.Read("Item Class: Rings\nRarity: Rare\nSol Hold\nIron Ring\n--------\nQuality: +10%\nQuality (Resistance Modifiers): +20% (augmented)\nItem Level: 84\n--------\n+120 to maximum Life", catalog);
+        Assert.Equal(("Resist", 20), (game.Item.QualityType, game.Item.Quality));
+        Assert.Equal(ImportStatus.Skipped, game.Lines.Single(l => l.Text == "Quality: +10%").Status);
+        // PoB: the first catalyst stands; the second line is skipped, and the first line's note follows a later CatalystQuality.
+        var both = CrafterCatalog.Parse(Lines + "\n" + AmuletLines.Replace("\"qualityTypes\":[\"Resist\"]", "\"qualityTypes\":[\"Resist\",\"Turb\"]") + "\n"
+            + """{"type":"quality","id":"Turb","name":"Quality (Elemental Damage Modifiers)","item":"Turbulent Catalyst","tags":[],"raises":["prefix"]}""");
+        var pob = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nCatalyst: Turbulent\nCatalystQuality: 12\nImplicits: 0\n+107 to maximum Life", both);
+        Assert.Equal(("Resist", 12), (pob.Item.QualityType, pob.Item.Quality));
+        Assert.Equal(ImportStatus.Skipped, pob.Lines.Single(l => l.Text == "Catalyst: Turbulent").Status);
+        Assert.Equal("Quality 12", pob.Lines.Single(l => l.Text == "Catalyst: Resistance").Note);
+    }
+
+    [Fact]
+    public void A_game_copy_reads_enchantments_and_leaves_out_the_ones_nothing_words()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        var read = ItemImport.Read("""
+            Item Class: Amulets
+            Rarity: Magic
+            Iron Amulet
+            --------
+            Item Level: 84
+            --------
+            Allocates Twin Terrors (enchant)
+            +107 to maximum Life (enchant)
+            Allocates Nothing Here (enchant)
+            """, catalog);
+        // An enchantment line no method of the base words stays unmatched (it is never read as an explicit's or an implicit's mod),
+        // and an item has the enchantments of one method.
+        Assert.Equal([("PassiveHash1", "enchant")], read.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Equal([[31337]], read.Item.Mods.Select(m => m.Values));
+        Assert.Equal(["+107 to maximum Life (enchant)", "Allocates Nothing Here (enchant)"], read.Unmatched.Select(l => l.Text.Trim()));
+    }
+
+    [Fact]
+    public void Passives_are_taken_up_to_the_methods_max_once_each_and_only_for_a_base_with_the_method()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        // The amulet's method has max 2: a repeat of a passive does not count, a third passive is left over.
+        var amulet = ItemImport.Read("""
+            Item Class: Amulets
+            Rarity: Magic
+            Iron Amulet
+            --------
+            Item Level: 84
+            --------
+            Allocates Twin Terrors (enchant)
+            Allocates Twin Terrors (enchant)
+            Allocates Iron Will (enchant)
+            """, catalog);
+        Assert.Equal([31337, 4242], amulet.Item.Mods.Select(m => m.Values[0]));
+        Assert.Single(amulet.Unmatched);
+        // A ring has no passives method: an amulet's does not apply to it.
+        var ring = ItemImport.Read("""
+            Item Class: Rings
+            Rarity: Magic
+            Iron Ring
+            --------
+            Item Level: 84
+            --------
+            Allocates Twin Terrors (enchant)
+            """, catalog);
+        Assert.DoesNotContain(ring.Item.Mods, m => m.Section == "enchant");
+        Assert.Single(ring.Unmatched);
+    }
+
+    [Fact]
+    public void A_catalyst_line_after_its_quality_line_takes_the_quality_in_any_order()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        foreach (string order in new[] { "Catalyst: Resistance\nCatalystQuality: 15", "CatalystQuality: 15\nCatalyst: Resistance" })
+        {
+            var read = ItemImport.Read($"""
+                Rarity: MAGIC
+                Iron Amulet
+                {order}
+                Implicits: 0
+                +107 to maximum Life
+                """, catalog);
+            Assert.Equal(("Resist", 15), (read.Item.QualityType, read.Item.Quality));
+            Assert.Empty(read.Unmatched);
+        }
+        // Without a CatalystQuality line a catalyst is 20; a lone CatalystQuality (no catalyst) is left out.
+        Assert.Equal(20, ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalyst: Resistance\nImplicits: 0\n+107 to maximum Life", catalog).Item.Quality);
+        var lone = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalystQuality: 15\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal((null, 0), (lone.Item.QualityType, lone.Item.Quality));
+    }
+
     [Fact]
     public void A_unique_catalog_line_keeps_its_Foulborn_replacement_options()
     {
@@ -409,7 +734,7 @@ public class CrafterCatalogTests
         Assert.DoesNotContain("qualityType", item.Spec());
     }
 
-    // Flask enchanting: two single methods, an Oils method of passives (max 4); and uniques that override or keep the base's list.
+    // Flask enchanting: two single methods, an Anointment (Oils) method of passives (max 4); and uniques that override or keep the base's list.
     const string Enchanters = """
         {"type":"pool","id":5,"mods":["IncreasedLife6"]}
         {"type":"pool","id":6,"mods":["ReducedMana1","IncreasedLife7"]}
@@ -427,8 +752,8 @@ public class CrafterCatalogTests
         {"type":"desc","stats":["fire_stat"],"variants":[{"when":["#"],"text":"{0}% increased Fire Damage","handlers":[]}]}
         {"type":"passive","value":6,"name":"Twin Terrors","oils":["Clear","Azure","Black"],"stats":[{"id":"fire_stat","value":12}]}
         {"type":"passive","value":7,"name":"Fast Lane","oils":["Clear"],"stats":[{"id":"fire_stat","value":5}]}
-        {"type":"base","id":"Metadata/Items/Flasks/Flask1","name":"Diamond Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Instilling Orb","pool":5},{"name":"Enkindling Orb","pool":6},{"name":"Oils","pool":7,"max":4,"passives":true}]}
-        {"type":"unique","name":"Cowl","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[{"name":"Oils","pool":6,"max":2}]}
+        {"type":"base","id":"Metadata/Items/Flasks/Flask1","name":"Diamond Flask","class":"Flask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":[{"name":"Instilling Orb","pool":5},{"name":"Enkindling Orb","pool":6},{"name":"Anointment (Oils)","pool":7,"max":4,"passives":true}]}
+        {"type":"unique","name":"Cowl","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[{"name":"Anointment (Oils)","pool":6,"max":2}]}
         {"type":"unique","name":"Plain","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[]}
         {"type":"unique","name":"Bare","base":"Metadata/Items/Flasks/Flask1","class":"Ring","itemLevel":1,"fractured":0,"mods":[]}
         """;
@@ -442,13 +767,61 @@ public class CrafterCatalogTests
     {
         var catalog = Enchanted();
         var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
-        Assert.Equal([new CraftEnchanting("Instilling Orb", 5), new CraftEnchanting("Enkindling Orb", 6), new CraftEnchanting("Oils", 7, 4, true)],
+        Assert.Equal([new CraftEnchanting("Instilling Orb", 5), new CraftEnchanting("Enkindling Orb", 6), new CraftEnchanting("Anointment (Oils)", 7, 4, true)],
             flask.Enchanting);
         Assert.Equal([("Instilling Orb", "IncreasedLife6"), ("Enkindling Orb", "ReducedMana1"), ("Enkindling Orb", "IncreasedLife7"),
-            ("Oils", "GrantedPassive"), ("Oils", "GrantedPassive2"), ("Oils", "GrantedPassive3"), ("Oils", "GrantedPassive4"), ("Oils", "GrantedPassive5")],
+            ("Anointment (Oils)", "GrantedPassive"), ("Anointment (Oils)", "GrantedPassive2"), ("Anointment (Oils)", "GrantedPassive3"), ("Anointment (Oils)", "GrantedPassive4"), ("Anointment (Oils)", "GrantedPassive5")],
             catalog.Enchantings(flask).SelectMany(e => catalog.Pools[e.Pool].Select(m => (e.Name, m.Id))));
         Assert.Empty(catalog.Enchantings(catalog.Bases.Single(b => b.Id == "Metadata/Items/Rings/Ring1")));
         Assert.Empty(catalog.Enchantings(null));
+    }
+
+    [Fact]
+    public void A_quality_line_before_the_catalyst_is_replaced_and_a_second_catalyst_line_changes_nothing()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + AmuletLines);
+        var before = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nQuality: 5\nCatalyst: Resistance\nCatalystQuality: 15\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal(("Resist", 15), (before.Item.QualityType, before.Item.Quality));
+        Assert.Equal(ImportStatus.Skipped, before.Lines.Single(l => l.Text == "Quality: 5").Status);
+        // The CatalystQuality that waited is used once: a second Catalyst line does not apply it again.
+        var twice = ItemImport.Read("Rarity: MAGIC\nIron Amulet\nCatalystQuality: 15\nCatalyst: Resistance\nCatalyst: Resistance\nImplicits: 0\n+107 to maximum Life", catalog);
+        Assert.Equal(15, twice.Item.Quality);
+    }
+
+    [Fact]
+    public void A_unique_whose_enchanting_is_not_a_list_has_no_methods_and_does_not_take_the_bases()
+    {
+        var flask = "{\"type\":\"unique\",\"name\":\"Odd\",\"base\":\"Metadata/Items/Flasks/Flask1\",\"class\":\"Flask\",\"itemLevel\":1,\"fractured\":0,\"mods\":[],\"enchanting\":\"x\"}";
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + flask);
+        var b = catalog.Bases.Single(x => x.Id == "Metadata/Items/Flasks/Flask1");
+        Assert.NotEmpty(catalog.Enchantings(b));
+        Assert.Empty(catalog.Enchantings(b, catalog.Uniques.Single(u => u.Name == "Odd")));
+    }
+
+    [Fact]
+    public void Enchantment_lines_of_two_methods_or_past_a_methods_max_keep_one_method_and_its_max()
+    {
+        var catalog = Enchanted();
+        var read = ItemImport.Read("""
+            Rarity: MAGIC
+            Diamond Flask
+            Implicits: 0
+            {enchant}+90 to maximum Life
+            {enchant}+105 to maximum Life
+            """, catalog);
+        // Robust is of Instilling Orb, Virile of Enkindling Orb: the first line's method is kept, the other line is not read.
+        Assert.Equal([("IncreasedLife6", "enchant")], read.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Single(read.Unmatched);
+        // A passive item's other enchantment lines are not read beside its passives.
+        var beside = ItemImport.Read("""
+            Rarity: MAGIC
+            Diamond Flask
+            Implicits: 0
+            {enchant}Allocates Twin Terrors
+            {enchant}Allocates 999 (enchant)
+            """, catalog);
+        Assert.Equal([("GrantedPassive", "enchant")], beside.Item.Mods.Select(m => (m.Id, m.Section)));
+        Assert.Single(beside.Unmatched);
     }
 
     [Fact]
@@ -457,7 +830,7 @@ public class CrafterCatalogTests
         var catalog = Enchanted();
         var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
         var unique = (string name) => catalog.Uniques.Single(u => u.Name == name);
-        Assert.Equal([new CraftEnchanting("Oils", 6, 2)], catalog.Enchantings(flask, unique("Cowl")));
+        Assert.Equal([new CraftEnchanting("Anointment (Oils)", 6, 2)], catalog.Enchantings(flask, unique("Cowl")));
         Assert.Empty(catalog.Enchantings(flask, unique("Plain")));
         Assert.Equal(catalog.Enchantings(flask).Count, catalog.Enchantings(flask, unique("Bare")).Count);
     }
@@ -484,6 +857,7 @@ public class CrafterCatalogTests
             {"type":"base","id":"Metadata/Items/Flasks/Flask2","name":"Odd Flask","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"enchanting":5}
             {"type":"unique","name":"Odd","base":"Metadata/Items/Flasks/Flask2","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":"x"}
             {"type":"unique","name":"Odder","base":"Metadata/Items/Flasks/Flask2","class":"Ring","itemLevel":1,"fractured":0,"mods":[],"enchanting":[null,{"name":"Oils","pool":7}]}
+            {"type":"unique","name":"Null","base":"Metadata/Items/Flasks/Flask1","class":"Flask","itemLevel":1,"fractured":0,"mods":[],"enchanting":null}
             """;
         var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + bad);
         Assert.Equal("Twin Terrors", catalog.Passives[6].Name);
@@ -493,6 +867,9 @@ public class CrafterCatalogTests
         var odd = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask2");
         Assert.Empty(catalog.Enchantings(odd, catalog.Uniques.Single(u => u.Name == "Odd")));
         Assert.Equal([new CraftEnchanting("Oils", 7)], catalog.Enchantings(odd, catalog.Uniques.Single(u => u.Name == "Odder")));
+        // A null is no list at all: the unique keeps its base's methods.
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask1");
+        Assert.Equal(catalog.Enchantings(flask), catalog.Enchantings(flask, catalog.Uniques.Single(u => u.Name == "Null")));
     }
 
     [Fact]

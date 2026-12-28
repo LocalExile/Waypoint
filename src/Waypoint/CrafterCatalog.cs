@@ -286,8 +286,12 @@ sealed class CrafterCatalog
                         e.TryGetProperty("rolls", out var rolls) && rolls.ValueKind == JsonValueKind.Array
                             ? [.. rolls.EnumerateArray().Select(ParseRollPool)] : null,
                         e.TryGetProperty("maxQuality", out var maxQuality) ? maxQuality.GetInt32() : 0,
-                        e.TryGetProperty("enchanting", out var uniqueEnchanting) && uniqueEnchanting.ValueKind == JsonValueKind.Array
-                            ? [.. uniqueEnchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting).OfType<CraftEnchanting>()] : null));
+                        // A list of methods (maybe empty) replaces the base's; null is the same as no key; anything else is a list with none.
+                        e.TryGetProperty("enchanting", out var uniqueEnchanting) && uniqueEnchanting.ValueKind != JsonValueKind.Null
+                            ? uniqueEnchanting.ValueKind == JsonValueKind.Array
+                                ? [.. uniqueEnchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting).OfType<CraftEnchanting>()]
+                                : (IReadOnlyList<CraftEnchanting>)[]
+                            : null));
                     break;
             }
         }
@@ -421,22 +425,36 @@ sealed class CrafterCatalog
 
     /// <summary>The mod with the values a quality type raises it to: each scalable value times (100 + percent)%, rounded toward
     /// zero. Returns m itself when the quality is null, percent is 0, or the type does not raise this mod.</summary>
-    public static CraftedMod Raised(CraftedMod m, CraftMod mod, CraftQuality? quality, int percent)
+    public static CraftedMod Raised(CraftedMod m, CraftMod mod, CraftQuality? quality, int percent) =>
+        quality is null || percent == 0 || !Raises(m.Section, mod, quality)
+            ? m : new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. RaisedValues(m.Values, mod, percent)] };
+
+    /// <summary>Whether the quality type raises a mod of this section: the section is one it raises (a prefix or a suffix by
+    /// the mod's generation), the mod is scalable, and the type's tags, when it has some, are the mod's.</summary>
+    public static bool Raises(string section, CraftMod mod, CraftQuality quality)
     {
-        if (quality is null || percent == 0 || mod.Unscalable) return m;
-        string? kind = m.Section switch
+        if (mod.Unscalable) return false;
+        string? kind = section switch
         {
             "implicit" => "implicit",
             "enchant" => "enchant",
             "explicit" => mod.Generation == 1 ? "prefix" : mod.Generation == 2 ? "suffix" : "explicit",
             _ => null,
         };
-        if (kind is null || !quality.Raises.Contains(kind)) return m;
-        if (quality.Tags.Count > 0 && !quality.Tags.Any(t => mod.Tags.Contains(t))) return m;
-        var raised = new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] };
-        for (int i = 0; i < raised.Values.Count && i < mod.Stats.Count; i++)
-            if (mod.Stats[i].Scalable && !IsPassiveHash(mod.Stats[i].Id))
-                raised.Values[i] = (int)decimal.Truncate((decimal)raised.Values[i] * (100 + percent) / 100);
+        if (kind is null || !quality.Raises.Contains(kind)) return false;
+        if (quality.Tags.Count == 0) return true;
+        foreach (string tag in quality.Tags)
+            if (mod.Tags.Contains(tag)) return true;
+        return false;
+    }
+
+    /// <summary>The values with each scalable one times (100 + percent)%, rounded toward zero; a passive's number is never scaled.</summary>
+    public static int[] RaisedValues(IReadOnlyList<int> values, CraftMod mod, int percent)
+    {
+        var raised = new int[values.Count];
+        for (int i = 0; i < raised.Length; i++)
+            raised[i] = i < mod.Stats.Count && mod.Stats[i].Scalable && !IsPassiveHash(mod.Stats[i].Id)
+                ? (int)Math.Clamp(decimal.Truncate((decimal)values[i] * (100 + (decimal)percent) / 100), int.MinValue, int.MaxValue) : values[i];
         return raised;
     }
 
@@ -512,7 +530,7 @@ sealed class CrafterCatalog
     }
 
     /// <summary>A pool's mods with a repeated id left out (the first stands): one mod is one passive, however often the data lists it.</summary>
-    static List<CraftMod> DistinctPool(IReadOnlyList<CraftMod> pool) => [.. pool.DistinctBy(m => m.Id, StringComparer.Ordinal)];
+    internal static List<CraftMod> DistinctPool(IReadOnlyList<CraftMod> pool) => [.. pool.DistinctBy(m => m.Id, StringComparer.Ordinal)];
 
     /// <summary>How many enchantments an item can have by a method: its Max, but no more than the pool has kinds to take (a passive
     /// method: mods; another: modifier groups, as one of a group replaces the other), none when the pool is empty.</summary>
@@ -551,6 +569,11 @@ sealed class CrafterCatalog
             NumberPassives(mods, first, pool, ids, claimed, used);
         }
     }
+
+    /// <summary>Whether two enchantments of a method are of one kind (a passive of the same value, else the same modifier group), so an
+    /// item takes one of them.</summary>
+    public bool SameEnchantmentKind(CraftedMod existing, CraftedMod added, CraftEnchanting method) =>
+        SameKind(existing, added, method, Mods.GetValueOrDefault(added.Id));
 
     /// <summary>Whether an enchantment is the same as the one being added: a passive of the same value, else the same group.</summary>
     bool SameKind(CraftedMod existing, CraftedMod added, CraftEnchanting method, CraftMod? addedMod)
