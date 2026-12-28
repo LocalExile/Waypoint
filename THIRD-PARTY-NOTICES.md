@@ -38,6 +38,8 @@ below, each under its own license. They are separate works: none of them changes
     (<https://licenses.nuget.org/MIT>).
   - [System.IO.Hashing](https://dot.net/) 10.0.12 by Microsoft — MIT License
     (<https://licenses.nuget.org/MIT>).
+- **QR code rendering:** [QRCoder](https://github.com/codebude/QRCoder) 1.6.0 by Raffael Herrmann — MIT License
+  (<https://licenses.nuget.org/MIT>), used to render SteamKit2 QR sign-in codes in Waypoint's targeted depot asset dialog.
 
 ## NeverSink's filter and FilterBlade's option file
 

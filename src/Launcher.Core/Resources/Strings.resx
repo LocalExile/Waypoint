@@ -18,6 +18,9 @@
   <data name="Text_00316f35c7ee" xml:space="preserve">
     <value>Quest marker</value>
   </data>
+  <data name="Text_003977f0b57d" xml:space="preserve">
+    <value>Download now</value>
+  </data>
   <data name="Text_004187b9af44" xml:space="preserve">
     <value>Operation logs and backups are in {0}.</value>
   </data>
@@ -146,51 +149,6 @@
   </data>
   <data name="Text_01f6aefc4008" xml:space="preserve">
     <value>Closing the window exits Waypoint completely.</value>
-  </data>
-  <data name="Text_0a321ec4ae3c" xml:space="preserve">
-    <value>No enabled mods to check</value>
-  </data>
-  <data name="Text_122af7fd6dc8" xml:space="preserve">
-    <value>Checking mod compatibility…</value>
-  </data>
-  <data name="Text_24fcca00ea50" xml:space="preserve">
-    <value>Re-check</value>
-  </data>
-  <data name="Text_4349faf4fb78" xml:space="preserve">
-    <value>Re-check mod compatibility</value>
-  </data>
-  <data name="Text_4fda4c0b8745" xml:space="preserve">
-    <value>Errors: {0}, Warnings: {1}</value>
-  </data>
-  <data name="Text_5e78340bd023" xml:space="preserve">
-    <value>{0} (+{1} more)</value>
-  </data>
-  <data name="Text_61f93713ce39" xml:space="preserve">
-    <value>Mod compatibility not checked yet.</value>
-  </data>
-  <data name="Text_c9722a7a962a" xml:space="preserve">
-    <value>Hide details</value>
-  </data>
-  <data name="Text_d389f307c698" xml:space="preserve">
-    <value>Compatibility issues found</value>
-  </data>
-  <data name="Text_da95a12215a0" xml:space="preserve">
-    <value>All enabled mods compatible</value>
-  </data>
-  <data name="Text_e2ce8eac3f5d" xml:space="preserve">
-    <value>Errors: {0}</value>
-  </data>
-  <data name="Text_ff90b4895549" xml:space="preserve">
-    <value>All compatibility checks passed.</value>
-  </data>
-  <data name="Text_dcee6bcc22dc" xml:space="preserve">
-    <value>This removes this account, all of its characters and progress, and its personal, account-specific guild, and merchant stashes (including listings, earnings and sale history) in every league. Shared guild storage and other accounts are unchanged.</value>
-  </data>
-  <data name="Text_eba54e89baf5" xml:space="preserve">
-    <value>This account name is reserved for shared server storage.</value>
-  </data>
-  <data name="Text_370298071629" xml:space="preserve">
-    <value>Empty account names cannot be deleted. Rename the account first.</value>
   </data>
   <data name="Text_020375d0e5c4" xml:space="preserve">
     <value>Save to game</value>
@@ -388,6 +346,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_04ff56cb9d64" xml:space="preserve">
     <value>Defiled Vaal Orb</value>
+  </data>
+  <data name="Text_050af438bd72" xml:space="preserve">
+    <value>{0} needs Steam depot assets</value>
   </data>
   <data name="Text_050ffb86fc5c" xml:space="preserve">
     <value>This Gateway has no unique {0}</value>
@@ -730,6 +691,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0a2cdc03830c" xml:space="preserve">
     <value>Not enough free space: Path of Exile {0} needs {1:0.#} GB, and {2:0.#} GB is free.</value>
+  </data>
+  <data name="Text_0a321ec4ae3c" xml:space="preserve">
+    <value>No enabled mods to check</value>
   </data>
   <data name="Text_0a3246868ccf" xml:space="preserve">
     <value>The game client limits how often the Trade Market may search and fetch, and blocks with "Rate limit exceeded" before a request even reaches the server. On: the mod changes 5 bytes of LocalExile's own client copy, Client\Game.patched.exe, so the limit never locks (Game.exe and Content.ggpk are not touched). Off: the original bytes go back. Takes effect at the next start of LocalExile (the client must not be running).</value>
@@ -1358,6 +1322,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_1229cfae7d77" xml:space="preserve">
     <value>{0} requires {1} to be enabled to work. Disabling {1} will also disable {0}.</value>
   </data>
+  <data name="Text_122af7fd6dc8" xml:space="preserve">
+    <value>Checking mod compatibility…</value>
+  </data>
   <data name="Text_122b49fe8f4e" xml:space="preserve">
     <value>Appearance saved.</value>
   </data>
@@ -1534,6 +1501,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_14c1130db95a" xml:space="preserve">
     <value>An older Waypoint without single-instance support is already open. Close it normally before opening this build. No process has been stopped.</value>
+  </data>
+  <data name="Text_14c342cf91cd" xml:space="preserve">
+    <value>Steam depot sources:</value>
   </data>
   <data name="Text_14c47d2e4c1e" xml:space="preserve">
     <value>A currency of this mod's own (content/krangleorb.json): the Blood Crucible's and Dream Furnace's transform. The item or map becomes corrupted and gets one Scourge upside and one downside, replacing a pair it had. Off by default; turn on here if you want Krangle Orbs to drop.</value>
@@ -2082,6 +2052,11 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_1c54b5836312" xml:space="preserve">
     <value>Not started: a server port is still in use.</value>
   </data>
+  <data name="Text_1c57ed57da23" xml:space="preserve">
+    <value>Steam denied access to this historical depot. It may be region-locked or unavailable on the signed-in Steam account.
+
+{0}</value>
+  </data>
   <data name="Text_1c60d2dd1b8e" xml:space="preserve">
     <value>Let me see drops first</value>
   </data>
@@ -2319,6 +2294,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_2014a8a7d350" xml:space="preserve">
     <value>Cycling (retire after Epilogue)</value>
   </data>
+  <data name="Text_202b7e24b2db" xml:space="preserve">
+    <value>Download Steam depot assets</value>
+  </data>
   <data name="Text_203e4382d068" xml:space="preserve">
     <value>LocalExile cannot use this folder. Choose a standalone or a Steam install.</value>
   </data>
@@ -2435,6 +2413,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_21ddea0a8a93" xml:space="preserve">
     <value>Approve RawAccess for {0}?</value>
+  </data>
+  <data name="Text_21dea6f94905" xml:space="preserve">
+    <value>Steam sign-in failed: {0}</value>
   </data>
   <data name="Text_21e08961f3e4" xml:space="preserve">
     <value>LECE is enabled in Import patch mode, but Game.patched.exe is not patched with .nmimp.</value>
@@ -2703,6 +2684,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_24f588d21cba" xml:space="preserve">
     <value>Magic 3 times as likely, rare 6, unique 10. 0: never.</value>
   </data>
+  <data name="Text_24fcca00ea50" xml:space="preserve">
+    <value>Re-check</value>
+  </data>
   <data name="Text_2509a2687740" xml:space="preserve">
     <value>Puzzle</value>
   </data>
@@ -2831,6 +2815,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_263c5edbf27b" xml:space="preserve">
     <value>The game's reward pop-up with the cosmetic's picture</value>
+  </data>
+  <data name="Text_263e3f3b41c8" xml:space="preserve">
+    <value>Downloaded {0} / {1}</value>
   </data>
   <data name="Text_2649e082d9a2" xml:space="preserve">
     <value>Entry</value>
@@ -3136,6 +3123,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2a3646b7d676" xml:space="preserve">
     <value>Ink of the Ancestors: its small bonuses</value>
   </data>
+  <data name="Text_2a430ae99185" xml:space="preserve">
+    <value>Steam sign-in was cancelled.</value>
+  </data>
   <data name="Text_2a43880cee01" xml:space="preserve">
     <value>Preserves the existing saves and runtime settings from config/runtime.local.ps1. Adapter v1 supports literal Game_* assignments and standard local ports. Unsupported profiles fail with an explanation.</value>
   </data>
@@ -3156,6 +3146,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2ab98e761489" xml:space="preserve">
     <value>No compatible {0} client found. An unsupported install (e.g. 3.30) was ignored.</value>
+  </data>
+  <data name="Text_2ace1d3304ba" xml:space="preserve">
+    <value>Steam account name</value>
   </data>
   <data name="Text_2ad114cefe89" xml:space="preserve">
     <value>At least Rare</value>
@@ -3339,6 +3332,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2d5e49479c94" xml:space="preserve">
     <value>The default and campaign hideouts are always yours.</value>
+  </data>
+  <data name="Text_2d7494122ed5" xml:space="preserve">
+    <value>Targeted Steam chunk downloads use a separate Steam login (SteamKit2) when needed. Clicking Cancel leaves the mod installed without these assets.</value>
   </data>
   <data name="Text_2d80337413e9" xml:space="preserve">
     <value>{0} holds other files. Choose an empty folder, a new one, or one that already is a Waypoint data directory.</value>
@@ -4037,6 +4033,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_36ff2cadeff0" xml:space="preserve">
     <value>League flag</value>
   </data>
+  <data name="Text_370298071629" xml:space="preserve">
+    <value>Empty account names cannot be deleted. Rename the account first.</value>
+  </data>
   <data name="Text_370b11c3c3fd" xml:space="preserve">
     <value>A chime with the pop-up</value>
   </data>
@@ -4644,6 +4643,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4011b69007cd" xml:space="preserve">
     <value>{0} can't be found: it may have been moved or renamed, or its drive is not connected. Find it to put it back in the list, or take it off the list. Nothing in the folder changes either way.</value>
   </data>
+  <data name="Text_40185e88b7aa" xml:space="preserve">
+    <value>Sign in with your Steam account name and password for targeted depot asset downloads.</value>
+  </data>
   <data name="Text_4021596df43b" xml:space="preserve">
     <value>Sort inventory</value>
   </data>
@@ -4851,6 +4853,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_433e00b3f109" xml:space="preserve">
     <value>Clears the view; the file is not changed</value>
   </data>
+  <data name="Text_4349faf4fb78" xml:space="preserve">
+    <value>Re-check mod compatibility</value>
+  </data>
   <data name="Text_43580afd3423" xml:space="preserve">
     <value>Keep the item in the saved list to come back to it</value>
   </data>
@@ -4916,6 +4921,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_442aded87a55" xml:space="preserve">
     <value>Performance</value>
+  </data>
+  <data name="Text_443118ac8109" xml:space="preserve">
+    <value>Missing files: {0} · Estimated download: {1}</value>
   </data>
   <data name="Text_443580332091" xml:space="preserve">
     <value>Limit Break Orbs drop and work</value>
@@ -5045,6 +5053,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4644ac536e76" xml:space="preserve">
     <value>Open a filter made with FilterBlade or NeverSink's to keep editing it here. Any other filter is copied to the game with what this client does not know taken out.</value>
+  </data>
+  <data name="Text_46456331f9ef" xml:space="preserve">
+    <value>Signing in to Steam …</value>
   </data>
   <data name="Text_464848ad8a15" xml:space="preserve">
     <value>Checking prerequisites and the selected installation.</value>
@@ -5228,9 +5239,6 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_48bdb0aef4f8" xml:space="preserve">
     <value>Those are this LocalExile's own saves.</value>
-  </data>
-  <data name="Text_e32580c1ae57" xml:space="preserve">
-    <value>Full copy includes characters, progress and all personal, account-specific guild, and merchant stash tabs (including listings, earnings and sale history). Shared guild storage is not copied. Start empty creates only a new login.</value>
   </data>
   <data name="Text_48db6ba05959" xml:space="preserve">
     <value>Shows this copy in Advanced mode: every section, with branches and pull requests under Versions. A release keeps the mode you chose there.</value>
@@ -5475,6 +5483,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4ca3a34d8a1e" xml:space="preserve">
     <value>English / 英文</value>
   </data>
+  <data name="Text_4caa3f134e03" xml:space="preserve">
+    <value>{0}: {1} ({2}/{3})</value>
+  </data>
   <data name="Text_4cafacf6f10e" xml:space="preserve">
     <value>Cartographer's Pendulum: most more effect of Atlas Notables (%)</value>
   </data>
@@ -5687,6 +5698,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4fb4024b466d" xml:space="preserve">
     <value>Client build {0} is not supported by LECE (supported: 3.29.3c, 3.29.3d).</value>
+  </data>
+  <data name="Text_4fda4c0b8745" xml:space="preserve">
+    <value>Errors: {0}, Warnings: {1}</value>
   </data>
   <data name="Text_4febc2c6d281" xml:space="preserve">
     <value>When Hit by a Critical Strike</value>
@@ -6054,8 +6068,14 @@ This checkout has modified tracked files.</value>
   <data name="Text_5544a2a16435" xml:space="preserve">
     <value>Grey / 灰色</value>
   </data>
+  <data name="Text_554e6b9a9321" xml:space="preserve">
+    <value>Enter your Steam account name and password.</value>
+  </data>
   <data name="Text_555bbeab2a7c" xml:space="preserve">
     <value>The backups folder {0} can't be used ({1}), so backups go to {2} for now.</value>
+  </data>
+  <data name="Text_5570b6b830bb" xml:space="preserve">
+    <value>Launch anyway</value>
   </data>
   <data name="Text_557cf93603bb" xml:space="preserve">
     <value>Reachable on the LAN</value>
@@ -6159,6 +6179,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_56894178c762" xml:space="preserve">
     <value>Spectre Manager</value>
   </data>
+  <data name="Text_568cbf3b2bea" xml:space="preserve">
+    <value>Scan with the Steam mobile app (Steam Guard) to download the mod's Steam depot assets.</value>
+  </data>
   <data name="Text_569ca49f4aaf" xml:space="preserve">
     <value>Install</value>
   </data>
@@ -6221,6 +6244,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_5774139d115b" xml:space="preserve">
     <value>Lieutenants</value>
+  </data>
+  <data name="Text_578ac49ac228" xml:space="preserve">
+    <value>Could not connect to Steam: {0}</value>
   </data>
   <data name="Text_579119ffeb50" xml:space="preserve">
     <value>Announce rolled weather in chat</value>
@@ -6647,6 +6673,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   <data name="Text_5e771087fd01" xml:space="preserve">
     <value>Jewels</value>
   </data>
+  <data name="Text_5e78340bd023" xml:space="preserve">
+    <value>{0} (+{1} more)</value>
+  </data>
   <data name="Text_5e7852955288" xml:space="preserve">
     <value>Exciting Idols: 1 in</value>
   </data>
@@ -6827,6 +6856,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   <data name="Text_60cad5906260" xml:space="preserve">
     <value>Standalone client</value>
   </data>
+  <data name="Text_60cc9b943af9" xml:space="preserve">
+    <value>Approve the sign-in in your Steam mobile app …</value>
+  </data>
   <data name="Text_60d824706f22" xml:space="preserve">
     <value>Get the newest changes</value>
   </data>
@@ -6917,6 +6949,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   <data name="Text_61f82c126875" xml:space="preserve">
     <value>LocalExile {0} is the newest release.</value>
   </data>
+  <data name="Text_61f93713ce39" xml:space="preserve">
+    <value>Mod compatibility not checked yet.</value>
+  </data>
   <data name="Text_62076cdbb40a" xml:space="preserve">
     <value>Switched to {0}.</value>
   </data>
@@ -6991,6 +7026,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   </data>
   <data name="Text_631209ed5ad9" xml:space="preserve">
     <value>Prestige Rebirth</value>
+  </data>
+  <data name="Text_6313962eb2cf" xml:space="preserve">
+    <value>Missing required Steam depot assets</value>
   </data>
   <data name="Text_632b9f9cf723" xml:space="preserve">
     <value>Patient orders</value>
@@ -7260,6 +7298,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_662ab37292c4" xml:space="preserve">
     <value>Shard of Entropy corrupts the item</value>
+  </data>
+  <data name="Text_663b3525a5db" xml:space="preserve">
+    <value>Signing in to Steam as {0} …</value>
   </data>
   <data name="Text_663d6ece3e67" xml:space="preserve">
     <value>{0} of {1} installed mods</value>
@@ -7840,6 +7881,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_6e58b577a084" xml:space="preserve">
     <value>Mods</value>
   </data>
+  <data name="Text_6e5ef7f24b3e" xml:space="preserve">
+    <value>{0} mods need Steam depot assets</value>
+  </data>
   <data name="Text_6e63358637fe" xml:space="preserve">
     <value>All icons</value>
   </data>
@@ -8166,6 +8210,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_738e4bcc0aee" xml:space="preserve">
     <value>client: {0}, {1}</value>
+  </data>
+  <data name="Text_738f5c73b306" xml:space="preserve">
+    <value>Remember Steam session</value>
   </data>
   <data name="Text_7396f3b0b843" xml:space="preserve">
     <value>Replaces Play with Control, and adds Versions, performance and server timings.</value>
@@ -8521,6 +8568,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7920fdeff9c5" xml:space="preserve">
     <value>ritual</value>
   </data>
+  <data name="Text_79310fd77f50" xml:space="preserve">
+    <value>Download cancelled.</value>
+  </data>
   <data name="Text_79448e892acc" xml:space="preserve">
     <value>Auth and Patch</value>
   </data>
@@ -8637,6 +8687,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_7abb1e9b93f9" xml:space="preserve">
     <value>Python {0} is on PATH.</value>
+  </data>
+  <data name="Text_7abc1d7e2e85" xml:space="preserve">
+    <value>Sign in with QR code</value>
   </data>
   <data name="Text_7ac5b6d5456b" xml:space="preserve">
     <value>Show service details</value>
@@ -9208,6 +9261,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8337a7942d09" xml:space="preserve">
     <value>The game shows a custom name on rare and unique items; on normal and magic ones it may not show. Unique is off by default because core LocalExile uses CustomName on certain uniques/relics for mercenary and anoint checks.</value>
   </data>
+  <data name="Text_833a3a4cefd5" xml:space="preserve">
+    <value>Submit code</value>
+  </data>
   <data name="Text_834cc460edcd" xml:space="preserve">
     <value>Spectres have more life</value>
   </data>
@@ -9288,6 +9344,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_842e70aacb24" xml:space="preserve">
     <value>Unsaved settings</value>
+  </data>
+  <data name="Text_843839ce9fba" xml:space="preserve">
+    <value>Download Steam assets…</value>
   </data>
   <data name="Text_844bd4c811c6" xml:space="preserve">
     <value>orbs: the game's Chaos Orb or Divine Orb picture, shrunk. gold: the gold coin the game shows when you pick up gold.</value>
@@ -9880,6 +9939,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8d4237838bc2" xml:space="preserve">
     <value>Grant the five active Luminary small passives (+30% Mercenary and Minion maximum Life, +15% Mercenary and Minion Damage, +20% Link Skill Cast Speed, +25% Light Radius).</value>
   </data>
+  <data name="Text_8d44b886b5d6" xml:space="preserve">
+    <value>Enabled mod(s) ({0}) are missing {1} required Steam depot asset(s) (estimated download: {2}). Download them from Steam before launching?</value>
+  </data>
   <data name="Text_8d4aed67f128" xml:space="preserve">
     <value>Preparing {0} for LocalExile …</value>
   </data>
@@ -10020,6 +10082,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8f0d1b30eba5" xml:space="preserve">
     <value>Pet</value>
+  </data>
+  <data name="Text_8f1559a029f7" xml:space="preserve">
+    <value>Waiting for Steam sign-in …</value>
   </data>
   <data name="Text_8f1c509888ed" xml:space="preserve">
     <value>Each time he dies in the Labyrinth.</value>
@@ -10408,6 +10473,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_94d1bf05d937" xml:space="preserve">
     <value>Rune Orb: left out of the pool</value>
+  </data>
+  <data name="Text_94d853f83317" xml:space="preserve">
+    <value>Previous Steam Guard code was incorrect. Enter the code from your Steam mobile app:</value>
   </data>
   <data name="Text_94e14eed87ef" xml:space="preserve">
     <value>client (pid {0}) closed</value>
@@ -11037,6 +11105,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_9ce6564e9d7d" xml:space="preserve">
     <value>LECE client half is not built yet. Click Build to compile and install it.</value>
+  </data>
+  <data name="Text_9ce9754cd5f4" xml:space="preserve">
+    <value>Enter the Steam Guard code sent to {0}:</value>
   </data>
   <data name="Text_9cea69fd345a" xml:space="preserve">
     <value>Window controls</value>
@@ -11995,6 +12066,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_aa128a84671e" xml:space="preserve">
     <value>Client setup needs attention. Run setup guide below to recheck and refresh it, then try Play again.</value>
   </data>
+  <data name="Text_aa17700bed0a" xml:space="preserve">
+    <value>Code expired or sign-in failed: {0}</value>
+  </data>
   <data name="Text_aa1bf9baa865" xml:space="preserve">
     <value>Could not select checkout: </value>
   </data>
@@ -12774,6 +12848,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b5c120b316c2" xml:space="preserve">
     <value>Saved</value>
   </data>
+  <data name="Text_b5f0529add7f" xml:space="preserve">
+    <value>Downloaded {0}</value>
+  </data>
   <data name="Text_b5f62647ab7b" xml:space="preserve">
     <value>The Shaper, the Elder, the Maven, Sirus, the Eater of Worlds, the Searing Exarch, Atziri and uber bosses.</value>
   </data>
@@ -13230,6 +13307,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_bb8ada2e051a" xml:space="preserve">
     <value>{0} is not a valid version 1 release index</value>
   </data>
+  <data name="Text_bb98c351e176" xml:space="preserve">
+    <value>Verifying Steam Guard code …</value>
+  </data>
   <data name="Text_bb9d2b720432" xml:space="preserve">
     <value>Orb of Awakening: rarer uniques come up less</value>
   </data>
@@ -13335,6 +13415,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_bd32489f9253" xml:space="preserve">
     <value>Player social features, including parties and friends.</value>
   </data>
+  <data name="Text_bd362ddfe574" xml:space="preserve">
+    <value>Cancelling download …</value>
+  </data>
   <data name="Text_bd37103a446e" xml:space="preserve">
     <value>Redirected settings paths are not supported.</value>
   </data>
@@ -13437,6 +13520,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_bed8374efd88" xml:space="preserve">
     <value>Gateway is running without a watcher. Stop servers to change launch mode.</value>
   </data>
+  <data name="Text_bedac809a0ca" xml:space="preserve">
+    <value>Sign in with password</value>
+  </data>
   <data name="Text_bee676eda523" xml:space="preserve">
     <value>Pets, totems, traps and mines</value>
   </data>
@@ -13506,6 +13592,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_bfce30bdebb8" xml:space="preserve">
     <value>Any installed module can be turned on here when what it needs is on. This league's own bundle stays on, and a module made for an isolated league stays in isolated leagues.</value>
   </data>
+  <data name="Text_bfd402b2f6f3" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
   <data name="Text_bfe72aba438b" xml:space="preserve">
     <value>Check all stash tabs / 检查全部仓库页</value>
   </data>
@@ -13529,6 +13618,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_c032d8c45d13" xml:space="preserve">
     <value>Choose installation</value>
+  </data>
+  <data name="Text_c035701fd7af" xml:space="preserve">
+    <value>Connecting to Steam …</value>
   </data>
   <data name="Text_c03c335e06c1" xml:space="preserve">
     <value>Particle scale (%)</value>
@@ -13727,6 +13819,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_c2f261c1077d" xml:space="preserve">
     <value>Require Act 10 Kitava</value>
+  </data>
+  <data name="Text_c2fea3a9f883" xml:space="preserve">
+    <value>Depot asset download did not complete.</value>
   </data>
   <data name="Text_c3099cb7725f" xml:space="preserve">
     <value>A plain folder name, without \ / : * ? " &lt; &gt; |.</value>
@@ -14169,6 +14264,9 @@ Last reported Gateway event. Open Gateway output for details.</value>
   </data>
   <data name="Text_c96f66ca6398" xml:space="preserve">
     <value>Forces currency orbs (Alchemy, Alteration, Transmutation, Chaos, Regal, Exalted, etc.) on Magic/Rare items to roll the highest possible modifier tier allowed by the Item Level (/tto_items).</value>
+  </data>
+  <data name="Text_c9722a7a962a" xml:space="preserve">
+    <value>Hide details</value>
   </data>
   <data name="Text_c9aea31b5411" xml:space="preserve">
     <value>This league has custom code or no reusable source template. It cannot be safely copied.</value>
@@ -14670,6 +14768,9 @@ Client: {2}</value>
   <data name="Text_d1a73ea46396" xml:space="preserve">
     <value>Death chance per quest</value>
   </data>
+  <data name="Text_d1b5cb7e47bd" xml:space="preserve">
+    <value>Enter the Steam Guard code from your Steam mobile app:</value>
+  </data>
   <data name="Text_d1c9eadff097" xml:space="preserve">
     <value>Tier 2 weight (item level 45+)</value>
   </data>
@@ -14786,6 +14887,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d37e8c2c790f" xml:space="preserve">
     <value>How often the server sends authoritative position and character sync ticks to connected overlay clients.</value>
+  </data>
+  <data name="Text_d389f307c698" xml:space="preserve">
+    <value>Compatibility issues found</value>
   </data>
   <data name="Text_d3ac46664ab8" xml:space="preserve">
     <value>Off: every other tier is as likely as the next. On: common (low) tiers are more likely, as when the game rolls a modifier.</value>
@@ -15243,6 +15347,9 @@ Client: {2}</value>
   <data name="Text_da1796d30d4a" xml:space="preserve">
     <value>3.19 cut the damage and life of minions (not spectres) by about 20% at gem level 20. This gives it back.</value>
   </data>
+  <data name="Text_da1c1402e959" xml:space="preserve">
+    <value>Previous code was incorrect. Enter the Steam Guard code sent to {0}:</value>
+  </data>
   <data name="Text_da38d9a4af9b" xml:space="preserve">
     <value>How many hours away an order catches up on when the player returns. 0: only the current hour's price counts.</value>
   </data>
@@ -15266,6 +15373,9 @@ Dependencies: {2}
   </data>
   <data name="Text_da86bbbc05e9" xml:space="preserve">
     <value>About Mods, Modules and Leagues</value>
+  </data>
+  <data name="Text_da95a12215a0" xml:space="preserve">
+    <value>All enabled mods compatible</value>
   </data>
   <data name="Text_da9665b46504" xml:space="preserve">
     <value>Sculptor's Chisel: most notables on a Medium Cluster Jewel</value>
@@ -15436,6 +15546,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_dcedba2939b9" xml:space="preserve">
     <value>Original client</value>
+  </data>
+  <data name="Text_dcee6bcc22dc" xml:space="preserve">
+    <value>This removes this account, all of its characters and progress, and its personal, account-specific guild, and merchant stashes (including listings, earnings and sale history) in every league. Shared guild storage and other accounts are unchanged.</value>
   </data>
   <data name="Text_dcf6607f29a2" xml:space="preserve">
     <value>{0} min ago</value>
@@ -15846,6 +15959,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_e2c82ab44aed" xml:space="preserve">
     <value>Live Economy</value>
   </data>
+  <data name="Text_e2ce8eac3f5d" xml:space="preserve">
+    <value>Errors: {0}</value>
+  </data>
   <data name="Text_e2d0a54968ea" xml:space="preserve">
     <value>Delete</value>
   </data>
@@ -15869,6 +15985,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e30ce05d3185" xml:space="preserve">
     <value>More interface colors</value>
+  </data>
+  <data name="Text_e32580c1ae57" xml:space="preserve">
+    <value>Full copy includes characters, progress and all personal, account-specific guild, and merchant stash tabs (including listings, earnings and sale history). Shared guild storage is not copied. Start empty creates only a new login.</value>
   </data>
   <data name="Text_e32a04fa4e76" xml:space="preserve">
     <value>Indoors/caves skip rain, snow, and sky changes while still allowing fog, embers, spores, or spooky hues.</value>
@@ -16520,6 +16639,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_eb9a7331b71c" xml:space="preserve">
     <value>Player bots</value>
+  </data>
+  <data name="Text_eba54e89baf5" xml:space="preserve">
+    <value>This account name is reserved for shared server storage.</value>
   </data>
   <data name="Text_ebc2f3bca03e" xml:space="preserve">
     <value>Enable {0}?</value>
@@ -17877,6 +17999,9 @@ This replaces the saved choices only. Mod DLLs and saves are not restored. The c
   </data>
   <data name="Text_ff8b555d818f" xml:space="preserve">
     <value>Update available</value>
+  </data>
+  <data name="Text_ff90b4895549" xml:space="preserve">
+    <value>All compatibility checks passed.</value>
   </data>
   <data name="Text_ffa98e02f7ce" xml:space="preserve">
     <value>Remote</value>

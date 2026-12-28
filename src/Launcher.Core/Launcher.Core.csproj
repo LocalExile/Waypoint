@@ -14,6 +14,7 @@
     <InternalsVisibleTo Include="Launcher.Checks" />
     <PackageReference Include="Markdig" Version="0.40.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
     <PackageReference Include="SteamKit2" Version="3.5.0" />
   </ItemGroup>
 </Project>

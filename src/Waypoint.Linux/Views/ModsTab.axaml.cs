@@ -415,6 +415,12 @@ partial class ModsTab : UserControl
             if (!Repo.IsInstall && entry.Fingerprint.Length > 0 && CanUse && State?.Services.FirstOrDefault(s => s.Name == "Gateway") is { Status: "Ready" } && State.GameRunning)
                 Add(L.Text("Reload mod"), MaterialIconKind.Reload, () => _ = _shared.Workspace.OperateAsync("ReloadMod", L.Text("Reload mod"), mod: new(entry.Id)));
             if (entry.Project.Length > 0 && !Repo.IsInstall) Add(L.Text("Build mod"), MaterialIconKind.Hammer, () => _ = BuildAsync(entry), CanUse && _browser.Job(entry.Id) is null);
+            if (DepotAssetLaunchUi.TryBuildDownloadRequest(Environment.CurrentDirectory, entry) is { } depotReq)
+                Add(L.Text("Download Steam assets…"), MaterialIconKind.DownloadOutline, () =>
+                {
+                    if (DepotAssetDownloadWindow.ShowForMod(Owner, Environment.CurrentDirectory, depotReq, line => _shared.Logs.Write(line)))
+                        Render();
+                }, CanUse);
             menu.Items.Add(new Separator());
             Add(L.Text("Uninstall"), MaterialIconKind.TrashCanOutline, () => _ = UninstallAsync(entry), CanUse && _browser.Job(entry.Id) is null);
         }
@@ -1014,6 +1020,8 @@ partial class ModsTab : UserControl
         {
             var result = await _browser.InstallAsync(item, ConfirmNativeAudit, (req, report) => EnsureLeceForModAsync(req, report));
             if (result is { Ok: false, Cancelled: false }) { ShowLog(true); return false; }
+            if (result is { Ok: true })
+                DepotAssetLaunchUi.PromptAfterInstall(Owner, Environment.CurrentDirectory, item.Listing.Id, item.Title, line => _shared.Logs.Write(line));
             return result is { Ok: true };
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException

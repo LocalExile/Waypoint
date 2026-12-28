@@ -378,6 +378,141 @@ public sealed class DepotAssetsTests : IDisposable
         Assert.Null(store.Load());
     }
 
+    [Fact]
+    public void DepotAssetLaunchCheck_RestoresCached_ReportsMissingRequired_IgnoresOptionalAndDisabled()
+    {
+        byte[] cachedBytes = Encoding.UTF8.GetBytes("cached-required-asset");
+        string cachedSha = Convert.ToHexStringLower(SHA256.HashData(cachedBytes));
+        string missingRequiredSha = Convert.ToHexStringLower(SHA256.HashData("missing-required"u8));
+        string missingOptionalSha = Convert.ToHexStringLower(SHA256.HashData("missing-optional"u8));
+        string disabledModSha = Convert.ToHexStringLower(SHA256.HashData("disabled-mod-asset"u8));
+
+        string checkout = Path.Combine(_tempRoot, "launch-check-checkout");
+        string cacheDir = Path.Combine(_tempRoot, "launch-check-cache");
+        var cache = new DepotAssetCache(cacheDir);
+        cache.StoreVerified(cachedBytes, cachedSha);
+
+        var installer = new WaypointModInstaller();
+
+        // Mod 1 (enabled): 1 cached required asset (undeployed) + 1 missing required asset + 1 missing optional asset.
+        InstallTestMod(installer, checkout, cacheDir, "mod-missing-req", "Missing Req Mod", enabled: true,
+            [
+                new DepotAssetDeclaration(238960, 238961, "1001", DepotAssetContainer.Bundles2, "Art/Cached.dds", "Mods/mod-missing-req/Cached.dds", cachedSha, EstimatedBytes: 4096, Optional: false),
+                new DepotAssetDeclaration(238960, 238961, "1001", DepotAssetContainer.Bundles2, "Art/Req.dds", "Mods/mod-missing-req/Req.dds", missingRequiredSha, EstimatedBytes: 65536, Optional: false),
+                new DepotAssetDeclaration(238960, 238961, "1002", DepotAssetContainer.Ggpk, "Audio/Opt.ogg", "Mods/mod-missing-req/Opt.ogg", missingOptionalSha, EstimatedBytes: 12000, Optional: true),
+            ]);
+        // Delete the deployed cached file to prove CheckEnabledMods silently restores it from cache.
+        string cachedDeployedPath = Path.Combine(checkout, "Client", "Mods", "mod-missing-req", "files", "Mods", "mod-missing-req", "Cached.dds");
+        Assert.True(File.Exists(cachedDeployedPath));
+        File.Delete(cachedDeployedPath);
+
+        // Mod 2 (enabled): only missing an Optional == true asset -> must NOT be reported as missing required.
+        InstallTestMod(installer, checkout, cacheDir, "mod-optional-only", "Optional Only Mod", enabled: true,
+            [
+                new DepotAssetDeclaration(238960, 238961, "2001", DepotAssetContainer.Bundles2, "Art/OptOnly.dds", "Mods/mod-optional-only/OptOnly.dds", missingOptionalSha, EstimatedBytes: 8192, Optional: true),
+            ]);
+
+        // Mod 3 (disabled): missing a required asset -> must be ignored because the mod is disabled.
+        InstallTestMod(installer, checkout, cacheDir, "mod-disabled", "Disabled Mod", enabled: false,
+            [
+                new DepotAssetDeclaration(238960, 238961, "3001", DepotAssetContainer.Ggpk, "Art/Disabled.dds", "Mods/mod-disabled/Disabled.dds", disabledModSha, EstimatedBytes: 32768, Optional: false),
+            ]);
+
+        var result = DepotAssetLaunchCheck.CheckEnabledMods(checkout, modFolder: null, cache: cache);
+
+        // Cached file was silently restored back onto disk.
+        Assert.Equal(1, result.RestoredCount);
+        Assert.True(File.Exists(cachedDeployedPath));
+        Assert.Equal(cachedBytes, File.ReadAllBytes(cachedDeployedPath));
+
+        // Only mod-missing-req is reported, and only its missing required asset (not the optional one).
+        Assert.True(result.HasMissingRequired);
+        var missingMod = Assert.Single(result.MissingMods);
+        Assert.Equal("mod-missing-req", missingMod.ModId);
+        Assert.Equal("Missing Req Mod", missingMod.ModName);
+        var missingAsset = Assert.Single(missingMod.MissingRequiredAssets);
+        Assert.Equal("Mods/mod-missing-req/Req.dds", missingAsset.TargetPath);
+        Assert.Equal(65536L, missingMod.Plan.TotalEstimatedBytes);
+        Assert.Single(missingMod.Plan.Groups);
+    }
+
+    [Fact]
+    public void DepotAssetPromptFormatter_FormatsBytesAndManifestSummaries()
+    {
+        Assert.Equal("0 B", DepotAssetPromptFormatter.FormatBytes(-5));
+        Assert.Equal("0 B", DepotAssetPromptFormatter.FormatBytes(0));
+        Assert.Equal("512 B", DepotAssetPromptFormatter.FormatBytes(512));
+        Assert.Equal("1.5 KB", DepotAssetPromptFormatter.FormatBytes(1536));
+        Assert.Equal("2.5 MB", DepotAssetPromptFormatter.FormatBytes(2621440));
+        Assert.Equal("1.50 GB", DepotAssetPromptFormatter.FormatBytes(1610612736L));
+
+        Assert.Equal("1.0 KB", DepotAssetPromptFormatter.FormatEstimatedSize(1024));
+        Assert.NotEmpty(DepotAssetPromptFormatter.FormatEstimatedSize(0));
+
+        string sha = Convert.ToHexStringLower(SHA256.HashData("fmt"u8));
+        var g1 = new DepotManifestGroup(238960, 238961, 999UL, [new DepotAssetDeclaration(238960, 238961, "999", DepotAssetContainer.Bundles2, "a", "b", sha)]);
+        var g2 = new DepotManifestGroup(238960, 238961, 111UL, [new DepotAssetDeclaration(238960, 238961, "111", DepotAssetContainer.Ggpk, "c", "d", sha)]);
+
+        Assert.Equal("App 238960 / Depot 238961 / Manifest 999", DepotAssetPromptFormatter.FormatManifestLine(g1));
+
+        var planA = new DepotAssetPlan("mod-a", "Mod A", [], [g1.Assets[0], g2.Assets[0]], [g1, g2], 4096);
+        var planB = new DepotAssetPlan("mod-b", "Mod B", [], [g1.Assets[0]], [g1], 1024);
+
+        var singleLines = DepotAssetPromptFormatter.FormatManifestLines(planA);
+        Assert.Equal(
+            [
+                "App 238960 / Depot 238961 / Manifest 111",
+                "App 238960 / Depot 238961 / Manifest 999",
+            ],
+            singleLines);
+
+        var combinedLines = DepotAssetPromptFormatter.FormatManifestLines([planA, planB]);
+        Assert.Equal(2, combinedLines.Count);
+        Assert.Equal("App 238960 / Depot 238961 / Manifest 111", combinedLines[0]);
+        Assert.Equal("App 238960 / Depot 238961 / Manifest 999", combinedLines[1]);
+
+        var qr = SteamQrEncoder.Encode("https://s.team/q/1/1234567890");
+        Assert.True(qr.Length >= 21);
+        Assert.All(qr, row => Assert.Equal(qr.Length, row.Length));
+    }
+
+    private void InstallTestMod(
+        WaypointModInstaller installer,
+        string checkout,
+        string cacheDir,
+        string id,
+        string name,
+        bool enabled,
+        IReadOnlyList<DepotAssetDeclaration> depotAssets)
+    {
+        string pkgDir = Path.Combine(_tempRoot, "pkg-" + id);
+        Directory.CreateDirectory(pkgDir);
+        var manifest = new DualModManifest
+        {
+            Id = id,
+            Name = name,
+            Version = "1.0.0",
+            Enabled = enabled,
+            CompatibleClientVersions = ["0.5.2-beta"],
+            NativeClient = new NativeClientManifest
+            {
+                DepotAssets = depotAssets
+            }
+        };
+        File.WriteAllText(Path.Combine(pkgDir, "mod.json"), manifest.ToJson());
+
+        var audit = installer.Install(pkgDir, checkout, new InstallOptions
+        {
+            DeployServerFiles = true,
+            UpdateModState = true,
+            EnableOnInstall = enabled,
+            RebuildMergedCache = false,
+            IncludeLeceBridge = false,
+            DepotAssetCacheDirectory = cacheDir,
+        });
+        Assert.True(audit.Succeeded, audit.FailureReason);
+    }
+
     // --- Synthetic fixture helpers ---
 
     private sealed class FakeOodleDecompressor : IOodleDecompressor

@@ -198,6 +198,41 @@ public sealed class DepotAssetCache
         return restored;
     }
 
+    /// <summary>
+    /// Returns true if <paramref name="asset"/> is already deployed on disk under
+    /// <c>Client/Mods/&lt;modId&gt;/files/&lt;targetPath&gt;</c> (or <c>files.off/</c>) with matching SHA-256.
+    /// </summary>
+    public bool IsAssetDeployedAndVerified(string localExileRoot, string modId, DepotAssetDeclaration asset)
+    {
+        if (string.IsNullOrWhiteSpace(localExileRoot)
+            || !DualModManifest.IsValidId(modId)
+            || !DualModManifest.IsValidSha256(asset.Sha256)
+            || !DualModPackageValidator.IsSafeRelativeVirtualPath(asset.TargetPath))
+            return false;
+
+        string clientModsRoot = WaypointModInstaller.GetClientModsRoot(localExileRoot);
+        string modDir = Path.Combine(clientModsRoot, modId);
+        if (!Directory.Exists(modDir) || !DualModPackageValidator.IsPhysicalPath(modDir))
+            return false;
+
+        string filesDir = ResolveModFilesRoot(modDir);
+        string normalizedTarget = DualModPackageValidator.NormalizeVirtualPath(asset.TargetPath);
+        string destPath = Path.Combine(filesDir, Path.Combine(normalizedTarget.Split('/')));
+        try
+        {
+            EnsureWithinDirectory(destPath, filesDir);
+            if (!File.Exists(destPath) || !DualModPackageValidator.IsPhysicalPath(destPath))
+                return false;
+
+            return DualModPackageValidator.ComputeFileSha256(destPath)
+                .Equals(asset.Sha256, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
     internal static string ResolveModFilesRoot(string modDir)
     {
         string files = Path.Combine(modDir, "files");
