@@ -127,7 +127,7 @@
           <DockPanel x:Name="ModsView" IsVisible="False">
             <ComboBox x:Name="ModKind" DockPanel.Dock="Top" Margin="0,0,0,6" HorizontalAlignment="Stretch" SelectionChanged="ModFilterChanged"
                       PlaceholderText="{l:Loc 'Kind'}" />
-            <TextBox x:Name="ModSearch" DockPanel.Dock="Top" Margin="0,0,0,4" PlaceholderText="{l:Loc 'Search modifiers'}" TextChanged="ModFilterChanged">
+            <TextBox x:Name="ModSearch" Classes="clearButton" DockPanel.Dock="Top" Margin="0,0,0,4" PlaceholderText="{l:Loc 'Search modifiers'}" TextChanged="ModFilterChanged">
               <TextBox.InnerLeftContent><icons:MaterialIcon Kind="Magnify" Width="18" Height="18" Margin="8,0,0,0" /></TextBox.InnerLeftContent>
             </TextBox>
             <WrapPanel DockPanel.Dock="Top" Margin="0,2,0,2">
@@ -146,7 +146,7 @@
                             ToolTip.Tip="{l:Loc 'Add to the item'}" AutomationProperties.Name="{l:Loc 'Add to the item'}" VerticalAlignment="Center">
                       <icons:MaterialIcon Kind="Plus" Width="18" Height="18" />
                     </Button>
-                    <Border DockPanel.Dock="Left" Classes="tag" MinWidth="28" ToolTip.Tip="{Binding TierHint}">
+                    <Border DockPanel.Dock="Left" Classes="tag" MinWidth="28" IsVisible="{Binding HasTier}" ToolTip.Tip="{Binding TierHint}">
                       <TextBlock Text="{Binding TierText}" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" TextWrapping="NoWrap" />
                     </Border>
                     <StackPanel>

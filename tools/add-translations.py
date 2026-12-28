@@ -72,6 +72,7 @@ def update(path, values):
     root[:] = headers + sorted(root.findall("data"), key=lambda d: d.attrib["name"])
     ET.indent(tree, space="  ")
     tree.write(path, encoding="utf-8", xml_declaration=True)
+    # ElementTree writes no line break after the last tag, and the resx files end with `</root>` and none.
     return added, changed
 
 
