@@ -1071,6 +1071,138 @@ public sealed class ModLoadoutCheckerTests : IDisposable
     }
 
     [Fact]
+    public void SdkCheck_invalid_explicit_modFolder_does_not_fall_back_to_Mods_Binaries()
+    {
+        // Simulate installed LECE v0.5.0 on disk.
+        string hostDir = WaypointExtenderManager.GetManagedHostDir(_root);
+        string clientModsDir = WaypointModInstaller.GetClientModsRoot(_root);
+        Directory.CreateDirectory(hostDir);
+        Directory.CreateDirectory(clientModsDir);
+        File.WriteAllText(WaypointExtenderManager.GetNativeShimPath(_root), "shim");
+        foreach (string required in NativeModsReleases.RequiredHostFiles)
+            File.WriteAllText(Path.Combine(hostDir, required), "host");
+
+        var state = new ExtenderStateRecord(
+            ExtenderVersion: "0.5.0",
+            Mode: ExtenderInstallMode.ProxyVersionDll,
+            InstalledUtc: DateTimeOffset.UtcNow,
+            NativeShimSha256: "abc",
+            ProxyDllSha256: "def",
+            ManagedHostFileCount: NativeModsReleases.RequiredHostFiles.Count,
+            PatchedExePath: null,
+            DetectedBuild: "3.29.3d");
+        File.WriteAllText(
+            WaypointExtenderManager.GetStateFilePath(_root),
+            JsonSerializer.Serialize(state, DualModManifest.SerializerOptions),
+            new UTF8Encoding(false));
+
+        // Place an enabled dual-side mod in default Mods/Binaries that requires SDK >=9.0.0.
+        string defaultModDir = CreateModDir("default-folder-mod");
+        string manifest = """
+            {
+              "id": "default-folder-mod",
+              "name": "Default Folder Mod",
+              "version": "1.0.0",
+              "kind": "feature",
+              "enabled": true,
+              "nativeClient": {
+                "required": true,
+                "sdkVersionRange": ">=9.0.0"
+              }
+            }
+            """;
+        File.WriteAllText(Path.Combine(defaultModDir, "mod.json"), manifest, new UTF8Encoding(false));
+
+        // Default modFolder (null) scans Mods/Binaries and finds SDK_UPDATE_REQUIRED.
+        var defaultReport = ModLoadoutChecker.Check(_root, [], modFolder: null);
+        Assert.Contains(defaultReport.Findings, f => f.ModId == "default-folder-mod" && f.Code == "SDK_UPDATE_REQUIRED");
+
+        // Explicit non-existent modFolder must NOT fall back to Mods/Binaries.
+        string missingFolder = Path.Combine(_root, "does-not-exist");
+        var invalidFolderReport = ModLoadoutChecker.Check(_root, [], modFolder: missingFolder);
+        Assert.DoesNotContain(invalidFolderReport.Findings, f => f.ModId == "default-folder-mod");
+    }
+
+    [Fact]
+    public void GatewayDryRun_probe_rejects_wrong_param_type_return_type_and_generic_ModCheck()
+    {
+        string hostBin = CreateHostBinDir();
+        string gatewayDll = Path.Combine(hostBin, "GameServer.Gateway.dll");
+
+        // 1) Static Run(int) -> false (parameter is not string[])
+        var wrongParam = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Gateway"), typeof(object).Assembly);
+        var wrongParamMod = wrongParam.DefineDynamicModule("GameServer.Gateway");
+        var t1 = wrongParamMod.DefineType("GameServer.Gateway.ModCheck", TypeAttributes.Public | TypeAttributes.Class);
+        var m1 = t1.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(int)]);
+        m1.GetILGenerator().Emit(OpCodes.Ldc_I4_0);
+        m1.GetILGenerator().Emit(OpCodes.Ret);
+        t1.CreateType();
+        wrongParam.Save(gatewayDll);
+        File.SetLastWriteTimeUtc(gatewayDll, DateTime.UtcNow.AddSeconds(10));
+        Assert.False(ModLoadoutChecker.CanRunGatewayDryRun(_root));
+
+        // 2) Static void Run(string[]) -> false (return type is not int)
+        var wrongReturn = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Gateway"), typeof(object).Assembly);
+        var wrongReturnMod = wrongReturn.DefineDynamicModule("GameServer.Gateway");
+        var t2 = wrongReturnMod.DefineType("GameServer.Gateway.ModCheck", TypeAttributes.Public | TypeAttributes.Class);
+        var m2 = t2.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(void), [typeof(string[])]);
+        m2.GetILGenerator().Emit(OpCodes.Ret);
+        t2.CreateType();
+        wrongReturn.Save(gatewayDll);
+        File.SetLastWriteTimeUtc(gatewayDll, DateTime.UtcNow.AddSeconds(12));
+        Assert.False(ModLoadoutChecker.CanRunGatewayDryRun(_root));
+
+        // 3) Static Run<T>(string[]) -> false (generic method)
+        var genericMethod = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Gateway"), typeof(object).Assembly);
+        var genericMethodMod = genericMethod.DefineDynamicModule("GameServer.Gateway");
+        var t3 = genericMethodMod.DefineType("GameServer.Gateway.ModCheck", TypeAttributes.Public | TypeAttributes.Class);
+        var m3 = t3.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static);
+        m3.DefineGenericParameters("T");
+        m3.SetParameters(typeof(string[]));
+        m3.SetReturnType(typeof(int));
+        m3.GetILGenerator().Emit(OpCodes.Ldc_I4_0);
+        m3.GetILGenerator().Emit(OpCodes.Ret);
+        t3.CreateType();
+        genericMethod.Save(gatewayDll);
+        File.SetLastWriteTimeUtc(gatewayDll, DateTime.UtcNow.AddSeconds(14));
+        Assert.False(ModLoadoutChecker.CanRunGatewayDryRun(_root));
+
+        // 4) Generic enclosing ModCheck<T>.Run(string[]) -> false (even if metadata name is unmangled "ModCheck")
+        var genericType = new PersistedAssemblyBuilder(new AssemblyName("GameServer.Gateway"), typeof(object).Assembly);
+        var genericTypeMod = genericType.DefineDynamicModule("GameServer.Gateway");
+        var t4 = genericTypeMod.DefineType("GameServer.Gateway.ModCheck", TypeAttributes.Public | TypeAttributes.Class);
+        t4.DefineGenericParameters("T");
+        var m4 = t4.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(string[])]);
+        m4.GetILGenerator().Emit(OpCodes.Ldc_I4_0);
+        m4.GetILGenerator().Emit(OpCodes.Ret);
+        t4.CreateType();
+        genericType.Save(gatewayDll);
+        File.SetLastWriteTimeUtc(gatewayDll, DateTime.UtcNow.AddSeconds(16));
+        Assert.False(ModLoadoutChecker.CanRunGatewayDryRun(_root));
+    }
+
+    [Fact]
+    public void ParseDryRunNdjson_rejects_duplicate_keys_and_unpaired_surrogates()
+    {
+        var findings = ModLoadoutChecker.ParseDryRunNdjson([
+            // Exact-case duplicate key -> rejected
+            """{"modId":"dup-exact","modId":"other","code":"E1","summary":"exact duplicate"}""",
+            // Case-insensitive duplicate key -> rejected
+            """{"modId":"dup-ci","MODID":"other","code":"E2","summary":"case-insensitive duplicate"}""",
+            """{"modId":"dup-ci-2","summary":"first","Summary":"second"}""",
+            // Unpaired UTF-16 surrogate -> rejected
+            """{"modId":"bad-utf16","code":"E3","summary":"bad \uD800 surrogate"}""",
+            // Valid line -> kept
+            """{"modId":"valid-mod","severity":"warning","code":"SCRIPT_OK","summary":"valid finding"}""",
+        ]);
+
+        var finding = Assert.Single(findings);
+        Assert.Equal("valid-mod", finding.ModId);
+        Assert.Equal("SCRIPT_OK", finding.Code);
+        Assert.Equal(ModCheckSeverity.Warning, finding.Severity);
+    }
+
+    [Fact]
     public async Task Coordinator_tier2_unexpected_exception_resets_lastKey_for_retry_without_ForceRecheck()
     {
         int tier1Calls = 0;

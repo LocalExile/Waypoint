@@ -49,9 +49,10 @@ public sealed class ModCompatibilityUiTests
         var checkingTier2 = ModsText.LoadoutCompatibility(tier1, isChecking: true, hasEnabledMods: true);
         Assert.Equal(LoadoutCompatState.Checking, checkingTier2.State);
         Assert.True(checkingTier2.ShowBadge);
-        Assert.Equal(L.Text("{0} {1}", 1, L.Text("warning")), checkingTier2.BadgeText);
+        Assert.Equal(L.Text("Warnings: {0}", 1), checkingTier2.BadgeText);
         Assert.Equal(ModsText.ModCompatibilityBadge(tier1.Findings), checkingTier2.BadgeText);
         Assert.True(checkingTier2.CanExpand);
+        Assert.StartsWith(checkingTier2.BadgeText, checkingTier2.DetailsText);
         Assert.Contains("OVERLAP_MOD", checkingTier2.DetailsText);
     }
 
@@ -87,9 +88,10 @@ public sealed class ModCompatibilityUiTests
         var warnView = ModsText.LoadoutCompatibility(warnReport, isChecking: false, hasEnabledMods: true);
         Assert.Equal(LoadoutCompatState.Warning, warnView.State);
         Assert.True(warnView.ShowBadge);
-        Assert.Equal(L.Text("{0} {1}", 1, L.Text("warning")), warnView.BadgeText);
+        Assert.Equal(L.Text("Warnings: {0}", 1), warnView.BadgeText);
         Assert.Equal(ModsText.ModCompatibilityBadge(warnReport.Findings), warnView.BadgeText);
         Assert.True(warnView.CanExpand);
+        Assert.StartsWith(warnView.BadgeText, warnView.DetailsText);
         Assert.Contains("CLIENT_VERSION_MISMATCH", warnView.DetailsText);
 
         var errReport = MakeReport(
@@ -98,11 +100,10 @@ public sealed class ModCompatibilityUiTests
         var errView = ModsText.LoadoutCompatibility(errReport, isChecking: false, hasEnabledMods: true);
         Assert.Equal(LoadoutCompatState.Error, errView.State);
         Assert.True(errView.ShowBadge);
-        Assert.Equal(
-            L.Text("{0} {1}, {2} {3}", 1, L.Text("error"), 1, L.Text("warning")),
-            errView.BadgeText);
+        Assert.Equal(L.Text("Errors: {0}, Warnings: {1}", 1, 1), errView.BadgeText);
         Assert.Equal(ModsText.ModCompatibilityBadge(errReport.Findings), errView.BadgeText);
         Assert.True(errView.CanExpand);
+        Assert.StartsWith(errView.BadgeText, errView.DetailsText);
         Assert.Contains("ABI_MISSING_TYPE", errView.DetailsText);
         Assert.Contains("OVERLAP_MOD", errView.DetailsText);
     }
@@ -138,7 +139,7 @@ public sealed class ModCompatibilityUiTests
         Assert.True(warnRow.HasCompatibilityIssues);
         Assert.False(warnRow.HasCompatibilityErrors);
         Assert.True(warnRow.HasCompatibilityWarnings);
-        Assert.Equal("1 warning", warnRow.CompatibilityBadgeText);
+        Assert.Equal("Warnings: 1", warnRow.CompatibilityBadgeText);
         Assert.Equal("Overlaps with mod-x", warnRow.CompatibilityLine);
         Assert.Contains("[Warning] [OVERLAP_MOD] Overlaps with mod-x", warnRow.CompatibilityTip);
 
@@ -153,7 +154,7 @@ public sealed class ModCompatibilityUiTests
         Assert.True(errRow.HasCompatibilityIssues);
         Assert.True(errRow.HasCompatibilityErrors);
         Assert.False(errRow.HasCompatibilityWarnings);
-        Assert.Equal("1 error, 1 warning", errRow.CompatibilityBadgeText);
+        Assert.Equal("Errors: 1, Warnings: 1", errRow.CompatibilityBadgeText);
         Assert.Contains("Missing method Bar", errRow.CompatibilityLine);
         Assert.Contains("+1 more", errRow.CompatibilityLine);
         Assert.Contains("[Error] [ABI_MISSING_MEMBER] Missing method Bar", errRow.CompatibilityTip);
@@ -175,16 +176,20 @@ public sealed class ModCompatibilityUiTests
 
         Assert.Equal(expected, errorView.BadgeText);
         Assert.Equal(expected, checkingView.BadgeText);
-        Assert.Equal(
-            L.Text("{0} {1}, {2} {3}", 2, L.Text("errors"), 2, L.Text("warnings")),
-            errorView.BadgeText);
+        Assert.Equal(L.Text("Errors: {0}, Warnings: {1}", 2, 2), errorView.BadgeText);
+        Assert.StartsWith(expected, errorView.DetailsText);
 
-        // Verify satellite catalogs provide localized entries for all badge tokens without mutating global L.Current.
+        var infoReport = MakeReport(
+            new ModCheckFinding("mod-a", ModCheckSeverity.Info, ModCheckCategory.ScriptHost, "INFO_1", "Info note"));
+        var infoView = ModsText.LoadoutCompatibility(infoReport, isChecking: false, hasEnabledMods: true);
+        Assert.StartsWith(L.Text("All compatibility checks passed."), infoView.DetailsText);
+
+        // Verify satellite catalogs provide localized entries for all badge and details tokens without mutating global L.Current.
         var rm = new System.Resources.ResourceManager("Launcher.Core.Resources.Strings", typeof(L).Assembly);
         foreach (string lang in new[] { "ru", "zh-CN" })
         {
             var culture = System.Globalization.CultureInfo.GetCultureInfo(lang);
-            foreach (string token in new[] { "error", "errors", "warning", "warnings", "{0} {1}", "{0} {1}, {2} {3}" })
+            foreach (string token in new[] { "Errors: {0}", "Warnings: {0}", "Errors: {0}, Warnings: {1}", "All compatibility checks passed." })
             {
                 string? localized = rm.GetString(L.ResourceKey(token), culture);
                 Assert.False(string.IsNullOrWhiteSpace(localized), $"Missing {lang} resource for '{token}'");

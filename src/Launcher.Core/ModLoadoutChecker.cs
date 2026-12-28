@@ -72,11 +72,12 @@ public sealed record ModLoadoutCheckReport(
         return $"{warnings} {(warnings == 1 ? "warning" : "warnings")}";
     }
 
-    public string FormatDetails()
+    public string FormatDetails(string? summaryOverride = null)
     {
-        if (Findings.Count == 0) return FormatSummary();
+        string summary = string.IsNullOrWhiteSpace(summaryOverride) ? FormatSummary() : summaryOverride;
+        if (Findings.Count == 0) return summary;
         var sb = new StringBuilder();
-        sb.AppendLine(FormatSummary());
+        sb.AppendLine(summary);
         foreach (var finding in Findings)
         {
             string related = string.IsNullOrEmpty(finding.RelatedModId) ? "" : $" (related: {finding.RelatedModId})";
@@ -382,6 +383,7 @@ public static class ModLoadoutChecker
         cancellationToken.ThrowIfCancellationRequested();
         string fullRoot = string.IsNullOrWhiteSpace(root) ? "" : Path.GetFullPath(root);
         string? safeModFolder = SanitizeModFolder(modFolder);
+        bool skipModFolderScan = !string.IsNullOrWhiteSpace(modFolder) && safeModFolder is null;
         string key = ComputeLoadoutKey(fullRoot, mods, modFolder, installedClientVersion, installedExtenderVersion);
         var findings = new List<ModCheckFinding>();
 
@@ -398,7 +400,8 @@ public static class ModLoadoutChecker
         cancellationToken.ThrowIfCancellationRequested();
 
         // Check 4: LECE SDK & Client Version Compatibility
-        RunSdkAndClientVersionChecks(fullRoot, mods, safeModFolder, installedClientVersion, installedExtenderVersion, findings);
+        RunSdkAndClientVersionChecks(
+            fullRoot, mods, safeModFolder, skipModFolderScan, installedClientVersion, installedExtenderVersion, findings);
         cancellationToken.ThrowIfCancellationRequested();
 
         // Check 5 probe: Tier 2 Gateway Dry-Run availability (zero process launch)
@@ -1066,6 +1069,7 @@ public static class ModLoadoutChecker
         string root,
         IReadOnlyList<ModEntry> mods,
         string? modFolder,
+        bool skipModFolderScan,
         string? installedClientVersion,
         string? installedExtenderVersion,
         List<ModCheckFinding> findings)
@@ -1074,8 +1078,21 @@ public static class ModLoadoutChecker
         var reqById = new Dictionary<string, ModSdkRequirement>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(root))
         {
-            foreach (var req in NativeModsSdkCompatibility.CollectEnabledRequirements(root, modFolder: modFolder))
-                reqById[req.ModId] = req;
+            if (!skipModFolderScan)
+            {
+                foreach (var req in NativeModsSdkCompatibility.CollectEnabledRequirements(root, modFolder: modFolder))
+                    reqById[req.ModId] = req;
+            }
+            else
+            {
+                var ledger = WaypointModInstaller.ReadLedger(root);
+                foreach (var manifest in NativeModsClientStore.StandaloneClientMods(root, ledger))
+                {
+                    if (manifest.NativeClient is not { } nc) continue;
+                    reqById[manifest.Id] = new ModSdkRequirement(manifest.Id, manifest.DisplayName,
+                        nc.SdkVersionRange, nc.Required, NativeModsClientStore.HasMergedCacheContent(nc));
+                }
+            }
         }
         foreach (var entry in mods.Where(m => m.Enabled && m.NativeClient is not null))
         {
@@ -1207,6 +1224,7 @@ public static class ModLoadoutChecker
             {
                 var typeDef = reader.GetTypeDefinition(handle);
                 if (!reader.StringComparer.Equals(typeDef.Name, "ModCheck")) continue;
+                if (typeDef.GetGenericParameters().Count != 0) continue;
                 var visibility = typeDef.Attributes & TypeAttributes.VisibilityMask;
                 if (visibility is not (TypeAttributes.Public or TypeAttributes.NotPublic)) continue;
                 string ns = reader.GetString(typeDef.Namespace);
@@ -1220,11 +1238,11 @@ public static class ModLoadoutChecker
                     var methodDef = reader.GetMethodDefinition(methodHandle);
                     if (!reader.StringComparer.Equals(methodDef.Name, "Run")) continue;
                     if ((methodDef.Attributes & MethodAttributes.Static) == 0) continue;
+                    if (methodDef.GetGenericParameters().Count != 0) continue;
                     var access = methodDef.Attributes & MethodAttributes.MemberAccessMask;
                     if (access is not (MethodAttributes.Public or MethodAttributes.Assembly or MethodAttributes.FamORAssem))
                         continue;
-                    var (paramCount, genericParamCount) = ReadMethodSignatureArity(reader, methodDef.Signature);
-                    if (genericParamCount == 0 && paramCount == 1)
+                    if (IsGatewayModCheckRunSignature(reader, methodDef.Signature))
                         return true;
                 }
             }
@@ -1322,7 +1340,7 @@ public static class ModLoadoutChecker
         }
         catch (OperationCanceledException)
         {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+            try { process.Kill(entireProcessTree: true); } catch { }
             await ObserveReaderTasksAsync(stdoutTask, stderrTask).ConfigureAwait(false);
             if (cancellationToken.IsCancellationRequested) throw;
 
@@ -1332,10 +1350,29 @@ public static class ModLoadoutChecker
                 $"Gateway script dry-run timed out after {(int)DryRunTimeout.TotalSeconds}s.")];
         }
 
-        var (stdoutLines, stderrLines, drainTimedOut) = await CollectDryRunOutputAsync(
-            stdoutTask, stderrTask, timeoutCts, cancellationToken).ConfigureAwait(false);
+        int exitCode = process.ExitCode;
+        List<string> stdoutLines;
+        List<string> stderrLines;
+        bool drainTimedOut;
+        try
+        {
+            (stdoutLines, stderrLines, drainTimedOut) = await CollectDryRunOutputAsync(
+                stdoutTask, stderrTask, timeoutCts, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            await ObserveReaderTasksAsync(stdoutTask, stderrTask).ConfigureAwait(false);
+            throw;
+        }
 
-        return BuildDryRunFindings(stdoutLines, stderrLines, process.ExitCode, drainTimedOut);
+        if (drainTimedOut)
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            await ObserveReaderTasksAsync(stdoutTask, stderrTask).ConfigureAwait(false);
+        }
+
+        return BuildDryRunFindings(stdoutLines, stderrLines, exitCode, drainTimedOut);
     }
 
     internal static async Task<(List<string> Stdout, List<string> Stderr, bool DrainTimedOut)> CollectDryRunOutputAsync(
@@ -1516,6 +1553,7 @@ public static class ModLoadoutChecker
                 using var doc = JsonDocument.Parse(trimmed, new JsonDocumentOptions { AllowDuplicateProperties = false });
                 if (doc.RootElement.ValueKind != JsonValueKind.Object) continue;
                 var obj = doc.RootElement;
+                if (HasCaseInsensitiveDuplicateProperties(obj)) continue;
 
                 string modId = ReadJsonString(obj, "modId") ?? "script-host";
                 string code = ReadJsonString(obj, "code") ?? "SCRIPT_HOST_ISSUE";
@@ -1535,6 +1573,17 @@ public static class ModLoadoutChecker
             }
         }
         return findings;
+    }
+
+    private static bool HasCaseInsensitiveDuplicateProperties(JsonElement obj)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (!seen.Add(prop.Name))
+                return true;
+        }
+        return false;
     }
 
     private static string? ReadJsonString(JsonElement obj, string name)
@@ -1557,7 +1606,7 @@ public static class ModLoadoutChecker
         };
 
     private static ModCheckCategory ParseCategory(string? raw) =>
-        Enum.TryParse<ModCheckCategory>(raw, ignoreCase: true, out var cat)
+        Enum.TryParse<ModCheckCategory>(raw, ignoreCase: true, out var cat) && Enum.IsDefined(cat)
             ? cat
             : ModCheckCategory.ScriptHost;
 
@@ -1835,6 +1884,43 @@ public static class ModLoadoutChecker
         {
             visiting.Remove(handle);
         }
+    }
+
+    private static bool IsGatewayModCheckRunSignature(MetadataReader reader, BlobHandle signatureHandle)
+    {
+        try
+        {
+            var blob = reader.GetBlobReader(signatureHandle);
+            var header = blob.ReadSignatureHeader();
+            if (header.Kind != SignatureKind.Method
+                || header.IsInstance
+                || header.IsGeneric
+                || header.CallingConvention != SignatureCallingConvention.Default)
+            {
+                return false;
+            }
+
+            if (blob.ReadCompressedInteger() != 1) return false;
+            if (ReadSignatureTypeCodeSkippingModifiers(ref blob) != SignatureTypeCode.Int32) return false;
+            if (ReadSignatureTypeCodeSkippingModifiers(ref blob) != SignatureTypeCode.SZArray) return false;
+            if (ReadSignatureTypeCodeSkippingModifiers(ref blob) != SignatureTypeCode.String) return false;
+            return blob.RemainingBytes == 0;
+        }
+        catch (BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    private static SignatureTypeCode ReadSignatureTypeCodeSkippingModifiers(ref BlobReader blob)
+    {
+        var code = blob.ReadSignatureTypeCode();
+        while (code is SignatureTypeCode.RequiredModifier or SignatureTypeCode.OptionalModifier)
+        {
+            _ = blob.ReadTypeHandle();
+            code = blob.ReadSignatureTypeCode();
+        }
+        return code;
     }
 
     private static (int ParamCount, int GenericParamCount) ReadMethodSignatureArity(

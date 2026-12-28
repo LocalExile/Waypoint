@@ -2949,7 +2949,7 @@ static class ModsText
                 hasIssues ? ModCompatibilityBadge(report!.Findings) : "",
                 ShowBadge: hasIssues,
                 CanExpand: canExpand,
-                DetailsText: canExpand ? report!.FormatDetails() : "");
+                DetailsText: canExpand ? FormatCompatibilityDetails(report!) : "");
         }
 
         if (report is null)
@@ -2971,7 +2971,7 @@ static class ModsText
                 ModCompatibilityBadge(report.Findings),
                 ShowBadge: true,
                 CanExpand: true,
-                DetailsText: report.FormatDetails());
+                DetailsText: FormatCompatibilityDetails(report));
         }
 
         if (report.WarningCount > 0)
@@ -2982,7 +2982,7 @@ static class ModsText
                 ModCompatibilityBadge(report.Findings),
                 ShowBadge: true,
                 CanExpand: true,
-                DetailsText: report.FormatDetails());
+                DetailsText: FormatCompatibilityDetails(report));
         }
 
         bool hasInfo = report.Findings.Count > 0;
@@ -2992,7 +2992,14 @@ static class ModsText
             "",
             ShowBadge: false,
             CanExpand: hasInfo,
-            DetailsText: hasInfo ? report.FormatDetails() : "");
+            DetailsText: hasInfo ? FormatCompatibilityDetails(report) : "");
+    }
+
+    private static string FormatCompatibilityDetails(ModLoadoutCheckReport report)
+    {
+        string badge = ModCompatibilityBadge(report.Findings);
+        string summary = badge.Length > 0 ? badge : L.Text("All compatibility checks passed.");
+        return report.FormatDetails(summary);
     }
 
     /// <summary>Compact badge text for a single mod's compatibility findings (errors/warnings only).</summary>
@@ -3003,12 +3010,10 @@ static class ModsText
         int warnings = findings.Count(f => f.Severity == ModCheckSeverity.Warning);
         if (errors == 0 && warnings == 0) return "";
         if (errors > 0 && warnings > 0)
-            return L.Text("{0} {1}, {2} {3}",
-                errors, errors == 1 ? L.Text("error") : L.Text("errors"),
-                warnings, warnings == 1 ? L.Text("warning") : L.Text("warnings"));
+            return L.Text("Errors: {0}, Warnings: {1}", errors, warnings);
         if (errors > 0)
-            return L.Text("{0} {1}", errors, errors == 1 ? L.Text("error") : L.Text("errors"));
-        return L.Text("{0} {1}", warnings, warnings == 1 ? L.Text("warning") : L.Text("warnings"));
+            return L.Text("Errors: {0}", errors);
+        return L.Text("Warnings: {0}", warnings);
     }
 
     /// <summary>Single-line summary of the highest-severity compatibility finding for a mod row.</summary>
