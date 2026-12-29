@@ -37,13 +37,14 @@ static class NativeModsLaunch
         string? modFolder = null)
     {
         var pref = settings.NativeModsFor(root);
+        bool modsEnabled = settings.IsModsEnabledFor(root, modFolder);
         var mode = NativeModsExtender.ParseMode(pref.Mode);
         bool isLinux = OperatingSystem.IsLinux();
         string? existingWineOverrides = isLinux ? Environment.GetEnvironmentVariable("WINEDLLOVERRIDES") : null;
 
         return Task.Run(async () =>
         {
-            if (!pref.Enabled)
+            if (!modsEnabled)
             {
                 // Opt-out guarantee: ensure neither Client/version.dll nor .nmimp remains active on disk so stock runs stay 100% vanilla.
                 // Only touch what NativeMods recorded installing here: a version.dll of another tool, or a linked client, is left alone.
@@ -68,22 +69,31 @@ static class NativeModsLaunch
                 return new NativeModsLaunchPlan(true, NativeModsExtender.BuildLaunchEnvironment(root, optedIn: false, mode, isLinux, existingWineOverrides));
             }
 
+            // Existing install migrated from server-only mod-state.txt before LECE was installed:
+            // allow server mods to load (no Game_MODS=0) without requiring LECE on disk.
+            if (!pref.Enabled && !NativeModsExtender.IsInstalledOnDisk(root))
+            {
+                var serverOnlyEnv = NativeModsExtender.BuildLaunchEnvironment(root, optedIn: false, mode, isLinux, existingWineOverrides);
+                serverOnlyEnv.Remove("Game_MODS");
+                return new NativeModsLaunchPlan(true, serverOnlyEnv);
+            }
+
             // Opt-in ON: verify extender installation, build compatibility, SDK compatibility, entry point, and .merged-cache freshness.
             var status = await NativeModsExtender.GetHealthAsync(root, optedIn: true, isReleaseInstall, mode, patcher, modFolder: modFolder);
             if (!status.IsInstalled)
-                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("LECE is enabled in Settings, but the extender is not installed. Install it in Settings or turn LECE off."));
+                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("Mods are enabled, but LECE (LocalExile Client Extender) is not installed. Reinstall LECE in Mods or turn Mods off."));
 
             if (status.ClientIsLink)
-                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("Cannot run LECE with a linked Client folder. Make a copy of the game client or turn LECE off in Settings."));
+                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("Cannot run LECE with a linked Client folder. Make a copy of the game client or turn Mods off."));
 
             if (status.ClientBuild is not null && !status.BuildSupported)
                 return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("Client build {0} is not supported by LECE (supported: 3.29.3c, 3.29.3d).", status.ClientBuild));
 
             if (isReleaseInstall && mode == ExtenderInstallMode.ImportTable)
-                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("Import patch (.nmimp) mode is not supported on release installs because LocalExile.exe checks Game.patched.exe file size and resets it. Switch to Proxy (version.dll) mode in Settings."));
+                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("Import patch (.nmimp) mode is not supported on release installs because LocalExile.exe checks Game.patched.exe file size and resets it. Switch to Proxy (version.dll) mode."));
 
             if (!status.RuntimeIntegrityOk || !status.NativeShimPresent)
-                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
+                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Mods."));
 
             var warnings = new List<string>();
 
@@ -126,7 +136,7 @@ static class NativeModsLaunch
                         var after = await NativeModsExtender.GetHealthAsync(root, optedIn: true, isReleaseInstall, mode, patcher, modFolder: modFolder);
                         if (!IsExtenderIntact(after))
                             return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(),
-                                ensured.Message ?? L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
+                                ensured.Message ?? L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Mods."));
                         if (!string.IsNullOrWhiteSpace(ensured.Message))
                             warnings.Add(ensured.Message);
                     }
@@ -183,6 +193,15 @@ static class NativeModsLaunch
             return new NativeModsLaunchPlan(true, env, Warning: warning);
         });
     }
+
+    /// <summary>Returns <c>Game_MODS=0</c> when Mods are disabled for <paramref name="root"/> so server-only launches also skip loading mods without touching <c>mod-state.txt</c>.</summary>
+    public static IReadOnlyDictionary<string, string?>? ModsSuppressionEnvironment(
+        string root,
+        Settings settings,
+        string? modFolder = null) =>
+        settings.IsModsEnabledFor(root, modFolder)
+            ? null
+            : new Dictionary<string, string?>(StringComparer.Ordinal) { ["Game_MODS"] = "0" };
 
     /// <summary>Merges two optional environment override dictionaries (later entries win).</summary>
     public static IReadOnlyDictionary<string, string?>? MergeEnvironment(

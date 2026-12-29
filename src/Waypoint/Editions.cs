@@ -45,6 +45,15 @@ static class Editions
     /// Going to a source copy therefore leaves the choice made on a release as it was.</summary>
     public static bool Advanced(Settings settings) => Repo.IsInstall ? settings.Advanced : !MustChoose(settings);
 
+    /// <summary>Sidebar sections visible in Simple mode (all except Play are also visible in Advanced mode).</summary>
+    public static readonly IReadOnlySet<string> SimpleModeSections = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Play", "Mods", "Modules", "Leagues", "Backups", "Accounts", "Bug reports", "Tools", "Settings",
+    };
+
+    /// <summary>Whether <paramref name="sectionName"/> is listed in Simple mode's sidebar.</summary>
+    public static bool IsSimpleModeSection(string sectionName) => SimpleModeSections.Contains(sectionName);
+
     /// <summary>Whether two paths name one folder, as far as their spelling tells: case is ignored on Windows, and a link or a
     /// mapped drive is not followed.</summary>
     public static bool SameFolder(string a, string b)

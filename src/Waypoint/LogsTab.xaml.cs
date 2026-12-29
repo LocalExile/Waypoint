@@ -105,9 +105,12 @@ public partial class LogsTab : UserControl
         DiagnosticPreviewDialog.Show(Window.GetWindow(this), _shared);
     }
 
+    internal event Action? OpenBugReportsRequested;
+
     void BugReportsClicked(object sender, RoutedEventArgs e)
     {
-        BugReportsWindow.Open(Window.GetWindow(this), _shared);
+        if (OpenBugReportsRequested is not null) OpenBugReportsRequested();
+        else BugReportsWindow.Open(Window.GetWindow(this), _shared);
     }
 
     void Clear(object sender, RoutedEventArgs e)

@@ -106,7 +106,9 @@ public partial class MainWindow : Window
         Performance.Attach(_shared);
         Timings.Attach(_shared);
         LogsView.Attach(_shared);
+        LogsView.OpenBugReportsRequested += () => ShowSection(BugReportsView);
         ConsoleView.Attach(_shared);
+        BugReportsView.Attach(_shared);
         ToolsView.Attach(_shared);
         SettingsView.Attach(_shared);
         Folders.Attach(_shared);
@@ -155,6 +157,7 @@ public partial class MainWindow : Window
             new("Server timings", PackIconKind.TimerOutline, Timings),
             new("Logs", PackIconKind.TextBoxOutline, LogsView),
             new("Console", PackIconKind.Console, ConsoleView),
+            new("Bug reports", PackIconKind.BugOutline, BugReportsView),
             new("Tools", PackIconKind.Toolbox, ToolsView),
             new("Settings", PackIconKind.CogOutline, SettingsView),
         ];
@@ -280,11 +283,11 @@ public partial class MainWindow : Window
         // Play and Versions each have a checkout's view and a release install's.
         FrameworkElement[] others = Repo.IsInstall ? [PlayView, Versions] : [InstallView, ReleasesView];
         var sections = _sections.Where(s => !others.Contains(s.View) && (advanced
-            ? s.View is GameSystemsTab || s.View is ControlTab or VersionsTab or ReleasesTab or ModsTab or BackupsTab or AccountsTab or PerformanceTab or TimingsTab or LogsTab or ConsoleTab or ToolsTab or SettingsTab
+            ? s.View is GameSystemsTab || s.View is ControlTab or VersionsTab or ReleasesTab or ModsTab or BackupsTab or AccountsTab or PerformanceTab or TimingsTab or LogsTab or ConsoleTab or BugReportsTab or ToolsTab or SettingsTab
             // Simple mode's one list, Modules and Leagues among it: a release takes their changes too (the adapter's
             // Get-ContentEnvironment says which). Console and Logs open from Tools: ShowSection shows a section that is
             // not listed.
-            : s.View is GameSystemsTab || s.View is PlayTab or InstallTab or ModsTab or BackupsTab or AccountsTab or ToolsTab or SettingsTab)).ToArray();
+            : Editions.IsSimpleModeSection(s.Name))).ToArray();
         // Developer Mode (Settings) unlocks the switch, on a release: a source copy has no Simple mode to switch to.
         ModeSwitch.Visibility = Repo.IsInstall && _shared.Settings.Developer ? Visibility.Visible : Visibility.Collapsed;
         var shown = Sections.SelectedItem as Section;
@@ -378,8 +381,8 @@ public partial class MainWindow : Window
 
     void OpenSettingsSection(object sender, RoutedEventArgs e) => ShowSection(SettingsView);
 
-    /// <summary>The header's button, in both modes: local bug reports from /bug or composed here.</summary>
-    void OpenBugReports(object sender, RoutedEventArgs e) => BugReportsWindow.Open(this, _shared);
+    /// <summary>The header's button, in both modes: navigates to the standalone Bug reports tab.</summary>
+    void OpenBugReports(object sender, RoutedEventArgs e) => ShowSection(BugReportsView);
 
     /// <summary>The header's button, in both modes: the report for whoever asked for the logs.</summary>
     void ReportProblem(object sender, RoutedEventArgs e) => DiagnosticPreviewDialog.Show(this, _shared);

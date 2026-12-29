@@ -125,10 +125,74 @@ sealed class Settings
     public bool AdvancedModdingUi { get; set; } = false;
     /// <summary>Show mod compatibility sections inline at the top of Overview instead of on a separate Compatibility tab.</summary>
     public bool ShowModCompatibilityInline { get; set; } = false;
-    /// <summary>Opt-in NativeMods client extender preferences, scoped by LocalExile folder (OFF by default).</summary>
+    /// <summary>Unified Mods enabled state, scoped by LocalExile folder (OFF by default for fresh installs; migrated ON when LECE or mod-state.txt already has mods enabled).</summary>
+    public Dictionary<string, bool> ModsEnabled { get; set; } = [];
+    /// <summary>Opt-in NativeMods client extender preferences, scoped by LocalExile folder (synchronized with <see cref="ModsEnabled"/>).</summary>
     public Dictionary<string, NativeModsPreference> NativeMods { get; set; } = [];
     /// <summary>Optional bug-report relay endpoint URL (overridden by LOCALEXILE_BUG_RELAY_URL; empty uses the default relay; set to "off" for local-only mode).</summary>
     public string? BugRelayUrl { get; set; }
+
+    /// <summary>Returns the explicitly saved Mods enabled choice for <paramref name="folder"/>, or null if never set.</summary>
+    public bool? ExplicitModsEnabledFor(string? folder = null)
+    {
+        string key = NormalizeFolderKey(folder ?? Environment.CurrentDirectory);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var (saved, enabled) in ModsEnabled)
+            if (string.Equals(NormalizeFolderKey(saved), key, comparison)) return enabled;
+        return null;
+    }
+
+    /// <summary>Returns whether Mods (and LECE) are enabled for <paramref name="folder"/>. Fresh installs default to false;
+    /// existing installs with LECE enabled or any enabled mod in <c>mod-state.txt</c> migrate to true.</summary>
+    public bool IsModsEnabledFor(string? folder = null, string? modFolder = null)
+    {
+        if (ExplicitModsEnabledFor(folder) is { } explicitValue) return explicitValue;
+        string root = folder ?? Environment.CurrentDirectory;
+        return NativeModsFor(root).Enabled || HasEnabledModInStateFile(root, modFolder);
+    }
+
+    /// <summary>Applies first-run migration for <paramref name="folder"/> so <see cref="ModsEnabled"/> and <see cref="NativeMods"/>
+    /// stay synchronized when an existing install already had LECE or enabled mods. Returns whether Mods are enabled.</summary>
+    public bool EnsureModsMigration(string? folder = null, string? modFolder = null)
+    {
+        string root = folder ?? Environment.CurrentDirectory;
+        if (ExplicitModsEnabledFor(root) is { } explicitValue)
+        {
+            var pref = NativeModsFor(root);
+            if (pref.Enabled != explicitValue)
+                SetNativeMods(pref with { Enabled = explicitValue }, root);
+            return explicitValue;
+        }
+        bool migrated = NativeModsFor(root).Enabled || HasEnabledModInStateFile(root, modFolder);
+        if (migrated) SetModsEnabled(true, root);
+        return migrated;
+    }
+
+    /// <summary>Sets the unified Mods enabled state for <paramref name="folder"/> and keeps <see cref="NativeMods"/> synchronized.</summary>
+    public void SetModsEnabled(bool enabled, string? folder = null)
+    {
+        string root = folder ?? Environment.CurrentDirectory;
+        string key = NormalizeFolderKey(root);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (string saved in ModsEnabled.Keys.ToArray())
+            if (string.Equals(NormalizeFolderKey(saved), key, comparison) && saved != key) ModsEnabled.Remove(saved);
+        ModsEnabled[key] = enabled;
+        var pref = NativeModsFor(root);
+        SetNativeMods(pref with { Enabled = enabled }, root);
+    }
+
+    internal static bool HasEnabledModInStateFile(string root, string? modFolder = null)
+    {
+        string folder = !string.IsNullOrWhiteSpace(modFolder) ? modFolder : Path.Combine(root, "Mods", "Binaries");
+        try
+        {
+            return Directory.Exists(folder) && ModCatalog.ReadChoices(folder).Values.Any(enabled => enabled);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Returns the opt-in NativeMods preference for <paramref name="folder"/> (current checkout by default); always OFF until opted in.</summary>
     public NativeModsPreference NativeModsFor(string? folder = null)

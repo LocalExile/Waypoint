@@ -59,7 +59,11 @@ public static class BugReportLimits
 
 public static class BugReportId
 {
-    static readonly Regex Pattern = new(@"\Abr-\d{8}-\d{6}-[0-9a-f]{4}\z", RegexOptions.CultureInvariant);
+    static readonly Regex Pattern = new(@"\Abr-\d{8}-\d{6}-[0-9a-z]{4}\z", RegexOptions.CultureInvariant);
+
+    /// <summary>Returns the trailing 4-character short code from a valid report ID (e.g. <c>k4m9</c> from <c>br-20260412-143022-k4m9</c>), or empty if invalid.</summary>
+    public static string ShortCode(string? id) =>
+        IsValid(id) ? id![^4..] : "";
 
     public static string Generate(DateTimeOffset? utcNow = null)
     {

@@ -153,9 +153,12 @@ partial class LogsTab : UserControl
         DiagnosticPreviewDialog.Show(ViewTools.Owner(this), _shared);
     }
 
+    public event Action? OpenBugReportsRequested;
+
     void BugReportsClicked(object? sender, RoutedEventArgs e)
     {
-        BugReportsWindow.Open(ViewTools.Owner(this), _shared);
+        if (OpenBugReportsRequested is not null) OpenBugReportsRequested();
+        else BugReportsWindow.Open(ViewTools.Owner(this), _shared);
     }
 
     void Clear(object? sender, RoutedEventArgs e)

@@ -156,9 +156,6 @@
   <data name="Text_01f6aefc4008" xml:space="preserve">
     <value>Закрытие окна полностью завершает работу Waypoint.</value>
   </data>
-  <data name="Text_fb918a075347" xml:space="preserve">
-    <value>У камня умения может быть одна закреплённая поддержка. Она считается поддержкой 1 уровня для этого камня, для каждого умения, связанного с ним в том же предмете, и для умения, которое даёт предмет, и ничего не делает, если не может поддерживать умение.</value>
-  </data>
   <data name="Text_020375d0e5c4" xml:space="preserve">
     <value>Сохранить в игру</value>
   </data>
@@ -1460,6 +1457,9 @@
   <data name="Text_138115c1bfde" xml:space="preserve">
     <value>Осквернение Ваала: выберите одно осквернённое собственное свойство в «Добавить свойства», тип «Осквернённые собственные свойства»; скрытые свойства сохраняются.</value>
   </data>
+  <data name="Text_1399abee99aa" xml:space="preserve">
+    <value>Отключить моды без удаления установленных модов и сохранённых настроек.</value>
+  </data>
   <data name="Text_13a5edeb40a9" xml:space="preserve">
     <value>Перезагрузить локальные отчёты об ошибках с диска</value>
   </data>
@@ -1822,6 +1822,9 @@
   </data>
   <data name="Text_1842c8d229bc" xml:space="preserve">
     <value>Gateway снова принимает подключения после перезагрузки. Войдите повторно, если игра вернулась на экран входа.</value>
+  </data>
+  <data name="Text_1850c7b2d38d" xml:space="preserve">
+    <value>Активация LECE…</value>
   </data>
   <data name="Text_185563a1feec" xml:space="preserve">
     <value>Связать новое гнездо</value>
@@ -3003,6 +3006,9 @@
     <value>
 Чтобы выбрать другую папку, нажмите «Изменить путь» выше.</value>
   </data>
+  <data name="Text_276bcd1ed450" xml:space="preserve">
+    <value>Не удалось установить стартовый мод {0}: {1}</value>
+  </data>
   <data name="Text_27712080ff00" xml:space="preserve">
     <value>Игровые данные обновлены.</value>
   </data>
@@ -3098,6 +3104,9 @@
   </data>
   <data name="Text_28df92403217" xml:space="preserve">
     <value>Подключено к GitHub: осталось {0:N0} из {1:N0} запросов.</value>
+  </data>
+  <data name="Text_28e8b8220ee0" xml:space="preserve">
+    <value>Не удалось отключить моды.</value>
   </data>
   <data name="Text_28ec2b478712" xml:space="preserve">
     <value>Наследные уникальные предметы</value>
@@ -4246,6 +4255,9 @@
   <data name="Text_388a0721496d" xml:space="preserve">
     <value>После закрытия Waypoint службы продолжают работать.</value>
   </data>
+  <data name="Text_38902e03ea61" xml:space="preserve">
+    <value>Включение модов…</value>
+  </data>
   <data name="Text_3892e10346fd" xml:space="preserve">
     <value>Мост</value>
   </data>
@@ -5327,6 +5339,9 @@
   <data name="Text_47d8440d8c62" xml:space="preserve">
     <value>Сначала закройте игру. Gateway корректно перезапустится с включённой записью.</value>
   </data>
+  <data name="Text_47e89805810e" xml:space="preserve">
+    <value>Выберите отчёт об ошибке слева для просмотра и редактирования или нажмите «Новый отчёт», чтобы создать его.</value>
+  </data>
   <data name="Text_47e8b196a14c" xml:space="preserve">
     <value>Обновить копии</value>
   </data>
@@ -5527,6 +5542,9 @@
   </data>
   <data name="Text_4b132b882d17" xml:space="preserve">
     <value>Область уведомлений недоступна. Окно Waypoint снова открыто, чтобы вы могли продолжить работу.</value>
+  </data>
+  <data name="Text_4b1d47dde7e4" xml:space="preserve">
+    <value>Нельзя запустить LECE со связанной папкой Client. Создайте копию клиента игры или отключите моды.</value>
   </data>
   <data name="Text_4b3207d58add" xml:space="preserve">
     <value>Waypoint скачает {0:0} МБ, проверит их и установит поверх текущей версии. Персонажи, ключи и клиент игры сохранятся, а если включено автоматическое резервное копирование, сначала будет сделана копия сохранений. При следующем запуске данные игры могут извлекаться заново.</value>
@@ -6136,6 +6154,9 @@
   </data>
   <data name="Text_53b2b269c2c9" xml:space="preserve">
     <value>Пункт «Купить предметы» у Фаустуса открывает окно торговца (асинхронная торговля). Если оно работает неверно, отключите для обычного окна продавца.</value>
+  </data>
+  <data name="Text_53b2c258f814" xml:space="preserve">
+    <value>Моды сейчас отключены. Вы всё равно можете установить мод сейчас и включить моды позже.</value>
   </data>
   <data name="Text_53bc57cdb692" xml:space="preserve">
     <value>5 мин</value>
@@ -8175,6 +8196,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_6f3dc2d635a6" xml:space="preserve">
     <value>Неподдерживаемая версия (нужна {0})</value>
   </data>
+  <data name="Text_6f56be1ccff6" xml:space="preserve">
+    <value>{0} требует LECE SDK {1}, что не соответствует установленному LECE {2}. Сначала обновите LECE в разделе «Моды».</value>
+  </data>
   <data name="Text_6f59e69ea561" xml:space="preserve">
     <value>Горнило (3.21). Активируйте горнила в областях, чтобы раскрывать и развивать деревья пассивных умений оружия и щитов. Доступны награды при продаже, жеоды, остатки и объединение деревьев в Кузнице титанов.</value>
   </data>
@@ -8588,6 +8612,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_75bed758de0b" xml:space="preserve">
     <value>Гадальные карты</value>
+  </data>
+  <data name="Text_75c58ab3569e" xml:space="preserve">
+    <value>{0} требует LECE (LocalExile Client Extender), который сейчас отключён. Сначала включите моды.</value>
   </data>
   <data name="Text_75d79f0a2f2e" xml:space="preserve">
     <value>Нет несохранённых изменений.</value>
@@ -9486,6 +9513,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_82bf8676d099" xml:space="preserve">
     <value>То, что записали Waypoint, серверы и игра: сюда стоит заглянуть, если что-то пошло не так.</value>
   </data>
+  <data name="Text_82d121352293" xml:space="preserve">
+    <value>Нельзя установить LECE в связанную папку Client. Сначала создайте локальную копию клиента игры.</value>
+  </data>
   <data name="Text_82d3ad264a06" xml:space="preserve">
     <value>Заменить это свойство нечестивой версией</value>
   </data>
@@ -10359,11 +10389,11 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_8f0d1b30eba5" xml:space="preserve">
     <value>Питомец</value>
   </data>
-  <data name="Text_8f19bace1980" xml:space="preserve">
-    <value>Камень ваал</value>
-  </data>
   <data name="Text_8f1559a029f7" xml:space="preserve">
     <value>Ожидание входа в Steam …</value>
+  </data>
+  <data name="Text_8f19bace1980" xml:space="preserve">
+    <value>Камень ваал</value>
   </data>
   <data name="Text_8f1c509888ed" xml:space="preserve">
     <value>При каждой его гибели в Лабиринте.</value>
@@ -11152,6 +11182,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_991c02eaff62" xml:space="preserve">
     <value>Gateway остановлен; выбор вступит в силу при следующем запуске.</value>
+  </data>
+  <data name="Text_9920d8a0e1ec" xml:space="preserve">
+    <value>Загрузка стартовых модов…</value>
   </data>
   <data name="Text_9925626dddef" xml:space="preserve">
     <value>Смена персонажа</value>
@@ -11960,6 +11993,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a42ac525ae69" xml:space="preserve">
     <value>Управление…</value>
   </data>
+  <data name="Text_a430ff3d4fef" xml:space="preserve">
+    <value>Моды включены, но LECE (LocalExile Client Extender) не установлен. Переустановите LECE в разделе «Моды» или отключите моды.</value>
+  </data>
   <data name="Text_a43b66fb01b9" xml:space="preserve">
     <value>Отчёт диагностики…</value>
   </data>
@@ -12372,6 +12408,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a9472296b4f7" xml:space="preserve">
     <value>Предмет Охотника</value>
+  </data>
+  <data name="Text_a94e1560f88b" xml:space="preserve">
+    <value>Включить моды?</value>
   </data>
   <data name="Text_a951cee7f57d" xml:space="preserve">
     <value>LocalExile использует те же настройки и сохранённый вход, что и ваша обычная Path of Exile.</value>
@@ -12918,6 +12957,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_b0ebcb44a8da" xml:space="preserve">
     <value>Настройки не сохранены</value>
   </data>
+  <data name="Text_b0ecc0199b59" xml:space="preserve">
+    <value>Не удалось открыть папку отчётов об ошибках</value>
+  </data>
   <data name="Text_b10dfa6226df" xml:space="preserve">
     <value>{0} (закреплено)</value>
   </data>
@@ -13004,6 +13046,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_b26fa9e01921" xml:space="preserve">
     <value>Оставить службы LocalExile работать</value>
+  </data>
+  <data name="Text_b27a46915ec1" xml:space="preserve">
+    <value>Открыть папку локальных отчётов об ошибках</value>
   </data>
   <data name="Text_b281b1b9eb67" xml:space="preserve">
     <value>Восстановление здоровья босса при смерти игрока</value>
@@ -13334,6 +13379,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_b75106bf8e75" xml:space="preserve">
     <value>Сделать копию и импортировать</value>
+  </data>
+  <data name="Text_b75aedb51f14" xml:space="preserve">
+    <value>Включить моды</value>
   </data>
   <data name="Text_b75d0984db2c" xml:space="preserve">
     <value>Шаг (%)</value>
@@ -14297,6 +14345,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_c409c66f71f2" xml:space="preserve">
     <value>Официальный</value>
   </data>
+  <data name="Text_c430025006e8" xml:space="preserve">
+    <value>Обновите LECE в разделе «Моды», чтобы проверять клиентские моды и собирать их игровые данные.</value>
+  </data>
   <data name="Text_c43612e396ba" xml:space="preserve">
     <value>Внешний вид</value>
   </data>
@@ -14969,6 +15020,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_cdd181261fc4" xml:space="preserve">
     <value>Проверка манифеста извлечения; недостающие или устаревшие данные будут созданы.</value>
   </data>
+  <data name="Text_cdd5eab59fd9" xml:space="preserve">
+    <value>Не удалось включить моды.</value>
+  </data>
   <data name="Text_cde298eb5d10" xml:space="preserve">
     <value>нет счётчиков: {0}</value>
   </data>
@@ -15158,6 +15212,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d10cdbf98c85" xml:space="preserve">
     <value>ВЫБРАННЫЕ ИСХОДНИКИ</value>
   </data>
+  <data name="Text_d110cdf61d36" xml:space="preserve">
+    <value>Включение модов установит последнюю версию Client Extender (LECE) и стандартные стартовые моды (GM Commands, Overlay, Advanced Bug Reporter). Вы можете отключить любой мод или выключить моды целиком в любое время без потери настроек.</value>
+  </data>
   <data name="Text_d12fa32a1f49" xml:space="preserve">
     <value>Сфера Лабиринта: исключённые зачарования</value>
   </data>
@@ -15268,6 +15325,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_d2b98fb53714" xml:space="preserve">
     <value>Перемещение</value>
+  </data>
+  <data name="Text_d2e0a3af2f88" xml:space="preserve">
+    <value>Включённые моды ({0}) содержат клиентские компоненты LECE, но моды сейчас отключены.</value>
   </data>
   <data name="Text_d2eb642e6489" xml:space="preserve">
     <value>В беспощадном режиме предметы крайне редки. Одиночная игра без торговли. После смерти персонаж переносится в лигу «Беспощадный режим (SSF)».</value>
@@ -15728,6 +15788,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d8b8392e2c54" xml:space="preserve">
     <value>Повторить</value>
   </data>
+  <data name="Text_d8d07160e69c" xml:space="preserve">
+    <value>Установка {0}…</value>
+  </data>
   <data name="Text_d8d18f1c15b6" xml:space="preserve">
     <value>{0} · осталось {1:N0} из {2:N0} запросов (сброс в {3:t})</value>
   </data>
@@ -16128,6 +16191,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_de357fde69bf" xml:space="preserve">
     <value>Этот игровой клиент общий с другими копиями LocalExile, поэтому они тоже будут использовать {0}.</value>
+  </data>
+  <data name="Text_de6800d5f9ca" xml:space="preserve">
+    <value>Моды и LECE включены, но не удалось проверить стартовые моды: {0}</value>
   </data>
   <data name="Text_de6933c6727c" xml:space="preserve">
     <value>Сохраните или отмените изменения настроек лиги перед изменением выбора модулей.</value>
@@ -16655,6 +16721,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_e552a19b3ebe" xml:space="preserve">
     <value>Учитывает редкость монстра (босс или уникальный ×1,0, редкий ×0,15, волшебный ×0,03, обычный ×0,005), количество предметов и множитель шанса. Доступны также нестандартные базы (идолы, брелоки, кластеры, реликвии и татуировки).</value>
   </data>
+  <data name="Text_e5763ab758d6" xml:space="preserve">
+    <value>Файлы среды выполнения LECE неполные. Переустановите или проверьте LECE в разделе «Моды».</value>
+  </data>
   <data name="Text_e577ea8e99f1" xml:space="preserve">
     <value>Неиспользуемые узлы ([UNUSED])</value>
   </data>
@@ -16858,6 +16927,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_e84d1e8f369a" xml:space="preserve">
     <value>Результат «Нестабильной сферы Ваала»: уникальный предмет оскверняется, а каждое его явное свойство перебрасывается в диапазоне 0.78–1.22 от обычного. Уничтоженный исход не создаётся.</value>
+  </data>
+  <data name="Text_e84ec737a688" xml:space="preserve">
+    <value>{0} требует LECE (LocalExile Client Extender). Сначала включите моды.</value>
   </data>
   <data name="Text_e8545ec7e575" xml:space="preserve">
     <value>Точка неопределённой группы</value>
@@ -17215,6 +17287,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_ecd6c716704c" xml:space="preserve">
     <value>Новая лига: {0}</value>
+  </data>
+  <data name="Text_ecfbe8850322" xml:space="preserve">
+    <value>Проверка LECE (LocalExile Client Extender)…</value>
   </data>
   <data name="Text_ed059fe4e0d0" xml:space="preserve">
     <value>Отражённый</value>
@@ -18253,6 +18328,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fb8e7a1a3cb7" xml:space="preserve">
     <value>Предметы</value>
+  </data>
+  <data name="Text_fb918a075347" xml:space="preserve">
+    <value>У камня умения может быть одна закреплённая поддержка. Она считается поддержкой 1 уровня для этого камня, для каждого умения, связанного с ним в том же предмете, и для умения, которое даёт предмет, и ничего не делает, если не может поддерживать умение.</value>
   </data>
   <data name="Text_fb9cf75606b4" xml:space="preserve">
     <value>включён</value>

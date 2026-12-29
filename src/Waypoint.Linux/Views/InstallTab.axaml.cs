@@ -554,6 +554,10 @@ partial class InstallTab : UserControl
                 _shared.NoteNativeModsWarning(plan.Warning);
                 if (plan.Warning is { } warning) Write(warning);
             }
+            else
+            {
+                launchEnv = NativeModsLaunch.ModsSuppressionEnvironment(Folder, _shared.Settings, _shared.Workspace.Latest?.ModEnvironment?.Folder);
+            }
             // Queued: the events come from the tool's threads.
             var run = LocalExileTool.RunAsync(Folder, arguments, item => Dispatcher.UIThread.Post(() => Event(item, ready)), line => Dispatcher.UIThread.Post(() =>
             {

@@ -92,7 +92,7 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public bool IsUpdate => Offer == ModOffer.Update;
     public string Origin => Release is not null ? L.Text("Release {0}", Release.Tag)
         : Listing.IsProject ? L.Text("No release: installs the source") : L.Text("Scripts: no build needed");
-    public string SearchText => $"{Publisher?.Label} {NativeModsBadgeText} {Listing.Id} {Listing.Name} {Listing.Author} {Listing.Description} {Title} {Description}";
+    public string SearchText => $"{Publisher?.Label} {(HasNativeClient ? "LECE" : "")} {Listing.Id} {Listing.Name} {Listing.Author} {Listing.Description} {Title} {Description}";
     public string Initial => ModsText.Initial(Title);
     public ModIconKind Icon => ModsText.Icon(Listing.Id);
     /// <summary>The installed mod's own icon.png, else the repository's.</summary>
@@ -102,7 +102,7 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public bool ShowSymbol => IconImage is null;
     public string Description => L.Text(Listing.Description);
     public bool HasDescription => Description.Length > 0;
-    public string Metadata => string.Join(" · ", new[] { Publisher?.Label ?? Source.Selection, Author, NativeModsBadgeText }.Where(s => s.Length > 0));
+    public string Metadata => string.Join(" · ", new[] { Publisher?.Label ?? Source.Selection, Author }.Where(s => s.Length > 0));
     /// <summary>The LocalExile versions it declares; the list shows these, not the mod's own version.</summary>
     public IReadOnlyList<string> ClientVersions => Listing.ClientVersions ?? [];
     public string ClientText => ModsText.ClientText(ClientVersions);
@@ -125,13 +125,9 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public bool HasNativeClient => NativeClient is not null;
     public bool RequiresNativeMods => NativeClient?.Required == true;
     public bool NativeModsDisabled { get; init; }
-    public bool ShowNativeModsWarning => HasNativeClient && NativeModsDisabled;
-    public string NativeModsBadgeText => !HasNativeClient ? "" : RequiresNativeMods ? L.Text("Requires LECE") : L.Text("LECE");
-    public string? NativeModsWarningTip => ShowNativeModsWarning
-        ? (RequiresNativeMods
-            ? L.Text("Requires LECE (LocalExile Client Extender). Install and enable it in Settings.")
-            : L.Text("Includes a LECE client payload. Enable LECE in Settings for full client features."))
-        : null;
+    public bool ShowNativeModsWarning => false;
+    public string NativeModsBadgeText => "";
+    public string? NativeModsWarningTip => null;
 }
 
 /// <summary>A row of a mod page's Versions: one release, installable when it is not the installed version, with an expandable changelog.</summary>
@@ -319,23 +315,19 @@ sealed record InstalledRow(ModEntry Entry, BrowseItem? Offer)
         ? (Offer?.Publisher ?? known).Label + (Offer is null ? " · " + (SourceProblem ?? L.Text("Source unavailable. Updates paused.")) : "")
         : Entry.Origin?.Kind == "folder" ? L.Text("Local folder · Choose update source in Browse")
         : L.Text("Unknown source · Choose update source in Browse");
-    public string Metadata => string.Join(" · ", new[] { SourceLabel, Author, Entry.IsScript ? L.Text("Script mod") : "", NativeModsBadgeText }.Where(s => s.Length > 0));
+    public string Metadata => string.Join(" · ", new[] { SourceLabel, Author, Entry.IsScript ? L.Text("Script mod") : "" }.Where(s => s.Length > 0));
     public NativeClientSummary? NativeClient => Entry.NativeClient ?? Offer?.NativeClient;
     public bool HasNativeClient => NativeClient is not null;
     public bool RequiresNativeMods => NativeClient?.Required == true;
     public bool NativeModsDisabled { get; init; }
     public bool MissingClientPayload => HasNativeClient && IsBuilt && !NativeModsDisabled && !Entry.ClientPayloadInstalled;
-    public bool ShowNativeModsWarning => HasNativeClient && (NativeModsDisabled || MissingClientPayload);
-    public string NativeModsBadgeText => !HasNativeClient ? "" : RequiresNativeMods ? L.Text("Requires LECE") : L.Text("LECE");
-    public string? NativeModsWarningTip => NativeModsDisabled && HasNativeClient
-        ? (RequiresNativeMods
-            ? L.Text("Requires LECE (LocalExile Client Extender). Install and enable it in Settings.")
-            : L.Text("Includes a LECE client payload. Enable LECE in Settings for full client features."))
-        : MissingClientPayload
-            ? (Entry.Project.Length > 0 && !Repo.IsInstall
-                ? L.Text("LECE client half is not built yet. Click Build to compile and install it.")
-                : L.Text("LECE client half is missing from Client/Mods. Reinstall this mod to restore it."))
-            : null;
+    public bool ShowNativeModsWarning => HasNativeClient && MissingClientPayload;
+    public string NativeModsBadgeText => "";
+    public string? NativeModsWarningTip => MissingClientPayload
+        ? (Entry.Project.Length > 0 && !Repo.IsInstall
+            ? L.Text("LECE client half is not built yet. Click Build to compile and install it.")
+            : L.Text("LECE client half is missing from Client/Mods. Reinstall this mod to restore it."))
+        : null;
     /// <summary>The LocalExile versions its installed mod.json declares, else what its repository's listing does.</summary>
     public IReadOnlyList<string> ClientVersions => Entry.ClientVersions is { Count: > 0 } own ? own : Offer?.ClientVersions ?? [];
     public string ClientText => ModsText.ClientText(ClientVersions);
@@ -755,8 +747,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
         if (changed > 0) IconsChanged?.Invoke();
     }
 
-    /// <summary>Whether LECE is opted-in for the current folder.</summary>
-    public bool NativeModsEnabled => shared.Settings.NativeModsFor().Enabled;
+    /// <summary>Whether Mods (and LECE) are enabled for the current folder.</summary>
+    public bool NativeModsEnabled => shared.Settings.IsModsEnabledFor(modFolder: shared.Workspace.Latest?.ModEnvironment?.Folder);
 
     /// <summary>Whether LECE is both installed on disk and enabled for the current folder.</summary>
     public bool IsLeceReady => NativeModsEnabled && NativeModsExtender.IsInstalledOnDisk(Environment.CurrentDirectory);
@@ -777,15 +769,15 @@ sealed class ModBrowser(Shared shared) : IDisposable
     {
         if (!requiresLece) return null;
         if (!leceInstalled)
-            return L.Text("{0} requires LECE (LocalExile Client Extender). Install and enable LECE in Settings first.", modTitle);
+            return L.Text("{0} requires LECE (LocalExile Client Extender). Enable Mods first.", modTitle);
         if (!leceEnabled)
-            return L.Text("{0} requires LECE (LocalExile Client Extender), which is currently off in Settings. Enable LECE in Settings first.", modTitle);
+            return L.Text("{0} requires LECE (LocalExile Client Extender), which is currently off. Enable Mods first.", modTitle);
         return null;
     }
 
     /// <summary>Returns a blocking error message when an installed LECE version does not satisfy a mod's <c>sdkVersionRange</c>.</summary>
     internal static string OutdatedExtenderError(string modTitle, string sdkVersionRange, string? installedVersion) =>
-        L.Text("{0} requires LECE SDK {1}, which is not satisfied by installed LECE {2}. Update LECE in Settings first.",
+        L.Text("{0} requires LECE SDK {1}, which is not satisfied by installed LECE {2}. Update LECE in Mods first.",
             modTitle, sdkVersionRange, installedVersion ?? "?");
 
     /// <summary>Returns a blocking error message when a dual-side mod targets a linked Client folder; null when allowed.</summary>
@@ -2201,7 +2193,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
 
     internal static string? MissingBridgeError(string root, NativeClientSummary? client, bool ready) =>
         ready && client is { NeedsCacheBridge: true } && !NativeModsSdkCompatibility.HasInstalledBridge(root)
-            ? L.Text("Update LECE in Settings to validate client mods and build their game data.")
+            ? L.Text("Update LECE in Mods to validate client mods and build their game data.")
             : null;
 
     internal static string? CacheBridgeError(NativeClientSummary? client, bool ready, InstallAuditReport audit) =>
@@ -2425,7 +2417,6 @@ static class ModsText
         foreach (string league in installed?.Leagues ?? []) tags.Add(L.Text("Adds league {0}", GameLeague.LocalizeName(league)));
         if ((installed?.NativeClient ?? item?.NativeClient) is { } nc)
         {
-            tags.Add(nc.Required ? L.Text("Requires LECE") : L.Text("LECE"));
             if (nc.RawAccess) tags.Add(L.Text("Raw access"));
             if (nc.DatPatchCount > 0) tags.Add(L.Text("Dat patches"));
         }
@@ -2631,7 +2622,7 @@ static class ModsText
         }
         int count = entries.Count(e => e.Enabled && e.HasNativeClient);
         if (count == 0) return "";
-        return L.Text("{0} enabled mod(s) include LECE client payloads, but LECE is currently off in Settings.", count);
+        return L.Text("{0} enabled mod(s) include LECE client payloads, but Mods are currently off.", count);
     }
 
     /// <summary>Builds the human-readable confirmation prompt for an LECE package requiring review, including every community client package.</summary>
@@ -2643,7 +2634,7 @@ static class ModsText
         if (audit.ReplacedStockPaths.Count > 0)
             reasons.Add(L.Text("This mod overrides {0} stock game path(s) via overlay.", audit.ReplacedStockPaths.Count));
         if (!nativeModsEnabled)
-            reasons.Add(L.Text("LECE is currently off in Settings. You can still install the mod now and enable LECE in Settings later."));
+            reasons.Add(L.Text("Mods are currently off. You can still install the mod now and enable Mods later."));
         else if (audit.Validation.Warnings.FirstOrDefault(w => w.Code == "LECE001")?.Message is { Length: > 0 } leceWarning)
             reasons.Add(leceWarning);
         if (reasons.Count == 0)

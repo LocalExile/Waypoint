@@ -23,7 +23,7 @@ public partial class ModsTab : UserControl
     ModBrowser _browser = null!;
     ModEntry[] _entries = [];
     IReadOnlyDictionary<string, BrowseItem> _offers = new Dictionary<string, BrowseItem>();
-    bool _busy, _filling;
+    bool _busy, _filling, _gateBusy;
     bool _compatSubscribed, _compatExpanded;
     Task? _refreshingClient;
     ModSort _sort = ModSort.Name, _browseSort = ModSort.Name;
@@ -127,10 +127,99 @@ public partial class ModsTab : UserControl
         if (_shared is not null) Render();
     }
 
+    // ---- Unified Mods Gate ----
+
+    void UpdateModsGate()
+    {
+        if (_shared is null) return;
+        bool enabled = ModsGate.IsEnabled(_shared);
+        bool wasFilling = _filling;
+        _filling = true;
+        ModsMasterToggle.IsChecked = enabled;
+        _filling = wasFilling;
+        ModsMasterToggle.IsEnabled = !_gateBusy && !_busy;
+        ModsGateOverlay.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+        ModsContent.Effect = enabled ? null : new System.Windows.Media.Effects.BlurEffect { Radius = 10 };
+        ModsContent.IsHitTestVisible = enabled;
+        ModsContent.Opacity = enabled ? 1.0 : 0.45;
+        if (!enabled && PageOpen) ClosePage(this, new RoutedEventArgs());
+    }
+
+    async void EnableModsClicked(object sender, RoutedEventArgs e)
+    {
+        if (_shared is null || _gateBusy) return;
+        _gateBusy = true;
+        EnableModsButton.IsEnabled = false;
+        ModsMasterToggle.IsEnabled = false;
+        ModsGateProgress.Visibility = Visibility.Visible;
+        ModsGateStatus.Foreground = Theme.Brush("Shell.TextSecondary");
+        ModsGateStatus.Text = L.Text("Enabling Mods…");
+        ModsGateStatus.Visibility = Visibility.Visible;
+        try
+        {
+            var result = await ModsGate.EnableModsAsync(
+                _shared,
+                text => Dispatcher.BeginInvoke(() => ModsGateStatus.Text = text));
+            if (!result.Succeeded)
+            {
+                ModsGateStatus.Foreground = Theme.Brush("Shell.Error");
+                ModsGateStatus.Text = result.Error ?? L.Text("Could not enable Mods.");
+                return;
+            }
+            ModsGateStatus.Text = "";
+            ModsGateStatus.Visibility = Visibility.Collapsed;
+            FillSources();
+            Render();
+            if (result.Warnings is { Count: > 0 } warnings)
+                Dialog.Tell(Owner, DialogKind.Info, L.Text("Mods enabled"), string.Join("\n", warnings));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            ModsGateStatus.Foreground = Theme.Brush("Shell.Error");
+            ModsGateStatus.Text = L.Describe(ex.Message);
+        }
+        finally
+        {
+            _gateBusy = false;
+            ModsGateProgress.Visibility = Visibility.Collapsed;
+            EnableModsButton.IsEnabled = true;
+            UpdateModsGate();
+        }
+    }
+
+    async void MasterModsToggled(object sender, RoutedEventArgs e)
+    {
+        if (_filling || _gateBusy || _shared is null) return;
+        bool targetEnabled = ModsMasterToggle.IsChecked == true;
+        if (targetEnabled)
+        {
+            EnableModsClicked(sender, e);
+            return;
+        }
+        _gateBusy = true;
+        ModsMasterToggle.IsEnabled = false;
+        try
+        {
+            var result = await ModsGate.DisableModsAsync(_shared);
+            if (!result.Succeeded)
+                Dialog.Tell(Owner, DialogKind.Warning, L.Text("Mods"), result.Error ?? L.Text("Could not disable Mods."));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Dialog.Tell(Owner, DialogKind.Warning, L.Text("Mods"), L.Describe(ex.Message));
+        }
+        finally
+        {
+            _gateBusy = false;
+            Render();
+        }
+    }
+
     // ---- Lists ----
 
     void Render()
     {
+        UpdateModsGate();
         var state = State;
         bool supported = state?.ModEnvironment is { Supported: true };
         string notice = "";
