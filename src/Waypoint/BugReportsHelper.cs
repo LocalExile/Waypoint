@@ -15,9 +15,14 @@ static class BugReportsHelper
     public static string? ResolveRelayUrl(Settings settings) =>
         BugReportRelayClient.ResolveEndpoint(settings.BugRelayUrl);
 
-    public static BugReportDocument CreateNewReport(Shared shared)
+    public static BugReportDocument CreateNewReport(Shared shared, string? clientVersion = null) =>
+        CreateNewReport(shared.Workspace.Latest, ResolveServerVersion(), clientVersion);
+
+    internal static BugReportDocument CreateNewReport(
+        RuntimeSnapshot? state,
+        string? serverVersion,
+        string? clientVersion)
     {
-        var state = shared.Workspace.Latest;
         var activeMods = state is null
             ? new List<string>()
             : ModCatalog.Read(state)
@@ -38,15 +43,20 @@ static class BugReportsHelper
             Description = "",
             Environment = new BugReportEnvironment
             {
-                ServerVersion = Updates.Current.ToString(),
+                ServerVersion = serverVersion?.Trim() ?? "",
                 ServerCommit = ShortCommit(state?.SourceCommit),
-                ClientVersion = Repo.ClientVersion?.ToString() ?? "",
+                ClientVersion = clientVersion?.Trim() ?? "",
                 Os = Environment.OSVersion.ToString(),
                 ActiveMods = activeMods,
             },
             Submission = new BugReportSubmission(),
         };
     }
+
+    internal static string ResolveServerVersion(string? root = null) =>
+        Repo.ClientVersion?.ToString()
+        ?? LocalExileReleases.Installed(root ?? Environment.CurrentDirectory)?.ToString()
+        ?? "";
 
     public static string FormatRedactedPobPreview(BugReportDocument report, Shared shared)
     {

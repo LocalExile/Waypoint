@@ -21,6 +21,7 @@ public sealed class BugReportRelayClient
 {
     public const string EnvRelayUrlVariable = "LOCALEXILE_BUG_RELAY_URL";
     public const string DefaultRelayUrl = "https://localexile-bug-relay.localexile.workers.dev/v1/reports";
+    public const int MaxResponseBytes = 64 * 1024;
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
 
     static readonly HttpClient SharedHttp = CreateDefaultHttpClient();
@@ -34,9 +35,15 @@ public sealed class BugReportRelayClient
         _timeout = timeout ?? DefaultTimeout;
     }
 
+    internal static SocketsHttpHandler CreateDefaultHandler() => new()
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    };
+
     static HttpClient CreateDefaultHttpClient()
     {
-        var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        var client = new HttpClient(CreateDefaultHandler()) { Timeout = Timeout.InfiniteTimeSpan };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Waypoint", "1.0"));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return client;
@@ -83,8 +90,7 @@ public sealed class BugReportRelayClient
         string summary = (scrubbed.Summary ?? "").Trim();
         if (summary.Length < BugReportLimits.MinSummaryLength)
             return (null, $"Summary must be at least {BugReportLimits.MinSummaryLength} characters.");
-        if (summary.Length > BugReportLimits.MaxSummaryLength)
-            summary = summary[..BugReportLimits.MaxSummaryLength];
+        summary = Truncate(summary, BugReportLimits.MaxSummaryLength);
 
         var payload = new RelayPayload
         {
@@ -150,36 +156,31 @@ public sealed class BugReportRelayClient
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(_timeout);
 
+        RelaySuccessResponse? success;
+        int status;
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, resolved)
             {
                 Content = new StringContent(payloadJson, Encoding.UTF8, "application/json"),
             };
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token).ConfigureAwait(false);
-            string body = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
-            int status = (int)response.StatusCode;
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
+            status = (int)response.StatusCode;
+            string? body = await ReadBoundedBodyAsync(response.Content, MaxResponseBytes, timeoutCts.Token).ConfigureAwait(false);
+            if (body is null)
+                return RecordFailure(report, store, status, $"Relay response exceeded the {MaxResponseBytes} byte limit.");
 
             if (status is 200 or 201)
             {
-                var ok = ParseSuccess(body);
-                if (ok is null)
+                success = ParseSuccess(body);
+                if (success is null)
                     return RecordFailure(report, store, status, "Relay returned an invalid success response.");
-
-                report.Status = BugReportStatus.Reported;
-                report.Submission = new BugReportSubmission
-                {
-                    AttemptedUtc = DateTimeOffset.UtcNow,
-                    IssueNumber = ok.IssueNumber,
-                    IssueUrl = ok.IssueUrl,
-                    LastError = null,
-                };
-                store?.Save(report);
-                return new BugReportSendResult(true, status, ok.IssueNumber, ok.IssueUrl, null);
             }
-
-            var (errorMessage, retryAfter) = ParseError(status, body);
-            return RecordFailure(report, store, status, errorMessage, retryAfter);
+            else
+            {
+                var (errorMessage, retryAfter) = ParseError(status, body);
+                return RecordFailure(report, store, status, errorMessage, retryAfter);
+            }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -193,6 +194,17 @@ public sealed class BugReportRelayClient
         {
             return RecordFailure(report, store, null, ex.Message);
         }
+
+        report.Status = BugReportStatus.Reported;
+        report.Submission = new BugReportSubmission
+        {
+            AttemptedUtc = DateTimeOffset.UtcNow,
+            IssueNumber = success.IssueNumber,
+            IssueUrl = success.IssueUrl,
+            LastError = null,
+        };
+        TrySave(store, report);
+        return new BugReportSendResult(true, status, success.IssueNumber, success.IssueUrl, null);
     }
 
     static BugReportSendResult RecordFailure(
@@ -210,8 +222,41 @@ public sealed class BugReportRelayClient
             IssueUrl = report.Submission?.IssueUrl,
             LastError = error,
         };
-        store?.Save(report);
+        TrySave(store, report);
         return new BugReportSendResult(false, statusCode, null, null, error, retryAfterSeconds);
+    }
+
+    static void TrySave(BugReportStore? store, BugReportDocument report)
+    {
+        if (store is null) return;
+        try
+        {
+            store.Save(report);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // Keep the already-completed HTTP outcome even if local disk persistence fails.
+        }
+    }
+
+    static async Task<string?> ReadBoundedBodyAsync(HttpContent content, int maxBytes, CancellationToken ct)
+    {
+        if (content.Headers.ContentLength is long contentLength && contentLength > maxBytes)
+            return null;
+
+        using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        byte[] chunk = new byte[Math.Min(8192, maxBytes)];
+        int total = 0;
+        while (true)
+        {
+            int read = await stream.ReadAsync(chunk.AsMemory(0, Math.Min(chunk.Length, maxBytes - total + 1)), ct).ConfigureAwait(false);
+            if (read == 0) break;
+            total += read;
+            if (total > maxBytes) return null;
+            buffer.Write(chunk, 0, read);
+        }
+        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
     static RelaySuccessResponse? ParseSuccess(string body)
@@ -219,8 +264,9 @@ public sealed class BugReportRelayClient
         try
         {
             var parsed = JsonSerializer.Deserialize<RelaySuccessResponse>(body, BugReportJson.Options);
-            if (parsed is null || parsed.IssueNumber is not > 0 || string.IsNullOrWhiteSpace(parsed.IssueUrl))
+            if (parsed is null || parsed.IssueNumber is not > 0 || !BugReportUrl.IsValidGitHubIssueUrl(parsed.IssueUrl))
                 return null;
+            parsed.IssueUrl = parsed.IssueUrl!.Trim();
             return parsed;
         }
         catch (JsonException)
@@ -250,11 +296,17 @@ public sealed class BugReportRelayClient
         return ($"HTTP {statusCode}: {detail}", retryAfter);
     }
 
-    static string Truncate(string value, int maxLength) =>
-        value.Length <= maxLength ? value : value[..maxLength];
+    internal static string Truncate(string value, int maxLength)
+    {
+        if (value.Length <= maxLength) return value;
+        if (maxLength <= 0) return "";
+        if (char.IsHighSurrogate(value[maxLength - 1]))
+            maxLength--;
+        return value[..maxLength];
+    }
 
     static string? TruncateNullable(string? value, int maxLength) =>
-        value is null ? null : (value.Length <= maxLength ? value : value[..maxLength]);
+        value is null ? null : Truncate(value, maxLength);
 
     sealed class RelayPayload
     {

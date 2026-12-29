@@ -19,7 +19,7 @@ public sealed class BugReportsTests : IDisposable
             if (Directory.Exists(_temp))
                 Directory.Delete(_temp, recursive: true);
         }
-        catch (IOException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     static BugReportDocument SampleReport(string? id = null, string status = BugReportStatus.Draft, DateTimeOffset? created = null) => new()
@@ -263,7 +263,22 @@ public sealed class BugReportsTests : IDisposable
             "password=\"SuperSecret123!\"\n" +
             "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature12345\n" +
             @"Path: C:\Users\Alice\LocalExile\Client\logs and /home/alice/localexile" + "\n" +
-            "IPv6: 2001:0db8:85a3:0000:0000:8a2e:0370:7334";
+            "IPv6 full: 2001:0db8:85a3:0000:0000:8a2e:0370:7334\n" +
+            "IPv6 compressed: fe80::1, 2001:db8::1, fe80::1ff:fe23:4567:890a, 2001:db8:85a3::8a2e:370:7334, 2001:db8::, ::1\n" +
+            "Timestamps: [14:05:33] Gateway started at 2026-12-29T01:20:00Z";
+        report.Environment = new BugReportEnvironment
+        {
+            ServerVersion = "0.4.2-beta (192.168.1.9)",
+            ServerCommit = "6d258b1e",
+            ClientVersion = @"3.29.3d F:\PrivateRepo",
+            Os = "Windows 11 /home/alice",
+            ActiveMods = ["LocalExile-SecretHero", @"C:\Users\Alice\Mod"],
+        };
+        report.Area = new BugReportArea
+        {
+            WorldAreaId = "2_9_town-SecretHero",
+            WorldAreaName = "Highgate 10.0.0.7",
+        };
         report.PobCode = "eNrtW1tv2zYQf_9V-validBase64Url";
         report.Diagnostics = new BugReportDiagnostics
         {
@@ -282,6 +297,21 @@ public sealed class BugReportsTests : IDisposable
         Assert.DoesNotContain("Alice", scrubbed.Description);
         Assert.DoesNotContain("/home/alice", scrubbed.Description);
         Assert.DoesNotContain("2001:0db8", scrubbed.Description);
+        Assert.DoesNotContain("fe80::1", scrubbed.Description);
+        Assert.DoesNotContain("2001:db8::", scrubbed.Description);
+        Assert.DoesNotContain("8a2e:370:7334", scrubbed.Description);
+        Assert.DoesNotContain("::1", scrubbed.Description);
+        // Timestamps must remain intact.
+        Assert.Contains("[14:05:33]", scrubbed.Description);
+        Assert.Contains("2026-12-29T01:20:00Z", scrubbed.Description);
+        // Environment and Area strings must be scrubbed.
+        Assert.DoesNotContain("192.168.1.9", scrubbed.Environment!.ServerVersion!);
+        Assert.DoesNotContain("PrivateRepo", scrubbed.Environment.ClientVersion!);
+        Assert.DoesNotContain("/home/alice", scrubbed.Environment.Os!);
+        Assert.DoesNotContain("SecretHero", scrubbed.Environment.ActiveMods[0]);
+        Assert.DoesNotContain("Alice", scrubbed.Environment.ActiveMods[1]);
+        Assert.DoesNotContain("SecretHero", scrubbed.Area!.WorldAreaId!);
+        Assert.DoesNotContain("10.0.0.7", scrubbed.Area.WorldAreaName!);
         Assert.DoesNotContain("10.0.0.5", scrubbed.Diagnostics!.PacketHistory!);
         Assert.DoesNotContain("sk_live_secretvalue999", scrubbed.Diagnostics.PacketHistory!);
         Assert.DoesNotContain("PrivateRepo", scrubbed.Diagnostics.ServerTrace!);
@@ -435,6 +465,245 @@ public sealed class BugReportsTests : IDisposable
         Assert.Equal(99, afterRetry.Submission?.IssueNumber);
         Assert.Equal("https://github.com/LocalExile/LocalExile/issues/99", afterRetry.Submission?.IssueUrl);
         Assert.Null(afterRetry.Submission?.LastError);
+    }
+
+    [Fact]
+    public void DuplicateJsonProperties_RejectedByStoreAndRelay()
+    {
+        string dir = Path.Combine(_temp, "dup-json");
+        Directory.CreateDirectory(dir);
+        const string dupReport = """
+            {"schemaVersion":1,"schemaVersion":99,"id":"br-20261229-012000-d001","summary":"dup"}
+            """;
+        File.WriteAllText(Path.Combine(dir, "br-20261229-012000-d001.json"), dupReport, new UTF8Encoding(false));
+
+        var store = new BugReportStore(dir);
+        var loaded = store.LoadAllWithStats();
+        Assert.Empty(loaded.Reports);
+        Assert.Equal(1, loaded.SkippedCount);
+
+        Assert.False(BugReportJson.Options.AllowDuplicateProperties);
+        Assert.False(BugReportJson.CompactOptions.AllowDuplicateProperties);
+    }
+
+    [Fact]
+    public void RelayClient_Truncate_DoesNotSplitSurrogatePairs()
+    {
+        // U+1F600 (GRINNING FACE) is a UTF-16 surrogate pair (length 2).
+        // Use spaced words so secret-token redaction does not shorten the string before truncation.
+        string prefix = string.Concat(Enumerable.Repeat("word ", 40))[..(BugReportLimits.MaxSummaryLength - 1)];
+        string input = prefix + "\U0001F600tail";
+        string truncated = BugReportRelayClient.Truncate(input, BugReportLimits.MaxSummaryLength);
+        Assert.Equal(BugReportLimits.MaxSummaryLength - 1, truncated.Length);
+        Assert.False(char.IsHighSurrogate(truncated[^1]));
+
+        var report = SampleReport("br-20261229-012000-e001");
+        report.Summary = input;
+        string descPrefix = string.Concat(Enumerable.Repeat("line ", 1600))[..(BugReportLimits.MaxDescriptionLength - 1)];
+        report.Description = descPrefix + "\U0001F600end";
+        var (json, error) = BugReportRelayClient.BuildPayloadJson(report);
+        Assert.Null(error);
+        Assert.NotNull(json);
+
+        // Must decode cleanly as strict UTF-8 without lone surrogate escapes.
+        var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        byte[] bytes = strictUtf8.GetBytes(json!);
+        string decoded = strictUtf8.GetString(bytes);
+        using var doc = JsonDocument.Parse(decoded);
+        string parsedSummary = doc.RootElement.GetProperty("summary").GetString()!;
+        Assert.Equal(prefix.Trim().Length, parsedSummary.Length);
+        Assert.False(char.IsHighSurrogate(parsedSummary[^1]));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TemporaryRedirect)]
+    [InlineData(HttpStatusCode.PermanentRedirect)]
+    public async Task RelayClient_DisablesAutoRedirect_AndFailsClosedOn3xx(HttpStatusCode redirectStatus)
+    {
+        using var defaultHandler = BugReportRelayClient.CreateDefaultHandler();
+        Assert.False(defaultHandler.AllowAutoRedirect);
+
+        var store = new BugReportStore(Path.Combine(_temp, $"relay-{(int)redirectStatus}"));
+        var report = SampleReport("br-20261229-012000-c001");
+        store.Save(report);
+
+        var handler = new StubHttpHandler((_, _) =>
+        {
+            var msg = new HttpResponseMessage(redirectStatus);
+            msg.Headers.Location = new Uri("http://127.0.0.1:9999/steal");
+            return Task.FromResult(msg);
+        });
+        using var http = new HttpClient(handler);
+        var client = new BugReportRelayClient(http);
+
+        var result = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, store);
+        Assert.False(result.Ok);
+        Assert.Equal((int)redirectStatus, result.StatusCode);
+        Assert.Equal(BugReportStatus.Failed, store.Load(report.Id)!.Status);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Created, false)]
+    [InlineData(HttpStatusCode.Created, true)]
+    [InlineData(HttpStatusCode.InternalServerError, false)]
+    [InlineData(HttpStatusCode.InternalServerError, true)]
+    public async Task RelayClient_CapsOversizedResponseBody(HttpStatusCode statusCode, bool unknownLength)
+    {
+        var store = new BugReportStore(Path.Combine(_temp, $"relay-cap-{(int)statusCode}-{unknownLength}"));
+        var report = SampleReport("br-20261229-012000-c002");
+        store.Save(report);
+
+        byte[] hugeBytes = Encoding.UTF8.GetBytes(new string('x', BugReportRelayClient.MaxResponseBytes + 1024));
+        var handler = new StubHttpHandler((_, _) =>
+        {
+            HttpContent content = unknownLength
+                ? new StreamContent(new NonSeekableMemoryStream(hugeBytes))
+                : new ByteArrayContent(hugeBytes);
+            return Task.FromResult(new HttpResponseMessage(statusCode) { Content = content });
+        });
+
+        using var http = new HttpClient(handler);
+        var client = new BugReportRelayClient(http);
+
+        var result = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, store);
+        Assert.False(result.Ok);
+        Assert.Equal((int)statusCode, result.StatusCode);
+        Assert.Contains("limit", result.Error ?? "", StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(BugReportStatus.Failed, store.Load(report.Id)!.Status);
+    }
+
+    [Theory]
+    [InlineData("""{"issueNumber":1,"issueUrl":"https://evil.example/LocalExile/LocalExile/issues/1"}""")]
+    [InlineData("""{"issueNumber":1,"issueUrl":"javascript:alert(1)"}""")]
+    [InlineData("""{"issueNumber":1,"issueUrl":"https://github.com/LocalExile/LocalExile/issues/1","issueUrl":"https://evil.example/phish"}""")]
+    public async Task RelayClient_RejectsInvalidOrDuplicateIssueUrl(string responseJson)
+    {
+        var store = new BugReportStore(Path.Combine(_temp, "relay-badurl-" + Guid.NewGuid().ToString("N")));
+        var report = SampleReport("br-20261229-012000-c003");
+        store.Save(report);
+
+        var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+        {
+            Content = new StringContent(responseJson, Encoding.UTF8, "application/json"),
+        }));
+
+        using var http = new HttpClient(handler);
+        var client = new BugReportRelayClient(http);
+
+        var result = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, store);
+        Assert.False(result.Ok);
+        Assert.Equal(201, result.StatusCode);
+        Assert.Equal(BugReportStatus.Failed, store.Load(report.Id)!.Status);
+    }
+
+    [Fact]
+    public async Task RelayClient_LocalSaveFailureAfter201_PreservesReportedSuccess()
+    {
+        // Point store at a path blocked by an existing regular file so store.Save throws IOException.
+        string blockingFile = Path.Combine(_temp, "not-a-directory");
+        File.WriteAllText(blockingFile, "blocker", new UTF8Encoding(false));
+        var failingStore = new BugReportStore(Path.Combine(blockingFile, "bug-reports"));
+        var report = SampleReport("br-20261229-012000-c004");
+
+        var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+        {
+            Content = new StringContent(
+                """{"issueNumber":42,"issueUrl":"  https://github.com/LocalExile/LocalExile/issues/42  "}""",
+                Encoding.UTF8, "application/json"),
+        }));
+
+        using var http = new HttpClient(handler);
+        var client = new BugReportRelayClient(http);
+
+        var result = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, failingStore);
+        Assert.True(result.Ok);
+        Assert.Equal(201, result.StatusCode);
+        Assert.Equal(42, result.IssueNumber);
+        Assert.Equal("https://github.com/LocalExile/LocalExile/issues/42", result.IssueUrl);
+        Assert.Equal(BugReportStatus.Reported, report.Status);
+        Assert.Equal(42, report.Submission?.IssueNumber);
+        Assert.Equal("https://github.com/LocalExile/LocalExile/issues/42", report.Submission?.IssueUrl);
+    }
+
+    [Fact]
+    public void Store_RejectsSymlinkParentBeforeCreateDirectory_AndCatchesDanglingSymlink()
+    {
+        string realTarget = Path.Combine(_temp, "real-target");
+        Directory.CreateDirectory(realTarget);
+        string linkDir = Path.Combine(_temp, "link-dir");
+
+        bool createdLink = false;
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{linkDir}\" \"{realTarget}\"")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                });
+                proc?.WaitForExit(5000);
+                createdLink = proc?.ExitCode == 0 && Directory.Exists(linkDir);
+            }
+            else
+            {
+                Directory.CreateSymbolicLink(linkDir, realTarget);
+                createdLink = true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException) { }
+
+        if (createdLink)
+        {
+            string childUnderLink = Path.Combine(linkDir, "subdir");
+            var store = new BugReportStore(childUnderLink);
+            Assert.Throws<IOException>(() => store.Save(SampleReport("br-20261229-012000-f001")));
+            // Subdirectory must NOT have been created at the target before rejecting the symlink.
+            Assert.False(Directory.Exists(Path.Combine(realTarget, "subdir")));
+
+            // Deleting target turns linkDir into a dangling reparse point / symlink.
+            Directory.Delete(realTarget, recursive: true);
+            Assert.False(BugReportStore.IsPhysicalPath(linkDir));
+            Assert.False(BugReportStore.IsPhysicalPath(Path.Combine(linkDir, "child.json")));
+            Directory.Delete(linkDir, recursive: false);
+        }
+
+        // Also test a dangling file symlink if OS permits creating file symlinks.
+        string danglingFile = Path.Combine(_temp, "dangling.json");
+        try
+        {
+            File.CreateSymbolicLink(danglingFile, Path.Combine(_temp, "nonexistent-target.json"));
+            Assert.False(BugReportStore.IsPhysicalPath(danglingFile));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException) { }
+    }
+
+    [Fact]
+    public void Helper_UsesServerAndClientVersionFromActualSources()
+    {
+        var previous = Repo.ClientVersion;
+        try
+        {
+            Repo.ClientVersion = ReleaseVersion.Parse("0.4.2-beta");
+            string serverVersion = BugReportsHelper.ResolveServerVersion(_temp);
+            Assert.Equal("0.4.2-beta", serverVersion);
+            Assert.NotEqual(Updates.Current.ToString(), serverVersion);
+
+            var report = BugReportsHelper.CreateNewReport(state: null, serverVersion, "3.29.3d");
+            Assert.Equal("0.4.2-beta", report.Environment?.ServerVersion);
+            Assert.Equal("3.29.3d", report.Environment?.ClientVersion);
+        }
+        finally
+        {
+            Repo.ClientVersion = previous;
+        }
+    }
+
+    sealed class NonSeekableMemoryStream(byte[] data) : MemoryStream(data, writable: false)
+    {
+        public override bool CanSeek => false;
     }
 
     sealed class StubHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler

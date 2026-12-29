@@ -1652,6 +1652,29 @@ file, ready to attach or drag into a chat; **Open log folder** shows the log fil
 Waypoint. The same report opens from three places: the lifebuoy button in the window's header (Windows, in Simple and
 Advanced mode), the **Diagnostic report** button on an operation's failure dialog, and this section's button.
 
+### Bug reports
+
+The bug icon button (`BugOutline`) in the window's header and the **Bug reports** button in the Logs section open the
+**Bug reports** window (`BugReportsWindow`, available on Windows WPF and Linux Avalonia) to review, edit, save, delete,
+and optionally submit bug reports (`BugReportStore`, `BugReportRedactor`, `BugReportRelayClient`).
+
+- **Local store.** Reports are stored as UTF-8 (no BOM, LF) JSON files under `<localExileRoot>/bug-reports/*.json`, or
+  the directory set by `LOCALEXILE_BUG_REPORTS_DIR`. The store rejects symlinks and reparse points, bounds reads and
+  writes to 256 KiB per file, skips corrupt files without blocking valid ones, writes atomically via a temporary file,
+  and keeps at most 100 reports (`BugReportLimits.RetentionCap`), pruning the oldest non-Draft reports before Drafts.
+- **Standalone creation.** **New report** creates a local Draft pre-populated with the active LocalExile server version,
+  source commit, detected Path of Exile client version, OS, and enabled mods.
+- **Opt-in upload and redaction.** Nothing is uploaded automatically. Before previewing or uploading, `BugReportRedactor`
+  scrubs credentials, tokens, JWTs, emails, IPv4/IPv6 addresses, private account/character names, and user/checkout paths
+  across summary, description, environment, area, and diagnostic fields while leaving PoB share codes intact. **Send**
+  (or **Retry** on a failed report) shows an explicit confirmation dialog naming the resolved relay endpoint before
+  posting a single attempt (10 s timeout, no auto-retry, no redirects). Successful submissions record the validated
+  GitHub issue number and URL and unlock **Open issue**.
+- **Relay configuration.** When unset, uploads target the default Cloudflare Worker relay
+  (`https://localexile-bug-relay.localexile.workers.dev/v1/reports`). Set `Settings.BugRelayUrl` in `settings.json` or
+  the `LOCALEXILE_BUG_RELAY_URL` environment variable (which takes precedence) to point at a custom HTTPS or loopback
+  relay, or set either to `off`, `disabled`, `none`, `false`, or `0` for local-only mode.
+
 ### Console
 
 - Typing `/` opens the command list: the commands whose name starts with what is typed, then those that contain it.

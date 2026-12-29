@@ -21,9 +21,12 @@ partial class BugReportsWindow : FormWindow
     readonly Shared _shared;
     readonly BugReportStore _store;
     readonly BugReportRelayClient _relay = new();
+    readonly CancellationTokenSource _closeCts = new();
+    readonly Task<string?> _clientVersionTask = Task.Run(() => FolderList.ClientOf(Environment.CurrentDirectory));
     BugReportDocument? _selected;
     bool _loadingSelection;
     bool _busy;
+    bool _closed;
 
     internal BugReportsWindow(Window? owner, Shared shared)
     {
@@ -36,6 +39,13 @@ partial class BugReportsWindow : FormWindow
         PopulateCategories();
         UpdateRelayStatus();
         ReloadReports();
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            try { _closeCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+            _closeCts.Dispose();
+        };
     }
 
     static BugReportsWindow? _open;
@@ -45,7 +55,7 @@ partial class BugReportsWindow : FormWindow
         if (_open is { IsVisible: true })
         {
             if (_open.WindowState == WindowState.Minimized) _open.WindowState = WindowState.Normal;
-            _open.ReloadReports(_open._selected?.Id);
+            if (!_open._busy) _open.ReloadReports(_open._selected?.Id);
             _open.Activate();
             return;
         }
@@ -175,19 +185,25 @@ partial class BugReportsWindow : FormWindow
 
     void UpdateActionButtons()
     {
+        ReportsList.IsEnabled = !_busy;
+        NewReportButton.IsEnabled = !_busy;
+        RefreshButton.IsEnabled = !_busy;
         if (_selected is null) return;
         bool isReported = string.Equals(_selected.Status, BugReportStatus.Reported, StringComparison.Ordinal);
         bool isFailed = string.Equals(_selected.Status, BugReportStatus.Failed, StringComparison.Ordinal);
         bool hasValidIssue = isReported && BugReportUrl.IsValidGitHubIssueUrl(_selected.Submission?.IssueUrl);
         string? endpoint = BugReportsHelper.ResolveRelayUrl(_shared.Settings);
 
+        bool editable = !isReported;
+        SummaryBox.IsReadOnly = !editable || _busy;
+        DescriptionBox.IsReadOnly = !editable || _busy;
+        CategoryCombo.IsEnabled = editable && !_busy;
+
         OpenIssueButton.IsVisible = hasValidIssue;
         OpenIssueButton.IsEnabled = !_busy && hasValidIssue;
 
         SaveDraftButton.IsEnabled = !_busy && !isReported;
         DeleteButton.IsEnabled = !_busy;
-        NewReportButton.IsEnabled = !_busy;
-        RefreshButton.IsEnabled = !_busy;
 
         SendButton.Content = isFailed ? L.Text("Retry") : L.Text("Send");
         SendButton.IsEnabled = !_busy && !isReported && endpoint is not null;
@@ -221,7 +237,8 @@ partial class BugReportsWindow : FormWindow
 
     void NewReportClicked(object? sender, RoutedEventArgs e)
     {
-        var fresh = BugReportsHelper.CreateNewReport(_shared);
+        string? clientVersion = _clientVersionTask.IsCompletedSuccessfully ? _clientVersionTask.Result : null;
+        var fresh = BugReportsHelper.CreateNewReport(_shared, clientVersion);
         try
         {
             _store.Save(fresh);
@@ -280,13 +297,15 @@ partial class BugReportsWindow : FormWindow
 
         _busy = true;
         UpdateActionButtons();
+        CancellationToken ct = _closeCts.Token;
         try
         {
             _store.Save(_selected);
             var reportToSend = _selected.Clone();
             var privateNames = _shared.Workspace.PrivateNames.ToArray();
             var privatePaths = BugReportsHelper.PrivatePaths(_shared).ToArray();
-            var result = await Task.Run(() => _relay.SendAsync(reportToSend, endpoint, _store, privateNames, privatePaths));
+            var result = await Task.Run(() => _relay.SendAsync(reportToSend, endpoint, _store, privateNames, privatePaths, ct), ct);
+            if (_closed || !IsVisible) return;
 
             ReloadReports(reportToSend.Id);
             if (result.Ok)
@@ -300,20 +319,25 @@ partial class BugReportsWindow : FormWindow
                     L.Text("The report was saved locally with Failed status so you can retry later.\n\n{0}", result.Error ?? ""));
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (OperationCanceledException) when (_closed || ct.IsCancellationRequested)
         {
-            Dialog.Tell(this, DialogKind.Error, L.Text("Bug report upload failed"), ex.Message);
+            return;
+        }
+        catch (Exception ex)
+        {
+            if (!_closed && IsVisible)
+                Dialog.Tell(this, DialogKind.Error, L.Text("Bug report upload failed"), ex.Message);
         }
         finally
         {
             _busy = false;
-            UpdateActionButtons();
+            if (!_closed && IsVisible) UpdateActionButtons();
         }
     }
 
     void OpenIssueClicked(object? sender, RoutedEventArgs e)
     {
-        string? url = _selected?.Submission?.IssueUrl;
+        string? url = _selected?.Submission?.IssueUrl?.Trim();
         if (!BugReportUrl.IsValidGitHubIssueUrl(url)) return;
         ViewTools.Open(url!);
     }

@@ -100,12 +100,14 @@ public sealed class BugReportStore
         if (!BugReportCategory.IsValid(report.Category))
             report.Category = BugReportCategory.Other;
 
+        if (!IsPhysicalPath(DirectoryPath))
+            throw new IOException("Bug reports directory cannot be a symlink or reparse point.");
         Directory.CreateDirectory(DirectoryPath);
         if (!IsPhysicalPath(DirectoryPath))
             throw new IOException("Bug reports directory cannot be a symlink or reparse point.");
 
         string target = FilePathFor(report.Id);
-        if (File.Exists(target) && !IsPhysicalPath(target))
+        if (!IsPhysicalPath(target))
             throw new IOException("Bug report file cannot be a symlink or reparse point.");
 
         string json = JsonSerializer.Serialize(report, BugReportJson.Options).ReplaceLineEndings("\n") + "\n";
@@ -149,15 +151,32 @@ public sealed class BugReportStore
     {
         if (!Directory.Exists(DirectoryPath) || !IsPhysicalPath(DirectoryPath)) return;
 
-        var entries = new List<(string Path, DateTimeOffset CreatedUtc, bool IsDraft)>();
-        foreach (string file in Directory.EnumerateFiles(DirectoryPath, "*.json", SearchOption.TopDirectoryOnly))
+        IEnumerable<string> files;
+        try
         {
-            if (!IsPhysicalPath(file)) continue;
-            var doc = TryLoadFile(file);
-            if (doc is not null)
-                entries.Add((file, doc.CreatedUtc, string.Equals(doc.Status, BugReportStatus.Draft, StringComparison.Ordinal)));
-            else
-                entries.Add((file, new DateTimeOffset(File.GetLastWriteTimeUtc(file), TimeSpan.Zero), false));
+            files = Directory.EnumerateFiles(DirectoryPath, "*.json", SearchOption.TopDirectoryOnly);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        var entries = new List<(string Path, DateTimeOffset CreatedUtc, bool IsDraft)>();
+        foreach (string file in files)
+        {
+            try
+            {
+                if (!IsPhysicalPath(file)) continue;
+                var doc = TryLoadFile(file);
+                if (doc is not null)
+                    entries.Add((file, doc.CreatedUtc, string.Equals(doc.Status, BugReportStatus.Draft, StringComparison.Ordinal)));
+                else
+                    entries.Add((file, new DateTimeOffset(File.GetLastWriteTimeUtc(file), TimeSpan.Zero), false));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Skip transient per-file errors without aborting retention or failing Save.
+            }
         }
 
         if (entries.Count <= RetentionCap) return;
@@ -229,14 +248,48 @@ public sealed class BugReportStore
         try
         {
             if (!ModCatalog.Physical(path)) return false;
-            if (File.Exists(path) && new FileInfo(path).LinkTarget is not null) return false;
-            if (Directory.Exists(path) && new DirectoryInfo(path).LinkTarget is not null) return false;
+            string full = Path.GetFullPath(path);
+            string? root = Path.GetPathRoot(full);
+            if (!string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
+                full = Path.TrimEndingDirectorySeparator(full);
+
+            for (string? current = full; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+            {
+                if (string.Equals(current, root, StringComparison.OrdinalIgnoreCase)) break;
+                if (IsSymlinkOrReparsePoint(current)) return false;
+            }
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return false;
         }
+    }
+
+    static bool IsSymlinkOrReparsePoint(string path)
+    {
+        try
+        {
+            if (File.ResolveLinkTarget(path, returnFinalTarget: false) is not null)
+                return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+
+        try
+        {
+            if (Directory.ResolveLinkTarget(path, returnFinalTarget: false) is not null)
+                return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+
+        return false;
     }
 
     static void TryDeleteFile(string path)

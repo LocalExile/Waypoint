@@ -18,9 +18,9 @@ public static class BugReportRedactor
         @"(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\w.])",
         RegexOptions.CultureInvariant);
 
-    // IPv6 addresses (standard multi-colon forms, including compressed :: forms).
+    // IPv6 addresses (full 8-group and RFC 5952 compressed :: forms; excludes HH:MM:SS timestamps).
     static readonly Regex Ipv6Address = new(
-        @"(?<![A-Fa-f0-9:])(?:(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9]{1,4}|(?:[A-Fa-f0-9]{1,4}:){1,6}::(?:[A-Fa-f0-9]{1,4}:){0,5}[A-Fa-f0-9]{1,4}|::(?:[A-Fa-f0-9]{1,4}:){0,6}[A-Fa-f0-9]{1,4})(?![A-Fa-f0-9:])",
+        @"(?<![A-Za-z0-9_:])(?:(?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}|(?:[A-Fa-f0-9]{1,4}:){1,6}:(?:[A-Fa-f0-9]{1,4}(?::[A-Fa-f0-9]{1,4}){0,5})?|::(?:[A-Fa-f0-9]{1,4}:){0,6}[A-Fa-f0-9]{1,4})(?![A-Za-z0-9_:])",
         RegexOptions.CultureInvariant);
 
     // JWTs (three base64url segments starting with eyJ).
@@ -58,9 +58,20 @@ public static class BugReportRedactor
         copy.Description = RedactText(copy.Description, privateNames, privatePaths);
         if (copy.Environment is not null)
         {
-            copy.Environment.Os = string.IsNullOrWhiteSpace(copy.Environment.Os)
-                ? copy.Environment.Os
-                : RedactText(copy.Environment.Os, privateNames, privatePaths);
+            copy.Environment.ServerVersion = RedactNullable(copy.Environment.ServerVersion, privateNames, privatePaths);
+            copy.Environment.ServerCommit = RedactNullable(copy.Environment.ServerCommit, privateNames, privatePaths);
+            copy.Environment.ClientVersion = RedactNullable(copy.Environment.ClientVersion, privateNames, privatePaths);
+            copy.Environment.Os = RedactNullable(copy.Environment.Os, privateNames, privatePaths);
+            if (copy.Environment.ActiveMods is not null)
+            {
+                for (int i = 0; i < copy.Environment.ActiveMods.Count; i++)
+                    copy.Environment.ActiveMods[i] = RedactText(copy.Environment.ActiveMods[i], privateNames, privatePaths);
+            }
+        }
+        if (copy.Area is not null)
+        {
+            copy.Area.WorldAreaId = RedactNullable(copy.Area.WorldAreaId, privateNames, privatePaths);
+            copy.Area.WorldAreaName = RedactNullable(copy.Area.WorldAreaName, privateNames, privatePaths);
         }
         if (copy.PobCode is not null)
         {
