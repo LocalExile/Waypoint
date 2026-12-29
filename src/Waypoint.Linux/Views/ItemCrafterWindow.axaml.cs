@@ -47,9 +47,13 @@ partial class ItemCrafterWindow : FormWindow
     CrafterLanguage? _display;
     CraftBase? _base;
     CraftedItem _item = new();
-    List<CraftedItem> _saved = CraftedItems.Load();
+    List<CraftedItem> _saved;
+    // What was wrong with the saved list when it was read, shown once the window is up.
+    readonly string? _loadProblem;
     string? _class;
     bool _updating;
+    bool _closed;
+    bool _started;
     readonly Dictionary<string, ToggleButton> _classButtons = [];
     readonly Dictionary<string, ToggleButton> _stateButtons = [];
     readonly Dictionary<string, RadioButton> _rarityButtons = [];
@@ -65,6 +69,7 @@ partial class ItemCrafterWindow : FormWindow
         ShowInTaskbar = true;
         // The sliders' ranges raise ValueChanged while the window is still being built.
         _updating = true;
+        _saved = CraftedItems.Load(CraftedItems.DefaultFile, out _loadProblem);
         InitializeComponent();
         _updating = false;
         foreach (string rarity in Rarities)
@@ -90,11 +95,19 @@ partial class ItemCrafterWindow : FormWindow
             MinHeight = Math.Min(MinHeight, screen.WorkingArea.Height / screen.Scaling);
         }
         KeyDown += WindowKeyDown;
-        Opened += async (_, _) => await LoadCatalog();
+        // The saved-list notice is shown once the catalog has loaded, not beside it (two things at once on the window's first show).
+        Opened += async (_, _) =>
+        {
+            if (_started) return;
+            _started = true;
+            await LoadCatalog();
+            if (!_closed && _loadProblem is { } loadProblem) Dialog.Tell(this, DialogKind.Warning, L.Text("Saved list"), loadProblem);
+        };
         L.Current.PropertyChanged += LanguageChanged;
         AppTheme.Changed += ThemeChanged;
         Closed += (_, _) =>
         {
+            _closed = true;
             L.Current.PropertyChanged -= LanguageChanged;
             AppTheme.Changed -= ThemeChanged;
         };
@@ -1241,10 +1254,11 @@ partial class ItemCrafterWindow : FormWindow
         string question = rows.Count == 1 ? L.Text("Delete {0} from the saved items?", rows[0].Name) : L.Text("Delete {0} saved items?", rows.Count);
         if (!Dialog.Ask(this, DialogKind.Warning, L.Text("Delete saved item"), question, L.Text("Delete"), cancelByDefault: true)) return;
         var keys = rows.Select(r => r.Item.Key).ToHashSet(StringComparer.Ordinal);
+        var before = _saved.ToList();
         _saved.RemoveAll(i => keys.Contains(i.Key));
         if (!Persist())
         {
-            _saved = CraftedItems.Load();
+            _saved = before;
             ShowSaved();
             return;
         }

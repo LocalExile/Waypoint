@@ -119,6 +119,11 @@ sealed record CraftUnique(string Name, string Base, string Class, int ItemLevel,
     bool Volatile, IReadOnlyList<UniqueMod> Mods, IReadOnlyList<UniqueRollPool>? Rolls = null, int MaxQuality = 0,
     IReadOnlyList<CraftEnchanting>? Enchanting = null);
 
+/// <summary>A gem from a catalog "gem" line. Kind: ordinary, transfigured, trarthan, vaal, awakened or exceptional.
+/// Requirements per level from 1: character level, Str, Dex, Int. Imbues: a support that can be imbued on a skill.</summary>
+sealed record CraftGem(string Id, int Variant, string Name, string Kind, bool Support, string Colour, int MaxLevel,
+    int CorruptedLevel, IReadOnlyList<int[]> Requirements, bool Imbues);
+
 /// <summary>
 /// What the item crafter offers, from the Gateway itself (<c>GameServer.Gateway crafter</c>, the server's
 /// Agents/docs/dev/item-crafter.md): item classes, bases, the mods each base can have, how the game words their stats,
@@ -133,6 +138,7 @@ sealed class CrafterCatalog
     public IReadOnlyList<RareWord> Words { get; }
     public IReadOnlyList<CraftUnique> Uniques { get; }
     public IReadOnlyList<CraftSource> Sources { get; }
+    public IReadOnlyList<CraftGem> Gems { get; }
     public IReadOnlyDictionary<string, CraftQuality> Qualities { get; }
     /// <summary>The passives of the passives enchanting methods, by their value.</summary>
     public IReadOnlyDictionary<int, CraftPassive> Passives { get; }
@@ -145,7 +151,7 @@ sealed class CrafterCatalog
     CrafterCatalog(Dictionary<string, string> classes, List<CraftBase> bases, Dictionary<string, CraftMod> mods,
         Dictionary<int, IReadOnlyList<CraftMod>> pools, Dictionary<string, StatDescription> descriptions, List<RareWord> words,
         List<CraftUnique>? uniques = null, List<CraftSource>? sources = null, IReadOnlyDictionary<string, CraftQuality>? qualities = null,
-        IReadOnlyDictionary<int, CraftPassive>? passives = null)
+        IReadOnlyDictionary<int, CraftPassive>? passives = null, List<CraftGem>? gems = null)
     {
         Classes = classes;
         Bases = bases;
@@ -157,6 +163,7 @@ sealed class CrafterCatalog
         Sources = sources ?? [];
         Qualities = qualities ?? new Dictionary<string, CraftQuality>(StringComparer.Ordinal);
         Passives = passives ?? new Dictionary<int, CraftPassive>();
+        Gems = gems ?? [];
     }
 
     static CrafterCatalog? _loaded;
@@ -220,6 +227,8 @@ sealed class CrafterCatalog
         var seenSources = new HashSet<string>(StringComparer.Ordinal);
         var qualities = new Dictionary<string, CraftQuality>(StringComparer.Ordinal);
         var passives = new Dictionary<int, CraftPassive>();
+        var gems = new List<CraftGem>();
+        var gemKeys = new HashSet<(string Id, int Variant)>();
         foreach (string line in jsonLines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!line.StartsWith('{')) continue;
@@ -291,6 +300,22 @@ sealed class CrafterCatalog
                 case "word":
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));
                     break;
+                case "gem":
+                    // A gem row of the wrong shape is skipped: it must not stop the catalog every crafter reads.
+                    // The first row of an (id, variant) stands; a negative variant is the plain one.
+                    if (OptionalString(e, "id") is { } gemId && OptionalString(e, "name") is { } gemName
+                        && gemKeys.Add((gemId, Math.Max(0, OptionalInt(e, "variant") ?? 0))))
+                    {
+                        int gemMax = Math.Max(1, OptionalInt(e, "maxLevel") ?? 1);
+                        gems.Add(new CraftGem(gemId, Math.Max(0, OptionalInt(e, "variant") ?? 0), gemName, OptionalString(e, "kind") ?? "ordinary",
+                            Bool(e, "support", false), OptionalString(e, "colour") ?? "", gemMax,
+                            // A corrupted gem reaches at least the uncorrupted maximum.
+                            Math.Max(gemMax, OptionalInt(e, "corruptedLevel") ?? 1),
+                            e.TryGetProperty("requirements", out var gemRequirements) && gemRequirements.ValueKind == JsonValueKind.Array
+                                ? [.. gemRequirements.EnumerateArray().Select(RequirementRow)] : [],
+                            Bool(e, "imbues", false)));
+                    }
+                    break;
                 case "unique":
                     uniques.Add(new CraftUnique(Str(e, "name"), Str(e, "base"), Str(e, "class"), Int(e, "itemLevel"),
                         e.TryGetProperty("states", out var stateArray) ? [.. stateArray.EnumerateArray().Select(s => s.GetString()!)] : [],
@@ -314,7 +339,7 @@ sealed class CrafterCatalog
             }
         }
         var resolved = poolIds.ToDictionary(p => p.Key, p => (IReadOnlyList<CraftMod>)[.. p.Value.Select(mods.GetValueOrDefault).OfType<CraftMod>()]);
-        return new(classes, bases, mods, resolved, descriptions, words, uniques, sources, qualities, passives);
+        return new(classes, bases, mods, resolved, descriptions, words, uniques, sources, qualities, passives, gems);
     }
 
     static UniqueFoulbornMod ParseFoulbornMod(JsonElement e) => new(Str(e, "id"),
@@ -361,6 +386,21 @@ sealed class CrafterCatalog
         OptionalString(e, "name") is { } name && OptionalInt(e, "pool") is int poolId
             ? new(name, poolId, OptionalInt(e, "max") ?? 1, Bool(e, "passives", false))
             : null;
+
+    /// <summary>One level's requirements of a gem: its numbers; empty when the row is not a list or any element is not a whole number.
+    /// Every row stays in its place (dropping one would move the later levels), and an element is never dropped (that would shift
+    /// the columns).</summary>
+    static int[] RequirementRow(JsonElement row)
+    {
+        if (row.ValueKind != JsonValueKind.Array) return [];
+        var numbers = new List<int>();
+        foreach (var element in row.EnumerateArray())
+        {
+            if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out int number)) return [];
+            numbers.Add(number);
+        }
+        return [.. numbers];
+    }
 
     static int? OptionalInt(JsonElement e, string name) =>
         e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;
