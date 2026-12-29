@@ -144,7 +144,7 @@ public class NativeModsTests : IDisposable
             Assert.Equal(expectedChecks, checks);
             Assert.True(plan.Ok);
             Assert.Contains(
-                L.Text("Update LECE in the Mods tab to validate client mods and build their game data."),
+                L.Text("Update LECE in Settings to validate client mods and build their game data."),
                 plan.Warning,
                 StringComparison.Ordinal);
             Assert.False(Directory.Exists(cache));
@@ -286,7 +286,7 @@ public class NativeModsTests : IDisposable
                 downloadAndStage: (_, _, _) => throw new InvalidOperationException("Should not download an older release."));
             Assert.Equal(SdkEnsureOutcome.NoCompatibleRelease, bridgeGap.Outcome);
             Assert.Equal(
-                L.Text("These mods need an LECE build that can merge client game data. Update LECE in the Mods tab."),
+                L.Text("These mods need an LECE build that can merge client game data. Check for a newer LECE build in Settings."),
                 bridgeGap.Message);
         }
         finally
@@ -304,7 +304,7 @@ public class NativeModsTests : IDisposable
         var cancelled = new BridgeResult(false, L.Text("Operation cancelled."), null, Cancelled: true);
         var missingBridge = new BridgeResult(
             false,
-            L.Text("Update LECE in the Mods tab to validate client mods and build their game data."),
+            L.Text("Update LECE in Settings to validate client mods and build their game data."),
             null,
             L.Text("Build LECE client half"));
 
@@ -324,7 +324,7 @@ public class NativeModsTests : IDisposable
         Assert.False(result.Ok);
         Assert.Contains("first: " + L.Text("Operation cancelled."), result.Message, StringComparison.Ordinal);
         Assert.Contains(
-            "second: " + L.Text("Update LECE in the Mods tab to validate client mods and build their game data."),
+            "second: " + L.Text("Update LECE in Settings to validate client mods and build their game data."),
             result.Message,
             StringComparison.Ordinal);
     }

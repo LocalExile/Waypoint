@@ -6047,9 +6047,6 @@
   <data name="Text_5208cc3de25b" xml:space="preserve">
     <value>今后使用 {0} 更新 {1} 吗？这只会更改信任的来源，不会替换文件。</value>
   </data>
-  <data name="Text_520c9db7cd10" xml:space="preserve">
-    <value>这些模组需要支持合并客户端游戏数据的 LECE 版本。请在“模组”标签页中更新 LECE。</value>
-  </data>
   <data name="Text_521339c7dbbf" xml:space="preserve">
     <value>请等待当前构建或运行时操作完成后再关闭。</value>
   </data>
@@ -8207,9 +8204,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_6f3dc2d635a6" xml:space="preserve">
     <value>不支持的版本（需要 {0}）</value>
-  </data>
-  <data name="Text_6f56be1ccff6" xml:space="preserve">
-    <value>{0} 需要 LECE SDK {1}，已安装的 LECE {2} 不满足要求。请先在“模组”中更新 LECE。</value>
   </data>
   <data name="Text_6f59e69ea561" xml:space="preserve">
     <value>熔火冥狱（3.21）。在区域内引导熔炉，揭示并升级武器和盾牌的熔火天赋树。支持出售奖励、精晶、史前遗迹和泰坦族的熔炉合成台。</value>
@@ -11397,9 +11391,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9bf4d9a05005" xml:space="preserve">
     <value>{0}：{1} 个词缀。有 {2} 行被忽略（红色）：物品制作器中没有这样措辞的词缀。</value>
   </data>
-  <data name="Text_9c03bc42a925" xml:space="preserve">
-    <value>请在“模组”标签页中更新 LECE，以验证客户端模组并构建其游戏数据。</value>
-  </data>
   <data name="Text_9c053fc7efb6" xml:space="preserve">
     <value>游戏共有六阶。超过第六阶后，每超出一阶，固定词缀改为增强此百分比。</value>
   </data>
@@ -12010,9 +12001,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a42ac525ae69" xml:space="preserve">
     <value>管理…</value>
-  </data>
-  <data name="Text_a430ff3d4fef" xml:space="preserve">
-    <value>模组已启用，但未安装 LECE（LocalExile 客户端扩展器）。请在“模组”中重新安装 LECE，或关闭模组。</value>
   </data>
   <data name="Text_a43b66fb01b9" xml:space="preserve">
     <value>诊断报告…</value>
@@ -14363,9 +14351,6 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_c409c66f71f2" xml:space="preserve">
     <value>官方</value>
   </data>
-  <data name="Text_c430025006e8" xml:space="preserve">
-    <value>请在“模组”中更新 LECE，以验证客户端模组并构建其游戏数据。</value>
-  </data>
   <data name="Text_c43612e396ba" xml:space="preserve">
     <value>外观</value>
   </data>
@@ -15566,6 +15551,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d5d96e796298" xml:space="preserve">
     <value>开启聊天提醒</value>
   </data>
+  <data name="Text_d5e3d78a8fdc" xml:space="preserve">
+    <value>请在“模组”标签页中启用模组，以安装、更新或配置 LECE。</value>
+  </data>
   <data name="Text_d5e4a3eb71f6" xml:space="preserve">
     <value>无耗时数据：{0}</value>
   </data>
@@ -16741,9 +16729,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e552a19b3ebe" xml:space="preserve">
     <value>受怪物稀有度（首领或传奇 1.0 倍、稀有 0.15 倍、魔法 0.03 倍、普通 0.005 倍）、物品数量和掉率倍率影响。神像、饰品、星团、圣物和纹身等非常规底材也可掉落。</value>
-  </data>
-  <data name="Text_e5763ab758d6" xml:space="preserve">
-    <value>LECE 运行时文件不完整。请在“模组”中重新安装或验证 LECE。</value>
   </data>
   <data name="Text_e577ea8e99f1" xml:space="preserve">
     <value>已停用的节点（[UNUSED]）</value>
@@ -18319,6 +18304,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fb29df05ab2c" xml:space="preserve">
     <value>选中项</value>
+  </data>
+  <data name="Text_fb37afd1d55f" xml:space="preserve">
+    <value>已启用模组，但未安装 LECE（LocalExile 客户端扩展）。请在“设置”中重新安装 LECE 或关闭模组。</value>
   </data>
   <data name="Text_fb3a1f784532" xml:space="preserve">
     <value>已加载（上次检查时）</value>

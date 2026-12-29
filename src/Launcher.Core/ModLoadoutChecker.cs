@@ -1163,7 +1163,7 @@ public static class ModLoadoutChecker
                     findings.Add(new ModCheckFinding(
                         req.ModId, ModCheckSeverity.Error, ModCheckCategory.SdkVersion, "SDK_UPDATE_REQUIRED",
                         $"'{req.ModName}' requires LECE SDK {req.SdkVersionRange} (installed: {rawVersion ?? "unknown"}).",
-                        "Update LECE in the Mods tab."));
+                        "Update LECE in Settings."));
                 }
             }
         }

@@ -16,6 +16,30 @@ public sealed class WpfModsGateSmokeTests
                 EnsureShellResources();
                 var modsTab = new ModsTab();
                 Assert.NotNull(modsTab);
+                // Mods tab owns the master Mods toggle & gate overlay, and has zero LECE maintenance/settings controls.
+                Assert.NotNull(modsTab.FindName("ModsMasterToggle"));
+                Assert.NotNull(modsTab.FindName("ModsGateOverlay"));
+                Assert.Null(modsTab.FindName("NativeModsGroup"));
+                Assert.Null(modsTab.FindName("NativeModsAdvancedExpander"));
+                Assert.Null(modsTab.FindName("NativeModsGitHubButton"));
+                Assert.Null(modsTab.FindName("NativeModsProxyMode"));
+                Assert.Null(modsTab.FindName("NativeModsImportMode"));
+                Assert.Null(modsTab.FindName("NativeModsVerifyButton"));
+
+                // Settings tab owns LECE maintenance & load mode, with NO standalone "Enable LECE" checkbox.
+                var settingsTab = new SettingsTab();
+                Assert.NotNull(settingsTab);
+                Assert.NotNull(settingsTab.FindName("NativeModsGroup"));
+                Assert.NotNull(settingsTab.FindName("NativeModsGitHubButton"));
+                Assert.NotNull(settingsTab.FindName("NativeModsDisabledHint"));
+                Assert.NotNull(settingsTab.FindName("NativeModsAdvancedExpander"));
+                Assert.NotNull(settingsTab.FindName("NativeModsProxyMode"));
+                Assert.NotNull(settingsTab.FindName("NativeModsImportMode"));
+                Assert.NotNull(settingsTab.FindName("NativeModsZipButton"));
+                Assert.NotNull(settingsTab.FindName("NativeModsFolderButton"));
+                Assert.NotNull(settingsTab.FindName("NativeModsVerifyButton"));
+                Assert.Null(settingsTab.FindName("NativeModsEnabled"));
+
                 var bugReportsTab = new BugReportsTab();
                 Assert.NotNull(bugReportsTab);
             }

@@ -2143,13 +2143,16 @@ When a monitored server or the client stops, Waypoint checks the current workspa
 
 ### LECE (LocalExile Client Extender)
 
-LECE (LocalExile Client Extender) for Path of Exile **3.29.3c** and **3.29.3d** is managed through the unified **Mods**
-gate in the **Mods** section. It is **off by default** for every fresh LocalExile folder and never modifies stock
-`Client/Game.exe`, `Client/Content.ggpk` or `Client/Bundles2/`.
+LECE (LocalExile Client Extender) for Path of Exile **3.29.3c** and **3.29.3d** is enabled and disabled through the
+unified **Mods** gate in the **Mods** section, while LECE maintenance and load-mode controls live in **Settings →
+LECE (LocalExile Client Extender)**. It is **off by default** for every fresh LocalExile folder and never modifies
+stock `Client/Game.exe`, `Client/Content.ggpk` or `Client/Bundles2/`.
 
 - **Install & update:** Enabling Mods downloads the latest `win-x64` bundle from
   `LocalExile/LocalExile-ClientExtender`, checks its SHA-256, and deploys `Client/LocalExile.ClientHost.dll` and
-  `Client/nativemods-host/` (plus `addresses/`). A linked `Client` folder is refused.
+  `Client/nativemods-host/` (plus `addresses/`). When Mods are enabled, **Settings → LECE (LocalExile Client
+  Extender)** provides **Install / Update**, **Import local zip…**, **Import dist folder…**, and **Verify**. A linked
+  `Client` folder is refused.
 - **Modes & master toggle:** **Proxy (`version.dll`)** (recommended) works on Windows, Linux/Proton (Waypoint appends
   `version=n,b` to `WINEDLLOVERRIDES`), release installs and source checkouts. **Import patch (`.nmimp`)** reversibly
   adds a single PE32+ import entry to `Client/Game.patched.exe` on source checkouts (disabled on release installs
@@ -2178,8 +2181,7 @@ gate in the **Mods** section. It is **off by default** for every fresh LocalExil
   payloads stay out of the cache until restored. Changes to the client build, stock game data or LECE bridge also
   trigger a refresh. LECE reads standalone `Content.ggpk`, Steam
   `Bundles2/_.index.bin` or loose `Data/*.datc64` files. If a rebuild fails, Waypoint removes stale data and warns
-  at launch. Enable Mods or update LECE in the Mods tab if the runtime lacks cache support. Server-only mods work
-  without LECE.
+  at launch. Update LECE in Settings if the runtime lacks cache support. Server-only mods work without LECE.
   An update whose `mod.json` no longer declares
   `nativeClient` moves the earlier `Client/Mods/<id>/` to `Mods/.replaced/` and drops it from the ledger and the cache.
   Turning a mod off in My Mods (or `/mod_disable` in game, from the next launch) also turns its client half off: `enabled`

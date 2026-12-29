@@ -6047,9 +6047,6 @@
   <data name="Text_5208cc3de25b" xml:space="preserve">
     <value>Доверять источнику {0} при обновлении мода {1}? Файлы останутся без изменений.</value>
   </data>
-  <data name="Text_520c9db7cd10" xml:space="preserve">
-    <value>Этим модам нужна сборка LECE с поддержкой объединения игровых данных клиента. Обновите LECE на вкладке «Моды».</value>
-  </data>
   <data name="Text_521339c7dbbf" xml:space="preserve">
     <value>Перед закрытием дождитесь завершения текущей сборки или операции.</value>
   </data>
@@ -8207,9 +8204,6 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_6f3dc2d635a6" xml:space="preserve">
     <value>Неподдерживаемая версия (нужна {0})</value>
-  </data>
-  <data name="Text_6f56be1ccff6" xml:space="preserve">
-    <value>{0} требует LECE SDK {1}, что не соответствует установленному LECE {2}. Сначала обновите LECE в разделе «Моды».</value>
   </data>
   <data name="Text_6f59e69ea561" xml:space="preserve">
     <value>Горнило (3.21). Активируйте горнила в областях, чтобы раскрывать и развивать деревья пассивных умений оружия и щитов. Доступны награды при продаже, жеоды, остатки и объединение деревьев в Кузнице титанов.</value>
@@ -11397,9 +11391,6 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9bf4d9a05005" xml:space="preserve">
     <value>{0}: свойств: {1}. Пропущено строк: {2} (красные): у конструктора нет свойства с таким текстом.</value>
   </data>
-  <data name="Text_9c03bc42a925" xml:space="preserve">
-    <value>Обновите LECE на вкладке «Моды», чтобы проверять клиентские моды и собирать их игровые данные.</value>
-  </data>
   <data name="Text_9c053fc7efb6" xml:space="preserve">
     <value>В игре шесть рангов. Каждый ранг сверх шестого усиливает собственное свойство на этот процент.</value>
   </data>
@@ -12010,9 +12001,6 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a42ac525ae69" xml:space="preserve">
     <value>Управление…</value>
-  </data>
-  <data name="Text_a430ff3d4fef" xml:space="preserve">
-    <value>Моды включены, но LECE (LocalExile Client Extender) не установлен. Переустановите LECE в разделе «Моды» или отключите моды.</value>
   </data>
   <data name="Text_a43b66fb01b9" xml:space="preserve">
     <value>Отчёт диагностики…</value>
@@ -14363,9 +14351,6 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_c409c66f71f2" xml:space="preserve">
     <value>Официальный</value>
   </data>
-  <data name="Text_c430025006e8" xml:space="preserve">
-    <value>Обновите LECE в разделе «Моды», чтобы проверять клиентские моды и собирать их игровые данные.</value>
-  </data>
   <data name="Text_c43612e396ba" xml:space="preserve">
     <value>Внешний вид</value>
   </data>
@@ -15566,6 +15551,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d5d96e796298" xml:space="preserve">
     <value>Включить оповещения в чате</value>
   </data>
+  <data name="Text_d5e3d78a8fdc" xml:space="preserve">
+    <value>Включите моды на вкладке «Моды», чтобы устанавливать, обновлять или настраивать LECE.</value>
+  </data>
   <data name="Text_d5e4a3eb71f6" xml:space="preserve">
     <value>нет таймингов: {0}</value>
   </data>
@@ -16741,9 +16729,6 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_e552a19b3ebe" xml:space="preserve">
     <value>Учитывает редкость монстра (босс или уникальный ×1,0, редкий ×0,15, волшебный ×0,03, обычный ×0,005), количество предметов и множитель шанса. Доступны также нестандартные базы (идолы, брелоки, кластеры, реликвии и татуировки).</value>
-  </data>
-  <data name="Text_e5763ab758d6" xml:space="preserve">
-    <value>Файлы среды выполнения LECE неполные. Переустановите или проверьте LECE в разделе «Моды».</value>
   </data>
   <data name="Text_e577ea8e99f1" xml:space="preserve">
     <value>Неиспользуемые узлы ([UNUSED])</value>
@@ -18319,6 +18304,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fb29df05ab2c" xml:space="preserve">
     <value>Выбранные элементы</value>
+  </data>
+  <data name="Text_fb37afd1d55f" xml:space="preserve">
+    <value>Моды включены, но LECE (LocalExile Client Extender) не установлен. Переустановите LECE в «Настройках» или выключите моды.</value>
   </data>
   <data name="Text_fb3a1f784532" xml:space="preserve">
     <value>Загружен (при проверке)</value>

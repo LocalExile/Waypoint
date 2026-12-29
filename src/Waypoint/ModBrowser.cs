@@ -785,7 +785,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
 
     /// <summary>Returns a blocking error message when an installed LECE version does not satisfy a mod's <c>sdkVersionRange</c>.</summary>
     internal static string OutdatedExtenderError(string modTitle, string sdkVersionRange, string? installedVersion) =>
-        L.Text("{0} requires LECE SDK {1}, which is not satisfied by installed LECE {2}. Update LECE in Mods first.",
+        L.Text("{0} requires LECE SDK {1}, which is not satisfied by installed LECE {2}. Update LECE in Settings first.",
             modTitle, sdkVersionRange, installedVersion ?? "?");
 
     /// <summary>Returns a blocking error message when a dual-side mod targets a linked Client folder; null when allowed.</summary>
@@ -2201,7 +2201,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
 
     internal static string? MissingBridgeError(string root, NativeClientSummary? client, bool ready) =>
         ready && client is { NeedsCacheBridge: true } && !NativeModsSdkCompatibility.HasInstalledBridge(root)
-            ? L.Text("Update LECE in Mods to validate client mods and build their game data.")
+            ? L.Text("Update LECE in Settings to validate client mods and build their game data.")
             : null;
 
     internal static string? CacheBridgeError(NativeClientSummary? client, bool ready, InstallAuditReport audit) =>

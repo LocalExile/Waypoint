@@ -87,7 +87,7 @@ static class NativeModsLaunch
                     new Dictionary<string, string?>(),
                     L.Text(
                         "Mods are enabled, but LECE (LocalExile Client Extender) is not installed. "
-                        + "Reinstall LECE in Mods or turn Mods off."));
+                        + "Reinstall LECE in Settings or turn Mods off."));
 
             if (status.ClientIsLink)
                 return new NativeModsLaunchPlan(
@@ -106,13 +106,13 @@ static class NativeModsLaunch
                     new Dictionary<string, string?>(),
                     L.Text(
                         "Import patch (.nmimp) mode is not supported on release installs because LocalExile.exe "
-                        + "checks Game.patched.exe file size and resets it. Switch to Proxy (version.dll) mode."));
+                        + "checks Game.patched.exe file size and resets it. Switch to Proxy (version.dll) mode in Settings."));
 
             if (!status.RuntimeIntegrityOk || !status.NativeShimPresent)
                 return new NativeModsLaunchPlan(
                     false,
                     new Dictionary<string, string?>(),
-                    L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Mods."));
+                    L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
 
             var warnings = new List<string>();
 
@@ -158,7 +158,7 @@ static class NativeModsLaunch
                                 false,
                                 new Dictionary<string, string?>(),
                                 ensured.Message
-                                    ?? L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Mods."));
+                                    ?? L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
                         if (!string.IsNullOrWhiteSpace(ensured.Message))
                             warnings.Add(ensured.Message);
                     }

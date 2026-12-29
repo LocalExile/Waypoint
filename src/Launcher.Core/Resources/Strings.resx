@@ -6047,9 +6047,6 @@ This checkout has modified tracked files.</value>
   <data name="Text_5208cc3de25b" xml:space="preserve">
     <value>Use {0} for future updates to {1}? This changes trust without replacing files.</value>
   </data>
-  <data name="Text_520c9db7cd10" xml:space="preserve">
-    <value>These mods need an LECE build that can merge client game data. Update LECE in the Mods tab.</value>
-  </data>
   <data name="Text_521339c7dbbf" xml:space="preserve">
     <value>Wait for the current build or runtime operation to finish before closing.</value>
   </data>
@@ -8207,9 +8204,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_6f3dc2d635a6" xml:space="preserve">
     <value>Unsupported version (needs {0})</value>
-  </data>
-  <data name="Text_6f56be1ccff6" xml:space="preserve">
-    <value>{0} requires LECE SDK {1}, which is not satisfied by installed LECE {2}. Update LECE in Mods first.</value>
   </data>
   <data name="Text_6f59e69ea561" xml:space="preserve">
     <value>Crucible (3.21): channel in-zone Crucible Forges to reveal and level Passive Skill Trees on weapons and shields, sell-bonus rewards, Geodes and Remnants, and the Forge of the Titans combining bench.</value>
@@ -11397,9 +11391,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9bf4d9a05005" xml:space="preserve">
     <value>{0}: {1} modifiers. {2} lines are left out (red): the crafter has no modifier worded so.</value>
   </data>
-  <data name="Text_9c03bc42a925" xml:space="preserve">
-    <value>Update LECE in the Mods tab to validate client mods and build their game data.</value>
-  </data>
   <data name="Text_9c053fc7efb6" xml:space="preserve">
     <value>The game has six tiers. Each tier the orb would go past the sixth makes the implicit this much stronger instead.</value>
   </data>
@@ -12010,9 +12001,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a42ac525ae69" xml:space="preserve">
     <value>Manage…</value>
-  </data>
-  <data name="Text_a430ff3d4fef" xml:space="preserve">
-    <value>Mods are enabled, but LECE (LocalExile Client Extender) is not installed. Reinstall LECE in Mods or turn Mods off.</value>
   </data>
   <data name="Text_a43b66fb01b9" xml:space="preserve">
     <value>Diagnostic report…</value>
@@ -14363,9 +14351,6 @@ Only the summary, category, description, environment/area info, PoB code, and re
   <data name="Text_c409c66f71f2" xml:space="preserve">
     <value>Official</value>
   </data>
-  <data name="Text_c430025006e8" xml:space="preserve">
-    <value>Update LECE in Mods to validate client mods and build their game data.</value>
-  </data>
   <data name="Text_c43612e396ba" xml:space="preserve">
     <value>Cosmetics</value>
   </data>
@@ -15566,6 +15551,9 @@ Client: {2}</value>
   <data name="Text_d5d96e796298" xml:space="preserve">
     <value>Enable chat alert / 开启聊天播报</value>
   </data>
+  <data name="Text_d5e3d78a8fdc" xml:space="preserve">
+    <value>Enable Mods in the Mods tab to install, update, or configure LECE.</value>
+  </data>
   <data name="Text_d5e4a3eb71f6" xml:space="preserve">
     <value>no timings: {0}</value>
   </data>
@@ -16741,9 +16729,6 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e552a19b3ebe" xml:space="preserve">
     <value>Scaled by monster rarity (Boss/Unique 1.0x, Rare 0.15x, Magic 0.03x, Normal 0.005x), Item Quantity, and Drop rate multiplier. Ensures non-standard bases (Idols, Trinkets, Clusters, Relic, Tattoo) can drop too.</value>
-  </data>
-  <data name="Text_e5763ab758d6" xml:space="preserve">
-    <value>LECE runtime files are incomplete. Reinstall or verify LECE in Mods.</value>
   </data>
   <data name="Text_e577ea8e99f1" xml:space="preserve">
     <value>Nodes the game no longer uses ([UNUSED])</value>
@@ -18319,6 +18304,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fb29df05ab2c" xml:space="preserve">
     <value>Selected items</value>
+  </data>
+  <data name="Text_fb37afd1d55f" xml:space="preserve">
+    <value>Mods are enabled, but LECE (LocalExile Client Extender) is not installed. Reinstall LECE in Settings or turn Mods off.</value>
   </data>
   <data name="Text_fb3a1f784532" xml:space="preserve">
     <value>Loaded (last checked)</value>

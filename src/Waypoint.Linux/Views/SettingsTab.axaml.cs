@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Launcher.Core.NativeMods;
 using LocalExile.Client.Waypoint;
 
 namespace Waypoint;
@@ -42,11 +43,24 @@ partial class SettingsTab : UserControl
         AppTheme.Changed += ShowAppearance;
         Tray.Ready += () => Avalonia.Threading.Dispatcher.UIThread.Post(Show);
         L.Current.PropertyChanged += (_, _) => ShowPaths();
+        L.Current.PropertyChanged += (_, _) => _ = RefreshNativeModsAsync();
+        shared.Workspace.Changed += () =>
+        {
+            if (shared.Workspace.Latest?.ModEnvironment?.Folder != _healthModFolder)
+                Dispatcher.UIThread.Post(() => { Show(); _ = RefreshNativeModsAsync(); });
+        };
+        NativeModsLaunch.StateChanged += () => Dispatcher.UIThread.Post(() => { Show(); _ = RefreshNativeModsAsync(); });
         GitHubRateLimit.Shared.Changed += () => Dispatcher.UIThread.Post(() => { if (IsVisible) ShowGitHubStatus(); });
-        ViewTools.WhenShown(this, ShowGitHubStatus);
+        ViewTools.WhenShown(this, () =>
+        {
+            ShowGitHubStatus();
+            Show();
+            _ = RefreshNativeModsAsync();
+        });
         Show();
         ShowPaths();
         ShowGitHubStatus();
+        _ = RefreshNativeModsAsync();
     }
 
     void Show()
@@ -85,6 +99,13 @@ partial class SettingsTab : UserControl
         ToolTip.SetTip(KeepUpToDate, Repo.IsInstall ? L.Text("When Waypoint starts, look for a newer LocalExile release and offer to install it.")
             : L.Text("Play gets the newest LocalExile at most once a day, after backing up your saves. A copy with your own changes is left alone."));
         CheckoutGroup.IsVisible = Editions.Advanced(S) && !Repo.IsInstall;
+        bool modsEnabled = IsModsEnabled();
+        var nm = S.NativeModsFor();
+        bool useImport = !Repo.IsInstall && NativeModsExtender.ParseMode(nm.Mode) == ExtenderInstallMode.ImportTable;
+        NativeModsProxyMode.IsChecked = !useImport;
+        NativeModsImportMode.IsChecked = useImport;
+        NativeModsDisabledHint.IsVisible = !modsEnabled;
+        SetNativeModsButtonsEnabled(!_nativeModsBusy && modsEnabled);
         ShowGitHubStatus();
         _loading = false;
     }
@@ -135,6 +156,16 @@ partial class SettingsTab : UserControl
         ToolTip.SetTip(ChangeButton, L.Text("Pick another LocalExile server checkout; Waypoint starts again on it"));
         OpenDataButton.Content = L.Text("Open Waypoint's data folder");
         ToolTip.SetTip(OpenDataButton, L.Text("Operation logs and save backups"));
+        NativeModsHeading.Text = L.Text("LECE (LocalExile Client Extender)");
+        NativeModsGitHubButton.Content = L.Text("Install / Update");
+        NativeModsDisabledHint.Text = L.Text("Enable Mods in the Mods tab to install, update, or configure LECE.");
+        NativeModsAdvancedExpander.Header = L.Text("Advanced");
+        NativeModsProxyMode.Content = L.Text("Proxy (version.dll)");
+        NativeModsImportMode.Content = L.Text("Import patch (.nmimp)");
+        ToolTip.SetTip(NativeModsImportMode, L.Text("Patches Client/Game.patched.exe import table reversibly (source checkouts only)."));
+        NativeModsZipButton.Content = L.Text("Import local zip…");
+        NativeModsFolderButton.Content = L.Text("Import dist folder…");
+        NativeModsVerifyButton.Content = L.Text("Verify");
         AdvancedSettingsExpander.Header = L.Text("Advanced");
     }
 
@@ -415,6 +446,190 @@ partial class SettingsTab : UserControl
         PathRows.Children.Add(detail);
 
         async Task Describe() => detail.Text = await PathChoices.DescribeToolAsync(S, tool!);
+    }
+
+    // ---- LECE (LocalExile Client Extender) maintenance & load mode ----
+
+    bool _nativeModsBusy;
+    string? _healthModFolder;
+    int _nativeModsGeneration;
+
+    bool IsModsEnabled() => S.IsModsEnabledFor(modFolder: _shared.Workspace.Latest?.ModEnvironment?.Folder);
+
+    async Task RefreshNativeModsAsync()
+    {
+        if (_shared is null) return;
+        int gen = ++_nativeModsGeneration;
+        var pref = S.NativeModsFor();
+        bool modsEnabled = IsModsEnabled();
+        var mode = Repo.IsInstall ? ExtenderInstallMode.ProxyVersionDll : NativeModsExtender.ParseMode(pref.Mode);
+        var folder = _healthModFolder = _shared.Workspace.Latest?.ModEnvironment?.Folder;
+        var health = await Task.Run(() => NativeModsExtender.GetHealthAsync(Environment.CurrentDirectory, modsEnabled && pref.Enabled, Repo.IsInstall, mode, modFolder: folder));
+        if (gen == _nativeModsGeneration) ApplyNativeModsHealth(health, IsModsEnabled());
+    }
+
+    void ApplyNativeModsHealth(NativeModsHealth health, bool modsEnabled)
+    {
+        var (summary, brushKey, details) = NativeModsLaunch.DescribeHealth(health);
+        NativeModsStatus.Text = summary;
+        NativeModsStatus.Foreground = App.Brush(brushKey);
+        NativeModsDisabledHint.IsVisible = !modsEnabled;
+        NativeModsDetails.Text = details;
+        NativeModsDetails.IsVisible = details.Length > 0;
+        SetNativeModsButtonsEnabled(!_nativeModsBusy && modsEnabled);
+    }
+
+    void SetNativeModsButtonsEnabled(bool enabled)
+    {
+        NativeModsProxyMode.IsEnabled = enabled;
+        NativeModsImportMode.IsEnabled = enabled && !Repo.IsInstall;
+        NativeModsGitHubButton.IsEnabled = enabled;
+        NativeModsZipButton.IsEnabled = enabled;
+        NativeModsFolderButton.IsEnabled = enabled;
+        NativeModsVerifyButton.IsEnabled = enabled;
+    }
+
+    async void NativeModsModeChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading || _shared is null || _nativeModsBusy || !IsModsEnabled()) return;
+        if (sender is RadioButton { IsChecked: false }) return;
+        if (NativeModsLaunch.CannotMutateNow(_shared) is { } blocked)
+        {
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Info, L.Text("LECE (LocalExile Client Extender)"), blocked);
+            Show();
+            return;
+        }
+        bool leceEnabled = S.NativeModsFor().Enabled;
+        var mode = !Repo.IsInstall && NativeModsImportMode.IsChecked == true
+            ? ExtenderInstallMode.ImportTable
+            : ExtenderInstallMode.ProxyVersionDll;
+        _nativeModsBusy = true;
+        SetNativeModsButtonsEnabled(false);
+        try
+        {
+            var result = await NativeModsLaunch.ApplyPreferenceAsync(_shared, leceEnabled, mode);
+            if (result is not null)
+            {
+                if (!result.Succeeded) Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), result.Message);
+                ApplyNativeModsHealth(result.Health, IsModsEnabled());
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), L.Describe(ex.Message));
+        }
+        finally
+        {
+            _nativeModsBusy = false;
+            Show();
+            await RefreshNativeModsAsync();
+        }
+    }
+
+    async void InstallNativeModsGitHub(object? sender, RoutedEventArgs e)
+    {
+        if (_shared is null || _nativeModsBusy || !IsModsEnabled()) return;
+        if (NativeModsLaunch.CannotMutateNow(_shared) is { } blocked)
+        {
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Info, L.Text("LECE (LocalExile Client Extender)"), blocked);
+            return;
+        }
+        _nativeModsBusy = true;
+        SetNativeModsButtonsEnabled(false);
+        try
+        {
+            var result = await NativeModsLaunch.InstallFromGitHubAsync(_shared, text => Dispatcher.UIThread.Post(() => NativeModsStatus.Text = text));
+            if (result is not null)
+            {
+                if (result.Succeeded && IsModsEnabled() && !S.NativeModsFor().Enabled)
+                {
+                    var mode = Repo.IsInstall ? ExtenderInstallMode.ProxyVersionDll : NativeModsExtender.ParseMode(S.NativeModsFor().Mode);
+                    await NativeModsLaunch.ApplyPreferenceAsync(_shared, enabled: true, mode);
+                }
+                Dialog.Tell(ViewTools.Owner(this), result.Succeeded ? DialogKind.Info : DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), result.Message);
+                ApplyNativeModsHealth(result.Health, IsModsEnabled());
+            }
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), L.Describe(ex.Message));
+        }
+        finally
+        {
+            _nativeModsBusy = false;
+            await RefreshNativeModsAsync();
+        }
+    }
+
+    async void ImportNativeModsZip(object? sender, RoutedEventArgs e)
+    {
+        if (_shared is null || _nativeModsBusy || !IsModsEnabled() || Ui.Owner(this) is not { } owner) return;
+        if (NativeModsLaunch.CannotMutateNow(_shared) is { } blocked)
+        {
+            Dialog.Tell(owner, DialogKind.Info, L.Text("LECE (LocalExile Client Extender)"), blocked);
+            return;
+        }
+        try
+        {
+            var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = L.Text("Choose a LECE release archive (.zip)"),
+                FileTypeFilter = [new FilePickerFileType(L.Text("ZIP archives")) { Patterns = ["*.zip"] }],
+            });
+            if (files.FirstOrDefault()?.TryGetLocalPath() is { } zipPath)
+                await RunLocalNativeModsInstallAsync(zipPath, isZip: true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
+        {
+            Dialog.Tell(owner, DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), L.Describe(ex.Message));
+        }
+    }
+
+    async void ImportNativeModsFolder(object? sender, RoutedEventArgs e)
+    {
+        if (_shared is null || _nativeModsBusy || !IsModsEnabled() || Ui.Owner(this) is not { } owner) return;
+        if (NativeModsLaunch.CannotMutateNow(_shared) is { } blocked)
+        {
+            Dialog.Tell(owner, DialogKind.Info, L.Text("LECE (LocalExile Client Extender)"), blocked);
+            return;
+        }
+        if (Ui.PickFolder(owner, L.Text("Choose a LECE dist/win-x64 folder")) is { } folder)
+            await RunLocalNativeModsInstallAsync(folder, isZip: false);
+    }
+
+    async Task RunLocalNativeModsInstallAsync(string path, bool isZip)
+    {
+        _nativeModsBusy = true;
+        SetNativeModsButtonsEnabled(false);
+        try
+        {
+            var result = await NativeModsLaunch.InstallFromLocalAsync(_shared, path, isZip, text => Dispatcher.UIThread.Post(() => NativeModsStatus.Text = text));
+            if (result is not null)
+            {
+                if (result.Succeeded && IsModsEnabled() && !S.NativeModsFor().Enabled)
+                {
+                    var mode = Repo.IsInstall ? ExtenderInstallMode.ProxyVersionDll : NativeModsExtender.ParseMode(S.NativeModsFor().Mode);
+                    await NativeModsLaunch.ApplyPreferenceAsync(_shared, enabled: true, mode);
+                }
+                Dialog.Tell(ViewTools.Owner(this), result.Succeeded ? DialogKind.Info : DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), result.Message);
+                ApplyNativeModsHealth(result.Health, IsModsEnabled());
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), L.Describe(ex.Message));
+        }
+        finally
+        {
+            _nativeModsBusy = false;
+            await RefreshNativeModsAsync();
+        }
+    }
+
+    async void VerifyNativeMods(object? sender, RoutedEventArgs e)
+    {
+        if (_shared is null || _nativeModsBusy || !IsModsEnabled()) return;
+        await RefreshNativeModsAsync();
     }
 
     // ---- GitHub personal access token ----

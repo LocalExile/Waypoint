@@ -253,7 +253,7 @@ public static class NativeModsSdkCompatibility
         bool requireStagedBridge = incomingNeedsBridge || bridgeOnlyGap
             || (installedOnDisk && HasInstalledBridge(root));
         SdkEnsureResult MissingBridge() => new(SdkEnsureOutcome.NoCompatibleRelease, rawInstalled, rawInstalled,
-            L.Text("These mods need an LECE build that can merge client game data. Update LECE in the Mods tab."),
+            L.Text("These mods need an LECE build that can merge client game data. Check for a newer LECE build in Settings."),
             ConflictingOrUnsatisfied: requirements.Where(r => r.NeedsCacheBridge).ToArray());
 
         // Preserve developer local builds (staged without version.txt) instead of clobbering them with a GitHub release.
