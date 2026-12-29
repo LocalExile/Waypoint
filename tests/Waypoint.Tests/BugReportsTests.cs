@@ -670,7 +670,10 @@ public sealed class BugReportsTests : IDisposable
             Directory.Delete(realTarget, recursive: true);
             Assert.False(BugReportStore.IsPhysicalPath(linkDir));
             Assert.False(BugReportStore.IsPhysicalPath(Path.Combine(linkDir, "child.json")));
-            Directory.Delete(linkDir, recursive: false);
+            if (OperatingSystem.IsWindows())
+                Directory.Delete(linkDir, recursive: false);
+            else
+                File.Delete(linkDir);
         }
 
         // Also test a dangling file symlink if OS permits creating file symlinks.
