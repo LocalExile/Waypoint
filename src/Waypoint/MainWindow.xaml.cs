@@ -378,6 +378,9 @@ public partial class MainWindow : Window
 
     void OpenSettingsSection(object sender, RoutedEventArgs e) => ShowSection(SettingsView);
 
+    /// <summary>The header's button, in both modes: local bug reports from /bug or composed here.</summary>
+    void OpenBugReports(object sender, RoutedEventArgs e) => BugReportsWindow.Open(this, _shared);
+
     /// <summary>The header's button, in both modes: the report for whoever asked for the logs.</summary>
     void ReportProblem(object sender, RoutedEventArgs e) => DiagnosticPreviewDialog.Show(this, _shared);
 

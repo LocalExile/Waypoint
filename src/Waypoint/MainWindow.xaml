@@ -164,6 +164,10 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-0.5,0,0" />
                             </Grid>
                         </Grid>
+                        <Button Style="{StaticResource Shell.IconButton}" Click="OpenBugReports" Margin="4,0,0,0"
+                                ToolTip="{l:Loc 'Bug reports: review, edit, or submit local bug reports'}">
+                            <md:PackIcon Kind="BugOutline" Width="18" Height="18" />
+                        </Button>
                         <Button Style="{StaticResource Shell.IconButton}" Click="ReportProblem" Margin="4,0,0,0"
                                 ToolTip="{l:Loc 'Report a problem: copy or save your logs for whoever is helping you'}">
                             <md:PackIcon Kind="Lifebuoy" Width="18" Height="18" />

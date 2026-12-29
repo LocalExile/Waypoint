@@ -27,6 +27,7 @@
       <Button x:Name="ClearButton" Click="Clear" />
       <Button x:Name="ClearAllButton" Click="ClearAll" />
       <Button x:Name="ReportButton" Click="DiagnosticReportClicked" />
+      <Button x:Name="BugReportsButton" Click="BugReportsClicked" />
       <TextBlock x:Name="Count" VerticalAlignment="Center" Foreground="{DynamicResource Shell.TextSecondary}" />
     </WrapPanel>
     <ListBox x:Name="Lines" SelectionMode="Multiple" ScrollViewer.HorizontalScrollBarVisibility="Auto">
