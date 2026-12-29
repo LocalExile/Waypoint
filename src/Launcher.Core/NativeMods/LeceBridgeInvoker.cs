@@ -83,7 +83,7 @@ internal sealed class LeceBridgeInvoker
     {
         Ok = false,
         Availability = LeceBridgeAvailability.LegacyExtender,
-        Error = L.Text("Update LECE in Settings to validate client mods and build their game data."),
+        Error = L.Text("Update LECE in the Mods tab to validate client mods and build their game data."),
     };
 
     internal static bool IsLinkedClient(string root) =>
@@ -149,7 +149,7 @@ internal sealed class LeceBridgeInvoker
             {
                 Ok = false,
                 Availability = LeceBridgeAvailability.NotInstalled,
-                Error = L.Text("Install LECE in Settings to validate client mods and build their game data."),
+                Error = L.Text("Enable Mods in the Mods tab to install LECE and validate client mods."),
             };
         }
 

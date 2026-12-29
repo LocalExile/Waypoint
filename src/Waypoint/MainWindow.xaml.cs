@@ -283,7 +283,9 @@ public partial class MainWindow : Window
         // Play and Versions each have a checkout's view and a release install's.
         FrameworkElement[] others = Repo.IsInstall ? [PlayView, Versions] : [InstallView, ReleasesView];
         var sections = _sections.Where(s => !others.Contains(s.View) && (advanced
-            ? s.View is GameSystemsTab || s.View is ControlTab or VersionsTab or ReleasesTab or ModsTab or BackupsTab or AccountsTab or PerformanceTab or TimingsTab or LogsTab or ConsoleTab or BugReportsTab or ToolsTab or SettingsTab
+            ? s.View is GameSystemsTab
+                || s.View is ControlTab or VersionsTab or ReleasesTab or ModsTab or BackupsTab or AccountsTab
+                    or PerformanceTab or TimingsTab or LogsTab or ConsoleTab or BugReportsTab or ToolsTab or SettingsTab
             // Simple mode's one list, Modules and Leagues among it: a release takes their changes too (the adapter's
             // Get-ContentEnvironment says which). Console and Logs open from Tools: ShowSection shows a section that is
             // not listed.

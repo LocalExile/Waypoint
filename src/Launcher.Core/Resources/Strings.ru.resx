@@ -236,6 +236,9 @@
 
 Ваши сохранения были скопированы перед применением. Запустите серверы и войдите в игру.</value>
   </data>
+  <data name="Text_030ec20505f5" xml:space="preserve">
+    <value>Для сборки клиентской части «{0}» требуется LECE (LocalExile Client Extender). Сначала включите моды на вкладке «Моды».</value>
+  </data>
   <data name="Text_031a8f0f659d" xml:space="preserve">
     <value>Ошибка</value>
   </data>
@@ -4805,6 +4808,9 @@
   <data name="Text_4021596df43b" xml:space="preserve">
     <value>Сортировать инвентарь</value>
   </data>
+  <data name="Text_402d9cc4df91" xml:space="preserve">
+    <value>Моды и LECE включены, но установка стартовых модов была отменена.</value>
+  </data>
   <data name="Text_4033ce159a87" xml:space="preserve">
     <value>Случайная добыча</value>
   </data>
@@ -5591,6 +5597,9 @@
   <data name="Text_4bb8b1b99783" xml:space="preserve">
     <value>Если выключено, доступны и малые узлы Восхождения.</value>
   </data>
+  <data name="Text_4bbc6c93fbfa" xml:space="preserve">
+    <value>Не удалось удалить файл отчёта об ошибке с диска.</value>
+  </data>
   <data name="Text_4bcfdfe3c64c" xml:space="preserve">
     <value>Скрыть…</value>
   </data>
@@ -6037,6 +6046,9 @@
   </data>
   <data name="Text_5208cc3de25b" xml:space="preserve">
     <value>Доверять источнику {0} при обновлении мода {1}? Файлы останутся без изменений.</value>
+  </data>
+  <data name="Text_520c9db7cd10" xml:space="preserve">
+    <value>Этим модам нужна сборка LECE с поддержкой объединения игровых данных клиента. Обновите LECE на вкладке «Моды».</value>
   </data>
   <data name="Text_521339c7dbbf" xml:space="preserve">
     <value>Перед закрытием дождитесь завершения текущей сборки или операции.</value>
@@ -8579,6 +8591,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_75304cf77db0" xml:space="preserve">
     <value>Всё</value>
+  </data>
+  <data name="Text_753c716cecb7" xml:space="preserve">
+    <value>Не удалось удалить отчёт об ошибке</value>
   </data>
   <data name="Text_7564fc0c0253" xml:space="preserve">
     <value>Импорт папки dist…</value>
@@ -11381,6 +11396,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_9bf4d9a05005" xml:space="preserve">
     <value>{0}: свойств: {1}. Пропущено строк: {2} (красные): у конструктора нет свойства с таким текстом.</value>
+  </data>
+  <data name="Text_9c03bc42a925" xml:space="preserve">
+    <value>Обновите LECE на вкладке «Моды», чтобы проверять клиентские моды и собирать их игровые данные.</value>
   </data>
   <data name="Text_9c053fc7efb6" xml:space="preserve">
     <value>В игре шесть рангов. Каждый ранг сверх шестого усиливает собственное свойство на этот процент.</value>
@@ -15047,6 +15065,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_ce42b2b444ae" xml:space="preserve">
     <value>Установка LECE {0}…</value>
   </data>
+  <data name="Text_ce69bbb95ed7" xml:space="preserve">
+    <value>Включите моды на вкладке «Моды», чтобы установить LECE и проверять клиентские моды.</value>
+  </data>
   <data name="Text_ce6e37f200be" xml:space="preserve">
     <value>Создание карты …</value>
   </data>
@@ -17309,6 +17330,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_ed4afa1606a0" xml:space="preserve">
     <value>Настройки должны быть объектом JSON.</value>
   </data>
+  <data name="Text_ed58ea4139ca" xml:space="preserve">
+    <value>Для «{0}» требуется LECE (LocalExile Client Extender), который сейчас отключён. Включить LECE сейчас?</value>
+  </data>
   <data name="Text_ed5e680f9f31" xml:space="preserve">
     <value>Выбрать клиент в папке…</value>
   </data>
@@ -17824,6 +17848,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_f4cebd794740" xml:space="preserve">
     <value>Запись начнётся при нажатии «Играть» или «Запустить серверы».</value>
+  </data>
+  <data name="Text_f4d27a5ed5d6" xml:space="preserve">
+    <value>Не удалось установить стартовый мод {0}: уже выполняется другая операция.</value>
   </data>
   <data name="Text_f4d39ea5f4c2" xml:space="preserve">
     <value>Эффект ловушек</value>

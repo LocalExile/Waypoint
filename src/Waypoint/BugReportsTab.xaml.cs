@@ -7,7 +7,8 @@ using Launcher.Core.BugReports;
 namespace Waypoint;
 
 /// <summary>Standalone Bug reports sidebar tab: lists local drafts and submitted reports (with 4-char short code),
-/// lets the user edit, preview redacted diagnostics/PoB, open the reports folder, delete drafts, or upload via relay.</summary>
+/// lets the user edit, preview redacted diagnostics/PoB, open the reports folder, delete drafts,
+/// or upload via relay.</summary>
 public partial class BugReportsTab : UserControl
 {
     sealed record CategoryOption(string Value, string Label);
@@ -15,7 +16,8 @@ public partial class BugReportsTab : UserControl
     sealed class ReportRow(BugReportDocument report)
     {
         public BugReportDocument Report { get; } = report;
-        public string DisplaySummary => string.IsNullOrWhiteSpace(Report.Summary) ? L.Text("(Untitled)") : Report.Summary;
+        public string DisplaySummary =>
+            string.IsNullOrWhiteSpace(Report.Summary) ? L.Text("(Untitled)") : Report.Summary;
         public string StatusText => BugReportsHelper.StatusLabel(Report.Status);
         public Brush StatusBrush => Theme.Brush(BugReportsHelper.StatusBrushKey(Report.Status));
         public string MetaLine
@@ -24,7 +26,8 @@ public partial class BugReportsTab : UserControl
             {
                 string code = BugReportId.ShortCode(Report.Id);
                 string prefix = code.Length > 0 ? $"#{code} · " : "";
-                return $"{prefix}{Report.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm} · {BugReportsHelper.SourceLabel(Report.Source)}";
+                string created = Report.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+                return $"{prefix}{created} · {BugReportsHelper.SourceLabel(Report.Source)}";
             }
         }
     }
@@ -33,9 +36,11 @@ public partial class BugReportsTab : UserControl
     BugReportStore _store = null!;
     readonly BugReportRelayClient _relay = new();
     readonly CancellationTokenSource _disposeCts = new();
-    readonly Task<string?> _clientVersionTask = Task.Run(() => FolderList.ClientOf(Environment.CurrentDirectory));
+    readonly Task<string?> _clientVersionTask =
+        Task.Run(() => FolderList.ClientOf(Environment.CurrentDirectory));
     BugReportDocument? _selected;
     bool _loadingSelection;
+    bool _dirty;
     bool _busy;
     bool _disposed;
 
@@ -50,19 +55,14 @@ public partial class BugReportsTab : UserControl
         PopulateCategories();
         UpdateRelayStatus();
         ReloadReports();
-        L.Current.PropertyChanged += (_, _) =>
-        {
-            PopulateCategories();
-            UpdateRelayStatus();
-            ReloadReports(_selected?.Id);
-        };
-        Theme.Changed += () => ReloadReports(_selected?.Id);
+        L.Current.PropertyChanged += (_, _) => RefreshTexts();
+        Theme.Changed += RefreshTexts;
         IsVisibleChanged += (_, e) =>
         {
-            if ((bool)e.NewValue && !_busy)
+            if ((bool)e.NewValue)
             {
                 UpdateRelayStatus();
-                ReloadReports(_selected?.Id);
+                if (!_busy && !_dirty) ReloadReports(_selected?.Id);
             }
         };
         Unloaded += (_, _) =>
@@ -76,6 +76,38 @@ public partial class BugReportsTab : UserControl
         };
     }
 
+    void RefreshTexts()
+    {
+        if (_shared is null || _disposed) return;
+        PopulateCategories();
+        UpdateRelayStatus();
+
+        if (ReportsList.ItemsSource is ReportRow[] existing)
+        {
+            string? selectedId = _selected?.Id;
+            var refreshed = existing.Select(r => new ReportRow(r.Report)).ToArray();
+            _loadingSelection = true;
+            try
+            {
+                ReportsList.ItemsSource = refreshed;
+                ReportsList.SelectedItem = selectedId is not null
+                    ? refreshed.FirstOrDefault(r => string.Equals(r.Report.Id, selectedId, StringComparison.Ordinal))
+                    : null;
+            }
+            finally
+            {
+                _loadingSelection = false;
+            }
+        }
+
+        if (_selected is not null)
+        {
+            UpdateDetailHeader(_selected);
+            UpdateSubmissionBanner(_selected);
+        }
+        UpdateActionButtons();
+    }
+
     void PopulateCategories()
     {
         string? current = (CategoryCombo.SelectedItem as CategoryOption)?.Value ?? _selected?.Category;
@@ -86,7 +118,8 @@ public partial class BugReportsTab : UserControl
         try
         {
             CategoryCombo.ItemsSource = options;
-            CategoryCombo.SelectedItem = options.FirstOrDefault(c => c.Value == current) ?? options.FirstOrDefault();
+            CategoryCombo.SelectedItem =
+                options.FirstOrDefault(c => c.Value == current) ?? options.FirstOrDefault();
         }
         finally
         {
@@ -100,7 +133,8 @@ public partial class BugReportsTab : UserControl
         string? endpoint = BugReportsHelper.ResolveRelayUrl(_shared.Settings);
         RelayStatusText.Text = endpoint is not null
             ? L.Text("Relay endpoint: {0}", endpoint)
-            : L.Text("Local-only mode: no relay endpoint configured (set LOCALEXILE_BUG_RELAY_URL to enable uploads).");
+            : L.Text(
+                "Local-only mode: no relay endpoint configured (set LOCALEXILE_BUG_RELAY_URL to enable uploads).");
     }
 
     internal void ReloadReports(string? selectId = null)
@@ -121,8 +155,11 @@ public partial class BugReportsTab : UserControl
         if (match is null) ShowReport(null);
     }
 
-    void ReportSelected(object sender, SelectionChangedEventArgs e) =>
+    void ReportSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingSelection) return;
         ShowReport((ReportsList.SelectedItem as ReportRow)?.Report);
+    }
 
     void ShowReport(BugReportDocument? report)
     {
@@ -130,26 +167,19 @@ public partial class BugReportsTab : UserControl
         try
         {
             _selected = report?.Clone();
+            _dirty = false;
             if (_selected is null)
             {
                 EditorPane.Visibility = Visibility.Collapsed;
                 EmptyEditorText.Visibility = Visibility.Visible;
+                UpdateActionButtons();
                 return;
             }
 
             EditorPane.Visibility = Visibility.Visible;
             EmptyEditorText.Visibility = Visibility.Collapsed;
 
-            string code = BugReportId.ShortCode(_selected.Id);
-            DetailIdText.Text = code.Length > 0 ? $"{_selected.Id}  (#{code})" : _selected.Id;
-            DetailMetaText.Text = L.Text("{0} · Created {1:yyyy-MM-dd HH:mm}",
-                BugReportsHelper.SourceLabel(_selected.Source),
-                _selected.CreatedUtc.ToLocalTime());
-
-            var statusBrush = Theme.Brush(BugReportsHelper.StatusBrushKey(_selected.Status));
-            DetailStatusText.Text = BugReportsHelper.StatusLabel(_selected.Status);
-            DetailStatusText.Foreground = statusBrush;
-            DetailStatusBadge.BorderBrush = statusBrush;
+            UpdateDetailHeader(_selected);
 
             SummaryBox.Text = _selected.Summary;
             DescriptionBox.Text = _selected.Description;
@@ -172,6 +202,20 @@ public partial class BugReportsTab : UserControl
         }
     }
 
+    void UpdateDetailHeader(BugReportDocument report)
+    {
+        string code = BugReportId.ShortCode(report.Id);
+        DetailIdText.Text = code.Length > 0 ? $"{report.Id}  (#{code})" : report.Id;
+        DetailMetaText.Text = L.Text("{0} · Created {1:yyyy-MM-dd HH:mm}",
+            BugReportsHelper.SourceLabel(report.Source),
+            report.CreatedUtc.ToLocalTime());
+
+        var statusBrush = Theme.Brush(BugReportsHelper.StatusBrushKey(report.Status));
+        DetailStatusText.Text = BugReportsHelper.StatusLabel(report.Status);
+        DetailStatusText.Foreground = statusBrush;
+        DetailStatusBadge.BorderBrush = statusBrush;
+    }
+
     void UpdateSubmissionBanner(BugReportDocument report)
     {
         if (string.Equals(report.Status, BugReportStatus.Reported, StringComparison.Ordinal))
@@ -180,7 +224,10 @@ public partial class BugReportsTab : UserControl
             SubmissionBanner.BorderBrush = Theme.Brush("Shell.Good");
             SubmissionBannerText.Foreground = Theme.Brush("Shell.Good");
             SubmissionBannerText.Text = report.Submission?.IssueNumber is > 0
-                ? L.Text("Submitted as GitHub issue #{0}: {1}", report.Submission.IssueNumber, report.Submission.IssueUrl ?? "")
+                ? L.Text(
+                    "Submitted as GitHub issue #{0}: {1}",
+                    report.Submission.IssueNumber,
+                    report.Submission.IssueUrl ?? "")
                 : L.Text("Submitted successfully.");
             return;
         }
@@ -243,6 +290,7 @@ public partial class BugReportsTab : UserControl
     {
         if (_loadingSelection || _selected is null) return;
         ApplyEditorFields(_selected);
+        _dirty = true;
     }
 
     void ApplyEditorFields(BugReportDocument report)
@@ -255,13 +303,14 @@ public partial class BugReportsTab : UserControl
 
     void OpenFolderClicked(object sender, RoutedEventArgs e)
     {
-        if (_store is null) return;
+        if (_busy || _store is null) return;
         try
         {
             Directory.CreateDirectory(_store.DirectoryPath);
             Process.Start(new ProcessStartInfo(_store.DirectoryPath) { UseShellExecute = true })?.Dispose();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or System.ComponentModel.Win32Exception)
         {
             Dialog.Tell(Owner, DialogKind.Warning, L.Text("Could not open bug reports folder"), ex.Message);
         }
@@ -269,13 +318,16 @@ public partial class BugReportsTab : UserControl
 
     void RefreshClicked(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         UpdateRelayStatus();
         ReloadReports(_selected?.Id);
     }
 
     void NewReportClicked(object sender, RoutedEventArgs e)
     {
-        string? clientVersion = _clientVersionTask.IsCompletedSuccessfully ? _clientVersionTask.Result : null;
+        if (_busy) return;
+        string? clientVersion =
+            _clientVersionTask.IsCompletedSuccessfully ? _clientVersionTask.Result : null;
         var fresh = BugReportsHelper.CreateNewReport(_shared, clientVersion);
         try
         {
@@ -291,11 +343,12 @@ public partial class BugReportsTab : UserControl
 
     void SaveDraftClicked(object sender, RoutedEventArgs e)
     {
-        if (_selected is null) return;
+        if (_busy || _selected is null) return;
         ApplyEditorFields(_selected);
         try
         {
             _store.Save(_selected);
+            _dirty = false;
             ReloadReports(_selected.Id);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -312,8 +365,13 @@ public partial class BugReportsTab : UserControl
         string summary = _selected.Summary.Trim();
         if (summary.Length < BugReportLimits.MinSummaryLength)
         {
-            Dialog.Tell(Owner, DialogKind.Warning, L.Text("Summary required"),
-                L.Text("Please enter a summary of at least {0} characters before sending.", BugReportLimits.MinSummaryLength));
+            Dialog.Tell(
+                Owner,
+                DialogKind.Warning,
+                L.Text("Summary required"),
+                L.Text(
+                    "Please enter a summary of at least {0} characters before sending.",
+                    BugReportLimits.MinSummaryLength));
             SummaryBox.Focus();
             return;
         }
@@ -321,8 +379,13 @@ public partial class BugReportsTab : UserControl
         string? endpoint = BugReportsHelper.ResolveRelayUrl(_shared.Settings);
         if (endpoint is null)
         {
-            Dialog.Tell(Owner, DialogKind.Warning, L.Text("Relay not configured"),
-                L.Text("No bug report relay endpoint is configured. Set LOCALEXILE_BUG_RELAY_URL or configure it in settings."));
+            Dialog.Tell(
+                Owner,
+                DialogKind.Warning,
+                L.Text("Relay not configured"),
+                L.Text(
+                    "No bug report relay endpoint is configured. "
+                    + "Set LOCALEXILE_BUG_RELAY_URL or configure it in settings."));
             return;
         }
 
@@ -330,9 +393,16 @@ public partial class BugReportsTab : UserControl
         CancellationToken ct = default;
         try
         {
-            bool confirmed = Dialog.Ask(Owner, DialogKind.Question,
+            bool confirmed = Dialog.Ask(
+                Owner,
+                DialogKind.Question,
                 L.Text("Send bug report?"),
-                L.Text("Upload this redacted bug report to {0}?\n\nOnly the summary, category, description, environment/area info, PoB code, and redacted diagnostics shown in the preview are sent. No screenshots, memory dumps, or credentials are included.", endpoint),
+                L.Text(
+                    "Upload this redacted bug report to {0}?\n\n"
+                    + "Only the summary, category, description, environment/area info, PoB code, "
+                    + "and redacted diagnostics shown in the preview are sent. "
+                    + "No screenshots, memory dumps, or credentials are included.",
+                    endpoint),
                 L.Text("Send report"),
                 L.Text("Cancel"));
             if (!confirmed || _disposed) return;
@@ -340,22 +410,33 @@ public partial class BugReportsTab : UserControl
             UpdateActionButtons();
             ct = _disposeCts.Token;
             _store.Save(_selected);
+            _dirty = false;
             var reportToSend = _selected.Clone();
             var privateNames = _shared.Workspace.PrivateNames.ToArray();
             var privatePaths = BugReportsHelper.PrivatePaths(_shared).ToArray();
-            var result = await Task.Run(() => _relay.SendAsync(reportToSend, endpoint, _store, privateNames, privatePaths, ct), ct);
+            var result = await Task.Run(
+                () => _relay.SendAsync(reportToSend, endpoint, _store, privateNames, privatePaths, ct),
+                ct);
             if (_disposed || !IsLoaded) return;
 
             ReloadReports(reportToSend.Id);
             if (result.Ok)
             {
-                Dialog.Tell(Owner, DialogKind.Info, L.Text("Bug report submitted"),
+                Dialog.Tell(
+                    Owner,
+                    DialogKind.Info,
+                    L.Text("Bug report submitted"),
                     L.Text("Created GitHub issue #{0}.\n\n{1}", result.IssueNumber, result.IssueUrl ?? ""));
             }
             else
             {
-                Dialog.Tell(Owner, DialogKind.Warning, L.Text("Bug report upload failed"),
-                    L.Text("The report was saved locally with Failed status so you can retry later.\n\n{0}", result.Error ?? ""));
+                Dialog.Tell(
+                    Owner,
+                    DialogKind.Warning,
+                    L.Text("Bug report upload failed"),
+                    L.Text(
+                        "The report was saved locally with Failed status so you can retry later.\n\n{0}",
+                        result.Error ?? ""));
             }
         }
         catch (OperationCanceledException) when (_disposed || ct.IsCancellationRequested)
@@ -370,7 +451,7 @@ public partial class BugReportsTab : UserControl
         finally
         {
             _busy = false;
-            if (IsLoaded) UpdateActionButtons();
+            if (!_disposed) UpdateActionButtons();
         }
     }
 
@@ -390,8 +471,10 @@ public partial class BugReportsTab : UserControl
 
     void DeleteClicked(object sender, RoutedEventArgs e)
     {
-        if (_selected is null) return;
-        bool confirmed = Dialog.Ask(Owner, DialogKind.Warning,
+        if (_busy || _selected is null) return;
+        bool confirmed = Dialog.Ask(
+            Owner,
+            DialogKind.Warning,
             L.Text("Delete bug report?"),
             L.Text("Delete local bug report {0} from disk? This cannot be undone.", _selected.Id),
             L.Text("Delete"),
@@ -399,7 +482,15 @@ public partial class BugReportsTab : UserControl
             cancelByDefault: true);
         if (!confirmed) return;
 
-        _store.Delete(_selected.Id);
+        if (!_store.Delete(_selected.Id))
+        {
+            Dialog.Tell(
+                Owner,
+                DialogKind.Warning,
+                L.Text("Could not delete bug report"),
+                L.Text("The bug report file could not be deleted from disk."));
+            return;
+        }
         ReloadReports();
     }
 }

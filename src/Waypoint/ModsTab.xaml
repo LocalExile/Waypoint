@@ -409,7 +409,7 @@
         </Grid>
     </DockPanel>
 
-    <Border x:Name="ModsGateOverlay" Background="#80000000" Visibility="Collapsed">
+    <Border x:Name="ModsGateOverlay" Background="{DynamicResource Shell.Scrim}" Visibility="Collapsed">
         <Border MaxWidth="480" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="28,24" CornerRadius="12"
                 Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1">
             <StackPanel>
@@ -421,7 +421,7 @@
                            Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,18" />
                 <ProgressBar x:Name="ModsGateProgress" Height="4" IsIndeterminate="True" Foreground="{DynamicResource Shell.Accent}" Margin="0,0,0,10" Visibility="Collapsed" />
                 <TextBlock x:Name="ModsGateStatus" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,14" Visibility="Collapsed" />
-                <Button x:Name="EnableModsButton" Style="{StaticResource Shell.AccentButton}" HorizontalAlignment="Left"
+                <Button x:Name="EnableModsButton" Style="{StaticResource Shell.PrimaryButton}" HorizontalAlignment="Left"
                         Content="{l:Loc 'Enable Mods'}" Click="EnableModsClicked" Margin="0" />
             </StackPanel>
         </Border>

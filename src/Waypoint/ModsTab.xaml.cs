@@ -24,6 +24,8 @@ public partial class ModsTab : UserControl
     ModEntry[] _entries = [];
     IReadOnlyDictionary<string, BrowseItem> _offers = new Dictionary<string, BrowseItem>();
     bool _busy, _filling, _gateBusy;
+    readonly System.Windows.Media.Effects.BlurEffect _gateBlur = new() { Radius = 10 };
+    readonly CancellationTokenSource _gateCts = new();
     bool _compatSubscribed, _compatExpanded;
     Task? _refreshingClient;
     ModSort _sort = ModSort.Name, _browseSort = ModSort.Name;
@@ -90,7 +92,15 @@ public partial class ModsTab : UserControl
                 Filter();
             }
         };
-        Unloaded += (_, _) => UnsubscribeCompatibility();
+        Unloaded += (_, _) =>
+        {
+            UnsubscribeCompatibility();
+            if (Window.GetWindow(this) is null)
+            {
+                try { _gateCts.Cancel(); }
+                catch (ObjectDisposedException) { }
+            }
+        };
         SubscribeCompatibility();
         IsVisibleChanged += async (_, e) =>
         {
@@ -133,22 +143,25 @@ public partial class ModsTab : UserControl
     {
         if (_shared is null) return;
         bool enabled = ModsGate.IsEnabled(_shared);
+        bool unlocked = enabled && !_gateBusy;
         bool wasFilling = _filling;
         _filling = true;
         ModsMasterToggle.IsChecked = enabled;
         _filling = wasFilling;
         ModsMasterToggle.IsEnabled = !_gateBusy && !_busy;
-        ModsGateOverlay.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
-        ModsContent.Effect = enabled ? null : new System.Windows.Media.Effects.BlurEffect { Radius = 10 };
-        ModsContent.IsHitTestVisible = enabled;
-        ModsContent.Opacity = enabled ? 1.0 : 0.45;
-        if (!enabled && PageOpen) ClosePage(this, new RoutedEventArgs());
+        ModsGateOverlay.Visibility = unlocked ? Visibility.Collapsed : Visibility.Visible;
+        ModsContent.Effect = unlocked ? null : _gateBlur;
+        ModsContent.IsHitTestVisible = unlocked;
+        ModsContent.IsEnabled = unlocked;
+        ModsContent.Opacity = unlocked ? 1.0 : 0.45;
+        if (!unlocked && PageOpen) ClosePage(this, new RoutedEventArgs());
     }
 
     async void EnableModsClicked(object sender, RoutedEventArgs e)
     {
         if (_shared is null || _gateBusy) return;
         _gateBusy = true;
+        bool finished = false;
         EnableModsButton.IsEnabled = false;
         ModsMasterToggle.IsEnabled = false;
         ModsGateProgress.Visibility = Visibility.Visible;
@@ -159,7 +172,12 @@ public partial class ModsTab : UserControl
         {
             var result = await ModsGate.EnableModsAsync(
                 _shared,
-                text => Dispatcher.BeginInvoke(() => ModsGateStatus.Text = text));
+                text => Dispatcher.BeginInvoke(() =>
+                {
+                    if (!finished) ModsGateStatus.Text = text;
+                }),
+                _gateCts.Token);
+            finished = true;
             if (!result.Succeeded)
             {
                 ModsGateStatus.Foreground = Theme.Brush("Shell.Error");
@@ -169,21 +187,24 @@ public partial class ModsTab : UserControl
             ModsGateStatus.Text = "";
             ModsGateStatus.Visibility = Visibility.Collapsed;
             FillSources();
-            Render();
             if (result.Warnings is { Count: > 0 } warnings)
                 Dialog.Tell(Owner, DialogKind.Info, L.Text("Mods enabled"), string.Join("\n", warnings));
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException
+            or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException
+            or TaskCanceledException)
         {
+            finished = true;
             ModsGateStatus.Foreground = Theme.Brush("Shell.Error");
             ModsGateStatus.Text = L.Describe(ex.Message);
         }
         finally
         {
+            finished = true;
             _gateBusy = false;
             ModsGateProgress.Visibility = Visibility.Collapsed;
             EnableModsButton.IsEnabled = true;
-            UpdateModsGate();
+            Render();
         }
     }
 
@@ -200,9 +221,13 @@ public partial class ModsTab : UserControl
         ModsMasterToggle.IsEnabled = false;
         try
         {
-            var result = await ModsGate.DisableModsAsync(_shared);
+            var result = await ModsGate.DisableModsAsync(_shared, _gateCts.Token);
             if (!result.Succeeded)
-                Dialog.Tell(Owner, DialogKind.Warning, L.Text("Mods"), result.Error ?? L.Text("Could not disable Mods."));
+                Dialog.Tell(
+                    Owner,
+                    DialogKind.Warning,
+                    L.Text("Mods"),
+                    result.Error ?? L.Text("Could not disable Mods."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {

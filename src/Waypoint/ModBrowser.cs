@@ -92,7 +92,9 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public bool IsUpdate => Offer == ModOffer.Update;
     public string Origin => Release is not null ? L.Text("Release {0}", Release.Tag)
         : Listing.IsProject ? L.Text("No release: installs the source") : L.Text("Scripts: no build needed");
-    public string SearchText => $"{Publisher?.Label} {(HasNativeClient ? "LECE" : "")} {Listing.Id} {Listing.Name} {Listing.Author} {Listing.Description} {Title} {Description}";
+    public string SearchText =>
+        $"{Publisher?.Label} {(HasNativeClient ? "LECE" : "")} {Listing.Id} {Listing.Name} "
+        + $"{Listing.Author} {Listing.Description} {Title} {Description}";
     public string Initial => ModsText.Initial(Title);
     public ModIconKind Icon => ModsText.Icon(Listing.Id);
     /// <summary>The installed mod's own icon.png, else the repository's.</summary>
@@ -102,7 +104,8 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public bool ShowSymbol => IconImage is null;
     public string Description => L.Text(Listing.Description);
     public bool HasDescription => Description.Length > 0;
-    public string Metadata => string.Join(" · ", new[] { Publisher?.Label ?? Source.Selection, Author }.Where(s => s.Length > 0));
+    public string Metadata =>
+        string.Join(" · ", new[] { Publisher?.Label ?? Source.Selection, Author }.Where(s => s.Length > 0));
     /// <summary>The LocalExile versions it declares; the list shows these, not the mod's own version.</summary>
     public IReadOnlyList<string> ClientVersions => Listing.ClientVersions ?? [];
     public string ClientText => ModsText.ClientText(ClientVersions);
@@ -315,7 +318,9 @@ sealed record InstalledRow(ModEntry Entry, BrowseItem? Offer)
         ? (Offer?.Publisher ?? known).Label + (Offer is null ? " · " + (SourceProblem ?? L.Text("Source unavailable. Updates paused.")) : "")
         : Entry.Origin?.Kind == "folder" ? L.Text("Local folder · Choose update source in Browse")
         : L.Text("Unknown source · Choose update source in Browse");
-    public string Metadata => string.Join(" · ", new[] { SourceLabel, Author, Entry.IsScript ? L.Text("Script mod") : "" }.Where(s => s.Length > 0));
+    public string Metadata => string.Join(
+        " · ",
+        new[] { SourceLabel, Author, Entry.IsScript ? L.Text("Script mod") : "" }.Where(s => s.Length > 0));
     public NativeClientSummary? NativeClient => Entry.NativeClient ?? Offer?.NativeClient;
     public bool HasNativeClient => NativeClient is not null;
     public bool RequiresNativeMods => NativeClient?.Required == true;
@@ -748,7 +753,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
     }
 
     /// <summary>Whether Mods (and LECE) are enabled for the current folder.</summary>
-    public bool NativeModsEnabled => shared.Settings.IsModsEnabledFor(modFolder: shared.Workspace.Latest?.ModEnvironment?.Folder);
+    public bool NativeModsEnabled =>
+        shared.Settings.IsModsEnabledFor(modFolder: shared.Workspace.Latest?.ModEnvironment?.Folder);
 
     /// <summary>Whether LECE is both installed on disk and enabled for the current folder.</summary>
     public bool IsLeceReady => NativeModsEnabled && NativeModsExtender.IsInstalledOnDisk(Environment.CurrentDirectory);
@@ -771,7 +777,9 @@ sealed class ModBrowser(Shared shared) : IDisposable
         if (!leceInstalled)
             return L.Text("{0} requires LECE (LocalExile Client Extender). Enable Mods first.", modTitle);
         if (!leceEnabled)
-            return L.Text("{0} requires LECE (LocalExile Client Extender), which is currently off. Enable Mods first.", modTitle);
+            return L.Text(
+                "{0} requires LECE (LocalExile Client Extender), which is currently off. Enable Mods first.",
+                modTitle);
         return null;
     }
 

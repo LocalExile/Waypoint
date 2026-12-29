@@ -93,7 +93,8 @@ sealed class Shared : IDisposable
             }
             else if (request.StartsGateway)
             {
-                extraEnv = NativeModsLaunch.ModsSuppressionEnvironment(Environment.CurrentDirectory, Settings, Workspace.Latest?.ModEnvironment?.Folder);
+                extraEnv = NativeModsLaunch.ModsSuppressionEnvironment(
+                    Environment.CurrentDirectory, Settings, Workspace.Latest?.ModEnvironment?.Folder);
             }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int code = await Scripts.RunAsync(request, Line, extraEnv);

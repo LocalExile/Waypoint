@@ -236,6 +236,9 @@
 
 Your saves were backed up before applying. Start the servers and log in to play.</value>
   </data>
+  <data name="Text_030ec20505f5" xml:space="preserve">
+    <value>{0} requires LECE (LocalExile Client Extender) to build its client half. Enable Mods in the Mods tab first.</value>
+  </data>
   <data name="Text_031a8f0f659d" xml:space="preserve">
     <value>Failed</value>
   </data>
@@ -4805,6 +4808,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4021596df43b" xml:space="preserve">
     <value>Sort inventory</value>
   </data>
+  <data name="Text_402d9cc4df91" xml:space="preserve">
+    <value>Mods and LECE were enabled, but starter mod installation was cancelled.</value>
+  </data>
   <data name="Text_4033ce159a87" xml:space="preserve">
     <value>Random loot</value>
   </data>
@@ -5591,6 +5597,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4bb8b1b99783" xml:space="preserve">
     <value>Off: the small ascendancy nodes can roll too.</value>
   </data>
+  <data name="Text_4bbc6c93fbfa" xml:space="preserve">
+    <value>The bug report file could not be deleted from disk.</value>
+  </data>
   <data name="Text_4bcfdfe3c64c" xml:space="preserve">
     <value>Hide…</value>
   </data>
@@ -6037,6 +6046,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_5208cc3de25b" xml:space="preserve">
     <value>Use {0} for future updates to {1}? This changes trust without replacing files.</value>
+  </data>
+  <data name="Text_520c9db7cd10" xml:space="preserve">
+    <value>These mods need an LECE build that can merge client game data. Update LECE in the Mods tab.</value>
   </data>
   <data name="Text_521339c7dbbf" xml:space="preserve">
     <value>Wait for the current build or runtime operation to finish before closing.</value>
@@ -8579,6 +8591,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_75304cf77db0" xml:space="preserve">
     <value>Everything</value>
+  </data>
+  <data name="Text_753c716cecb7" xml:space="preserve">
+    <value>Could not delete bug report</value>
   </data>
   <data name="Text_7564fc0c0253" xml:space="preserve">
     <value>Import dist folder…</value>
@@ -11381,6 +11396,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_9bf4d9a05005" xml:space="preserve">
     <value>{0}: {1} modifiers. {2} lines are left out (red): the crafter has no modifier worded so.</value>
+  </data>
+  <data name="Text_9c03bc42a925" xml:space="preserve">
+    <value>Update LECE in the Mods tab to validate client mods and build their game data.</value>
   </data>
   <data name="Text_9c053fc7efb6" xml:space="preserve">
     <value>The game has six tiers. Each tier the orb would go past the sixth makes the implicit this much stronger instead.</value>
@@ -15047,6 +15065,9 @@ Client: {2}</value>
   <data name="Text_ce42b2b444ae" xml:space="preserve">
     <value>Installing LECE {0}…</value>
   </data>
+  <data name="Text_ce69bbb95ed7" xml:space="preserve">
+    <value>Enable Mods in the Mods tab to install LECE and validate client mods.</value>
+  </data>
   <data name="Text_ce6e37f200be" xml:space="preserve">
     <value>Generating map …</value>
   </data>
@@ -17309,6 +17330,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_ed4afa1606a0" xml:space="preserve">
     <value>Settings must be a JSON object.</value>
   </data>
+  <data name="Text_ed58ea4139ca" xml:space="preserve">
+    <value>{0} requires LECE (LocalExile Client Extender), which is currently off. Enable LECE now?</value>
+  </data>
   <data name="Text_ed5e680f9f31" xml:space="preserve">
     <value>Browse for a client…</value>
   </data>
@@ -17824,6 +17848,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f4cebd794740" xml:space="preserve">
     <value>Capture will start with Play or Start servers.</value>
+  </data>
+  <data name="Text_f4d27a5ed5d6" xml:space="preserve">
+    <value>Could not install starter mod {0}: another operation is already in progress.</value>
   </data>
   <data name="Text_f4d39ea5f4c2" xml:space="preserve">
     <value>What your traps wear</value>

@@ -182,6 +182,7 @@ public static class ChristmasPalette
             ["Shell.Primary"] = palette["PrimaryFill"],
             ["Shell.OnAccent"] = palette["AccentText"],
             ["Shell.Panel"] = palette["Surface"],
+            ["Shell.Scrim"] = Color.FromArgb(0x80, 0x00, 0x00, 0x00),
             ["Shell.Good"] = good,
             ["Shell.Warning"] = palette["Warning"],
             ["Shell.Error"] = palette["Error"],

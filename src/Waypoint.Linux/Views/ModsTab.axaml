@@ -347,7 +347,7 @@
         </Grid>
     </DockPanel>
 
-    <Border x:Name="ModsGateOverlay" Background="#80000000" IsVisible="False">
+    <Border x:Name="ModsGateOverlay" Background="{DynamicResource Shell.Scrim}" IsVisible="False">
         <Border MaxWidth="480" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="28,24" CornerRadius="12"
                 Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1">
             <StackPanel Spacing="14">

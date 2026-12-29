@@ -317,7 +317,10 @@ public partial class InstallTab : UserControl
             try { ClientUpdate.AfterNewClient(Folder, client[1]); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _shared.Logs.Write($"after the new client: {e.Message}", Severity.Warning); }
         }
-        if (withClient && !DepotAssetLaunchUi.CheckBeforeLaunch(Window.GetWindow(this), Folder, _shared.Workspace.Latest?.ModEnvironment?.Folder, line => _shared.Logs.Write(line)))
+        string? modFolder = _shared.Workspace.Latest?.ModEnvironment?.Folder;
+        if (withClient && _shared.Settings.IsModsEnabledFor(Folder, modFolder)
+            && !DepotAssetLaunchUi.CheckBeforeLaunch(
+                Window.GetWindow(this), Folder, modFolder, line => _shared.Logs.Write(line)))
             return;
         await RunToolAsync(arguments, withClient, () => withClient ? L.Text("Starting the game") : L.Text("Starting the servers"));
     }
@@ -378,7 +381,8 @@ public partial class InstallTab : UserControl
             }
             else
             {
-                launchEnv = NativeModsLaunch.ModsSuppressionEnvironment(Folder, _shared.Settings, _shared.Workspace.Latest?.ModEnvironment?.Folder);
+                launchEnv = NativeModsLaunch.ModsSuppressionEnvironment(
+                    Folder, _shared.Settings, _shared.Workspace.Latest?.ModEnvironment?.Folder);
             }
             // Queued: the events come from the tool's threads.
             var run = LocalExileTool.RunAsync(Folder, arguments, item => Dispatcher.BeginInvoke(() => Event(item, ready)), line => Dispatcher.BeginInvoke(() =>

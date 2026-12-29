@@ -45,7 +45,7 @@ public sealed class ModsGateTests : IDisposable
     }
 
     [Fact]
-    public void Migration_enables_Mods_and_LECE_when_mod_state_has_enabled_mod()
+    public void Migration_enables_Mods_without_forcing_LECE_when_only_mod_state_has_enabled_mod()
     {
         string modDir = Path.Combine(_root, "Mods", "Binaries");
         Directory.CreateDirectory(modDir);
@@ -57,7 +57,27 @@ public sealed class ModsGateTests : IDisposable
 
         Assert.True(settings.EnsureModsMigration(_root, modDir));
         Assert.Equal(true, settings.ExplicitModsEnabledFor(_root));
-        Assert.True(settings.NativeModsFor(_root).Enabled);
+        Assert.False(settings.NativeModsFor(_root).Enabled);
+    }
+
+    [Fact]
+    public async Task Migrated_server_only_install_after_EnsureModsMigration_prepares_without_requiring_LECE()
+    {
+        string modDir = Path.Combine(_root, "Mods", "Binaries");
+        Directory.CreateDirectory(modDir);
+        File.WriteAllText(Path.Combine(modDir, "mod-state.txt"), "gm-commands on\n");
+
+        var settings = new Settings();
+        // Simulate startup ModsTab.Render() -> ModsGate.IsEnabled() running migration twice.
+        Assert.True(settings.EnsureModsMigration(_root, modDir));
+        Assert.True(settings.EnsureModsMigration(_root, modDir));
+        Assert.Equal(true, settings.ExplicitModsEnabledFor(_root));
+        Assert.False(settings.NativeModsFor(_root).Enabled);
+
+        var plan = await NativeModsLaunch.PrepareAsync(_root, settings, isReleaseInstall: false, modFolder: modDir);
+        Assert.True(plan.Ok);
+        Assert.False(plan.Environment.ContainsKey("Game_MODS"));
+        Assert.Null(plan.Environment["LECE_HOST_DIR"]);
     }
 
     [Fact]
@@ -147,7 +167,7 @@ public sealed class ModsGateTests : IDisposable
     {
         var gm = MakeBrowseItem("gm-commands", "GM Commands");
         var overlay = MakeBrowseItem("overlay", "Overlay");
-        // Note: "bug-reporter" is intentionally omitted from officialItems to simulate not yet published in registry index
+        // "bug-reporter" is intentionally omitted to simulate not yet being published in the registry index.
         var installed = new[]
         {
             new ModEntry("gm-commands", "1.0.0", "feature", [], true, "Installed", "", "", "", "hash", "GM Commands"),
@@ -205,7 +225,8 @@ public sealed class ModsGateTests : IDisposable
 
     static BrowseItem MakeBrowseItem(string id, string name)
     {
-        var listing = new ModListing(id, name, "Starter mod", "LocalExile", "1.0.0", "feature", false, $"mods/{id}", [], false);
+        var listing = new ModListing(
+            id, name, "Starter mod", "LocalExile", "1.0.0", "feature", false, $"mods/{id}", [], false);
         return new BrowseItem(ModSource.Official, listing, null, null);
     }
 }

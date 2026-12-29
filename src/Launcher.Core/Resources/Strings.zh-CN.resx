@@ -236,6 +236,9 @@
 
 应用前已备份您的存档。启动服务器并登录即可游玩。</value>
   </data>
+  <data name="Text_030ec20505f5" xml:space="preserve">
+    <value>{0} 需要 LECE（LocalExile 客户端扩展）来构建其客户端部分。请先在“模组”标签页中启用模组。</value>
+  </data>
   <data name="Text_031a8f0f659d" xml:space="preserve">
     <value>失败</value>
   </data>
@@ -4805,6 +4808,9 @@
   <data name="Text_4021596df43b" xml:space="preserve">
     <value>整理背包</value>
   </data>
+  <data name="Text_402d9cc4df91" xml:space="preserve">
+    <value>已启用模组和 LECE，但初始模组安装已取消。</value>
+  </data>
   <data name="Text_4033ce159a87" xml:space="preserve">
     <value>随机掉落</value>
   </data>
@@ -5591,6 +5597,9 @@
   <data name="Text_4bb8b1b99783" xml:space="preserve">
     <value>关闭后也可生成升华小天赋。</value>
   </data>
+  <data name="Text_4bbc6c93fbfa" xml:space="preserve">
+    <value>无法从磁盘删除错误报告文件。</value>
+  </data>
   <data name="Text_4bcfdfe3c64c" xml:space="preserve">
     <value>隐藏…</value>
   </data>
@@ -6037,6 +6046,9 @@
   </data>
   <data name="Text_5208cc3de25b" xml:space="preserve">
     <value>今后使用 {0} 更新 {1} 吗？这只会更改信任的来源，不会替换文件。</value>
+  </data>
+  <data name="Text_520c9db7cd10" xml:space="preserve">
+    <value>这些模组需要支持合并客户端游戏数据的 LECE 版本。请在“模组”标签页中更新 LECE。</value>
   </data>
   <data name="Text_521339c7dbbf" xml:space="preserve">
     <value>请等待当前构建或运行时操作完成后再关闭。</value>
@@ -8579,6 +8591,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_75304cf77db0" xml:space="preserve">
     <value>全部</value>
+  </data>
+  <data name="Text_753c716cecb7" xml:space="preserve">
+    <value>无法删除错误报告</value>
   </data>
   <data name="Text_7564fc0c0253" xml:space="preserve">
     <value>导入 dist 文件夹…</value>
@@ -11381,6 +11396,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9bf4d9a05005" xml:space="preserve">
     <value>{0}：{1} 个词缀。有 {2} 行被忽略（红色）：物品制作器中没有这样措辞的词缀。</value>
+  </data>
+  <data name="Text_9c03bc42a925" xml:space="preserve">
+    <value>请在“模组”标签页中更新 LECE，以验证客户端模组并构建其游戏数据。</value>
   </data>
   <data name="Text_9c053fc7efb6" xml:space="preserve">
     <value>游戏共有六阶。超过第六阶后，每超出一阶，固定词缀改为增强此百分比。</value>
@@ -15047,6 +15065,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ce42b2b444ae" xml:space="preserve">
     <value>正在安装 LECE {0}…</value>
   </data>
+  <data name="Text_ce69bbb95ed7" xml:space="preserve">
+    <value>请在“模组”标签页中启用模组，以安装 LECE 并验证客户端模组。</value>
+  </data>
   <data name="Text_ce6e37f200be" xml:space="preserve">
     <value>正在生成地图 …</value>
   </data>
@@ -17309,6 +17330,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ed4afa1606a0" xml:space="preserve">
     <value>设置必须为 JSON 对象。</value>
   </data>
+  <data name="Text_ed58ea4139ca" xml:space="preserve">
+    <value>{0} 需要 LECE（LocalExile 客户端扩展），但目前处于关闭状态。立即启用 LECE 吗？</value>
+  </data>
   <data name="Text_ed5e680f9f31" xml:space="preserve">
     <value>浏览客户端…</value>
   </data>
@@ -17824,6 +17848,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f4cebd794740" xml:space="preserve">
     <value>点击“开始游戏”或“启动服务器”时将开始采集。</value>
+  </data>
+  <data name="Text_f4d27a5ed5d6" xml:space="preserve">
+    <value>无法安装初始模组 {0}：另一项操作正在进行中。</value>
   </data>
   <data name="Text_f4d39ea5f4c2" xml:space="preserve">
     <value>陷阱使用的特效</value>
