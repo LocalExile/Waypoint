@@ -127,7 +127,7 @@ sealed class Settings
     public bool ShowModCompatibilityInline { get; set; } = false;
     /// <summary>Opt-in NativeMods client extender preferences, scoped by LocalExile folder (OFF by default).</summary>
     public Dictionary<string, NativeModsPreference> NativeMods { get; set; } = [];
-    /// <summary>Optional bug-report relay endpoint URL (overridden by LOCALEXILE_BUG_RELAY_URL; empty uses local-only mode).</summary>
+    /// <summary>Optional bug-report relay endpoint URL (overridden by LOCALEXILE_BUG_RELAY_URL; empty uses the default relay; set to "off" for local-only mode).</summary>
     public string? BugRelayUrl { get; set; }
 
     /// <summary>Returns the opt-in NativeMods preference for <paramref name="folder"/> (current checkout by default); always OFF until opted in.</summary>

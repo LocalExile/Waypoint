@@ -300,15 +300,22 @@ public sealed class BugReportsTests : IDisposable
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/1234?foo=bar"));
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("javascript:alert(1)"));
 
-        Assert.Null(BugReportRelayClient.ResolveEndpoint(null, envOverride: ""));
+        Assert.Equal("https://localexile-bug-relay.localexile.workers.dev/v1/reports", BugReportRelayClient.DefaultRelayUrl);
+        Assert.Equal(BugReportRelayClient.DefaultRelayUrl,
+            BugReportRelayClient.ResolveEndpoint(null, envOverride: ""));
         Assert.Null(BugReportRelayClient.ResolveEndpoint("off", envOverride: ""));
-        Assert.Null(BugReportRelayClient.ResolveEndpoint("http://bug-relay.localexile.org/v1/reports", envOverride: ""));
-        Assert.Equal("https://bug-relay.localexile.org/v1/reports",
-            BugReportRelayClient.ResolveEndpoint("https://bug-relay.localexile.org/v1/reports", envOverride: ""));
+        Assert.Null(BugReportRelayClient.ResolveEndpoint("http://localexile-bug-relay.localexile.workers.dev/v1/reports", envOverride: ""));
+        Assert.Equal(BugReportRelayClient.DefaultRelayUrl,
+            BugReportRelayClient.ResolveEndpoint(BugReportRelayClient.DefaultRelayUrl, envOverride: ""));
+        Assert.Equal("https://custom-relay.example/v1/reports",
+            BugReportRelayClient.ResolveEndpoint("https://custom-relay.example/v1/reports", envOverride: ""));
+        Assert.Equal("https://env-relay.example/v1/reports",
+            BugReportRelayClient.ResolveEndpoint("https://custom-relay.example/v1/reports", envOverride: "https://env-relay.example/v1/reports"));
         Assert.Equal("http://127.0.0.1:8787/v1/reports",
             BugReportRelayClient.ResolveEndpoint("http://127.0.0.1:8787/v1/reports", envOverride: ""));
-        // Env override takes precedence over settings (including disabling).
-        Assert.Null(BugReportRelayClient.ResolveEndpoint("https://bug-relay.localexile.org/v1/reports", envOverride: "off"));
+        // Env override takes precedence over settings and default (including disabling).
+        Assert.Null(BugReportRelayClient.ResolveEndpoint(BugReportRelayClient.DefaultRelayUrl, envOverride: "off"));
+        Assert.Null(BugReportRelayClient.ResolveEndpoint(null, envOverride: "off"));
     }
 
     [Fact]
@@ -334,7 +341,7 @@ public sealed class BugReportsTests : IDisposable
 
         using var http = new HttpClient(handler);
         var client = new BugReportRelayClient(http);
-        var result = await client.SendAsync(report, "https://bug-relay.localexile.org/v1/reports", store);
+        var result = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, store);
 
         Assert.True(result.Ok);
         Assert.Equal(201, result.StatusCode);
@@ -372,7 +379,7 @@ public sealed class BugReportsTests : IDisposable
 
         using var http = new HttpClient(handler);
         var client = new BugReportRelayClient(http);
-        var result = await client.SendAsync(report, "https://bug-relay.localexile.org/v1/reports", store);
+        var result = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, store);
 
         Assert.False(result.Ok);
         Assert.Equal(statusCode, result.StatusCode);
@@ -409,7 +416,7 @@ public sealed class BugReportsTests : IDisposable
         var client = new BugReportRelayClient(http);
 
         // Attempt 1: network error -> Failed preserved locally.
-        var first = await client.SendAsync(report, "https://bug-relay.localexile.org/v1/reports", store);
+        var first = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, store);
         Assert.False(first.Ok);
         Assert.Null(first.StatusCode);
         Assert.Equal(1, calls);
@@ -418,7 +425,7 @@ public sealed class BugReportsTests : IDisposable
         Assert.Contains("Connection refused", afterFail.Submission?.LastError ?? "");
 
         // Attempt 2: manual retry -> transitions Failed -> Reported.
-        var second = await client.SendAsync(afterFail, "https://bug-relay.localexile.org/v1/reports", store);
+        var second = await client.SendAsync(afterFail, BugReportRelayClient.DefaultRelayUrl, store);
         Assert.True(second.Ok);
         Assert.Equal(99, second.IssueNumber);
         Assert.Equal(2, calls);

@@ -20,7 +20,7 @@ public sealed record BugReportSendResult(
 public sealed class BugReportRelayClient
 {
     public const string EnvRelayUrlVariable = "LOCALEXILE_BUG_RELAY_URL";
-    public const string DefaultPlaceholderRelayUrl = "https://bug-relay.localexile.org/v1/reports";
+    public const string DefaultRelayUrl = "https://localexile-bug-relay.localexile.workers.dev/v1/reports";
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
 
     static readonly HttpClient SharedHttp = CreateDefaultHttpClient();
@@ -43,14 +43,15 @@ public sealed class BugReportRelayClient
     }
 
     /// <summary>
-    /// Resolves the active relay endpoint URL from env (<c>LOCALEXILE_BUG_RELAY_URL</c>) or optional Settings field.
-    /// Returns <c>null</c> when unset, explicitly disabled ("off"/"disabled"/"none"/"false"/"0"), or invalid.
+    /// Resolves the active relay endpoint URL from env (<c>LOCALEXILE_BUG_RELAY_URL</c>), optional Settings field,
+    /// or <see cref="DefaultRelayUrl"/> when neither is set.
+    /// Returns <c>null</c> when explicitly disabled ("off"/"disabled"/"none"/"false"/"0") or invalid.
     /// </summary>
     public static string? ResolveEndpoint(string? settingsUrl, string? envOverride = null)
     {
         string? raw = envOverride ?? Environment.GetEnvironmentVariable(EnvRelayUrlVariable);
         if (string.IsNullOrWhiteSpace(raw)) raw = settingsUrl;
-        if (string.IsNullOrWhiteSpace(raw)) return null;
+        if (string.IsNullOrWhiteSpace(raw)) raw = DefaultRelayUrl;
 
         string trimmed = raw.Trim();
         if (trimmed.Equals("off", StringComparison.OrdinalIgnoreCase)
@@ -136,7 +137,9 @@ public sealed class BugReportRelayClient
     {
         ArgumentNullException.ThrowIfNull(report);
 
-        string? resolved = ResolveEndpoint(endpointUrl, envOverride: "");
+        string? resolved = string.IsNullOrWhiteSpace(endpointUrl)
+            ? null
+            : ResolveEndpoint(endpointUrl, envOverride: "");
         if (resolved is null)
             return RecordFailure(report, store, null, "Bug report relay endpoint is not configured or invalid.");
 
