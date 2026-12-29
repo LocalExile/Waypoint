@@ -17,12 +17,88 @@ static class UniqueCrafting
 
     public static bool HasRolls(CraftUnique unique) => unique.Rolls is { Count: > 0 };
 
-    public static int FoulbornCount(CraftUnique unique, IReadOnlyList<CraftedMod> mods)
+    public static bool HasRisingPools(CraftUnique unique) =>
+        unique.Rolls is { Count: > 0 } rolls && rolls.Any(p => p.HighLevel is not null);
+
+    /// <summary>The effective template modifiers of <paramref name="unique"/> at <paramref name="itemLevel"/>,
+    /// adjusting rising pools to draw <c>baseCount</c> (or <c>count</c>) below <c>highLevel</c> and
+    /// <c>highLevelCount</c> at or above <c>highLevel</c>.</summary>
+    public static IReadOnlyList<UniqueMod> TemplateMods(CraftUnique unique, int? itemLevel = null)
     {
-        int count = 0;
-        for (int i = 0; i < unique.Mods.Count && i < mods.Count; i++)
+        if (!HasRisingPools(unique)) return unique.Mods;
+        int level = itemLevel ?? unique.ItemLevel;
+        var templateCounts = new Dictionary<int, int>();
+        var lastSlotByPool = new Dictionary<int, int>();
+        for (int i = 0; i < unique.Mods.Count; i++)
+        {
+            if (unique.Mods[i].Roll is int rollIndex && Pool(unique, rollIndex) is not null)
+            {
+                templateCounts[rollIndex] = templateCounts.GetValueOrDefault(rollIndex) + 1;
+                lastSlotByPool[rollIndex] = i;
+            }
+        }
+        var targets = new Dictionary<int, int>();
+        bool differs = false;
+        for (int rollIndex = 0; rollIndex < unique.Rolls!.Count; rollIndex++)
+        {
+            var pool = unique.Rolls[rollIndex];
+            int current = templateCounts.GetValueOrDefault(rollIndex);
+            int target = pool.HighLevel is not null ? pool.DrawCount(level, current) : current;
+            if (pool.HighLevel is not null && !pool.Repeats)
+                target = Math.Min(target, DistinctWeightedOptionCount(pool));
+            targets[rollIndex] = target;
+            if (target != current) differs = true;
+        }
+        if (!differs) return unique.Mods;
+
+        var result = new List<UniqueMod>(unique.Mods.Count);
+        var emitted = new Dictionary<int, int>();
+        for (int i = 0; i < unique.Mods.Count; i++)
         {
             var uniqueMod = unique.Mods[i];
+            if (uniqueMod.Roll is not int rollIndex || !targets.TryGetValue(rollIndex, out int target))
+            {
+                result.Add(uniqueMod);
+                continue;
+            }
+            int seen = emitted.GetValueOrDefault(rollIndex);
+            if (seen < target)
+            {
+                result.Add(uniqueMod);
+                emitted[rollIndex] = seen + 1;
+            }
+            if (lastSlotByPool.TryGetValue(rollIndex, out int lastSlot) && i == lastSlot)
+            {
+                for (int extra = emitted.GetValueOrDefault(rollIndex); extra < target; extra++)
+                {
+                    result.Add(uniqueMod with { Foulborn = null });
+                    emitted[rollIndex] = extra + 1;
+                }
+            }
+        }
+        for (int rollIndex = 0; rollIndex < unique.Rolls.Count; rollIndex++)
+        {
+            if (lastSlotByPool.ContainsKey(rollIndex)) continue;
+            int target = targets.GetValueOrDefault(rollIndex);
+            var pool = unique.Rolls[rollIndex];
+            var seed = pool.Options.FirstOrDefault(o => o.Weight > 0) ?? pool.Options.FirstOrDefault();
+            if (seed is null) continue;
+            for (int extra = 0; extra < target; extra++)
+                result.Add(new UniqueMod(seed.Id, "explicit", seed.Values, seed.Ranges, null, rollIndex));
+        }
+        return result;
+    }
+
+    public static int FoulbornCount(CraftUnique unique, IReadOnlyList<CraftedMod> mods) =>
+        FoulbornCount(unique, mods, null);
+
+    public static int FoulbornCount(CraftUnique unique, IReadOnlyList<CraftedMod> mods, int? itemLevel)
+    {
+        var template = TemplateMods(unique, itemLevel);
+        int count = 0;
+        for (int i = 0; i < template.Count && i < mods.Count; i++)
+        {
+            var uniqueMod = template[i];
             if (uniqueMod.Section == "explicit" && uniqueMod.Foulborn is { Count: > 0 } options
                 && mods[i].Section == "explicit" && options.Any(o => o.Id == mods[i].Id)) count++;
         }
@@ -65,6 +141,18 @@ static class UniqueCrafting
     static bool SameOption(UniqueRollOption a, UniqueRollOption b) =>
         a.Id == b.Id && a.Values.SequenceEqual(b.Values);
 
+    static int DistinctWeightedOptionCount(UniqueRollPool pool)
+    {
+        var distinct = new List<UniqueRollOption>();
+        foreach (var option in pool.Options)
+        {
+            if (option.Weight <= 0) continue;
+            if (!distinct.Any(o => SameOption(o, option)))
+                distinct.Add(option);
+        }
+        return distinct.Count;
+    }
+
     /// <summary>Whether an option cannot join another drawn slot's: the same option, or in a pool that repeats only one it
     /// excludes.</summary>
     static bool Blocked(UniqueRollPool pool, UniqueRollOption option, UniqueRollOption other) =>
@@ -105,10 +193,14 @@ static class UniqueCrafting
     /// <summary>The unique modifier a crafted mod in a known slot currently is, with its own ranges: a fixed mod, a drawn
     /// option (preferring the option whose ranges hold the current values when several share an id), or a Foulborn
     /// replacement.</summary>
-    public static UniqueMod? ActiveMod(CraftUnique unique, CraftedMod mod, int slot)
+    public static UniqueMod? ActiveMod(CraftUnique unique, CraftedMod mod, int slot) =>
+        ActiveMod(unique, mod, slot, null);
+
+    public static UniqueMod? ActiveMod(CraftUnique unique, CraftedMod mod, int slot, int? itemLevel)
     {
-        if (slot < 0 || slot >= unique.Mods.Count || unique.Mods[slot].Section != mod.Section) return null;
-        var uniqueMod = unique.Mods[slot];
+        var template = TemplateMods(unique, itemLevel);
+        if (slot < 0 || slot >= template.Count || template[slot].Section != mod.Section) return null;
+        var uniqueMod = template[slot];
         if (uniqueMod.Roll is int rollIndex && Pool(unique, rollIndex) is { } pool)
         {
             if (FindOption(pool, mod) is { } match) return FromOption(match.Option, uniqueMod.Section);
@@ -145,13 +237,17 @@ static class UniqueCrafting
     /// <summary>The drawing option a slot currently holds, or null when it is no option of its pool (a Foulborn
     /// replacement, a fixed mod, or a slot with no random pool).</summary>
     public static UniqueRollOption? OptionForSlot(CraftUnique unique, IReadOnlyList<CraftedMod> mods, int slot) =>
-        DrawnOption(unique, mods, slot);
+        DrawnOption(unique, mods, slot, null);
 
-    static UniqueRollOption? DrawnOption(CraftUnique unique, IReadOnlyList<CraftedMod> mods, int slot)
+    public static UniqueRollOption? OptionForSlot(CraftUnique unique, IReadOnlyList<CraftedMod> mods, int slot, int? itemLevel) =>
+        DrawnOption(unique, mods, slot, itemLevel);
+
+    static UniqueRollOption? DrawnOption(CraftUnique unique, IReadOnlyList<CraftedMod> mods, int slot, int? itemLevel = null)
     {
-        if (slot < 0 || slot >= unique.Mods.Count || slot >= mods.Count) return null;
-        if (unique.Mods[slot].Roll is not int rollIndex || Pool(unique, rollIndex) is not { } pool) return null;
-        if (IsFoulbornReplacement(unique.Mods[slot], mods[slot])) return null;
+        var template = TemplateMods(unique, itemLevel);
+        if (slot < 0 || slot >= template.Count || slot >= mods.Count) return null;
+        if (template[slot].Roll is not int rollIndex || Pool(unique, rollIndex) is not { } pool) return null;
+        if (IsFoulbornReplacement(template[slot], mods[slot])) return null;
         return FindOption(pool, mods[slot]) is { } match ? match.Option : null;
     }
 
@@ -159,17 +255,22 @@ static class UniqueCrafting
     /// other drawn slot of the unique whatever its pool (in a pool that repeats: none another slot excludes), and adhering to this pool's "family" or "stats" distinct rule
     /// against the other draws of the same pool.</summary>
     public static IReadOnlyList<UniqueRollOption> OptionsForSlot(CraftUnique unique, IReadOnlyList<CraftedMod> mods, int slot,
-        IReadOnlyDictionary<string, CraftMod> catalogMods)
+        IReadOnlyDictionary<string, CraftMod> catalogMods) =>
+        OptionsForSlot(unique, mods, slot, catalogMods, null);
+
+    public static IReadOnlyList<UniqueRollOption> OptionsForSlot(CraftUnique unique, IReadOnlyList<CraftedMod> mods, int slot,
+        IReadOnlyDictionary<string, CraftMod> catalogMods, int? itemLevel)
     {
-        if (slot < 0 || slot >= unique.Mods.Count) return [];
-        if (unique.Mods[slot].Roll is not int rollIndex || Pool(unique, rollIndex) is not { } pool) return [];
+        var template = TemplateMods(unique, itemLevel);
+        if (slot < 0 || slot >= template.Count) return [];
+        if (template[slot].Roll is not int rollIndex || Pool(unique, rollIndex) is not { } pool) return [];
         var taken = new List<UniqueRollOption>();    // options other drawn slots hold, whatever their pool
         var samePool = new List<UniqueRollOption>(); // … of this pool, for the distinct rule
-        for (int i = 0; i < unique.Mods.Count && i < mods.Count; i++)
+        for (int i = 0; i < template.Count && i < mods.Count; i++)
         {
             if (i == slot) continue;
-            if (unique.Mods[i].Roll is not int otherRoll || Pool(unique, otherRoll) is not { } otherPool) continue;
-            if (IsFoulbornReplacement(unique.Mods[i], mods[i])) continue;
+            if (template[i].Roll is not int otherRoll || Pool(unique, otherRoll) is not { } otherPool) continue;
+            if (IsFoulbornReplacement(template[i], mods[i])) continue;
             if (FindOption(otherPool, mods[i]) is not { } match) continue;
             if (!taken.Any(o => SameOption(o, match.Option))) taken.Add(match.Option);
             if (otherRoll == rollIndex) samePool.Add(match.Option);
@@ -212,20 +313,343 @@ static class UniqueCrafting
     /// replacement and a chosen corruption implicit stay as they are. Without active mods the unique's template mods are
     /// the starting point.</summary>
     public static List<CraftedMod> RollModifiers(CraftUnique unique, IReadOnlyDictionary<string, CraftMod> catalogMods, Random random,
-        IReadOnlyList<CraftedMod>? activeMods = null)
+        IReadOnlyList<CraftedMod>? activeMods) =>
+        RollModifiers(unique, catalogMods, random, activeMods, null);
+
+    static bool MatchesTemplateSlot(CraftUnique unique, UniqueMod templateMod, CraftedMod activeMod)
     {
+        if (activeMod.Section != templateMod.Section) return false;
+        if (templateMod.Roll is int rollIndex && Pool(unique, rollIndex) is { } pool)
+            return activeMod.Id == templateMod.Id
+                || IsFoulbornReplacement(templateMod, activeMod)
+                || FindOption(pool, activeMod) is not null;
+        return activeMod.Id == templateMod.Id
+            || IsFoulbornReplacement(templateMod, activeMod);
+    }
+
+    static bool IsCorruptionImplicit(CraftedMod active, IReadOnlyDictionary<string, CraftMod> catalogMods) =>
+        catalogMods.TryGetValue(active.Id, out var mod) && mod.Generation == 5;
+
+    readonly record struct AlignScore(int Exact, int Core, int Fallback, int SlotBias) : IComparable<AlignScore>
+    {
+        public static AlignScore operator +(AlignScore a, AlignScore b) =>
+            new(a.Exact + b.Exact, a.Core + b.Core, a.Fallback + b.Fallback, a.SlotBias + b.SlotBias);
+
+        public int CompareTo(AlignScore other)
+        {
+            int c = Exact.CompareTo(other.Exact);
+            if (c != 0) return c;
+            c = Core.CompareTo(other.Core);
+            if (c != 0) return c;
+            c = Fallback.CompareTo(other.Fallback);
+            if (c != 0) return c;
+            return SlotBias.CompareTo(other.SlotBias);
+        }
+    }
+
+    static bool[] ComputeCoreSlots(CraftUnique unique, IReadOnlyList<UniqueMod> template)
+    {
+        var isCore = new bool[template.Count];
+        var seenByPool = new Dictionary<int, int>();
+        for (int t = 0; t < template.Count; t++)
+        {
+            if (template[t].Roll is not int rollIndex || Pool(unique, rollIndex) is not { } pool || pool.HighLevel is null)
+            {
+                isCore[t] = true;
+                continue;
+            }
+            int seen = seenByPool.GetValueOrDefault(rollIndex);
+            seenByPool[rollIndex] = seen + 1;
+            int baseCount = Math.Max(0, pool.BaseCount ?? pool.Count ?? 0);
+            isCore[t] = seen < baseCount;
+        }
+        return isCore;
+    }
+
+    internal static (List<(int TemplateIndex, int ActiveIndex)> Pairs, int Consumed) AlignTemplateSlots(
+        CraftUnique unique,
+        IReadOnlyList<UniqueMod> template,
+        IReadOnlyList<CraftedMod> activeMods,
+        IReadOnlyDictionary<string, CraftMod> catalogMods)
+    {
+        int tCount = template.Count;
+        int aCount = activeMods.Count;
+        if (tCount == 0 || aCount == 0)
+            return ([], 0);
+
+        var isCoreSlot = ComputeCoreSlots(unique, template);
+        var dp = new AlignScore[tCount + 1, aCount + 1];
+
+        bool CanFallback(int t, int a, bool isExact) =>
+            !isExact
+            && activeMods[a].Section == template[t].Section
+            && !IsCorruptionImplicit(activeMods[a], catalogMods)
+            && ((activeMods[a].Section != "implicit" && isCoreSlot[t]) || dp[t + 1, a + 1].Exact > 0);
+
+        for (int t = tCount - 1; t >= 0; t--)
+        {
+            var templateMod = template[t];
+            for (int a = aCount - 1; a >= 0; a--)
+            {
+                var active = activeMods[a];
+                // Option 1: stop aligning here (activeMods[a..] remain trailing unconsumed mods).
+                AlignScore best = default;
+
+                // Option 2: skip template[t].
+                var skip = dp[t + 1, a];
+                if (skip.CompareTo(best) > 0)
+                    best = skip;
+
+                // Option 3: match template[t] with activeMods[a] (exact or non-corruption legacy fallback).
+                bool isExact = MatchesTemplateSlot(unique, templateMod, active);
+                if (isExact || CanFallback(t, a, isExact))
+                {
+                    var matchScore = dp[t + 1, a + 1] + new AlignScore(
+                        isExact ? 1 : 0,
+                        isExact && isCoreSlot[t] ? 1 : 0,
+                        isExact ? 0 : 1,
+                        tCount - t);
+                    if (matchScore.CompareTo(best) > 0)
+                        best = matchScore;
+                }
+
+                dp[t, a] = best;
+            }
+        }
+
+        if (dp[0, 0].Exact == 0 && dp[0, 0].Fallback == 0)
+            return ([], 0);
+
+        var consumedByPool = new Dictionary<int, List<UniqueRollOption>>();
+        var consumedAll = new List<(int PoolIndex, UniqueRollOption Option)>();
+
+        bool CheckPoolConflict(int t, int a, bool isExact, out UniqueRollOption? matchedOption)
+        {
+            matchedOption = null;
+            var templateMod = template[t];
+            var active = activeMods[a];
+            if (!isExact || templateMod.Roll is not int rollIndex || Pool(unique, rollIndex) is not { } pool
+                || IsFoulbornReplacement(templateMod, active) || FindOption(pool, active) is not { } match)
+                return false;
+
+            matchedOption = match.Option;
+            for (int i = 0; i < consumedAll.Count; i++)
+            {
+                var r = consumedAll[i];
+                if ((pool.Repeats || r.PoolIndex != rollIndex) && Blocked(pool, match.Option, r.Option))
+                    return true;
+            }
+            if (consumedByPool.TryGetValue(rollIndex, out var consumedInPool))
+            {
+                for (int i = 0; i < consumedInPool.Count; i++)
+                {
+                    if (Blocked(pool, match.Option, consumedInPool[i]))
+                        return true;
+                }
+                if (Conflicts(pool, match.Option, consumedInPool, catalogMods))
+                    return true;
+            }
+            return false;
+        }
+
+        // Conflict-aware bounded DFS pruned by dp[t, a] upper bounds: find the highest-scoring
+        // conflict-free alignment achieving targetExact = dp[0, 0].Exact.
+        const int MaxDfsNodes = 4096;
+        int targetExact = dp[0, 0].Exact;
+        int visitedNodes = 0;
+        bool budgetExhausted = false;
+        bool hasBest = false;
+        AlignScore bestScore = default;
+        List<(int TemplateIndex, int ActiveIndex)>? bestPairs = null;
+        int bestConsumed = 0;
+        var currentPairs = new List<(int TemplateIndex, int ActiveIndex)>(Math.Min(tCount, aCount));
+
+        void Dfs(int t, int a, AlignScore curScore)
+        {
+            if (visitedNodes >= MaxDfsNodes)
+            {
+                budgetExhausted = true;
+                return;
+            }
+            visitedNodes++;
+
+            var rem = dp[t, a];
+            if (curScore.Exact + rem.Exact < targetExact)
+                return;
+            var upper = curScore + rem;
+            if (hasBest && upper.CompareTo(bestScore) <= 0)
+                return;
+
+            if (t == tCount || a == aCount || (rem.Exact == 0 && rem.Fallback == 0))
+            {
+                if (curScore.Exact == targetExact && (!hasBest || curScore.CompareTo(bestScore) > 0))
+                {
+                    hasBest = true;
+                    bestScore = curScore;
+                    bestPairs = [.. currentPairs];
+                    bestConsumed = a;
+                }
+                return;
+            }
+
+            var templateMod = template[t];
+            var active = activeMods[a];
+            bool isExact = MatchesTemplateSlot(unique, templateMod, active);
+            bool canFallback = CanFallback(t, a, isExact);
+            bool poolConflict = CheckPoolConflict(t, a, isExact, out var matchedOption);
+
+            bool canMatch = false;
+            AlignScore matchNextScore = default;
+            AlignScore matchUpper = default;
+            if ((isExact && !poolConflict) || canFallback)
+            {
+                matchNextScore = curScore + new AlignScore(
+                    isExact ? 1 : 0,
+                    isExact && isCoreSlot[t] ? 1 : 0,
+                    isExact ? 0 : 1,
+                    tCount - t);
+                matchUpper = matchNextScore + dp[t + 1, a + 1];
+                canMatch = matchUpper.Exact >= targetExact && (!hasBest || matchUpper.CompareTo(bestScore) > 0);
+            }
+
+            var skipUpper = curScore + dp[t + 1, a];
+            bool canSkip = skipUpper.Exact >= targetExact && (!hasBest || skipUpper.CompareTo(bestScore) > 0);
+
+            void TryMatch()
+            {
+                if (hasBest && matchUpper.CompareTo(bestScore) <= 0)
+                    return;
+                List<UniqueRollOption>? poolList = null;
+                bool pushedOption = false;
+                if (matchedOption is not null && templateMod.Roll is int rIdx)
+                {
+                    if (!consumedByPool.TryGetValue(rIdx, out poolList))
+                        consumedByPool[rIdx] = poolList = [];
+                    poolList.Add(matchedOption);
+                    consumedAll.Add((rIdx, matchedOption));
+                    pushedOption = true;
+                }
+                currentPairs.Add((t, a));
+                Dfs(t + 1, a + 1, matchNextScore);
+                currentPairs.RemoveAt(currentPairs.Count - 1);
+                if (pushedOption)
+                {
+                    consumedAll.RemoveAt(consumedAll.Count - 1);
+                    poolList!.RemoveAt(poolList.Count - 1);
+                }
+            }
+
+            void TrySkip()
+            {
+                if (hasBest && skipUpper.CompareTo(bestScore) <= 0)
+                    return;
+                Dfs(t + 1, a, curScore);
+            }
+
+            if (canMatch && canSkip)
+            {
+                if (matchUpper.CompareTo(skipUpper) >= 0)
+                {
+                    TryMatch();
+                    if (!budgetExhausted) TrySkip();
+                }
+                else
+                {
+                    TrySkip();
+                    if (!budgetExhausted) TryMatch();
+                }
+            }
+            else if (canMatch)
+            {
+                TryMatch();
+            }
+            else if (canSkip)
+            {
+                TrySkip();
+            }
+        }
+
+        Dfs(0, 0, default);
+        if (hasBest)
+            return (bestPairs!, bestConsumed);
+
+        // Fallback for genuinely corrupted/impossible saved items (or node budget hit before
+        // finding a conflict-free alignment): unconstrained DP greedy backtracking.
+        consumedByPool.Clear();
+        consumedAll.Clear();
+        var pairs = new List<(int TemplateIndex, int ActiveIndex)>(Math.Min(tCount, aCount));
+        int curT = 0, curA = 0;
+        while (curT < tCount && curA < aCount)
+        {
+            var best = dp[curT, curA];
+            if (best.Exact == 0 && best.Fallback == 0)
+                break;
+
+            var templateMod = template[curT];
+            var active = activeMods[curA];
+            bool isExact = MatchesTemplateSlot(unique, templateMod, active);
+            bool canFallback = CanFallback(curT, curA, isExact);
+            bool poolConflict = CheckPoolConflict(curT, curA, isExact, out var matchedOption);
+
+            if (poolConflict && dp[curT + 1, curA].Exact >= best.Exact)
+            {
+                curT++;
+                continue;
+            }
+
+            if (isExact || canFallback)
+            {
+                var matchScore = dp[curT + 1, curA + 1] + new AlignScore(
+                    isExact ? 1 : 0,
+                    isExact && isCoreSlot[curT] ? 1 : 0,
+                    isExact ? 0 : 1,
+                    tCount - curT);
+                if (matchScore.CompareTo(best) == 0)
+                {
+                    if (matchedOption is not null && templateMod.Roll is int rIdx)
+                    {
+                        if (!consumedByPool.TryGetValue(rIdx, out var list))
+                            consumedByPool[rIdx] = list = [];
+                        list.Add(matchedOption);
+                        consumedAll.Add((rIdx, matchedOption));
+                    }
+                    pairs.Add((curT, curA));
+                    curT++;
+                    curA++;
+                    continue;
+                }
+            }
+
+            curT++;
+        }
+        return (pairs, curA);
+    }
+
+    static readonly IReadOnlyDictionary<string, CraftMod> EmptyCatalogMods = new Dictionary<string, CraftMod>();
+
+    /// <summary>The first index in <paramref name="activeMods"/> that is not aligned to a template slot of
+    /// <paramref name="unique"/> at <paramref name="itemLevel"/> (for example, a trailing Vaal corruption implicit).</summary>
+    public static int TrailingModStartIndex(CraftUnique unique, IReadOnlyList<CraftedMod> activeMods, int? itemLevel = null,
+        IReadOnlyDictionary<string, CraftMod>? catalogMods = null) =>
+        AlignTemplateSlots(unique, TemplateMods(unique, itemLevel), activeMods, catalogMods ?? EmptyCatalogMods).Consumed;
+
+    public static List<CraftedMod> RollModifiers(CraftUnique unique, IReadOnlyDictionary<string, CraftMod> catalogMods, Random random,
+        IReadOnlyList<CraftedMod>? activeMods = null, int? itemLevel = null)
+    {
+        var template = TemplateMods(unique, itemLevel);
         var source = activeMods is null
-            ? unique.Mods.Select(m => new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] }).ToList()
+            ? template.Select(m => new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] }).ToList()
             : activeMods.Select(m => new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] }).ToList();
         if (!HasRolls(unique)) return source;
         var slotsByPool = new Dictionary<int, List<int>>();
-        for (int i = 0; i < unique.Mods.Count && i < source.Count; i++)
+        var (aligned, _) = AlignTemplateSlots(unique, template, source, catalogMods);
+        foreach (var (t, slot) in aligned)
         {
-            var uniqueMod = unique.Mods[i];
+            var uniqueMod = template[t];
             if (uniqueMod.Roll is not int rollIndex || Pool(unique, rollIndex) is null) continue;
-            if (IsFoulbornReplacement(uniqueMod, source[i])) continue;
+            if (IsFoulbornReplacement(uniqueMod, source[slot])) continue;
             if (!slotsByPool.TryGetValue(rollIndex, out var slots)) slotsByPool[rollIndex] = slots = [];
-            slots.Add(i);
+            slots.Add(slot);
         }
         var rolled = new List<(int PoolIndex, UniqueRollOption Option)>();
         foreach (var (rollIndex, slots) in slotsByPool)
@@ -262,12 +686,133 @@ static class UniqueCrafting
                 source[slot] = new CraftedMod
                 {
                     Id = chosenOption.Id,
-                    Section = unique.Mods[slot].Section,
+                    Section = source[slot].Section,
                     Values = [.. RollOptionValues(chosenOption, catalogMods, random)],
                 };
             }
         }
         return source;
+    }
+
+    /// <summary>Adjusts <paramref name="activeMods"/> when <paramref name="unique"/>'s item level crosses a rising
+    /// pool's <c>highLevel</c> threshold, keeping existing drawn modifiers and trailing corruption implicits while
+    /// adding or trimming slots to match the new level's draw count.</summary>
+    public static List<CraftedMod> AdjustForItemLevel(CraftUnique unique, IReadOnlyDictionary<string, CraftMod> catalogMods,
+        IReadOnlyList<CraftedMod> activeMods, int previousItemLevel, int newItemLevel, Random random, bool volatileMode = false)
+    {
+        var prevTemplate = TemplateMods(unique, previousItemLevel);
+        var nextTemplate = TemplateMods(unique, newItemLevel);
+        if (prevTemplate.Count == nextTemplate.Count)
+        {
+            bool same = true;
+            for (int i = 0; i < prevTemplate.Count; i++)
+                if (prevTemplate[i].Roll != nextTemplate[i].Roll) { same = false; break; }
+            if (same)
+                return activeMods.Select(m => new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] }).ToList();
+        }
+
+        var fixedQueue = new Queue<CraftedMod>();
+        var poolQueues = new Dictionary<int, Queue<CraftedMod>>();
+        var (aligned, consumed) = AlignTemplateSlots(unique, prevTemplate, activeMods, catalogMods);
+        foreach (var (t, a) in aligned)
+        {
+            var active = activeMods[a];
+            var copy = new CraftedMod { Id = active.Id, Section = active.Section, Values = [.. active.Values] };
+            if (prevTemplate[t].Roll is int rollIndex)
+            {
+                if (!poolQueues.TryGetValue(rollIndex, out var q)) poolQueues[rollIndex] = q = new();
+                q.Enqueue(copy);
+            }
+            else
+            {
+                fixedQueue.Enqueue(copy);
+            }
+        }
+
+        var result = new List<CraftedMod?>(nextTemplate.Count + Math.Max(0, activeMods.Count - prevTemplate.Count));
+        var addedSlots = new List<int>();
+        var rolled = new List<(int PoolIndex, UniqueRollOption Option)>();
+        var takenByPool = new Dictionary<int, List<UniqueRollOption>>();
+        var takenIndicesByPool = new Dictionary<int, HashSet<int>>();
+
+        for (int i = 0; i < nextTemplate.Count; i++)
+        {
+            var nextMod = nextTemplate[i];
+            if (nextMod.Roll is not int rollIndex)
+            {
+                result.Add(fixedQueue.Count > 0
+                    ? fixedQueue.Dequeue()
+                    : new CraftedMod { Id = nextMod.Id, Section = nextMod.Section, Values = [.. nextMod.Values] });
+                continue;
+            }
+            if (poolQueues.TryGetValue(rollIndex, out var q) && q.Count > 0)
+            {
+                var existing = q.Dequeue();
+                result.Add(existing);
+                if (Pool(unique, rollIndex) is { } pool && !IsFoulbornReplacement(nextMod, existing)
+                    && FindOption(pool, existing) is { } match)
+                {
+                    rolled.Add((rollIndex, match.Option));
+                    if (!takenByPool.TryGetValue(rollIndex, out var list)) takenByPool[rollIndex] = list = [];
+                    list.Add(match.Option);
+                    if (!takenIndicesByPool.TryGetValue(rollIndex, out var set)) takenIndicesByPool[rollIndex] = set = [];
+                    set.Add(match.Index);
+                }
+            }
+            else
+            {
+                result.Add(null);
+                addedSlots.Add(i);
+            }
+        }
+
+        foreach (int slot in addedSlots)
+        {
+            if (nextTemplate[slot].Roll is not int rollIndex || Pool(unique, rollIndex) is not { } pool) continue;
+            if (!takenByPool.TryGetValue(rollIndex, out var taken)) takenByPool[rollIndex] = taken = [];
+            if (!takenIndicesByPool.TryGetValue(rollIndex, out var takenIndices)) takenIndicesByPool[rollIndex] = takenIndices = [];
+            var candidates = new List<(int Index, UniqueRollOption Option)>();
+            double total = 0;
+            for (int index = 0; index < pool.Options.Count; index++)
+            {
+                var option = pool.Options[index];
+                if (option.Weight <= 0 || !pool.Repeats && takenIndices.Contains(index)) continue;
+                if (rolled.Any(r => (pool.Repeats || r.PoolIndex != rollIndex) && Blocked(pool, option, r.Option))) continue;
+                if (Conflicts(pool, option, taken, catalogMods)) continue;
+                candidates.Add((index, option));
+                total += option.Weight;
+            }
+            if (candidates.Count == 0) continue;
+            double roll = random.NextDouble() * total;
+            double running = 0;
+            int chosenIndex = candidates[0].Index;
+            UniqueRollOption chosenOption = candidates[0].Option;
+            foreach (var (index, option) in candidates)
+            {
+                running += option.Weight;
+                if (roll < running) { chosenIndex = index; chosenOption = option; break; }
+            }
+            takenIndices.Add(chosenIndex);
+            taken.Add(chosenOption);
+            rolled.Add((rollIndex, chosenOption));
+            var drawn = new CraftedMod
+            {
+                Id = chosenOption.Id,
+                Section = nextTemplate[slot].Section,
+                Values = [.. RollOptionValues(chosenOption, catalogMods, random)],
+            };
+            result[slot] = volatileMode ? RollVolatileMod(unique, catalogMods, random, drawn, slot, newItemLevel) : drawn;
+        }
+
+        var final = new List<CraftedMod>(result.Count);
+        foreach (var mod in result)
+        {
+            if (mod is not null)
+                final.Add(mod);
+        }
+        for (int i = consumed; i < activeMods.Count; i++)
+            final.Add(new CraftedMod { Id = activeMods[i].Id, Section = activeMods[i].Section, Values = [.. activeMods[i].Values] });
+        return final;
     }
 
     /// <summary>The range a scalable stat can show after a Volatile Vaal Orb: the rounded 0.78 and 1.22 ends of the
@@ -291,9 +836,13 @@ static class UniqueCrafting
     /// <summary>One explicit mod as a surviving Volatile Vaal Orb result: values rolled in its active ranges and scaled by
     /// the mod's volatile percent.</summary>
     public static CraftedMod RollVolatileMod(CraftUnique unique, IReadOnlyDictionary<string, CraftMod> catalogMods, Random random,
-        CraftedMod active, int slot)
+        CraftedMod active, int slot) =>
+        RollVolatileMod(unique, catalogMods, random, active, slot, null);
+
+    public static CraftedMod RollVolatileMod(CraftUnique unique, IReadOnlyDictionary<string, CraftMod> catalogMods, Random random,
+        CraftedMod active, int slot, int? itemLevel)
     {
-        var uniqueMod = ActiveMod(unique, active, slot);
+        var uniqueMod = ActiveMod(unique, active, slot, itemLevel);
         if (active.Section != "explicit" || uniqueMod is null || !catalogMods.TryGetValue(active.Id, out var mod))
             return new CraftedMod { Id = active.Id, Section = active.Section, Values = [.. active.Values] };
         int percent = random.Next(MinPercent, MaxPercent + 1);
@@ -313,12 +862,16 @@ static class UniqueCrafting
     /// <summary>The explicit mods of a unique rerolled as a surviving Volatile Vaal Orb result, in item mod order. Hidden,
     /// implicit and other non-explicit mods stay as they were.</summary>
     public static List<CraftedMod> RollVolatile(CraftUnique unique, IReadOnlyDictionary<string, CraftMod> catalogMods, Random random,
-        IReadOnlyList<CraftedMod>? activeMods = null)
+        IReadOnlyList<CraftedMod>? activeMods) =>
+        RollVolatile(unique, catalogMods, random, activeMods, null);
+
+    public static List<CraftedMod> RollVolatile(CraftUnique unique, IReadOnlyDictionary<string, CraftMod> catalogMods, Random random,
+        IReadOnlyList<CraftedMod>? activeMods = null, int? itemLevel = null)
     {
-        var source = activeMods ?? [.. unique.Mods.Select(m => new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] })];
+        var source = activeMods ?? [.. TemplateMods(unique, itemLevel).Select(m => new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] })];
         var rolled = new List<CraftedMod>(source.Count);
         for (int slot = 0; slot < source.Count; slot++)
-            rolled.Add(RollVolatileMod(unique, catalogMods, random, source[slot], slot));
+            rolled.Add(RollVolatileMod(unique, catalogMods, random, source[slot], slot, itemLevel));
         return rolled;
     }
 

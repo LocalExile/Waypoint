@@ -93,7 +93,25 @@ sealed record UniqueRollOption(string Id, IReadOnlyList<int> Values, IReadOnlyLi
 /// <summary>A random unique modifier pool from a catalog "unique" line ("rolls"): the options it draws from and how
 /// several draws of it stay distinct.</summary>
 /// <param name="Repeats">The same option can be drawn more than once (Precursor's Emblem).</param>
-sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options, bool Repeats = false);
+/// <param name="Count">Default draw count exported by the Gateway, when present.</param>
+/// <param name="BaseCount">Draw count below <paramref name="HighLevel"/> on rising pools; falls back to <paramref name="Count"/> when absent.</param>
+/// <param name="HighLevel">Item level threshold from which <paramref name="HighLevelCount"/> applies.</param>
+/// <param name="HighLevelCount">Draw count at or above <paramref name="HighLevel"/>.</param>
+sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options, bool Repeats = false,
+    int? Count = null, int? BaseCount = null, int? HighLevel = null, int? HighLevelCount = null)
+{
+    public UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options, bool Repeats)
+        : this(Distinct, Options, Repeats, null, null, null, null) { }
+
+    /// <summary>Number of modifiers this pool draws at <paramref name="itemLevel"/>, falling back to <paramref name="fallbackCount"/> when omitted.</summary>
+    public int DrawCount(int itemLevel, int fallbackCount)
+    {
+        int count = HighLevel is int highLevel && itemLevel >= highLevel
+            ? HighLevelCount ?? Count ?? fallbackCount
+            : BaseCount ?? Count ?? fallbackCount;
+        return Math.Max(0, count);
+    }
+}
 
 /// <summary>A selectable unique from a catalog "unique" line (a definition or one of its variants).</summary>
 /// <param name="Enchanting">The unique's own enchanting methods; null for the base's (an empty list: none).</param>
@@ -307,7 +325,14 @@ sealed class CrafterCatalog
         e.TryGetProperty("distinct", out var distinct) && distinct.ValueKind == JsonValueKind.String ? distinct.GetString() : null,
         e.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array
             ? [.. options.EnumerateArray().Select(ParseRollOption)] : [],
-        Bool(e, "repeats", false));
+        Bool(e, "repeats", false),
+        OptInt(e, "count"),
+        OptInt(e, "baseCount"),
+        OptInt(e, "highLevel"),
+        OptInt(e, "highLevelCount"));
+
+    static int? OptInt(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int n) ? n : null;
 
     static UniqueRollOption ParseRollOption(JsonElement e) => new(Str(e, "id"),
         e.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array

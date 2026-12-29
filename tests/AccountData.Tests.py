@@ -4478,6 +4478,51 @@ class RelationalLayoutTests(unittest.TestCase):
                 self.assertLess(p_idx, s_idx, plan)
                 self.assertLess(s_idx, c_idx, plan)
 
+    def test_legacy_stash_tabs_generated_column_is_read_only(self):
+        for kind in ("VIRTUAL", "STORED"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory(prefix="waypoint-gen-") as tmp:
+                path = Path(tmp) / "saves.db"
+                alpha_id = str(uuid.uuid4())
+                with connect(path) as db:
+                    db.executescript(f"""
+                        CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT UNIQUE COLLATE NOCASE,account TEXT);
+                        CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT,name TEXT UNIQUE COLLATE NOCASE,created_utc TEXT,character TEXT);
+                        CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT);
+                        CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT);
+                        CREATE TABLE stash_tabs(account TEXT COLLATE NOCASE,tab INTEGER,items TEXT,extra TEXT GENERATED ALWAYS AS (account) {kind},PRIMARY KEY(account,tab));
+                        CREATE TABLE deleted_characters(name TEXT,deleted_utc TEXT,save TEXT);
+                        CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT);
+                        INSERT INTO meta VALUES('accounts_imported','fixture');
+                    """)
+                    rec = {"Id": alpha_id, "Name": "Alpha", "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z", "ClientDigestHash": None}
+                    db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", json.dumps(rec)))
+                    db.execute("INSERT INTO stashes VALUES('Alpha','{}')")
+                    db.execute("INSERT INTO stash_tabs(account,tab,items) VALUES('Alpha',0,'[]')")
+                view = data.run(path, self.root, {"Action": "List"})
+                self.assertFalse(view["Writable"])
+                self.assertEqual(len(view["Accounts"]), 1)
+
+    def test_relational_unique_category_subpages_excluded_from_visible_stash_tabs(self):
+        with tempfile.TemporaryDirectory(prefix="waypoint-uc-") as tmp:
+            c_copy, a_copy = Path(tmp) / "characters.db", Path(tmp) / "auth.db"
+            alpha_id = str(uuid.uuid4())
+            with connect(a_copy) as db:
+                db.executescript(AUTH_SCHEMA)
+                rec = {"Id": alpha_id, "Name": "Alpha", "PasswordHash": "h", "PasswordSalt": "s", "CreatedUtc": "2026-01-01T00:00:00Z", "ClientDigestHash": None}
+                db.execute("INSERT INTO accounts VALUES(?,?,?)", (alpha_id, "Alpha", json.dumps(rec)))
+            with connect(c_copy) as db:
+                db.executescript(
+                    RELATIONAL_CHARACTERS_SCHEMA
+                    + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                    + "DROP TABLE stash_tab_headers;"
+                    + "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,hidden INTEGER NOT NULL DEFAULT 0,unique_category INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(stash,tab)) STRICT;"
+                    + "INSERT INTO stash_saves VALUES(1,'Alpha',0,1,0);"
+                    + "INSERT INTO stash_tab_headers(stash,tab,name,hidden,unique_category) VALUES(1,0,'Main',0,0),(1,1,'HiddenTab',1,0),(1,2,'UniqueArmour',0,7),(1,3,'UniqueWeapon',0,12);"
+                )
+            view = data.run(c_copy, self.root, {"Action": "List"}, a_copy)
+            self.assertTrue(view["Writable"])
+            self.assertEqual(view["Accounts"][0]["StashTabs"], 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -192,6 +192,7 @@ sealed class SteamChunkSignInWindow : FormWindow
                     shown = true;
                     _code.Rows = rows;
                     _code.Opacity = 1;
+                    _newCode.IsVisible = false;
                     _qrStatus.Text = L.Text("Waiting for you to scan and approve …");
                 });
             }, token);
@@ -313,11 +314,12 @@ sealed class SteamChunkSignInWindow : FormWindow
         _guardTcs = null;
     }
 
-    void SetDeviceConfirmationStatus()
+    void SetDeviceConfirmationStatus(CancellationToken ct)
     {
+        if (_closed || ct.IsCancellationRequested) return;
         Dispatcher.UIThread.Post(() =>
         {
-            if (_closed) return;
+            if (_closed || ct.IsCancellationRequested) return;
             _guardPanel.IsVisible = false;
             _passwordStatus.Text = L.Text("Approve the sign-in in your Steam mobile app …");
         });
@@ -341,7 +343,8 @@ sealed class SteamChunkSignInWindow : FormWindow
 
         public Task<bool> AcceptDeviceConfirmationAsync()
         {
-            owner.SetDeviceConfirmationStatus();
+            if (ct.IsCancellationRequested) return Task.FromResult(false);
+            owner.SetDeviceConfirmationStatus(ct);
             return Task.FromResult(true);
         }
     }
