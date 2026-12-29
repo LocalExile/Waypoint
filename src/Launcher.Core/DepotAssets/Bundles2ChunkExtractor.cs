@@ -25,6 +25,7 @@ public sealed class Bundles2ChunkExtractor
     private readonly uint _appId;
     private readonly IOodleDecompressor _decompressor;
     private readonly string? _chunkCacheRoot;
+    private readonly long _maxDiskChunkCacheBytes;
     private readonly string[] _bundleFiles;
     private readonly Dictionary<ulong, (int BundleIndex, int Offset, int Size)> _index;
     private readonly Dictionary<int, DepotFileRangeReader> _bundleReaders = [];
@@ -38,6 +39,7 @@ public sealed class Bundles2ChunkExtractor
         uint appId,
         IOodleDecompressor decompressor,
         string? chunkCacheRoot,
+        long maxDiskChunkCacheBytes,
         string[] bundleFiles,
         Dictionary<ulong, (int BundleIndex, int Offset, int Size)> index)
     {
@@ -46,6 +48,7 @@ public sealed class Bundles2ChunkExtractor
         _appId = appId;
         _decompressor = decompressor;
         _chunkCacheRoot = chunkCacheRoot;
+        _maxDiskChunkCacheBytes = maxDiskChunkCacheBytes;
         _bundleFiles = bundleFiles;
         _index = index;
     }
@@ -105,12 +108,23 @@ public sealed class Bundles2ChunkExtractor
     }
 
     /// <summary>Loads and parses <c>Bundles2/_.index.bin</c> from the depot manifest.</summary>
-    public static async Task<Bundles2ChunkExtractor> OpenAsync(
+    public static Task<Bundles2ChunkExtractor> OpenAsync(
         DepotManifestDescriptor manifest,
         IDepotChunkSource source,
         uint appId,
         IOodleDecompressor decompressor,
         string? chunkCacheRoot = null,
+        CancellationToken ct = default)
+        => OpenAsync(manifest, source, appId, decompressor, chunkCacheRoot, DepotAssetCache.DefaultMaxChunksBytes, ct);
+
+    /// <summary>Loads and parses <c>Bundles2/_.index.bin</c> from the depot manifest with a custom disk chunk cache cap.</summary>
+    public static async Task<Bundles2ChunkExtractor> OpenAsync(
+        DepotManifestDescriptor manifest,
+        IDepotChunkSource source,
+        uint appId,
+        IOodleDecompressor decompressor,
+        string? chunkCacheRoot,
+        long maxDiskChunkCacheBytes,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(manifest);
@@ -123,12 +137,12 @@ public sealed class Bundles2ChunkExtractor
         if (indexFile.TotalSize == 0 || indexFile.TotalSize > MaxIndexBytes)
             throw new InvalidDataException($"Invalid '{IndexVirtualPath}' size: {indexFile.TotalSize} bytes.");
 
-        var indexReader = new DepotFileRangeReader(source, appId, manifest.DepotId, manifest.ManifestId, indexFile, chunkCacheRoot);
+        var indexReader = new DepotFileRangeReader(source, appId, manifest.DepotId, manifest.ManifestId, indexFile, chunkCacheRoot, maxDiskChunkCacheBytes: maxDiskChunkCacheBytes);
         byte[] indexBundleBytes = await indexReader.ReadRangeAsync(0, checked((int)indexFile.TotalSize), ct).ConfigureAwait(false);
         byte[] indexContent = DecompressWholeBundle(indexBundleBytes, decompressor, ct);
 
         var (bundleFiles, fileMap) = ParseIndexContent(indexContent);
-        var extractor = new Bundles2ChunkExtractor(manifest, source, appId, decompressor, chunkCacheRoot, bundleFiles, fileMap);
+        var extractor = new Bundles2ChunkExtractor(manifest, source, appId, decompressor, chunkCacheRoot, maxDiskChunkCacheBytes, bundleFiles, fileMap);
         extractor.DownloadedBytes += indexReader.DownloadedBytes;
         return extractor;
     }
@@ -217,7 +231,7 @@ public sealed class Bundles2ChunkExtractor
         var fileDesc = _manifest.FindFile(bundleName)
             ?? throw new FileNotFoundException($"Bundle '{bundleName}' referenced by index was not found in depot manifest.");
 
-        var reader = new DepotFileRangeReader(_source, _appId, _manifest.DepotId, _manifest.ManifestId, fileDesc, _chunkCacheRoot);
+        var reader = new DepotFileRangeReader(_source, _appId, _manifest.DepotId, _manifest.ManifestId, fileDesc, _chunkCacheRoot, maxDiskChunkCacheBytes: _maxDiskChunkCacheBytes);
         _bundleReaders[bundleIndex] = reader;
         return reader;
     }

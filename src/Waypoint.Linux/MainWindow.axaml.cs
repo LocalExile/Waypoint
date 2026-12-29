@@ -76,6 +76,7 @@ public partial class MainWindow : Window
     bool? _clientRunning;
     /// <summary>The window went to the tray because the game started, and comes back when it closes.</summary>
     bool _hiddenForGame;
+    void OpenBugReports(object? sender, RoutedEventArgs e) => BugReportsWindow.Open(this, _shared);
 
     public MainWindow()
     {

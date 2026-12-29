@@ -1,3 +1,4 @@
+using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using LocalExile.Client.Waypoint;
@@ -13,17 +14,79 @@ public sealed class DepotAssetCache
 {
     public const string CacheFolderName = "depot-assets";
     public const string ChunksFolderName = "chunks";
+    public const long DefaultMaxAssetsBytes = 2L * 1024 * 1024 * 1024;
+    public const long DefaultMaxChunksBytes = 512L * 1024 * 1024;
+
+    private const int EvictionStripeCount = 64;
+    private const int MaxPendingEntriesPerStripe = 8;
+    private static readonly object[] s_evictionLocks = CreateEvictionLocks();
+    private static readonly List<(string Directory, long PendingBytes)>[] s_evictionPendingByStripe = CreateEvictionPendingBuckets();
+
+    private static object[] CreateEvictionLocks()
+    {
+        var locks = new object[EvictionStripeCount];
+        for (int i = 0; i < locks.Length; i++)
+            locks[i] = new object();
+        return locks;
+    }
+
+    private static List<(string Directory, long PendingBytes)>[] CreateEvictionPendingBuckets()
+    {
+        var buckets = new List<(string Directory, long PendingBytes)>[EvictionStripeCount];
+        for (int i = 0; i < buckets.Length; i++)
+            buckets[i] = new List<(string Directory, long PendingBytes)>(MaxPendingEntriesPerStripe);
+        return buckets;
+    }
+
+    internal static string NormalizeDirectoryKey(string directory) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+
+    internal static int GetEvictionStripeIndex(string directory)
+    {
+        string fullDirectory = NormalizeDirectoryKey(directory);
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        return (comparer.GetHashCode(fullDirectory) & 0x7FFFFFFF) % EvictionStripeCount;
+    }
+
+    private static int FindPendingEntryIndex(List<(string Directory, long PendingBytes)> bucket, string fullDirectory)
+    {
+        StringComparison cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        for (int i = 0; i < bucket.Count; i++)
+        {
+            if (bucket[i].Directory.Equals(fullDirectory, cmp))
+                return i;
+        }
+        return -1;
+    }
 
     private readonly string _rootDir;
+    private readonly long _maxAssetsBytes;
+    private readonly long _maxChunksBytes;
 
-    public DepotAssetCache(string? cacheRootDirectory = null)
+    public DepotAssetCache(string? cacheRootDirectory)
+        : this(cacheRootDirectory, DefaultMaxAssetsBytes, DefaultMaxChunksBytes)
     {
+    }
+
+    public DepotAssetCache(
+        string? cacheRootDirectory = null,
+        long maxAssetsBytes = DefaultMaxAssetsBytes,
+        long maxChunksBytes = DefaultMaxChunksBytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxAssetsBytes, 0, nameof(maxAssetsBytes));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxChunksBytes, 0, nameof(maxChunksBytes));
         _rootDir = Path.GetFullPath(cacheRootDirectory ?? Path.Combine(DataLocation.Current.Data, CacheFolderName));
+        _maxAssetsBytes = maxAssetsBytes;
+        _maxChunksBytes = maxChunksBytes;
     }
 
     public string RootDirectory => _rootDir;
 
     public string ChunksDirectory => Path.Combine(_rootDir, ChunksFolderName);
+
+    public long MaxAssetsBytes => _maxAssetsBytes;
+
+    public long MaxChunksBytes => _maxChunksBytes;
 
     public string GetAssetPath(string sha256)
     {
@@ -55,6 +118,7 @@ public sealed class DepotAssetCache
             string actual = DualModPackageValidator.ComputeFileSha256(candidate);
             if (actual.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
             {
+                try { File.SetLastWriteTimeUtc(candidate, DateTime.UtcNow); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 verifiedPath = candidate;
                 return true;
             }
@@ -103,12 +167,174 @@ public sealed class DepotAssetCache
             }
 
             File.Move(tmp, dest, overwrite: true);
+            EnforceDirectoryLimitThrottled(_rootDir, _maxAssetsBytes, SearchOption.TopDirectoryOnly, data.Length, protectedPath: dest);
             return dest;
         }
         catch
         {
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             throw;
+        }
+    }
+
+    /// <summary>Evicts oldest cached files from <see cref="RootDirectory"/> and <see cref="ChunksDirectory"/> when over their byte caps.</summary>
+    public void EvictIfNeeded(string? protectedAssetPath = null, string? protectedChunkPath = null)
+    {
+        EnforceDirectoryLimit(_rootDir, _maxAssetsBytes, SearchOption.TopDirectoryOnly, protectedAssetPath);
+        EnforceDirectoryLimit(ChunksDirectory, _maxChunksBytes, SearchOption.AllDirectories, protectedChunkPath);
+    }
+
+    /// <summary>Accumulates written bytes per directory stripe and runs <see cref="EnforceDirectoryLimit"/> once the write threshold is reached.</summary>
+    internal static bool EnforceDirectoryLimitThrottled(
+        string directory,
+        long maxBytes,
+        SearchOption searchOption,
+        long bytesAdded,
+        string? protectedPath = null)
+    {
+        if (maxBytes <= 0 || string.IsNullOrWhiteSpace(directory))
+            return false;
+
+        string fullDirectory = NormalizeDirectoryKey(directory);
+        int stripe = GetEvictionStripeIndex(fullDirectory);
+        long threshold = Math.Max(1L, Math.Min(maxBytes / 8, 8L * 1024 * 1024));
+        long added = Math.Max(1L, bytesAdded);
+
+        lock (s_evictionLocks[stripe])
+        {
+            var bucket = s_evictionPendingByStripe[stripe];
+            int index = FindPendingEntryIndex(bucket, fullDirectory);
+            long pending = index >= 0 ? bucket[index].PendingBytes : 0L;
+            pending = added > long.MaxValue - pending ? long.MaxValue : pending + added;
+            if (pending < threshold && added < maxBytes)
+            {
+                if (index >= 0)
+                {
+                    bucket[index] = (fullDirectory, pending);
+                    return false;
+                }
+
+                if (bucket.Count >= MaxPendingEntriesPerStripe)
+                {
+                    for (int i = bucket.Count - 1; i >= 0; i--)
+                    {
+                        if (!Directory.Exists(bucket[i].Directory))
+                            bucket.RemoveAt(i);
+                    }
+                }
+
+                if (bucket.Count < MaxPendingEntriesPerStripe)
+                {
+                    bucket.Add((fullDirectory, pending));
+                    return false;
+                }
+
+                // Stripe bucket is full of active directories: fail safe by enforcing the incoming
+                // directory immediately without discarding any existing directory's pending bytes.
+                EnforceDirectoryLimitLocked(fullDirectory, maxBytes, searchOption, protectedPath);
+                return true;
+            }
+
+            if (index >= 0)
+                bucket.RemoveAt(index);
+            EnforceDirectoryLimitLocked(fullDirectory, maxBytes, searchOption, protectedPath);
+            return true;
+        }
+    }
+
+    /// <summary>Evicts oldest physical files (by last-write UTC time) in <paramref name="directory"/> until total size is within <paramref name="maxBytes"/>.</summary>
+    internal static void EnforceDirectoryLimit(string directory, long maxBytes, SearchOption searchOption, string? protectedPath = null)
+    {
+        if (maxBytes <= 0 || string.IsNullOrWhiteSpace(directory))
+            return;
+
+        string fullDirectory = NormalizeDirectoryKey(directory);
+        int stripe = GetEvictionStripeIndex(fullDirectory);
+        lock (s_evictionLocks[stripe])
+        {
+            var bucket = s_evictionPendingByStripe[stripe];
+            int index = FindPendingEntryIndex(bucket, fullDirectory);
+            if (index >= 0)
+                bucket.RemoveAt(index);
+            EnforceDirectoryLimitLocked(fullDirectory, maxBytes, searchOption, protectedPath);
+        }
+    }
+
+    private static void EnforceDirectoryLimitLocked(string fullDirectory, long maxBytes, SearchOption searchOption, string? protectedPath)
+    {
+        string? fullProtected;
+        try
+        {
+            if (!Directory.Exists(fullDirectory) || !DualModPackageValidator.IsPhysicalPath(fullDirectory))
+                return;
+
+            fullProtected = string.IsNullOrWhiteSpace(protectedPath) ? null : Path.GetFullPath(protectedPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        StringComparison cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        var entries = new List<(string Path, long Length, DateTime LastWriteUtc)>();
+        long totalBytes = 0;
+        try
+        {
+            var enumOptions = new EnumerationOptions
+            {
+                RecurseSubdirectories = searchOption == SearchOption.AllDirectories,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                ReturnSpecialDirectories = false,
+            };
+            var enumerable = new FileSystemEnumerable<(string Path, long Length, DateTime LastWriteUtc)>(
+                fullDirectory,
+                static (ref FileSystemEntry entry) =>
+                    (Path.GetFullPath(entry.ToFullPath()), Math.Max(0L, entry.Length), entry.LastWriteTimeUtc.UtcDateTime),
+                enumOptions)
+            {
+                ShouldRecursePredicate = static (ref FileSystemEntry entry) =>
+                    (entry.Attributes & FileAttributes.ReparsePoint) == 0,
+                ShouldIncludePredicate = static (ref FileSystemEntry entry) =>
+                    !entry.IsDirectory
+                    && (entry.Attributes & FileAttributes.ReparsePoint) == 0
+                    && !entry.FileName.StartsWith(".tmp-", StringComparison.Ordinal),
+            };
+
+            foreach (var item in enumerable)
+            {
+                totalBytes = item.Length > long.MaxValue - totalBytes
+                    ? long.MaxValue
+                    : totalBytes + item.Length;
+                entries.Add(item);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        if (totalBytes <= maxBytes)
+            return;
+
+        entries.Sort(static (a, b) => a.LastWriteUtc.CompareTo(b.LastWriteUtc));
+        foreach (var entry in entries)
+        {
+            if (totalBytes <= maxBytes)
+                break;
+            if (fullProtected is not null && entry.Path.Equals(fullProtected, cmp))
+                continue;
+
+            try
+            {
+                if ((File.GetAttributes(entry.Path) & FileAttributes.ReparsePoint) == 0)
+                {
+                    File.Delete(entry.Path);
+                    totalBytes = Math.Max(0L, totalBytes - entry.Length);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 
@@ -126,6 +352,18 @@ public sealed class DepotAssetCache
             throw new InvalidDataException($"Unsafe depot asset targetPath '{asset.TargetPath}'.");
         if (!TryGetVerifiedPath(asset.Sha256, out string cachedPath))
             throw new FileNotFoundException($"Verified cached depot asset not found for SHA-256 '{asset.Sha256}'.");
+
+        return DeployAlreadyVerifiedAsset(localExileRoot, modId, asset, cachedPath);
+    }
+
+    /// <summary>Deploys an asset whose cache file was already SHA-256 verified by the caller.</summary>
+    internal string DeployAlreadyVerifiedAsset(string localExileRoot, string modId, DepotAssetDeclaration asset, string cachedPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(localExileRoot);
+        if (!DualModManifest.IsValidId(modId))
+            throw new ArgumentException($"Invalid mod id '{modId}'.", nameof(modId));
+        if (!DualModPackageValidator.IsSafeRelativeVirtualPath(asset.TargetPath))
+            throw new InvalidDataException($"Unsafe depot asset targetPath '{asset.TargetPath}'.");
 
         string clientModsRoot = WaypointModInstaller.GetClientModsRoot(localExileRoot);
         string modDir = Path.Combine(clientModsRoot, modId);
@@ -196,10 +434,10 @@ public sealed class DepotAssetCache
                 || !DualModPackageValidator.IsSafeRelativeVirtualPath(asset.TargetPath))
                 continue;
 
-            if (!TryGetVerifiedPath(asset.Sha256, out _))
+            if (!TryGetVerifiedPath(asset.Sha256, out string cachedPath))
                 continue;
 
-            restored.Add(DeployVerifiedAsset(localExileRoot, modId, asset));
+            restored.Add(DeployAlreadyVerifiedAsset(localExileRoot, modId, asset, cachedPath));
         }
 
         return restored;

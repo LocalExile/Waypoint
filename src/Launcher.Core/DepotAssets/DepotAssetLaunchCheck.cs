@@ -124,9 +124,9 @@ public static class DepotAssetLaunchCheck
 
             if (DualModManifest.IsValidSha256(asset.Sha256)
                 && DualModPackageValidator.IsSafeRelativeVirtualPath(asset.TargetPath)
-                && cache.TryGetVerifiedPath(asset.Sha256, out _))
+                && cache.TryGetVerifiedPath(asset.Sha256, out string cachedPath))
             {
-                cache.DeployVerifiedAsset(localExileRoot, modId, asset);
+                cache.DeployAlreadyVerifiedAsset(localExileRoot, modId, asset, cachedPath);
                 restored++;
                 satisfied.Add(asset);
                 continue;

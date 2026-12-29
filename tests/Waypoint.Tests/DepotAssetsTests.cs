@@ -1182,4 +1182,598 @@ public sealed class DepotAssetsTests : IDisposable
             ms.Write(buf);
         }
     }
+
+    [Fact]
+    public void DepotAssetCache_EnforcesByteCap_EvictsOldestFiles()
+    {
+        string cacheDir = Path.Combine(_tempRoot, "evict-cache");
+        // Cap at 500 bytes: two 300-byte files exceed cap, so oldest must be evicted.
+        var cache = new DepotAssetCache(cacheDir, maxAssetsBytes: 500);
+
+        byte[] first = Enumerable.Repeat((byte)0x11, 300).ToArray();
+        string shaFirst = Convert.ToHexStringLower(SHA256.HashData(first));
+        string pathFirst = cache.StoreVerified(first, shaFirst);
+        File.SetLastWriteTimeUtc(pathFirst, DateTime.UtcNow.AddMinutes(-10));
+
+        byte[] second = Enumerable.Repeat((byte)0x22, 300).ToArray();
+        string shaSecond = Convert.ToHexStringLower(SHA256.HashData(second));
+        string pathSecond = cache.StoreVerified(second, shaSecond);
+
+        Assert.False(File.Exists(pathFirst), "Oldest cached asset should be evicted once cap is exceeded.");
+        Assert.True(File.Exists(pathSecond), "Newly stored asset must be retained.");
+    }
+
+    [Fact]
+    public async Task GgpkChunkExtractor_RejectsCorruptedFileRecordSha256Header()
+    {
+        const int steamChunkSize = 1024;
+        byte[] targetPayload = Encoding.UTF8.GetBytes("ggpk-integrity-check-payload");
+        var builder = new SyntheticGgpkBuilder();
+        byte[] ggpkBytes = builder.Build(targetPayload, new byte[1024], new byte[1024], out _, out _, out _, out _, steamChunkSize);
+
+        // Locate the Target.dds FILE record's SHA-256 header and flip one bit.
+        byte[] expectedSha = SHA256.HashData(targetPayload);
+        int hashPos = ggpkBytes.AsSpan().IndexOf(expectedSha);
+        Assert.True(hashPos >= 12);
+        ggpkBytes[hashPos] ^= 0xFF;
+
+        var source = new FakeDepotChunkSource(depotId: 238961, manifestId: 556UL);
+        source.AddFile("Content.ggpk", ggpkBytes, steamChunkSize);
+        var manifest = await source.GetManifestAsync(238960, 238961, 556UL);
+        var extractor = await GgpkChunkExtractor.OpenAsync(manifest, source, appId: 238960);
+
+        var ex = await Assert.ThrowsAsync<InvalidDataException>(() => extractor.ExtractFileAsync("Art/Textures/Target.dds"));
+        Assert.Contains("SHA-256", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DepotFileRangeReader_BoundsMemoryCacheByBytes()
+    {
+        const int chunkSize = 1024;
+        byte[] fileData = new byte[chunkSize * 4];
+        for (int i = 0; i < fileData.Length; i++) fileData[i] = (byte)(i & 0xFF);
+
+        var source = new FakeDepotChunkSource(depotId: 238961, manifestId: 557UL);
+        source.AddFile("Data.bin", fileData, chunkSize);
+        var manifest = await source.GetManifestAsync(238960, 238961, 557UL);
+        var entry = manifest.FindFile("Data.bin")!;
+
+        // Allow up to 64 chunks by count, but only 2048 bytes (2 chunks) by byte budget.
+        var reader = new DepotFileRangeReader(source, 238960, 238961, 557UL, entry, maxMemoryCacheBytes: 2048, maxMemoryCacheChunks: 64);
+
+        await reader.ReadRangeAsync(0, 16);
+        await reader.ReadRangeAsync(chunkSize, 16);
+        await reader.ReadRangeAsync(chunkSize * 2, 16);
+        int downloadsBeforeReRead = source.TotalChunkDownloads;
+        Assert.Equal(3, downloadsBeforeReRead);
+
+        // Chunk 0 must have been evicted by the 2048-byte cap, so reading it again refetches it.
+        await reader.ReadRangeAsync(0, 16);
+        Assert.Equal(4, source.TotalChunkDownloads);
+    }
+
+    [Fact]
+    public void NodeOodleDecompressor_RejectsRawOutLenExceedingUncompressedSize()
+    {
+        // Forge a worker reply with 8-byte header: status=0 (u32 LE) and rawOutLen=200 (u32 LE) when uncompressedSize=100.
+        byte[] reply = new byte[8 + 200];
+        BinaryPrimitives.WriteUInt32LittleEndian(reply.AsSpan(0, 4), 0u);
+        BinaryPrimitives.WriteUInt32LittleEndian(reply.AsSpan(4, 4), 200u);
+
+        using var toWorker = new MemoryStream();
+        using var fromWorker = new MemoryStream(reply);
+
+        var ex = Assert.Throws<InvalidDataException>(() => NodeOodleDecompressor.RoundTrip(toWorker, fromWorker, [1, 2, 3], uncompressedSize: 100));
+        Assert.Contains("oversized payload (200 bytes, expected 100)", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GgpkChunkExtractor_EnforcesPdirCacheLruCap()
+    {
+        const int steamChunkSize = 1024;
+        byte[] targetPayload = Encoding.UTF8.GetBytes("target-payload");
+        byte[] siblingPayload = Encoding.UTF8.GetBytes("sibling-payload");
+        var builder = new SyntheticGgpkBuilder();
+        byte[] ggpkBytes = builder.Build(targetPayload, siblingPayload, new byte[64], out _, out _, out _, out _, steamChunkSize);
+
+        var source = new FakeDepotChunkSource(depotId: 238961, manifestId: 558UL);
+        source.AddFile("Content.ggpk", ggpkBytes, steamChunkSize);
+        var manifest = await source.GetManifestAsync(238960, 238961, 558UL);
+        var entry = manifest.FindFile("Content.ggpk")!;
+        var reader = new DepotFileRangeReader(source, 238960, 238961, 558UL, entry);
+
+        // Cap PDIR cache at 2 entries; walking Art/Textures/Target.dds visits 3 PDIRs (Root, Art, Textures).
+        var extractor = await GgpkChunkExtractor.OpenAsync(reader, maxPdirCacheEntries: 2);
+        byte[] extractedTarget = await extractor.ExtractFileAsync("Art/Textures/Target.dds");
+        Assert.Equal(targetPayload, extractedTarget);
+        Assert.Equal(2, extractor.CachedPdirCount);
+
+        // Walking a second branch visits Root + UnusedSibling and must remain bounded at 2.
+        byte[] extractedSibling = await extractor.ExtractFileAsync("UnusedSibling/BigUnused.bin");
+        Assert.Equal(siblingPayload, extractedSibling);
+        Assert.Equal(2, extractor.CachedPdirCount);
+    }
+
+    [Fact]
+    public void SteamDepotSession_ComputePerAttemptTimeout_SplitsAndClamps()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(12), SteamDepotSession.ComputePerAttemptTimeout(TimeSpan.FromSeconds(60), 5));
+        Assert.Equal(TimeSpan.FromSeconds(60), SteamDepotSession.ComputePerAttemptTimeout(TimeSpan.FromSeconds(60), 1));
+        Assert.Equal(TimeSpan.FromSeconds(60), SteamDepotSession.ComputePerAttemptTimeout(TimeSpan.FromSeconds(60), 0));
+        Assert.Equal(TimeSpan.FromSeconds(60), SteamDepotSession.ComputePerAttemptTimeout(TimeSpan.FromSeconds(60), -3));
+        Assert.Equal(TimeSpan.FromSeconds(1), SteamDepotSession.ComputePerAttemptTimeout(TimeSpan.FromSeconds(2), 10));
+    }
+
+    [Fact]
+    public async Task DepotFileRangeReader_EnforcesDiskChunkLruCap()
+    {
+        const int chunkSize = 1024;
+        byte[] fileData = new byte[chunkSize * 3];
+        for (int i = 0; i < fileData.Length; i++) fileData[i] = (byte)(i & 0xFF);
+
+        var source = new FakeDepotChunkSource(depotId: 238961, manifestId: 559UL);
+        source.AddFile("Data.bin", fileData, chunkSize);
+        var manifest = await source.GetManifestAsync(238960, 238961, 559UL);
+        var entry = manifest.FindFile("Data.bin")!;
+
+        string chunkCacheRoot = Path.Combine(_tempRoot, "disk-chunk-lru");
+        // Allow 2 chunks (2048 bytes) on disk; writing a 3rd chunk must evict the oldest chunk file.
+        var reader = new DepotFileRangeReader(
+            source, 238960, 238961, 559UL, entry,
+            chunkCacheRoot: chunkCacheRoot,
+            maxDiskChunkCacheBytes: chunkSize * 2);
+
+        string chunkDir = Path.Combine(chunkCacheRoot, "238961", "559");
+        string chunk0Path = Path.Combine(chunkDir, entry.Chunks[0].ChunkIdHex);
+        string chunk1Path = Path.Combine(chunkDir, entry.Chunks[1].ChunkIdHex);
+        string chunk2Path = Path.Combine(chunkDir, entry.Chunks[2].ChunkIdHex);
+
+        await reader.ReadRangeAsync(0, 16);
+        Assert.True(File.Exists(chunk0Path));
+        File.SetLastWriteTimeUtc(chunk0Path, DateTime.UtcNow.AddMinutes(-10));
+
+        await reader.ReadRangeAsync(chunkSize, 16);
+        Assert.True(File.Exists(chunk1Path));
+        File.SetLastWriteTimeUtc(chunk1Path, DateTime.UtcNow.AddMinutes(-5));
+
+        await reader.ReadRangeAsync(chunkSize * 2, 16);
+        Assert.False(File.Exists(chunk0Path), "Oldest chunk file should be evicted when disk cap is exceeded.");
+        Assert.True(File.Exists(chunk1Path));
+        Assert.True(File.Exists(chunk2Path));
+    }
+
+    [Fact]
+    public async Task DepotAssetCache_EvictIfNeeded_And_Downloader_HonorCustomMaxChunksBytes()
+    {
+        const int chunkSize = 1024;
+        string cacheDir = Path.Combine(_tempRoot, "custom-chunks-cap");
+        var cache = new DepotAssetCache(cacheDir, maxAssetsBytes: 1024 * 1024, maxChunksBytes: chunkSize * 2);
+
+        // 1. Direct EvictIfNeeded on chunks/ directory evicts oldest files down to MaxChunksBytes.
+        string nestedDir = Path.Combine(cache.ChunksDirectory, "238961", "100");
+        Directory.CreateDirectory(nestedDir);
+        string oldChunk = Path.Combine(nestedDir, "old.chunk");
+        string midChunk = Path.Combine(nestedDir, "mid.chunk");
+        string newChunk = Path.Combine(nestedDir, "new.chunk");
+        File.WriteAllBytes(oldChunk, new byte[chunkSize]);
+        File.WriteAllBytes(midChunk, new byte[chunkSize]);
+        File.WriteAllBytes(newChunk, new byte[chunkSize]);
+        File.SetLastWriteTimeUtc(oldChunk, DateTime.UtcNow.AddMinutes(-15));
+        File.SetLastWriteTimeUtc(midChunk, DateTime.UtcNow.AddMinutes(-10));
+        File.SetLastWriteTimeUtc(newChunk, DateTime.UtcNow.AddMinutes(-5));
+
+        cache.EvictIfNeeded();
+        Assert.False(File.Exists(oldChunk));
+        Assert.True(File.Exists(midChunk));
+        Assert.True(File.Exists(newChunk));
+
+        // 2. End-to-end download via DepotAssetDownloader threads cache.MaxChunksBytes into extractor/reader.
+        byte[] targetPayload = Encoding.UTF8.GetBytes("threaded-max-chunks-payload");
+        string targetSha = Convert.ToHexStringLower(SHA256.HashData(targetPayload));
+        var builder = new SyntheticGgpkBuilder();
+        byte[] ggpkBytes = builder.Build(targetPayload, new byte[1024], new byte[1024], out _, out _, out _, out _, chunkSize);
+
+        var source = new FakeDepotChunkSource(depotId: 238961, manifestId: 560UL);
+        source.AddFile("Content.ggpk", ggpkBytes, chunkSize);
+
+        string localExileRoot = Path.Combine(_tempRoot, "le-root-chunks-cap");
+        Directory.CreateDirectory(Path.Combine(localExileRoot, "Client", "Mods", "test-mod"));
+
+        var asset = new DepotAssetDeclaration(
+            AppId: 238960,
+            DepotId: 238961,
+            ManifestId: "560",
+            Container: DepotAssetContainer.Ggpk,
+            SourcePath: "Art/Textures/Target.dds",
+            TargetPath: "Art/Textures/Target.dds",
+            Sha256: targetSha,
+            EstimatedBytes: targetPayload.Length,
+            Optional: false);
+
+        var downloader = new DepotAssetDownloader(cache);
+        var result = await downloader.DownloadAndDeployAsync(localExileRoot, "test-mod", "Test Mod", [asset], source);
+        Assert.True(result.Succeeded, result.Message);
+
+        long totalChunkBytes = Directory.EnumerateFiles(cache.ChunksDirectory, "*", SearchOption.AllDirectories)
+            .Sum(static p => new FileInfo(p).Length);
+        Assert.True(totalChunkBytes <= cache.MaxChunksBytes,
+            $"Expected chunks/ total ({totalChunkBytes}) <= MaxChunksBytes ({cache.MaxChunksBytes}).");
+    }
+
+    [Fact]
+    public async Task DepotFileRangeReader_DiskCacheHitRefreshesLruTimestamp()
+    {
+        const int chunkSize = 1024;
+        byte[] fileData = new byte[chunkSize * 3];
+        for (int i = 0; i < fileData.Length; i++) fileData[i] = (byte)(i & 0xFF);
+
+        var source = new FakeDepotChunkSource(depotId: 238961, manifestId: 561UL);
+        source.AddFile("Data.bin", fileData, chunkSize);
+        var manifest = await source.GetManifestAsync(238960, 238961, 561UL);
+        var entry = manifest.FindFile("Data.bin")!;
+
+        string chunkCacheRoot = Path.Combine(_tempRoot, "disk-chunk-hit-lru");
+        string chunkDir = Path.Combine(chunkCacheRoot, "238961", "561");
+        string chunk0Path = Path.Combine(chunkDir, entry.Chunks[0].ChunkIdHex);
+        string chunk1Path = Path.Combine(chunkDir, entry.Chunks[1].ChunkIdHex);
+        string chunk2Path = Path.Combine(chunkDir, entry.Chunks[2].ChunkIdHex);
+
+        // Seed chunks 0 and 1 on disk, with chunk 0 older than chunk 1.
+        var seedReader = new DepotFileRangeReader(
+            source, 238960, 238961, 561UL, entry,
+            chunkCacheRoot: chunkCacheRoot,
+            maxDiskChunkCacheBytes: chunkSize * 2);
+        await seedReader.ReadRangeAsync(0, 16);
+        await seedReader.ReadRangeAsync(chunkSize, 16);
+        File.SetLastWriteTimeUtc(chunk0Path, DateTime.UtcNow.AddMinutes(-10));
+        File.SetLastWriteTimeUtc(chunk1Path, DateTime.UtcNow.AddMinutes(-5));
+
+        // Fresh reader hits chunk 0 on disk, refreshing its LRU timestamp above chunk 1.
+        var lruReader = new DepotFileRangeReader(
+            source, 238960, 238961, 561UL, entry,
+            chunkCacheRoot: chunkCacheRoot,
+            maxDiskChunkCacheBytes: chunkSize * 2);
+        int downloadsBeforeHit = source.TotalChunkDownloads;
+        await lruReader.ReadRangeAsync(0, 16);
+        Assert.Equal(downloadsBeforeHit, source.TotalChunkDownloads);
+
+        // Downloading chunk 2 exceeds the 2-chunk cap and must evict unread chunk 1 instead of recently-hit chunk 0.
+        await lruReader.ReadRangeAsync(chunkSize * 2, 16);
+        Assert.True(File.Exists(chunk0Path), "Recently-hit chunk 0 must be retained by LRU eviction.");
+        Assert.False(File.Exists(chunk1Path), "Older unread chunk 1 should be evicted first.");
+        Assert.True(File.Exists(chunk2Path));
+    }
+
+    [Fact]
+    public async Task DepotAssets_LegacyPositionalOverloads_RemainSourceAndBinaryCompatible()
+    {
+        const int chunkSize = 512;
+        string cacheDir = Path.Combine(_tempRoot, "legacy-overloads-cache");
+        var cache = new DepotAssetCache(cacheDir);
+        Assert.Equal(DepotAssetCache.DefaultMaxAssetsBytes, cache.MaxAssetsBytes);
+        Assert.Equal(DepotAssetCache.DefaultMaxChunksBytes, cache.MaxChunksBytes);
+
+        byte[] targetPayload = Encoding.UTF8.GetBytes("legacy-overload-payload");
+        var builder = new SyntheticGgpkBuilder();
+        byte[] ggpkBytes = builder.Build(targetPayload, new byte[512], new byte[512], out _, out _, out _, out _, chunkSize);
+
+        var ggpkSource = new FakeDepotChunkSource(depotId: 238961, manifestId: 562UL);
+        ggpkSource.AddFile("Content.ggpk", ggpkBytes, chunkSize);
+        var ggpkManifest = await ggpkSource.GetManifestAsync(238960, 238961, 562UL);
+        var ggpkEntry = ggpkManifest.FindFile("Content.ggpk")!;
+
+        var legacyReader = new DepotFileRangeReader(ggpkSource, 238960, 238961, 562UL, ggpkEntry, cache.ChunksDirectory);
+        Assert.Equal(ggpkBytes.Length, legacyReader.TotalSize);
+
+        var ggpkExtractor = await GgpkChunkExtractor.OpenAsync(ggpkManifest, ggpkSource, 238960, cache.ChunksDirectory, CancellationToken.None);
+        Assert.Equal(targetPayload, await ggpkExtractor.ExtractFileAsync("Art/Textures/Target.dds"));
+
+        var fakeCodec = new FakeOodleDecompressor();
+        byte[] bundleBin = BuildSyntheticBundle(targetPayload, chunkSize, fakeCodec, out _, out _);
+        byte[] indexRaw = BuildSyntheticBundles2Index(
+            bundleNames: ["Art/Test"],
+            files: [("Art/Test/Target.dds", 0, 0, targetPayload.Length)]);
+        byte[] indexBin = BuildSyntheticBundle(indexRaw, chunkSize, fakeCodec, out _, out _);
+
+        var b2Source = new FakeDepotChunkSource(depotId: 238961, manifestId: 563UL);
+        b2Source.AddFile("Bundles2/_.index.bin", indexBin, chunkSize);
+        b2Source.AddFile("Bundles2/Art/Test.bundle.bin", bundleBin, chunkSize);
+        var b2Manifest = await b2Source.GetManifestAsync(238960, 238961, 563UL);
+
+        var b2Extractor = await Bundles2ChunkExtractor.OpenAsync(b2Manifest, b2Source, 238960, fakeCodec, cache.ChunksDirectory, CancellationToken.None);
+        Assert.Equal(targetPayload, await b2Extractor.ExtractFileAsync("Art/Test/Target.dds"));
+    }
+
+    [Fact]
+    public async Task DepotAssetCache_EnforceDirectoryLimit_ProtectsPath_IsThreadSafe_AndSkipsReparsePoints()
+    {
+        // 1. Protected path is never evicted even when it has the oldest timestamp and exceeds maxBytes alone.
+        string protectDir = Path.Combine(_tempRoot, "evict-protected");
+        Directory.CreateDirectory(protectDir);
+        string protectedFile = Path.Combine(protectDir, "protected.bin");
+        string evictableFile = Path.Combine(protectDir, "evictable.bin");
+        File.WriteAllBytes(protectedFile, new byte[400]);
+        File.WriteAllBytes(evictableFile, new byte[400]);
+        File.SetLastWriteTimeUtc(protectedFile, DateTime.UtcNow.AddHours(-2));
+        File.SetLastWriteTimeUtc(evictableFile, DateTime.UtcNow.AddHours(-1));
+
+        DepotAssetCache.EnforceDirectoryLimit(protectDir, maxBytes: 300, SearchOption.TopDirectoryOnly, protectedPath: protectedFile);
+        Assert.True(File.Exists(protectedFile), "Protected file must never be evicted in its own pass.");
+        Assert.False(File.Exists(evictableFile), "Unprotected file should still be evicted to reduce usage.");
+
+        // 2. Concurrent eviction passes do not throw or over-evict below maxBytes.
+        string concurrentDir = Path.Combine(_tempRoot, "evict-concurrent");
+        Directory.CreateDirectory(concurrentDir);
+        DateTime baseTime = DateTime.UtcNow.AddMinutes(-30);
+        for (int i = 0; i < 12; i++)
+        {
+            string p = Path.Combine(concurrentDir, $"chunk-{i:D2}.bin");
+            File.WriteAllBytes(p, new byte[100]);
+            File.SetLastWriteTimeUtc(p, baseTime.AddSeconds(i));
+        }
+
+        // Cap at 500 bytes (5 files): 8 concurrent passes should leave exactly 5 files (not over-evict).
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
+            Task.Run(() => DepotAssetCache.EnforceDirectoryLimit(concurrentDir, maxBytes: 500, SearchOption.AllDirectories))));
+        var remaining = Directory.GetFiles(concurrentDir);
+        Assert.Equal(5, remaining.Length);
+
+        // 3. Symlinked subdirectory / file outside cache is never traversed or deleted (when OS allows symlink creation).
+        string outsideDir = Path.Combine(_tempRoot, "evict-outside");
+        Directory.CreateDirectory(outsideDir);
+        string outsideFile = Path.Combine(outsideDir, "precious.bin");
+        File.WriteAllBytes(outsideFile, new byte[1000]);
+        File.SetLastWriteTimeUtc(outsideFile, DateTime.UtcNow.AddYears(-1));
+
+        string linkDir = Path.Combine(concurrentDir, "linked-dir");
+        bool createdLink = false;
+        try
+        {
+            Directory.CreateSymbolicLink(linkDir, outsideDir);
+            createdLink = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            // Unprivileged Windows without Developer Mode may disallow symlink creation.
+        }
+
+        if (createdLink)
+        {
+            DepotAssetCache.EnforceDirectoryLimit(concurrentDir, maxBytes: 500, SearchOption.AllDirectories);
+            Assert.True(File.Exists(outsideFile), "Eviction must never follow symlinked subdirectories or delete targets outside the cache.");
+            Assert.True(Directory.Exists(linkDir));
+        }
+    }
+
+    [Fact]
+    public async Task DepotAssetCache_EnforceDirectoryLimitThrottled_SkipsTinyWritesAndEvictsWhenThresholdCrossed()
+    {
+        // 1. Direct throttling gate: maxBytes = 1024 -> threshold = 128 bytes.
+        string throttledDir = Path.Combine(_tempRoot, "evict-throttled");
+        Directory.CreateDirectory(throttledDir);
+
+        DateTime baseTime = DateTime.UtcNow.AddMinutes(-10);
+        for (int i = 0; i < 5; i++)
+        {
+            string p = Path.Combine(throttledDir, $"f-{i}.bin");
+            File.WriteAllBytes(p, new byte[256]);
+            File.SetLastWriteTimeUtc(p, baseTime.AddSeconds(i));
+        }
+
+        // Three 32-byte writes (96 < 128) must not trigger a directory scan.
+        for (int i = 0; i < 3; i++)
+            Assert.False(DepotAssetCache.EnforceDirectoryLimitThrottled(throttledDir, maxBytes: 1024, SearchOption.AllDirectories, bytesAdded: 32));
+        Assert.Equal(5, Directory.GetFiles(throttledDir).Length);
+
+        // Fourth 32-byte write crosses the 128-byte threshold and evicts oldest file down to 1024 bytes.
+        Assert.True(DepotAssetCache.EnforceDirectoryLimitThrottled(throttledDir, maxBytes: 1024, SearchOption.AllDirectories, bytesAdded: 32));
+        Assert.Equal(4, Directory.GetFiles(throttledDir).Length);
+        Assert.False(File.Exists(Path.Combine(throttledDir, "f-0.bin")));
+
+        // 2. End-to-end chunk reader: 20 small 128-byte chunks with 2048-byte cap (threshold = 256 bytes = 2 chunks).
+        const int chunkSize = 128;
+        const int chunkCount = 20;
+        byte[] fileData = new byte[chunkSize * chunkCount];
+        for (int i = 0; i < fileData.Length; i++) fileData[i] = (byte)(i & 0xFF);
+
+        var source = new FakeDepotChunkSource(depotId: 238961, manifestId: 564UL);
+        source.AddFile("SmallChunks.bin", fileData, chunkSize);
+        var manifest = await source.GetManifestAsync(238960, 238961, 564UL);
+        var entry = manifest.FindFile("SmallChunks.bin")!;
+
+        string chunkCacheRoot = Path.Combine(_tempRoot, "throttled-chunk-cache");
+        var reader = new DepotFileRangeReader(
+            source, 238960, 238961, 564UL, entry,
+            chunkCacheRoot: chunkCacheRoot,
+            maxDiskChunkCacheBytes: 2048);
+
+        for (int i = 0; i < chunkCount; i++)
+            await reader.ReadRangeAsync(i * chunkSize, 16);
+
+        long totalBytes = Directory.EnumerateFiles(chunkCacheRoot, "*", SearchOption.AllDirectories)
+            .Sum(static p => new FileInfo(p).Length);
+        Assert.True(totalBytes <= 2048, $"Expected throttled chunk cache ({totalBytes} B) <= 2048 B.");
+    }
+
+    [Fact]
+    public void DepotAssetCache_EnforceDirectoryLimitThrottled_CollidingDirectoriesDoNotStarveEachOther()
+    {
+        string dirA = Path.Combine(_tempRoot, "evict-collide-a");
+        int targetStripe = DepotAssetCache.GetEvictionStripeIndex(dirA);
+        string? dirB = null;
+        for (int i = 0; i < 4096; i++)
+        {
+            string candidate = Path.Combine(_tempRoot, $"evict-collide-b-{i}");
+            if (DepotAssetCache.GetEvictionStripeIndex(candidate) == targetStripe)
+            {
+                dirB = candidate;
+                break;
+            }
+        }
+        Assert.NotNull(dirB);
+        Directory.CreateDirectory(dirA);
+        Directory.CreateDirectory(dirB!);
+
+        DateTime baseTime = DateTime.UtcNow.AddMinutes(-10);
+        for (int i = 0; i < 5; i++)
+        {
+            string p = Path.Combine(dirA, $"a-{i}.bin");
+            File.WriteAllBytes(p, new byte[256]);
+            File.SetLastWriteTimeUtc(p, baseTime.AddSeconds(i));
+        }
+        File.WriteAllBytes(Path.Combine(dirB!, "b-0.bin"), new byte[256]);
+
+        // Accumulate 96 bytes on dirA (threshold = 128 bytes for maxBytes = 1024).
+        for (int i = 0; i < 3; i++)
+            Assert.False(DepotAssetCache.EnforceDirectoryLimitThrottled(dirA, maxBytes: 1024, SearchOption.AllDirectories, bytesAdded: 32));
+        Assert.Equal(5, Directory.GetFiles(dirA).Length);
+
+        // Both throttled and direct eviction on colliding dirB must not reset dirA's pending counter.
+        Assert.True(DepotAssetCache.EnforceDirectoryLimitThrottled(dirB!, maxBytes: 1024, SearchOption.AllDirectories, bytesAdded: 256));
+        DepotAssetCache.EnforceDirectoryLimit(dirB!, maxBytes: 1024, SearchOption.AllDirectories);
+
+        // Next 32-byte write on dirA crosses 128 bytes and evicts oldest file from dirA.
+        Assert.True(DepotAssetCache.EnforceDirectoryLimitThrottled(dirA, maxBytes: 1024, SearchOption.AllDirectories, bytesAdded: 32));
+        Assert.Equal(4, Directory.GetFiles(dirA).Length);
+        Assert.False(File.Exists(Path.Combine(dirA, "a-0.bin")));
+    }
+
+    [Fact]
+    public void DepotAssetCache_EnforceDirectoryLimitThrottled_StripeBucketOverflowNeverStarvesEviction()
+    {
+        // Construct 9 directories hashing to the same eviction stripe (> MaxPendingEntriesPerStripe = 8).
+        var dirs = new List<string>(9);
+        string first = Path.Combine(_tempRoot, "evict-overflow-0");
+        int targetStripe = DepotAssetCache.GetEvictionStripeIndex(first);
+        dirs.Add(first);
+        for (int i = 1; dirs.Count < 9 && i < 16384; i++)
+        {
+            string candidate = Path.Combine(_tempRoot, $"evict-overflow-{i}");
+            if (DepotAssetCache.GetEvictionStripeIndex(candidate) == targetStripe)
+                dirs.Add(candidate);
+        }
+        Assert.Equal(9, dirs.Count);
+
+        DateTime baseTime = DateTime.UtcNow.AddMinutes(-10);
+        foreach (string dir in dirs)
+        {
+            Directory.CreateDirectory(dir);
+            for (int f = 0; f < 5; f++)
+            {
+                string p = Path.Combine(dir, $"f-{f}.bin");
+                File.WriteAllBytes(p, new byte[256]);
+                File.SetLastWriteTimeUtc(p, baseTime.AddSeconds(f));
+            }
+        }
+
+        // Round-robin 32-byte writes (threshold = 128 bytes for maxBytes = 1024).
+        // Previously, the 9th directory evicted bucket[0] without running eviction, starving all 9 forever.
+        int evictions = 0;
+        for (int round = 0; round < 8; round++)
+        {
+            foreach (string dir in dirs)
+            {
+                if (DepotAssetCache.EnforceDirectoryLimitThrottled(dir, maxBytes: 1024, SearchOption.AllDirectories, bytesAdded: 32))
+                    evictions++;
+            }
+        }
+
+        Assert.True(evictions >= 9, $"Expected all 9 colliding directories to trigger eviction, got {evictions}.");
+        foreach (string dir in dirs)
+        {
+            long totalBytes = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+                .Sum(static p => new FileInfo(p).Length);
+            Assert.True(totalBytes <= 1024, $"Directory '{dir}' starved eviction with {totalBytes} bytes (> 1024).");
+        }
+    }
+
+    [Fact]
+    public void DepotAssetCache_NormalizeDirectoryKey_PreservesRootDirectoryAndTrimsNonRoot()
+    {
+        string nonRootWithSep = Path.Combine(_tempRoot, "norm-sub") + Path.DirectorySeparatorChar;
+        string expectedNonRoot = Path.GetFullPath(Path.Combine(_tempRoot, "norm-sub"));
+        Assert.Equal(expectedNonRoot, DepotAssetCache.NormalizeDirectoryKey(nonRootWithSep));
+
+        string root = Path.GetPathRoot(Path.GetFullPath(_tempRoot))!;
+        Assert.Equal(root, DepotAssetCache.NormalizeDirectoryKey(root));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(@"C:\", DepotAssetCache.NormalizeDirectoryKey(@"C:\"));
+            Assert.Equal(@"C:\foo", DepotAssetCache.NormalizeDirectoryKey(@"C:\foo\"));
+        }
+    }
+
+    private sealed class ThrowingDisposeOodleDecompressor : IOodleDecompressor
+    {
+        public bool Disposed { get; private set; }
+
+        public byte[] Decompress(ReadOnlySpan<byte> compressed, int uncompressedSize, CancellationToken ct = default) =>
+            throw new OperationCanceledException("Simulated cancellation during decompress.");
+
+        public void Dispose()
+        {
+            Disposed = true;
+            throw new IOException("Simulated Oodle dispose failure.");
+        }
+    }
+
+    [Fact]
+    public async Task DepotAssetDownloader_DownloadAndDeployAsync_FinallyCleanupDoesNotMaskCancellationAndStillEvicts()
+    {
+        string cacheDir = Path.Combine(_tempRoot, "finally-mask-cache");
+        var cache = new DepotAssetCache(cacheDir, maxAssetsBytes: 512, maxChunksBytes: 512);
+        Directory.CreateDirectory(cacheDir);
+
+        // Seed cache over maxAssetsBytes so EvictIfNeeded() has observable work to do in finally.
+        DateTime baseTime = DateTime.UtcNow.AddMinutes(-10);
+        for (int i = 0; i < 3; i++)
+        {
+            string p = Path.Combine(cacheDir, $"old-{i}.bin");
+            File.WriteAllBytes(p, new byte[256]);
+            File.SetLastWriteTimeUtc(p, baseTime.AddSeconds(i));
+        }
+
+        var fakeCodec = new FakeOodleDecompressor();
+        byte[] payload = Encoding.UTF8.GetBytes("test-payload");
+        string sha = Convert.ToHexStringLower(SHA256.HashData(payload));
+        byte[] bundleBin = BuildSyntheticBundle(payload, 512, fakeCodec, out _, out _);
+        byte[] indexRaw = BuildSyntheticBundles2Index(
+            bundleNames: ["Art/Test"],
+            files: [("Art/Test/Target.dds", 0, 0, payload.Length)]);
+        byte[] indexBin = BuildSyntheticBundle(indexRaw, 512, fakeCodec, out _, out _);
+
+        var source = new FakeDepotChunkSource(depotId: 238961, manifestId: 565UL);
+        source.AddFile("Bundles2/_.index.bin", indexBin, 512);
+        source.AddFile("Bundles2/Art/Test.bundle.bin", bundleBin, 512);
+
+        var throwingOodle = new ThrowingDisposeOodleDecompressor();
+        var downloader = new DepotAssetDownloader(cache);
+        var asset = new DepotAssetDeclaration(
+            AppId: 238960,
+            DepotId: 238961,
+            ManifestId: "565",
+            Container: DepotAssetContainer.Bundles2,
+            SourcePath: "Art/Test/Target.dds",
+            TargetPath: "Art/Test/Target.dds",
+            Sha256: sha);
+
+        string localExileRoot = Path.Combine(_tempRoot, "finally-mask-root");
+        Directory.CreateDirectory(localExileRoot);
+
+        // Oodle.Decompress throws OperationCanceledException, then Oodle.Dispose throws IOException in finally.
+        // The original OperationCanceledException must propagate unmasked AND _cache.EvictIfNeeded() must still run.
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            downloader.DownloadAndDeployAsync(
+                localExileRoot,
+                "test-mod",
+                "Test Mod",
+                [asset],
+                source,
+                oodleFactory: () => throwingOodle));
+
+        Assert.True(throwingOodle.Disposed);
+        long remainingBytes = Directory.EnumerateFiles(cacheDir, "*", SearchOption.TopDirectoryOnly)
+            .Sum(static p => new FileInfo(p).Length);
+        Assert.True(remainingBytes <= 512, $"Expected EvictIfNeeded() to run despite Oodle.Dispose() throwing, got {remainingBytes} B.");
+    }
 }

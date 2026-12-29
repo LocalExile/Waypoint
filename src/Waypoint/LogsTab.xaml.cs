@@ -105,6 +105,11 @@ public partial class LogsTab : UserControl
         DiagnosticPreviewDialog.Show(Window.GetWindow(this), _shared);
     }
 
+    void BugReportsClicked(object sender, RoutedEventArgs e)
+    {
+        BugReportsWindow.Open(Window.GetWindow(this), _shared);
+    }
+
     void Clear(object sender, RoutedEventArgs e)
     {
         if (Selected is not { } source) return;

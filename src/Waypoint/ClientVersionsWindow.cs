@@ -150,7 +150,12 @@ sealed class ClientVersionsWindow : FormWindow
         // Under the list: what stops the chosen line, what is happening, and, apart from the list, getting a version.
         var below = new StackPanel();
         _stopButton = new Button { Content = L.Text("Stop"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
-        _stopButton.Click += (_, _) => _stop?.Cancel();
+        _stopButton.Click += (_, _) =>
+        {
+            _stopButton.IsEnabled = false;
+            _stop?.Cancel();
+            _inspectStop?.Cancel();
+        };
         _switchSteamAccount = new Button { Content = L.Text("Switch Steam account") };
         _switchSteamAccount.Click += (_, _) => _ = SwitchSteamAccountAsync();
         _recoveryBrowse = new Button { Content = L.Text("Browse for a client…") };
@@ -640,6 +645,7 @@ sealed class ClientVersionsWindow : FormWindow
         _ready = false;
         HideSteamRecovery();
         using var stop = _stop = new CancellationTokenSource();
+        _stopButton.IsEnabled = true;
         _stopButton.Visibility = stoppable ? Visibility.Visible : Visibility.Collapsed;
         Enable();
         try
@@ -661,6 +667,7 @@ sealed class ClientVersionsWindow : FormWindow
             _stop = null;
             _busy = false;
             _stopButton.Visibility = Visibility.Collapsed;
+            _stopButton.IsEnabled = true;
             _bar.Visibility = Visibility.Collapsed;
             await RefreshAsync();
         }
@@ -847,6 +854,8 @@ sealed class ClientVersionsWindow : FormWindow
             (builds, runs) = (_builds, _runs);
             HideSteamRecovery();
             Say(L.Text("Inspecting archive…"), working: true);
+            _stopButton.IsEnabled = true;
+            _stopButton.Visibility = Visibility.Visible;
             inspection = await Task.Run(() => ClientArchiveImport.Inspect(chosen, runs.Count > 0 ? runs : null, builds, allowOlderStandalone: false, inspectStop.Token, allowUnlistedSteam: false), inspectStop.Token);
         }
         catch (OperationCanceledException)
@@ -865,11 +874,20 @@ sealed class ClientVersionsWindow : FormWindow
             _inspecting = false;
             if (!_closed)
             {
+                if (!_busy)
+                {
+                    _stopButton.Visibility = Visibility.Collapsed;
+                    _stopButton.IsEnabled = true;
+                }
                 _bar.Visibility = Visibility.Collapsed;
                 Enable();
             }
         }
-        if (_closed || _busy || Running) return;
+        if (_closed || _busy || Running || inspectStop.IsCancellationRequested)
+        {
+            if (!_closed && inspectStop.IsCancellationRequested) Say("");
+            return;
+        }
         if (!inspection.Ok || inspection.Info is not { } info)
         {
             Say(inspection.Error ?? L.Text("The archive is not a supported Path of Exile client."));

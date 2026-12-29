@@ -4957,4 +4957,72 @@ public class AccountStoreTests : IDisposable
             Assert.Single(v.Accounts);
         }
     }
+
+    [Theory]
+    [InlineData("VIRTUAL")]
+    [InlineData("STORED")]
+    public void Legacy_json_stash_tabs_with_generated_column_is_read_only(string kind)
+    {
+        string root = Path.Combine(_temp, "legacy-gen-" + kind);
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string alphaId = Guid.NewGuid().ToString("D");
+
+        string acctJson = JsonSerializer.Serialize(new
+        {
+            Id = alphaId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z", ScionUnlocked = false,
+        });
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", alphaId), ("$a", acctJson));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, SplitJsonCharactersDdl
+                + "INSERT INTO meta VALUES('accounts_imported','fixture');"
+                + "DROP TABLE stash_tabs;"
+                + $"CREATE TABLE stash_tabs(account TEXT COLLATE NOCASE,tab INTEGER,items TEXT,extra TEXT GENERATED ALWAYS AS (account) {kind},PRIMARY KEY(account,tab));"
+                + "INSERT INTO stashes VALUES('Alpha','{}');"
+                + "INSERT INTO stash_tabs(account,tab,items) VALUES('Alpha',0,'[]');");
+        }
+
+        var v = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(v.Writable);
+        Assert.Single(v.Accounts);
+    }
+
+    [Fact]
+    public void Relational_unique_category_subpages_excluded_from_visible_stash_tabs()
+    {
+        string root = Path.Combine(_temp, "unique-cat-tabs");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        string alphaId = Guid.NewGuid().ToString("D");
+        string acctJson = JsonSerializer.Serialize(new
+        {
+            Id = alphaId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z", ScionUnlocked = false,
+        });
+
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", alphaId), ("$a", acctJson));
+        }
+        using (var db = OpenRaw(chars))
+        {
+            Exec(db, RelationalCharactersDdl
+                + "INSERT INTO meta VALUES('accounts_imported','fixture'),('relational_saves','1');"
+                + "DROP TABLE stash_tab_headers;"
+                + "CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL REFERENCES stash_saves(id),tab INTEGER NOT NULL,name TEXT NOT NULL,hidden INTEGER NOT NULL DEFAULT 0,unique_category INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(stash,tab)) STRICT;"
+                + "INSERT INTO stash_saves VALUES(1,'Alpha',0,1,0);"
+                + "INSERT INTO stash_tab_headers(stash,tab,name,hidden,unique_category) VALUES(1,0,'Main',0,0),(1,1,'HiddenTab',1,0),(1,2,'UniqueArmour',0,7),(1,3,'UniqueWeapon',0,12);");
+        }
+
+        var v = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.True(v.Writable);
+        Assert.Equal(1, Assert.Single(v.Accounts).StashTabs);
+    }
 }

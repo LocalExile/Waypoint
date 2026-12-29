@@ -67,6 +67,8 @@ partial class LogsTab : UserControl
         ToolTip.SetTip(ClearAllButton, L.Text("Clears every log view; the files are not changed"));
         ReportButton.Content = L.Text("Diagnostic report");
         ToolTip.SetTip(ReportButton, L.Text("A redacted report for a bug: previewed first, copied only when you ask"));
+        BugReportsButton.Content = L.Text("Bug reports");
+        ToolTip.SetTip(BugReportsButton, L.Text("Bug reports: review, edit, or submit local bug reports"));
     }
 
     /// <summary>Selects a source by name (a service's row on the Control section).</summary>
@@ -149,6 +151,11 @@ partial class LogsTab : UserControl
     {
         // The same report as a failure's dialog: every log, not only the one on show.
         DiagnosticPreviewDialog.Show(ViewTools.Owner(this), _shared);
+    }
+
+    void BugReportsClicked(object? sender, RoutedEventArgs e)
+    {
+        BugReportsWindow.Open(ViewTools.Owner(this), _shared);
     }
 
     void Clear(object? sender, RoutedEventArgs e)

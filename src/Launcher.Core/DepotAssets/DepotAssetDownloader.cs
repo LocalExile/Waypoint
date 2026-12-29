@@ -175,7 +175,7 @@ public sealed class DepotAssetDownloader
                         : OodleDecompressorFactory.Create(Path.Combine(localExileRoot, "Client"), localExileRoot);
 
                     var extractor = await Bundles2ChunkExtractor.OpenAsync(
-                        manifest, source, group.AppId, oodle, _cache.ChunksDirectory, ct).ConfigureAwait(false);
+                        manifest, source, group.AppId, oodle, _cache.ChunksDirectory, _cache.MaxChunksBytes, ct).ConfigureAwait(false);
                     downloadedBytes += extractor.DownloadedBytes;
 
                     foreach (var asset in bundles2Assets)
@@ -212,7 +212,7 @@ public sealed class DepotAssetDownloader
                 if (ggpkAssets.Count > 0)
                 {
                     var extractor = await GgpkChunkExtractor.OpenAsync(
-                        manifest, source, group.AppId, _cache.ChunksDirectory, ct).ConfigureAwait(false);
+                        manifest, source, group.AppId, _cache.ChunksDirectory, _cache.MaxChunksBytes, ct).ConfigureAwait(false);
                     downloadedBytes += extractor.DownloadedBytes;
 
                     foreach (var asset in ggpkAssets)
@@ -249,7 +249,14 @@ public sealed class DepotAssetDownloader
         }
         finally
         {
-            oodle?.Dispose();
+            if (oodle is not null)
+            {
+                try { oodle.Dispose(); }
+                catch (Exception) { }
+            }
+
+            try { _cache.EvictIfNeeded(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
         bool succeeded = failedAssets.Count == 0;

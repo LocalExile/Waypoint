@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Launcher.Core.DepotAssets;
@@ -15,21 +16,27 @@ public sealed class GgpkChunkExtractor
     public const int MaxDirectoryRecordBytes = 64 * 1024 * 1024;
     public const int MaxFileBytes = 256 * 1024 * 1024;
     public const int MaxNameCodeUnits = 4096;
+    public const int MaxPdirCacheEntries = 256;
     private const int FallbackLinearScanThreshold = 64;
 
     private readonly DepotFileRangeReader _reader;
     private readonly ulong _rootPdirOffset;
-    private readonly Dictionary<ulong, ParsedPdir> _pdirCache = [];
+    private readonly int _maxPdirCacheEntries;
+    private readonly Dictionary<ulong, LinkedListNode<(ulong Offset, ParsedPdir Pdir)>> _pdirCache = [];
+    private readonly LinkedList<(ulong Offset, ParsedPdir Pdir)> _pdirLru = new();
 
     private readonly record struct PdirEntry(uint NameHash, ulong Offset);
 
     private sealed record ParsedPdir(string Name, PdirEntry[] Entries);
 
-    private GgpkChunkExtractor(DepotFileRangeReader reader, ulong rootPdirOffset)
+    private GgpkChunkExtractor(DepotFileRangeReader reader, ulong rootPdirOffset, int maxPdirCacheEntries = MaxPdirCacheEntries)
     {
         _reader = reader;
         _rootPdirOffset = rootPdirOffset;
+        _maxPdirCacheEntries = Math.Max(1, maxPdirCacheEntries);
     }
+
+    internal int CachedPdirCount => _pdirCache.Count;
 
     public long DownloadedBytes => _reader.DownloadedBytes;
 
@@ -83,6 +90,16 @@ public sealed class GgpkChunkExtractor
         uint appId,
         string? chunkCacheRoot = null,
         CancellationToken ct = default)
+        => OpenAsync(manifest, source, appId, chunkCacheRoot, DepotAssetCache.DefaultMaxChunksBytes, ct);
+
+    /// <summary>Opens <c>Content.ggpk</c> from a depot manifest with a custom disk chunk cache cap.</summary>
+    public static Task<GgpkChunkExtractor> OpenAsync(
+        DepotManifestDescriptor manifest,
+        IDepotChunkSource source,
+        uint appId,
+        string? chunkCacheRoot,
+        long maxDiskChunkCacheBytes,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(source);
@@ -90,12 +107,15 @@ public sealed class GgpkChunkExtractor
         var ggpkFile = manifest.FindFile(GgpkFileName)
             ?? throw new FileNotFoundException($"Depot manifest {manifest.DepotId}/{manifest.ManifestId} does not contain '{GgpkFileName}'.");
 
-        var reader = new DepotFileRangeReader(source, appId, manifest.DepotId, manifest.ManifestId, ggpkFile, chunkCacheRoot);
+        var reader = new DepotFileRangeReader(source, appId, manifest.DepotId, manifest.ManifestId, ggpkFile, chunkCacheRoot, maxDiskChunkCacheBytes: maxDiskChunkCacheBytes);
         return OpenAsync(reader, ct);
     }
 
     /// <summary>Opens a GGPK container over an existing <see cref="DepotFileRangeReader"/>.</summary>
-    public static async Task<GgpkChunkExtractor> OpenAsync(DepotFileRangeReader reader, CancellationToken ct = default)
+    public static Task<GgpkChunkExtractor> OpenAsync(DepotFileRangeReader reader, CancellationToken ct = default)
+        => OpenAsync(reader, MaxPdirCacheEntries, ct);
+
+    internal static async Task<GgpkChunkExtractor> OpenAsync(DepotFileRangeReader reader, int maxPdirCacheEntries, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(reader);
         if (reader.TotalSize < 12)
@@ -124,7 +144,7 @@ public sealed class GgpkChunkExtractor
 
             byte[] childHead = await reader.ReadRangeAsync(checked((long)candidateOffset), 8, ct).ConfigureAwait(false);
             if (Encoding.ASCII.GetString(childHead, 4, 4) == "PDIR")
-                return new GgpkChunkExtractor(reader, candidateOffset);
+                return new GgpkChunkExtractor(reader, candidateOffset, maxPdirCacheEntries);
         }
 
         throw new InvalidDataException("GGPK root record does not reference a valid root PDIR.");
@@ -230,8 +250,12 @@ public sealed class GgpkChunkExtractor
 
     private async Task<ParsedPdir> ReadPdirAsync(ulong recordOffset, CancellationToken ct)
     {
-        if (_pdirCache.TryGetValue(recordOffset, out var cached))
-            return cached;
+        if (_pdirCache.TryGetValue(recordOffset, out var cachedNode))
+        {
+            _pdirLru.Remove(cachedNode);
+            _pdirLru.AddFirst(cachedNode);
+            return cachedNode.Value.Pdir;
+        }
 
         long off = checked((long)recordOffset);
         if (_reader.TotalSize < 48 || off > _reader.TotalSize - 48)
@@ -270,7 +294,13 @@ public sealed class GgpkChunkExtractor
         }
 
         var parsed = new ParsedPdir(name, entries);
-        _pdirCache[recordOffset] = parsed;
+        var node = _pdirLru.AddFirst((recordOffset, parsed));
+        _pdirCache[recordOffset] = node;
+        while (_pdirCache.Count > _maxPdirCacheEntries && _pdirLru.Last is { } oldest)
+        {
+            _pdirLru.RemoveLast();
+            _pdirCache.Remove(oldest.Value.Offset);
+        }
         return parsed;
     }
 
@@ -280,7 +310,7 @@ public sealed class GgpkChunkExtractor
         if (_reader.TotalSize < 44 || off > _reader.TotalSize - 44)
             throw new InvalidDataException($"FILE record at offset {recordOffset} is truncated.");
 
-        byte[] head = await _reader.ReadRangeAsync(off, 12, ct).ConfigureAwait(false);
+        byte[] head = await _reader.ReadRangeAsync(off, 44, ct).ConfigureAwait(false);
         uint recordLen = BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(0, 4));
         string tag = Encoding.ASCII.GetString(head, 4, 4);
         uint nameLen = BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(8, 4));
@@ -303,10 +333,30 @@ public sealed class GgpkChunkExtractor
         long dataLength = recordLen - headerSize;
         if (dataLength > MaxFileBytes)
             throw new InvalidDataException($"FILE '{actualName}' size ({dataLength} bytes) exceeds limit {MaxFileBytes}.");
-        if (dataLength == 0)
-            return [];
 
-        return await _reader.ReadRangeAsync(off + headerSize, checked((int)dataLength), ct).ConfigureAwait(false);
+        byte[] payload = dataLength == 0
+            ? []
+            : await _reader.ReadRangeAsync(off + headerSize, checked((int)dataLength), ct).ConfigureAwait(false);
+
+        ReadOnlySpan<byte> expectedSha256 = head.AsSpan(12, 32);
+        if (HasNonZeroBytes(expectedSha256))
+        {
+            byte[] actualSha256 = SHA256.HashData(payload);
+            if (!CryptographicOperations.FixedTimeEquals(actualSha256, expectedSha256))
+                throw new InvalidDataException($"FILE '{actualName}' SHA-256 verification failed at offset {recordOffset}.");
+        }
+
+        return payload;
+    }
+
+    private static bool HasNonZeroBytes(ReadOnlySpan<byte> bytes)
+    {
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            if (bytes[i] != 0)
+                return true;
+        }
+        return false;
     }
 
     private static string DecodeUtf16NullTerminated(ReadOnlySpan<byte> bytes)

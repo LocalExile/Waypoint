@@ -397,10 +397,12 @@ follows the system's display language; [localization.md](localization.md)).
 Ctrl+1 to Ctrl+9 and Ctrl+Tab choose a section, F5 inspects the checkout again, and Ctrl+Shift+R restores the default
 appearance.
 
-Questions and notices are Waypoint's own message boxes (`Dialog.cs`), in its look and theme, never Windows'
-MessageBox: the kind's icon, a title, the text, details such as a list of files in a scrolling box, and buttons named
-after what they do ("Stash and switch", not OK). Enter presses the main one, Esc or closing the box cancels; a risky
-question (a fork's pull request) has Cancel as its default.
+Questions and notices are Waypoint's own message boxes (`Dialog.cs`, sized via `DialogBounds.cs`), in its look and theme,
+never Windows' MessageBox: the kind's icon, a title, the text, details such as a list of files in a scrolling box, and
+buttons named after what they do ("Stash and switch", not OK). Dialogs cap their width and height to ~85% of the active
+monitor's working area and scroll the message body vertically when content is tall so action buttons stay visible above
+the taskbar. Enter presses the main one, Esc or closing the box cancels; a risky question (a fork's pull request) has
+Cancel as its default.
 
 ## Simple and Advanced modes
 
@@ -929,9 +931,9 @@ gets one with the user's own Steam account, for a release and for a source copy.
     LocalExile of the folder in use runs it (`RunsHere`: a build it lists, a client from Steam with the index listed for
     it); otherwise the line under the list names the versions it runs. **Browse for a client…**, beside the download,
     takes a folder that is in no list the same way. **Import archive…**, beside it, inspects a local `.zip` client archive
-    (`ClientArchiveImport`), verifies its executable (and Steam `Bundles2/_.index.bin`) SHA-256 hashes before extraction,
-    extracts into `.waypoint-imported-client`, preserves `config.json`, sets aside any previous client in `Clients\`, and
-    prepares the imported client.
+    (`ClientArchiveImport`)—with **Stop** cancelling inspection while hashing—verifies its executable (and Steam
+    `Bundles2/_.index.bin`) SHA-256 hashes before extraction, extracts into `.waypoint-imported-client`, preserves
+    `config.json`, sets aside any previous client in `Clients\`, and prepares the imported client.
   - **When Steam reports the game is not available** (`SteamOutcome.NotAvailable`: not in the account's Steam library or
     region-locked), the window explains the regional restriction and shows inline recovery buttons: **Switch Steam account**,
     **Browse for a client…**, and **Import archive…**.
@@ -1650,6 +1652,29 @@ file, ready to attach or drag into a chat; **Open log folder** shows the log fil
 Waypoint. The same report opens from three places: the lifebuoy button in the window's header (Windows, in Simple and
 Advanced mode), the **Diagnostic report** button on an operation's failure dialog, and this section's button.
 
+### Bug reports
+
+The bug icon button (`BugOutline`) in the window's header and the **Bug reports** button in the Logs section open the
+**Bug reports** window (`BugReportsWindow`, available on Windows WPF and Linux Avalonia) to review, edit, save, delete,
+and optionally submit bug reports (`BugReportStore`, `BugReportRedactor`, `BugReportRelayClient`).
+
+- **Local store.** Reports are stored as UTF-8 (no BOM, LF) JSON files under `<localExileRoot>/bug-reports/*.json`, or
+  the directory set by `LOCALEXILE_BUG_REPORTS_DIR`. The store rejects symlinks and reparse points, bounds reads and
+  writes to 256 KiB per file, skips corrupt files without blocking valid ones, writes atomically via a temporary file,
+  and keeps at most 100 reports (`BugReportLimits.RetentionCap`), pruning the oldest non-Draft reports before Drafts.
+- **Standalone creation.** **New report** creates a local Draft pre-populated with the active LocalExile server version,
+  source commit, detected Path of Exile client version, OS, and enabled mods.
+- **Opt-in upload and redaction.** Nothing is uploaded automatically. Before previewing or uploading, `BugReportRedactor`
+  scrubs credentials, tokens, JWTs, emails, IPv4/IPv6 addresses, private account/character names, and user/checkout paths
+  across summary, description, environment, area, and diagnostic fields while leaving PoB share codes intact. **Send**
+  (or **Retry** on a failed report) shows an explicit confirmation dialog naming the resolved relay endpoint before
+  posting a single attempt (10 s timeout, no auto-retry, no redirects). Successful submissions record the validated
+  GitHub issue number and URL and unlock **Open issue**.
+- **Relay configuration.** When unset, uploads target the default Cloudflare Worker relay
+  (`https://localexile-bug-relay.localexile.workers.dev/v1/reports`). Set `Settings.BugRelayUrl` in `settings.json` or
+  the `LOCALEXILE_BUG_RELAY_URL` environment variable (which takes precedence) to point at a custom HTTPS or loopback
+  relay, or set either to `off`, `disabled`, `none`, `false`, or `0` for local-only mode.
+
 ### Console
 
 - Typing `/` opens the command list: the commands whose name starts with what is typed, then those that contain it.
@@ -1792,7 +1817,9 @@ without `unique` lines shows an empty unique list.
   rolled ones when chosen; each of them can be picked from a list of everything the unique can have, with a search box
   above long lists; **Reroll modifiers** rolls them again, keeping a Foulborn replacement and the chosen corruption
   implicit. Precursor's Emblem can have the same modifier more than once; the list leaves out what the others on the
-  ring rule out (a second +1 to a maximum, or Intimidate beside +1 to maximum Endurance Charges).
+  ring rule out (a second +1 to a maximum, or Intimidate beside +1 to maximum Endurance Charges). Uniques whose roll pool
+  grows at a higher item level (e.g. Watcher's Eye: 2 modifiers below ilvl 86, 3 at ilvl 86+) automatically add or trim
+  rolled modifier slots when item level crosses that threshold while preserving existing picks and corruption implicits.
 - **Corruption** (center): **None**, **Vaal corruption** or **Volatile Vaal Orb**, never both:
   - **Vaal corruption** chooses one corruption implicit from the base's corrupted pool: under **Add modifiers** (left),
     kind **Corruption implicits**. It is added alongside the unique's existing implicits (choosing another replaces it), and the item is marked
@@ -2152,7 +2179,7 @@ When a monitored server or the client stops, Waypoint checks the current workspa
   confirmations), and deploys it into `Client/Mods/<id>/` with its ledger entry and `.merged-cache/` rebuild. When LECE is
   enabled and a built dual-side mod is missing its client half in `Client/Mods/<id>/`, My Mods flags it with a warning and
   offers **Build** (or **Reinstall** for release mods), and pre-launch preflight logs a non-blocking warning.
-- **Targeted Steam depot assets (`nativeClient.depotAssets`):** Dual-side mods may declare game assets to extract on demand from specific historical Steam depot manifests without bundling copyrighted assets or downloading a full client. Each entry in `mod.json` under `nativeClient.depotAssets` specifies `appId`, `depotId`, `manifestId`, `container` (`"bundles2"` for Path of Exile 3.11.2+ `Bundles2/_.index.bin` + `*.bundle.bin`, or `"ggpk"` for pre-3.11.2 `Content.ggpk`), `sourcePath`, `targetPath`, mandatory `sha256`, and optional `estimatedBytes` and `optional` (`false` by default). Waypoint enforces mandatory SHA-256 verification before writing any bytes to the content-addressed local cache at `<DataLocation>/depot-assets/<sha256>` or deploying (via hardlink or copy) into `Client/Mods/<id>/files/<targetPath>` (or `files.off/` when parked). Already-cached files are restored silently with zero network access on install, update, and pre-launch checks. When files are missing, Waypoint shows an explicit opt-in consent dialog listing the mod, file count, estimated size, and `App / Depot / Manifest` sources before making any Steam connection; clicking **Cancel** leaves the mod installed without those assets (and **Download Steam assets…** remains available in the mod's menu). Targeted chunk downloads use a separate SteamKit2 login (QR code or username/password + Steam Guard, with opt-in session persistence in `<DataLocation>/steam-chunk-auth.dat` encrypted via Windows DPAPI or mode `0600` on Linux/macOS), independent of `DepotDownloader`. Before launching the game, Waypoint checks enabled mods for missing required (`optional: false`) depot assets and offers **Download now**, **Launch anyway**, or **Cancel**.
+- **Targeted Steam depot assets (`nativeClient.depotAssets`):** Dual-side mods may declare game assets to extract on demand from specific historical Steam depot manifests without bundling copyrighted assets or downloading a full client. Each entry in `mod.json` under `nativeClient.depotAssets` specifies `appId`, `depotId`, `manifestId`, `container` (`"bundles2"` for Path of Exile 3.11.2+ `Bundles2/_.index.bin` + `*.bundle.bin`, or `"ggpk"` for pre-3.11.2 `Content.ggpk`), `sourcePath`, `targetPath`, mandatory `sha256`, and optional `estimatedBytes` and `optional` (`false` by default). Waypoint enforces mandatory SHA-256 verification before writing any bytes to the content-addressed local cache at `<DataLocation>/depot-assets/<sha256>` (LRU-capped at 2 GiB, with `<DataLocation>/depot-assets/chunks/` LRU-capped at 512 MiB) or deploying (via hardlink or copy) into `Client/Mods/<id>/files/<targetPath>` (or `files.off/` when parked). Already-cached files are restored silently with zero network access on install, update, and pre-launch checks. When files are missing, Waypoint shows an explicit opt-in consent dialog listing the mod, file count, estimated size, and `App / Depot / Manifest` sources before making any Steam connection; clicking **Cancel** leaves the mod installed without those assets (and **Download Steam assets…** remains available in the mod's menu). Targeted chunk downloads use a separate SteamKit2 login (QR code or username/password + Steam Guard, with opt-in session persistence in `<DataLocation>/steam-chunk-auth.dat` encrypted via Windows DPAPI or mode `0600` on Linux/macOS), independent of `DepotDownloader`. Before launching the game, Waypoint checks enabled mods for missing required (`optional: false`) depot assets and offers **Download now**, **Launch anyway**, or **Cancel**.
 - **Launch environment:** When opted in, Waypoint passes `LECE_HOST_DIR`/`NATIVEMODS_HOST_DIR`, `LECE_ADDRESSES_DIR`/`NATIVEMODS_ADDRESSES_DIR`,
   `LECE_MODS_DIR`/`NATIVEMODS_MODS_DIR`, `LECE_LOG_PATH`/`NATIVEMODS_LOG_PATH` (converted to `Z:\...` on Linux/Proton) and `WINEDLLOVERRIDES=version=n,b`
   (in proxy mode) to `live.ps1` and `LocalExile.exe --json`. When opted out, those variables are stripped.
@@ -2166,7 +2193,7 @@ When a monitored server or the client stops, Waypoint checks the current workspa
 | `ServiceMonitor.cs` | the services, found by WMI every two seconds, sampled every second |
 | `Shell.xaml`, `Theme.cs`, `ThemePalette.cs`, `WaypointArtwork.cs`, `WindowFrame.cs`, `SnapCaption.cs`, `MainWindow.xaml` | the look: Material Design's controls restyled, the palette and the `Shell.*` colours, the emblem, the sidebar, header and status strip |
 | `ChristmasTheme.cs`, `ChristmasPalette.cs`, `ChristmasSnowOverlay.cs`, `ChristmasFrostOverlay.cs`, `ChristmasLogoEffect.cs` | the Windows-only Christmas theme overlay: toggle state and adaptive VSync heartbeat, Light/Dark holiday palettes, falling snow, fairy lights and card snow caps, and the frozen emblem |
-| `Dialog.cs`, `DialogWindow.xaml`, `FormWindow.cs` | the message boxes; the dialogs with fields (the first start's checkout chooser, the close choice, the diagnostic preview) |
+| `Dialog.cs`, `DialogWindow.xaml`, `FormWindow.cs`, `src/Launcher.Core/DialogBounds.cs` | the message boxes (work-area-bounded and scrollable); the dialogs with fields (the first start's checkout chooser, the close choice, the diagnostic preview) |
 | `AppearanceDialog.cs`, `ColorPickerDialog.cs`, `AccountActionDialog.cs`, `WindowBehaviorChoices.cs` | the appearance, an account change, the close choices |
 | `Workspace.cs`, `OutputPanel.xaml` | the app's side of the adapter: the last inspection, the operations and their output |
 | `SetupTab`, `ModsTab`, `BackupsTab`, `SettingsTab` | those sections |

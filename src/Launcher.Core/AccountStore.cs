@@ -1838,6 +1838,8 @@ public static class AccountStore
                 if (table is "accounts" or "account_characters" or "characters")
                     Require(expectedCols.All(c => info.Any(i => i.Name == c)), "The account storage layout is not supported.");
                 ok &= KnownShape(info, table, expectedCols);
+                if (table == "stash_tabs")
+                    ok &= TableXInfo(db, schemaName, table, xcolCache).All(c => c.Hidden == 0);
                 if (table is "accounts" or "account_characters" or "characters" or "deleted_characters" or "stashes" or "stash_tabs" or "account_friends" or "updates")
                     ok &= ForeignKeys(db, schemaName, table, fkCache).Count == 0;
             }
@@ -2973,8 +2975,13 @@ public static class AccountStore
     static bool IsTabHidden(Dictionary<string, object?> tab)
     {
         foreach (var (key, value) in tab)
-            if (Fold(key) == "hidden")
-                return value is 1L;
+        {
+            string folded = Fold(key);
+            if (folded == "hidden" && value is 1L)
+                return true;
+            if (folded == "unique_category" && value is long uc && uc != 0L)
+                return true;
+        }
         return false;
     }
 

@@ -322,7 +322,7 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
         }
     }
 
-    private static byte[] RoundTrip(Stream toWorker, Stream fromWorker, byte[] compressed, int uncompressedSize)
+    internal static byte[] RoundTrip(Stream toWorker, Stream fromWorker, byte[] compressed, int uncompressedSize)
     {
         byte[] reqHeader = new byte[8];
         BinaryPrimitives.WriteUInt32LittleEndian(reqHeader.AsSpan(0, 4), (uint)uncompressedSize);
@@ -345,16 +345,13 @@ public sealed class NodeOodleDecompressor : IOodleDecompressor
             throw new InvalidDataException($"ooz_worker error: {Encoding.UTF8.GetString(errBuf)}");
         }
 
-        if (rawOutLen > MaxOutputBytes)
-            throw new InvalidDataException($"ooz_worker returned oversized payload ({rawOutLen} bytes, max {MaxOutputBytes}).");
+        if (rawOutLen > MaxOutputBytes || rawOutLen > (uint)uncompressedSize)
+            throw new InvalidDataException($"ooz_worker returned oversized payload ({rawOutLen} bytes, expected {uncompressedSize}).");
+        if (rawOutLen != (uint)uncompressedSize)
+            throw new InvalidDataException($"ooz_worker returned {rawOutLen} bytes, expected {uncompressedSize}.");
 
-        int outLen = (int)rawOutLen;
-        byte[] payload = new byte[outLen];
+        byte[] payload = new byte[uncompressedSize];
         ReadExactly(fromWorker, payload);
-
-        if (payload.Length != uncompressedSize)
-            throw new InvalidDataException($"ooz_worker returned {payload.Length} bytes, expected {uncompressedSize}.");
-
         return payload;
     }
 
