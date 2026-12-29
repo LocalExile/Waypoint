@@ -1,0 +1,175 @@
+<l:FormWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:icons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+              xmlns:l="clr-namespace:Waypoint"
+              x:Class="Waypoint.BugReportsWindow"
+              Title="{l:Loc 'Bug reports'}" Width="1040" Height="700" MinWidth="820" MinHeight="560">
+  <!-- The Linux copy of src/Waypoint/BugReportsWindow.xaml, in Avalonia. -->
+  <DockPanel Margin="18,12,18,16">
+    <!-- Top bar: guidance, relay status, New Report and Refresh -->
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button x:Name="RefreshButton" Click="RefreshClicked"
+                ToolTip.Tip="{l:Loc 'Reload local bug reports from disk'}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:MaterialIcon Kind="Refresh" Width="15" Height="15" VerticalAlignment="Center" />
+            <TextBlock Text="{l:Loc 'Refresh'}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="NewReportButton" Classes="accent" Click="NewReportClicked">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:MaterialIcon Kind="Plus" Width="16" Height="16" VerticalAlignment="Center" />
+            <TextBlock Text="{l:Loc 'New report'}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+        <TextBlock Foreground="{DynamicResource Shell.TextSecondary}" TextWrapping="Wrap"
+                   Text="{l:Loc 'Review, edit, and submit local bug reports from in-game /bug or compose a new report here. Nothing is uploaded until you confirm.'}" />
+        <TextBlock x:Name="RelayStatusText" FontSize="11.5" Margin="0,3,0,0"
+                   Foreground="{DynamicResource Shell.TextSecondary}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </DockPanel>
+
+    <!-- Main split: Left report list, Right preview/editor -->
+    <Grid ColumnDefinitions="310,12,*">
+      <!-- Left pane: local reports list -->
+      <Border Grid.Column="0" BorderThickness="1" BorderBrush="{DynamicResource Shell.Border}" CornerRadius="6"
+              Background="{DynamicResource Shell.Panel}">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="12,10,12,8">
+            <TextBlock x:Name="ReportsCountText" DockPanel.Dock="Right" FontSize="11"
+                       Foreground="{DynamicResource Shell.TextSecondary}" VerticalAlignment="Center" />
+            <TextBlock Text="{l:Loc 'LOCAL REPORTS'}" FontSize="11" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Shell.TextSecondary}" VerticalAlignment="Center" />
+          </DockPanel>
+          <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Shell.Border}" />
+          <Grid>
+            <ListBox x:Name="ReportsList" BorderThickness="0" Background="Transparent"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     SelectionChanged="ReportSelected">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="4,4">
+                    <DockPanel>
+                      <Border DockPanel.Dock="Right" CornerRadius="3" Padding="6,1" Margin="8,0,0,0"
+                              BorderThickness="1" BorderBrush="{Binding StatusBrush}" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding StatusText}" FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{Binding StatusBrush}" />
+                      </Border>
+                      <TextBlock Text="{Binding DisplaySummary}" FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding MetaLine}" FontSize="11" Margin="0,3,0,0"
+                               Foreground="{DynamicResource Shell.TextSecondary}"
+                               TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="EmptyListText" Foreground="{DynamicResource Shell.TextSecondary}" TextWrapping="Wrap"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20" TextAlignment="Center"
+                       Text="{l:Loc 'No local bug reports yet. Use /bug in game or click New report to create one.'}" />
+          </Grid>
+        </DockPanel>
+      </Border>
+
+      <!-- Right pane: Hades-style preview, edit, and confirm -->
+      <Border Grid.Column="2" BorderThickness="1" BorderBrush="{DynamicResource Shell.Border}" CornerRadius="6"
+              Background="{DynamicResource Shell.Panel}">
+        <Grid>
+          <DockPanel x:Name="EditorPane" IsVisible="False" Margin="16,14,16,14">
+            <!-- Bottom action bar -->
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+              <Button x:Name="DeleteButton" DockPanel.Dock="Left" Click="DeleteClicked"
+                      Content="{l:Loc 'Delete'}" />
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button x:Name="OpenIssueButton" Click="OpenIssueClicked"
+                        IsVisible="False" Content="{l:Loc 'Open issue'}" />
+                <Button x:Name="SaveDraftButton" Click="SaveDraftClicked"
+                        Content="{l:Loc 'Save draft'}" />
+                <Button x:Name="SendButton" Classes="accent"
+                        Click="SendClicked" Content="{l:Loc 'Send'}" />
+              </StackPanel>
+            </DockPanel>
+
+            <!-- Scrollable editor & upload preview -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="0,0,4,0">
+                <!-- Report metadata header -->
+                <DockPanel Margin="0,0,0,10">
+                  <Border x:Name="DetailStatusBadge" DockPanel.Dock="Right" CornerRadius="4" Padding="8,2"
+                          BorderThickness="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="DetailStatusText" FontSize="11.5" FontWeight="SemiBold" />
+                  </Border>
+                  <StackPanel>
+                    <TextBlock x:Name="DetailIdText" FontFamily="monospace" FontSize="12"
+                               FontWeight="SemiBold" />
+                    <TextBlock x:Name="DetailMetaText" FontSize="11.5"
+                               Foreground="{DynamicResource Shell.TextSecondary}" Margin="0,2,0,0" />
+                  </StackPanel>
+                </DockPanel>
+
+                <!-- Submission status banner (Reported / Failed) -->
+                <Border x:Name="SubmissionBanner" IsVisible="False" CornerRadius="5" Padding="10,8"
+                        Margin="0,0,0,10" BorderThickness="1" Background="{DynamicResource Shell.Background}">
+                  <TextBlock x:Name="SubmissionBannerText" TextWrapping="Wrap" FontSize="12" />
+                </Border>
+
+                <!-- Summary -->
+                <TextBlock Text="{l:Loc 'Summary'}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <TextBox x:Name="SummaryBox" MaxLength="200" Margin="0,0,0,10"
+                         TextChanged="EditorFieldChanged"
+                         PlaceholderText="{l:Loc 'Short one-line summary of the bug (3-200 characters)'}" />
+
+                <!-- Category -->
+                <TextBlock Text="{l:Loc 'Category'}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <ComboBox x:Name="CategoryCombo" Width="220" HorizontalAlignment="Left" Margin="0,0,0,10"
+                          SelectionChanged="EditorFieldChanged">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <!-- Description -->
+                <TextBlock Text="{l:Loc 'Description / reproduction steps'}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                <TextBox x:Name="DescriptionBox" AcceptsReturn="True" TextWrapping="Wrap"
+                         MinHeight="110" MaxHeight="200"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         VerticalContentAlignment="Top" Margin="0,0,0,12"
+                         TextChanged="EditorFieldChanged"
+                         PlaceholderText="{l:Loc 'Optional multi-line steps to reproduce, expected vs actual behavior'}" />
+
+                <!-- Collapsible PoB Code preview -->
+                <Expander x:Name="PobExpander" Header="{l:Loc 'PoB code (exact upload preview)'}"
+                          IsExpanded="False" HorizontalAlignment="Stretch" Margin="0,0,0,8">
+                  <TextBox x:Name="PobPreviewBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                           FontFamily="monospace" FontSize="11.5"
+                           MinHeight="64" MaxHeight="160"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto"
+                           Margin="0,6,0,0" />
+                </Expander>
+
+                <!-- Collapsible Diagnostics preview -->
+                <Expander x:Name="DiagnosticsExpander" Header="{l:Loc 'Diagnostics (redacted upload preview)'}"
+                          IsExpanded="True" HorizontalAlignment="Stretch" Margin="0,0,0,4">
+                  <TextBox x:Name="DiagnosticsPreviewBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                           FontFamily="monospace" FontSize="11.5"
+                           MinHeight="110" MaxHeight="220"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto"
+                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                           Margin="0,6,0,0" />
+                </Expander>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+
+          <TextBlock x:Name="EmptyEditorText" Foreground="{DynamicResource Shell.TextSecondary}" TextWrapping="Wrap"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" Margin="28" TextAlignment="Center"
+                     Text="{l:Loc 'Select a local bug report on the left to preview and edit it, or click New report to compose one.'}" />
+        </Grid>
+      </Border>
+    </Grid>
+  </DockPanel>
+</l:FormWindow>
