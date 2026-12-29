@@ -102,7 +102,16 @@ public sealed class BugReportStore
 
         if (!IsPhysicalPath(DirectoryPath))
             throw new IOException("Bug reports directory cannot be a symlink or reparse point.");
-        Directory.CreateDirectory(DirectoryPath);
+        if (!OperatingSystem.IsWindows())
+        {
+#pragma warning disable CA1416 // Guarded by !OperatingSystem.IsWindows()
+            Directory.CreateDirectory(DirectoryPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+#pragma warning restore CA1416
+        }
+        else
+        {
+            Directory.CreateDirectory(DirectoryPath);
+        }
         if (!IsPhysicalPath(DirectoryPath))
             throw new IOException("Bug reports directory cannot be a symlink or reparse point.");
 
@@ -118,7 +127,24 @@ public sealed class BugReportStore
         string tempPath = target + ".tmp." + Guid.NewGuid().ToString("N");
         try
         {
-            File.WriteAllBytes(tempPath, bytes);
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+            };
+            if (!OperatingSystem.IsWindows())
+            {
+#pragma warning disable CA1416 // Guarded by !OperatingSystem.IsWindows()
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+#pragma warning restore CA1416
+            }
+
+            using (var fs = new FileStream(tempPath, options))
+            {
+                fs.Write(bytes);
+                fs.Flush(flushToDisk: true);
+            }
             File.Move(tempPath, target, overwrite: true);
         }
         catch
@@ -164,6 +190,7 @@ public sealed class BugReportStore
         var entries = new List<(string Path, DateTimeOffset CreatedUtc, bool IsDraft)>();
         foreach (string file in files)
         {
+            if (!BugReportId.IsValid(Path.GetFileNameWithoutExtension(file))) continue;
             try
             {
                 if (!IsPhysicalPath(file)) continue;

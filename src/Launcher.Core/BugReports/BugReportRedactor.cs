@@ -13,22 +13,34 @@ public static class BugReportRedactor
     // Unix / macOS user home directories (/home/alice, /Users/alice).
     static readonly Regex UnixHomePath = new(@"(?<![A-Za-z0-9_])/(?:home|Users)/[^/\s""':;]+", Options);
 
-    // IPv4 addresses (0-255 octets, not embedded in longer dotted identifiers).
+    // IPv4 addresses (0-255 octets, not embedded in longer dotted identifiers or OS kernel version strings).
     static readonly Regex Ipv4Address = new(
-        @"(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\w.])",
-        RegexOptions.CultureInvariant);
+        @"(?<!\b(?:Unix|Linux|Darwin|Windows NT)\s+)(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\w.])",
+        Options);
 
-    // IPv6 addresses (full 8-group and RFC 5952 compressed :: forms; excludes HH:MM:SS timestamps).
+    // IPv6 addresses (full 8-group, IPv4-mapped/embedded, 7-group trailing-::, and RFC 5952 compressed :: forms; excludes HH:MM:SS timestamps).
     static readonly Regex Ipv6Address = new(
-        @"(?<![A-Za-z0-9_:])(?:(?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}|(?:[A-Fa-f0-9]{1,4}:){1,6}:(?:[A-Fa-f0-9]{1,4}(?::[A-Fa-f0-9]{1,4}){0,5})?|::(?:[A-Fa-f0-9]{1,4}:){0,6}[A-Fa-f0-9]{1,4})(?![A-Za-z0-9_:])",
+        @"(?<![A-Za-z0-9_:])(?:" +
+        @"(?:[A-Fa-f0-9]{1,4}:){6}(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)|" +
+        @"(?:[A-Fa-f0-9]{1,4}:){1,5}:(?:[A-Fa-f0-9]{1,4}:){0,4}(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)|" +
+        @"::(?:[A-Fa-f0-9]{1,4}:){0,5}(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)|" +
+        @"(?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}|" +
+        @"(?:[A-Fa-f0-9]{1,4}:){1,7}:(?:[A-Fa-f0-9]{1,4}(?::[A-Fa-f0-9]{1,4}){0,5})?|" +
+        @"::(?:[A-Fa-f0-9]{1,4}:){0,6}[A-Fa-f0-9]{1,4}" +
+        @")(?![A-Za-z0-9_:]|\.\d)",
         RegexOptions.CultureInvariant);
 
     // JWTs (three base64url segments starting with eyJ).
     static readonly Regex JwtToken = new(@"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b", RegexOptions.CultureInvariant);
 
-    // Additional labelled secret keys not covered by DiagnosticReport.Redact.
+    // Cookie / Set-Cookie headers scrub the full value to end-of-line (all semicolon-separated pairs).
+    static readonly Regex CookieHeader = new(
+        @"(?<key>[""']?\b(?:set-cookie|cookie)\b[""']?\s*[:=]\s*)(?:""(?:\\.|[^""\\\r\n])*""|'(?:\\.|[^'\\\r\n])*'|[^\r\n]+)",
+        Options);
+
+    // Additional labelled secret keys (including common underscored/hyphenated names) not covered by DiagnosticReport.Redact.
     static readonly Regex ExtraSecretPairs = new(
-        @"(?<key>[""']?\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?id|cookie|set-cookie|x-api-key|auth[_-]?token|private[_-]?key)[""']?\s*[:=]\s*)(?:""(?:\\.|[^""\\\r\n])*""|'(?:\\.|[^'\\\r\n])*'|[^,;\r\n}]+)",
+        @"(?<key>[""']?\b(?:(?:[A-Za-z0-9_-]*[_-])?(?:secret(?:[_-](?:key|access[_-]?key|value|token))?|api[_-]?key|access[_-]?key(?:[_-]?id)?|private[_-]?key|encryption[_-]?key|signing[_-]?key|master[_-]?key|(?:access|refresh|auth|session|bearer|id|csrf|oauth|pat|github|discord|steam|relay)[_-]?token|session[_-]?id)|x-api-key)\b[""']?\s*[:=]\s*)(?:""(?:\\.|[^""\\\r\n])*""|'(?:\\.|[^'\\\r\n])*'|[^,;\r\n}]+)",
         Options);
 
     public static string RedactText(string? text, IEnumerable<string>? privateNames = null, IEnumerable<string>? privatePaths = null)
@@ -36,10 +48,11 @@ public static class BugReportRedactor
         if (string.IsNullOrEmpty(text)) return "";
         string scrubbed = DiagnosticReport.Redact(text, privateNames, privatePaths);
         scrubbed = UnixHomePath.Replace(scrubbed, "<user-home>");
+        scrubbed = CookieHeader.Replace(scrubbed, "${key}<redacted>");
         scrubbed = ExtraSecretPairs.Replace(scrubbed, "${key}<redacted>");
         scrubbed = JwtToken.Replace(scrubbed, "<redacted-jwt>");
-        scrubbed = Ipv4Address.Replace(scrubbed, "<ip>");
         scrubbed = Ipv6Address.Replace(scrubbed, "<ip>");
+        scrubbed = Ipv4Address.Replace(scrubbed, "<ip>");
         return scrubbed;
     }
 

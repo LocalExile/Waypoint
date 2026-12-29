@@ -22,6 +22,7 @@ public sealed class BugReportRelayClient
     public const string EnvRelayUrlVariable = "LOCALEXILE_BUG_RELAY_URL";
     public const string DefaultRelayUrl = "https://localexile-bug-relay.localexile.workers.dev/v1/reports";
     public const int MaxResponseBytes = 64 * 1024;
+    public const int MaxServerErrorLength = 512;
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
 
     static readonly HttpClient SharedHttp = CreateDefaultHttpClient();
@@ -147,11 +148,11 @@ public sealed class BugReportRelayClient
             ? null
             : ResolveEndpoint(endpointUrl, envOverride: "");
         if (resolved is null)
-            return RecordFailure(report, store, null, "Bug report relay endpoint is not configured or invalid.");
+            return new BugReportSendResult(false, null, null, null, "Bug report relay endpoint is not configured or invalid.");
 
         var (payloadJson, validationError) = BuildPayloadJson(report, privateNames, privatePaths);
         if (validationError is not null || payloadJson is null)
-            return RecordFailure(report, store, null, validationError ?? "Invalid bug report payload.");
+            return new BugReportSendResult(false, null, null, null, validationError ?? "Invalid bug report payload.");
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(_timeout);
@@ -178,7 +179,7 @@ public sealed class BugReportRelayClient
             }
             else
             {
-                var (errorMessage, retryAfter) = ParseError(status, body);
+                var (errorMessage, retryAfter) = ParseError(status, body, response.Headers.RetryAfter);
                 return RecordFailure(report, store, status, errorMessage, retryAfter);
             }
         }
@@ -214,15 +215,18 @@ public sealed class BugReportRelayClient
         string error,
         int? retryAfterSeconds = null)
     {
-        report.Status = BugReportStatus.Failed;
-        report.Submission = new BugReportSubmission
+        if (!string.Equals(report.Status, BugReportStatus.Reported, StringComparison.Ordinal))
         {
-            AttemptedUtc = DateTimeOffset.UtcNow,
-            IssueNumber = report.Submission?.IssueNumber,
-            IssueUrl = report.Submission?.IssueUrl,
-            LastError = error,
-        };
-        TrySave(store, report);
+            report.Status = BugReportStatus.Failed;
+            report.Submission = new BugReportSubmission
+            {
+                AttemptedUtc = DateTimeOffset.UtcNow,
+                IssueNumber = report.Submission?.IssueNumber,
+                IssueUrl = report.Submission?.IssueUrl,
+                LastError = error,
+            };
+            TrySave(store, report);
+        }
         return new BugReportSendResult(false, statusCode, null, null, error, retryAfterSeconds);
     }
 
@@ -275,7 +279,7 @@ public sealed class BugReportRelayClient
         }
     }
 
-    static (string Error, int? RetryAfterSeconds) ParseError(int statusCode, string body)
+    static (string Error, int? RetryAfterSeconds) ParseError(int statusCode, string body, RetryConditionHeaderValue? retryAfterHeader = null)
     {
         string? serverError = null;
         int? retryAfter = null;
@@ -284,16 +288,34 @@ public sealed class BugReportRelayClient
             if (!string.IsNullOrWhiteSpace(body))
             {
                 var parsed = JsonSerializer.Deserialize<RelayErrorResponse>(body, BugReportJson.Options);
-                serverError = parsed?.Error;
+                serverError = SanitizeServerError(parsed?.Error);
                 retryAfter = parsed?.RetryAfterSeconds;
             }
         }
         catch (JsonException) { }
 
-        string detail = !string.IsNullOrWhiteSpace(serverError) ? serverError.Trim() : $"HTTP {statusCode}";
+        if (statusCode == 429 && retryAfter is not > 0 && retryAfterHeader is not null)
+        {
+            if (retryAfterHeader.Delta is { } delta && delta > TimeSpan.Zero)
+                retryAfter = Math.Max(1, (int)Math.Ceiling(delta.TotalSeconds));
+            else if (retryAfterHeader.Date is { } date)
+            {
+                double seconds = (date - DateTimeOffset.UtcNow).TotalSeconds;
+                if (seconds > 0) retryAfter = Math.Max(1, (int)Math.Ceiling(seconds));
+            }
+        }
+
+        string detail = serverError ?? $"HTTP {statusCode}";
         if (statusCode == 429 && retryAfter is > 0)
             return ($"Rate limited ({detail}). Retry after {retryAfter}s.", retryAfter);
         return ($"HTTP {statusCode}: {detail}", retryAfter);
+    }
+
+    static string? SanitizeServerError(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        string singleLine = raw.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return singleLine.Length == 0 ? null : Truncate(singleLine, MaxServerErrorLength);
     }
 
     internal static string Truncate(string value, int maxLength)

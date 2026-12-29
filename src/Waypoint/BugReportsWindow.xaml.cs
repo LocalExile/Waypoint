@@ -48,7 +48,7 @@ public partial class BugReportsWindow : FormWindow
             _closed = true;
             try { _closeCts.Cancel(); }
             catch (ObjectDisposedException) { }
-            _closeCts.Dispose();
+            if (!_busy) _closeCts.Dispose();
         };
     }
 
@@ -272,7 +272,7 @@ public partial class BugReportsWindow : FormWindow
 
     async void SendClicked(object sender, RoutedEventArgs e)
     {
-        if (_busy || _selected is null) return;
+        if (_busy || _closed || _selected is null) return;
         ApplyEditorFields(_selected);
 
         string summary = _selected.Summary.Trim();
@@ -292,18 +292,19 @@ public partial class BugReportsWindow : FormWindow
             return;
         }
 
-        bool confirmed = Dialog.Ask(this, DialogKind.Question,
-            L.Text("Send bug report?"),
-            L.Text("Upload this redacted bug report to {0}?\n\nOnly the summary, category, description, environment/area info, PoB code, and redacted diagnostics shown in the preview are sent. No screenshots, memory dumps, or credentials are included.", endpoint),
-            L.Text("Send report"),
-            L.Text("Cancel"));
-        if (!confirmed) return;
-
         _busy = true;
-        UpdateActionButtons();
-        CancellationToken ct = _closeCts.Token;
+        CancellationToken ct = default;
         try
         {
+            bool confirmed = Dialog.Ask(this, DialogKind.Question,
+                L.Text("Send bug report?"),
+                L.Text("Upload this redacted bug report to {0}?\n\nOnly the summary, category, description, environment/area info, PoB code, and redacted diagnostics shown in the preview are sent. No screenshots, memory dumps, or credentials are included.", endpoint),
+                L.Text("Send report"),
+                L.Text("Cancel"));
+            if (!confirmed || _closed) return;
+
+            UpdateActionButtons();
+            ct = _closeCts.Token;
             _store.Save(_selected);
             var reportToSend = _selected.Clone();
             var privateNames = _shared.Workspace.PrivateNames.ToArray();
@@ -335,7 +336,8 @@ public partial class BugReportsWindow : FormWindow
         finally
         {
             _busy = false;
-            if (!_closed && IsLoaded) UpdateActionButtons();
+            if (_closed) _closeCts.Dispose();
+            else if (IsLoaded) UpdateActionButtons();
         }
     }
 

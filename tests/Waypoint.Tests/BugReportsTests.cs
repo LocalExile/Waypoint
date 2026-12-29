@@ -325,6 +325,9 @@ public sealed class BugReportsTests : IDisposable
     public void UrlAndEndpointValidation_EnforcesSafeSchemes()
     {
         Assert.True(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/1234"));
+        Assert.True(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/1"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/0"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/0123"));
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("http://github.com/LocalExile/LocalExile/issues/1234"));
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://evil.example/LocalExile/LocalExile/issues/1234"));
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/1234?foo=bar"));
@@ -678,6 +681,223 @@ public sealed class BugReportsTests : IDisposable
             Assert.False(BugReportStore.IsPhysicalPath(danglingFile));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException) { }
+    }
+
+    [Fact]
+    public void Store_SetsOwnerOnlyPermissionsOnUnix_AndWritesAtomically()
+    {
+        string dir = Path.Combine(_temp, "unix-perms");
+        var store = new BugReportStore(dir);
+        var report = SampleReport("br-20261229-012000-a101");
+        store.Save(report);
+
+        string file = store.FilePathFor(report.Id);
+        Assert.True(File.Exists(file));
+        Assert.Empty(Directory.EnumerateFiles(dir, "*.tmp.*"));
+
+        if (!OperatingSystem.IsWindows())
+        {
+#pragma warning disable CA1416 // Guarded by !OperatingSystem.IsWindows()
+            var dirMode = File.GetUnixFileMode(dir);
+            var fileMode = File.GetUnixFileMode(file);
+            var forbidden = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+            Assert.Equal(UnixFileMode.None, dirMode & forbidden);
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+                dirMode & (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
+            Assert.Equal(UnixFileMode.None, fileMode & forbidden);
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                fileMode & (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
+#pragma warning restore CA1416
+        }
+    }
+
+    [Fact]
+    public void Store_EnforceRetention_IgnoresNonReportJsonFiles()
+    {
+        string dir = Path.Combine(_temp, "retention-non-report");
+        Directory.CreateDirectory(dir);
+        string settingsPath = Path.Combine(dir, "settings.json");
+        string notesPath = Path.Combine(dir, "notes.json");
+        File.WriteAllText(settingsPath, "{\"keep\":true}", new UTF8Encoding(false));
+        File.WriteAllText(notesPath, "{\"keep\":true}", new UTF8Encoding(false));
+
+        var store = new BugReportStore(dir, retentionCap: 2);
+        var t0 = new DateTimeOffset(2026, 12, 29, 0, 0, 0, TimeSpan.Zero);
+        store.Save(SampleReport("br-20261229-000000-0001", BugReportStatus.Reported, t0));
+        store.Save(SampleReport("br-20261229-000100-0002", BugReportStatus.Reported, t0.AddMinutes(1)));
+        store.Save(SampleReport("br-20261229-000200-0003", BugReportStatus.Reported, t0.AddMinutes(2)));
+
+        // Arbitrary non-report .json files must never be deleted or counted against RetentionCap.
+        Assert.True(File.Exists(settingsPath));
+        Assert.True(File.Exists(notesPath));
+        var remaining = store.LoadAll().Select(r => r.Id).ToHashSet();
+        Assert.Equal(2, remaining.Count);
+        Assert.DoesNotContain("br-20261229-000000-0001", remaining);
+        Assert.Contains("br-20261229-000100-0002", remaining);
+        Assert.Contains("br-20261229-000200-0003", remaining);
+    }
+
+    [Fact]
+    public void Redactor_ScrubsIpv4MappedIpv6_7GroupIpv6_FullCookies_UnderscoredSecrets_AndPreservesOsKernel()
+    {
+        var report = SampleReport("br-20261229-012000-a201");
+        report.Summary = "Connection drop from ::ffff:192.0.2.1";
+        report.Description =
+            "Mapped1: ::ffff:192.0.2.1\n" +
+            "Mapped2: 2001:db8::ffff:192.0.2.1\n" +
+            "Mapped3: 0:0:0:0:0:ffff:192.0.2.1\n" +
+            "SevenGroup: 1:2:3:4:5:6:7::\n" +
+            "Cookie: session=abc123; theme=dark; auth=verysecret456\n" +
+            "Set-Cookie: sid=xyz789; Path=/; HttpOnly; Secure\n" +
+            "JsonCookie: {\"cookie\":\"a=1; b=2\",\"keep\":\"visible\"}\n" +
+            "client_secret=cs_live_987654\n" +
+            "aws_secret_access_key=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n" +
+            "aws_access_key_id=AKIAIOSFODNN7EXAMPLE\n" +
+            "api_secret=apisec_112233\n" +
+            "private_key=pk_secret_445566\n" +
+            "access_token=at_secret_778899\n" +
+            "Benign: max_token_length=100 secret_room=true";
+        report.Environment = new BugReportEnvironment
+        {
+            Os = "Unix 6.12.57.1",
+            ServerVersion = "0.1.0",
+        };
+        report.Diagnostics = new BugReportDiagnostics
+        {
+            ExtraLogs = "OS: Unix 6.12.57.1; Windows NT 10.0.190.1; remote=192.168.1.50",
+        };
+
+        var scrubbed = BugReportRedactor.RedactReport(report);
+
+        // IPv4-mapped IPv6 and 7-group trailing-:: must be completely scrubbed with no prefix leak.
+        Assert.Equal("Connection drop from <ip>", scrubbed.Summary);
+        Assert.DoesNotContain("::ffff:", scrubbed.Description);
+        Assert.DoesNotContain("2001:db8", scrubbed.Description);
+        Assert.DoesNotContain("192.0.2.1", scrubbed.Description);
+        Assert.DoesNotContain("1:2:3:4:5:6:7::", scrubbed.Description);
+        Assert.Contains("Mapped1: <ip>", scrubbed.Description);
+        Assert.Contains("Mapped2: <ip>", scrubbed.Description);
+        Assert.Contains("Mapped3: <ip>", scrubbed.Description);
+        Assert.Contains("SevenGroup: <ip>", scrubbed.Description);
+
+        // Cookie / Set-Cookie headers scrubbed to end-of-line; JSON cookie preserves sibling keys.
+        Assert.DoesNotContain("abc123", scrubbed.Description);
+        Assert.DoesNotContain("verysecret456", scrubbed.Description);
+        Assert.DoesNotContain("theme=dark", scrubbed.Description);
+        Assert.DoesNotContain("xyz789", scrubbed.Description);
+        Assert.DoesNotContain("HttpOnly", scrubbed.Description);
+        Assert.Contains("\"keep\":\"visible\"", scrubbed.Description);
+
+        // Underscored secret keys scrubbed; benign keys preserved.
+        Assert.DoesNotContain("cs_live_987654", scrubbed.Description);
+        Assert.DoesNotContain("wJalrXUtnFEMI", scrubbed.Description);
+        Assert.DoesNotContain("AKIAIOSFODNN7EXAMPLE", scrubbed.Description);
+        Assert.DoesNotContain("apisec_112233", scrubbed.Description);
+        Assert.DoesNotContain("pk_secret_445566", scrubbed.Description);
+        Assert.DoesNotContain("at_secret_778899", scrubbed.Description);
+        Assert.Contains("max_token_length=100", scrubbed.Description);
+        Assert.Contains("secret_room=true", scrubbed.Description);
+
+        // OS kernel versions preserved while real IPs are still scrubbed.
+        Assert.Equal("Unix 6.12.57.1", scrubbed.Environment!.Os);
+        Assert.Contains("Unix 6.12.57.1", scrubbed.Diagnostics!.ExtraLogs!);
+        Assert.Contains("Windows NT 10.0.190.1", scrubbed.Diagnostics.ExtraLogs!);
+        Assert.DoesNotContain("192.168.1.50", scrubbed.Diagnostics.ExtraLogs!);
+        Assert.Contains("remote=<ip>", scrubbed.Diagnostics.ExtraLogs!);
+    }
+
+    [Fact]
+    public async Task RelayClient_PreservesDraftOnPreFlightErrors_AndNeverDowngradesReported()
+    {
+        var store = new BugReportStore(Path.Combine(_temp, "relay-preserve"));
+
+        int httpCalls = 0;
+        var handler = new StubHttpHandler((_, _) =>
+        {
+            httpCalls++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            {
+                Content = new StringContent("""{"error":"Server exploded"}""", Encoding.UTF8, "application/json"),
+            });
+        });
+        using var http = new HttpClient(handler);
+        var client = new BugReportRelayClient(http);
+
+        // 1. Pre-flight invalid/disabled endpoint error must keep Draft untouched.
+        var draftBadEndpoint = SampleReport("br-20261229-012000-a301", BugReportStatus.Draft);
+        store.Save(draftBadEndpoint);
+        var res1 = await client.SendAsync(draftBadEndpoint, "off", store);
+        Assert.False(res1.Ok);
+        Assert.Null(res1.StatusCode);
+        Assert.Equal(0, httpCalls);
+        Assert.Equal(BugReportStatus.Draft, draftBadEndpoint.Status);
+        Assert.Equal(BugReportStatus.Draft, store.Load(draftBadEndpoint.Id)!.Status);
+
+        // 2. Pre-flight validation error (summary too short) must keep Draft untouched.
+        var draftShortSummary = SampleReport("br-20261229-012000-a302", BugReportStatus.Draft);
+        draftShortSummary.Summary = "hi";
+        store.Save(draftShortSummary);
+        var res2 = await client.SendAsync(draftShortSummary, BugReportRelayClient.DefaultRelayUrl, store);
+        Assert.False(res2.Ok);
+        Assert.Null(res2.StatusCode);
+        Assert.Equal(0, httpCalls);
+        Assert.Equal(BugReportStatus.Draft, draftShortSummary.Status);
+        Assert.Equal(BugReportStatus.Draft, store.Load(draftShortSummary.Id)!.Status);
+
+        // 3. HTTP failure on an already-Reported report must NEVER downgrade it to Failed.
+        var alreadyReported = SampleReport("br-20261229-012000-a303", BugReportStatus.Reported);
+        alreadyReported.Submission = new BugReportSubmission
+        {
+            AttemptedUtc = DateTimeOffset.UtcNow,
+            IssueNumber = 77,
+            IssueUrl = "https://github.com/LocalExile/LocalExile/issues/77",
+        };
+        store.Save(alreadyReported);
+        var res3 = await client.SendAsync(alreadyReported, BugReportRelayClient.DefaultRelayUrl, store);
+        Assert.False(res3.Ok);
+        Assert.Equal(500, res3.StatusCode);
+        Assert.Equal(1, httpCalls);
+        Assert.Equal(BugReportStatus.Reported, alreadyReported.Status);
+        var persisted = store.Load(alreadyReported.Id)!;
+        Assert.Equal(BugReportStatus.Reported, persisted.Status);
+        Assert.Equal(77, persisted.Submission?.IssueNumber);
+        Assert.Equal("https://github.com/LocalExile/LocalExile/issues/77", persisted.Submission?.IssueUrl);
+        Assert.Null(persisted.Submission?.LastError);
+    }
+
+    [Fact]
+    public async Task RelayClient_BoundsServerErrorToSingleLine_AndFallsBackToRetryAfterHeader()
+    {
+        var store = new BugReportStore(Path.Combine(_temp, "relay-error-format"));
+        var report = SampleReport("br-20261229-012000-e002");
+        store.Save(report);
+
+        string longMultiLineError = "line1\r\nline2\n" + new string('E', 1000);
+        string body = JsonSerializer.Serialize(new { error = longMultiLineError });
+
+        var handler = new StubHttpHandler((_, _) =>
+        {
+            var resp = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            };
+            resp.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(45));
+            return Task.FromResult(resp);
+        });
+
+        using var http = new HttpClient(handler);
+        var client = new BugReportRelayClient(http);
+        var result = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, store);
+
+        Assert.False(result.Ok);
+        Assert.Equal(429, result.StatusCode);
+        Assert.Equal(45, result.RetryAfterSeconds);
+        Assert.NotNull(result.Error);
+        Assert.DoesNotContain("\r", result.Error!);
+        Assert.DoesNotContain("\n", result.Error!);
+        Assert.Contains("Retry after 45s", result.Error!);
+        Assert.True(result.Error!.Length <= BugReportRelayClient.MaxServerErrorLength + 64);
     }
 
     [Fact]

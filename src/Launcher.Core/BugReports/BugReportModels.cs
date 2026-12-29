@@ -75,7 +75,7 @@ public static class BugReportId
 
 public static class BugReportUrl
 {
-    static readonly Regex GitHubIssuePath = new(@"\A/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/\d+\z", RegexOptions.CultureInvariant);
+    static readonly Regex GitHubIssuePath = new(@"\A/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[1-9]\d*\z", RegexOptions.CultureInvariant);
 
     /// <summary>Validates that an issue URL is a safe HTTPS GitHub issue link (https://github.com/owner/repo/issues/123).</summary>
     public static bool IsValidGitHubIssueUrl(string? url)
