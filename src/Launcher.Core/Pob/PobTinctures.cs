@@ -52,6 +52,7 @@ internal static class PobTinctures
         ["Does not inflict Mana Burn over time"] = "local_cannot_generate_toxicity_stacks_over_time",
         ["Inflicts Mana Burn on you when you Hit an Enemy with a Melee Weapon"] = "toxicity_stacks_gained_on_hit_with_tinctured_weapons",
         ["#% to Item Rarity per Mana Burn, up to a maximum of 100%"] = "item_rarity_+%_per_toxicity_up_to_100%_from_tincture",
+        ["#% increased Rarity of Items found per Mana Burn, up to a maximum of 100%"] = "item_rarity_+%_per_toxicity_up_to_100%_from_tincture",
         ["Melee Weapon Attacks have Culling Strike"] = "culling_strike_with_tinctured_weapons",
         ["Melee Weapon Hits Inflict # Withered Debuffs for 2 seconds"] = "apply_X_wither_stacks_for_2_seconds_with_tinctured_weapons",
         ["#% chance to inflict a Grasping Vine on Melee Weapon Hit"] = "chance_to_apply_grasping_vines_on_tinctured_weapon_hit_%",
@@ -64,7 +65,7 @@ internal static class PobTinctures
 
     public static IEnumerable<(ItemMod Mod, bool Fractured)> Resolve(ItemCatalog.BaseType type, NativeItem item,
         string name, IReadOnlyList<Line> lines, IReadOnlyList<(ItemMod Mod, bool Fractured)> direct, ModCatalog catalog,
-        UniqueCatalog.UniqueDefinition? unique)
+        UniqueCatalog.UniqueDefinition? unique, List<string> warnings)
     {
         var rolls = new Dictionary<(PobModSection Section, string Stat), Roll>();
         foreach (var line in lines)
@@ -106,6 +107,14 @@ internal static class PobTinctures
                 _ => [],
             };
             var candidates = new List<ItemMod>();
+            // The server's definition of a unique can lack a modifier the export shows: leave that line out, keep the item.
+            if (key.Section == PobModSection.Explicit && item.Rarity == PobItemRarity.Unique && unique is not null
+                && !pool.Any(m => m.Stats.Any(s => s.Name == key.Stat)))
+            {
+                warnings.Add($"Skipped modifier on {type.Name}: the server's {name} has no modifier for '{first.Line.Text}'.");
+                rolls.Remove(key);
+                continue;
+            }
             foreach (var mod in pool.Where(m => m.Stats.Any(s => s.Name == key.Stat)))
             {
                 var values = new List<int>();
