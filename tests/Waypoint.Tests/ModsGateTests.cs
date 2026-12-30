@@ -5,6 +5,10 @@ using Waypoint;
 
 namespace Waypoint.Tests;
 
+[CollectionDefinition(nameof(ModsGateTests), DisableParallelization = true)]
+public sealed class ModsGateCollection;
+
+[Collection(nameof(ModsGateTests))]
 public sealed class ModsGateTests : IDisposable
 {
     readonly string _root;
@@ -155,7 +159,7 @@ public sealed class ModsGateTests : IDisposable
     }
 
     [Fact]
-    public void EnsureModsMigration_before_workspace_load_does_not_persist_false_caches_negative_and_migrates_once_loaded()
+    public void EnsureModsMigration_before_workspace_load_defers_false_caches_negative_and_migrates_on_load()
     {
         string customModDir = Path.Combine(_root, "custom-mods");
         var settings = new Settings();
@@ -166,21 +170,24 @@ public sealed class ModsGateTests : IDisposable
         {
             Environment.SetEnvironmentVariable("Game_MODS_FOLDER", null);
 
-            Assert.False(settings.EnsureModsMigration(_root, modFolder: null, canPersistFalse: false, out bool firstMutated));
+            Assert.False(settings.EnsureModsMigration(
+                _root, modFolder: null, canPersistFalse: false, out bool firstMutated));
             Assert.False(firstMutated);
             Assert.Null(settings.ExplicitModsEnabledFor(_root));
 
             // Negative result is cached in memory while workspace is still unloaded (disk is not re-read).
             Directory.CreateDirectory(Path.Combine(_root, "Mods", "Binaries"));
             File.WriteAllText(Path.Combine(_root, "Mods", "Binaries", "mod-state.txt"), "gm-commands on\n");
-            Assert.False(settings.EnsureModsMigration(_root, modFolder: null, canPersistFalse: false, out bool cachedMutated));
+            Assert.False(settings.EnsureModsMigration(
+                _root, modFolder: null, canPersistFalse: false, out bool cachedMutated));
             Assert.False(cachedMutated);
             Assert.Null(settings.ExplicitModsEnabledFor(_root));
 
             // Once Workspace.Latest arrives with its resolved modFolder, cache is bypassed and migration persists true.
             Directory.CreateDirectory(customModDir);
             File.WriteAllText(Path.Combine(customModDir, "mod-state.txt"), "gm-commands on\n");
-            Assert.True(settings.EnsureModsMigration(_root, modFolder: customModDir, canPersistFalse: true, out bool loadedMutated));
+            Assert.True(settings.EnsureModsMigration(
+                _root, modFolder: customModDir, canPersistFalse: true, out bool loadedMutated));
             Assert.True(loadedMutated);
             Assert.Equal(true, settings.ExplicitModsEnabledFor(_root));
             Assert.False(settings.NativeModsFor(_root).Enabled);
@@ -204,13 +211,15 @@ public sealed class ModsGateTests : IDisposable
         {
             Environment.SetEnvironmentVariable("Game_MODS_FOLDER", customRelative);
             var settingsRel = new Settings();
-            Assert.True(settingsRel.EnsureModsMigration(_root, modFolder: null, canPersistFalse: false, out bool relMutated));
+            Assert.True(settingsRel.EnsureModsMigration(
+                _root, modFolder: null, canPersistFalse: false, out bool relMutated));
             Assert.True(relMutated);
             Assert.Equal(true, settingsRel.ExplicitModsEnabledFor(_root));
 
             Environment.SetEnvironmentVariable("Game_MODS_FOLDER", customAbs);
             var settingsAbs = new Settings();
-            Assert.True(settingsAbs.EnsureModsMigration(_root, modFolder: null, canPersistFalse: false, out bool absMutated));
+            Assert.True(settingsAbs.EnsureModsMigration(
+                _root, modFolder: null, canPersistFalse: false, out bool absMutated));
             Assert.True(absMutated);
             Assert.Equal(true, settingsAbs.ExplicitModsEnabledFor(_root));
         }
