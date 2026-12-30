@@ -80,9 +80,14 @@ public static class BugReportId
 
 public static class BugReportUrl
 {
-    static readonly Regex GitHubIssuePath = new(@"\A/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[1-9]\d*\z", RegexOptions.CultureInvariant);
+    public const string AllowedIssueUrlPrefix = "https://github.com/LocalExile/bug-reports/issues/";
 
-    /// <summary>Validates that an issue URL is a safe HTTPS GitHub issue link (https://github.com/owner/repo/issues/123).</summary>
+    static readonly Regex GitHubIssuePath = new(
+        @"\A/LocalExile/bug-reports/issues/[1-9]\d*\z",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    /// <summary>Validates that an issue URL is a safe HTTPS GitHub issue link under
+    /// <c>https://github.com/LocalExile/bug-reports/issues/&lt;number&gt;</c>.</summary>
     public static bool IsValidGitHubIssueUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return false;
@@ -93,6 +98,10 @@ public static class BugReportUrl
         if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return false;
         return GitHubIssuePath.IsMatch(uri.AbsolutePath);
     }
+
+    /// <summary>Returns the trimmed URL when it passes <see cref="IsValidGitHubIssueUrl"/>, otherwise <c>null</c>.</summary>
+    public static string? NormalizeValidGitHubIssueUrl(string? url) =>
+        IsValidGitHubIssueUrl(url) ? url!.Trim() : null;
 }
 
 public static class BugReportJson

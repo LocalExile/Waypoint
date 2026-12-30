@@ -157,7 +157,7 @@ public sealed class BugReportRelayClient
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(_timeout);
 
-        RelaySuccessResponse? success;
+        ParsedRelaySuccess? success;
         int status;
         try
         {
@@ -263,15 +263,27 @@ public sealed class BugReportRelayClient
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
-    static RelaySuccessResponse? ParseSuccess(string body)
+    static ParsedRelaySuccess? ParseSuccess(string body)
     {
         try
         {
             var parsed = JsonSerializer.Deserialize<RelaySuccessResponse>(body, BugReportJson.Options);
-            if (parsed is null || parsed.IssueNumber is not > 0 || !BugReportUrl.IsValidGitHubIssueUrl(parsed.IssueUrl))
+            if (parsed is null) return null;
+
+            string? camelUrl = parsed.IssueUrl?.Trim();
+            string? snakeUrl = parsed.IssueUrlSnake?.Trim();
+            if (camelUrl is not null && snakeUrl is not null && !string.Equals(camelUrl, snakeUrl, StringComparison.Ordinal))
                 return null;
-            parsed.IssueUrl = parsed.IssueUrl!.Trim();
-            return parsed;
+            string? issueUrl = BugReportUrl.NormalizeValidGitHubIssueUrl(camelUrl ?? snakeUrl);
+            if (issueUrl is null) return null;
+
+            if (parsed.IssueNumber is not null && parsed.IssueNumberSnake is not null
+                && parsed.IssueNumber != parsed.IssueNumberSnake)
+                return null;
+            int? issueNumber = parsed.IssueNumber ?? parsed.IssueNumberSnake;
+            if (issueNumber is <= 0) return null;
+
+            return new ParsedRelaySuccess(issueNumber, issueUrl);
         }
         catch (JsonException)
         {
@@ -344,10 +356,14 @@ public sealed class BugReportRelayClient
         [JsonPropertyName("diagnostics")] public BugReportDiagnostics? Diagnostics { get; set; }
     }
 
+    sealed record ParsedRelaySuccess(int? IssueNumber, string IssueUrl);
+
     sealed class RelaySuccessResponse
     {
         [JsonPropertyName("issueNumber")] public int? IssueNumber { get; set; }
+        [JsonPropertyName("issue_number")] public int? IssueNumberSnake { get; set; }
         [JsonPropertyName("issueUrl")] public string? IssueUrl { get; set; }
+        [JsonPropertyName("issue_url")] public string? IssueUrlSnake { get; set; }
     }
 
     sealed class RelayErrorResponse

@@ -671,6 +671,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_097392f51d9a" xml:space="preserve">
     <value>No verified release</value>
   </data>
+  <data name="Text_0975de232fa2" xml:space="preserve">
+    <value>Submitted as GitHub issue #{0}</value>
+  </data>
   <data name="Text_097fa6a5f5fe" xml:space="preserve">
     <value>Tuning Orbs pick tiers by their rarity</value>
   </data>
@@ -1093,6 +1096,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0e47f09a748f" xml:space="preserve">
     <value>Zoom in</value>
+  </data>
+  <data name="Text_0e53cdd40d02" xml:space="preserve">
+    <value>Bug report submitted successfully.</value>
   </data>
   <data name="Text_0e570ca6fabe" xml:space="preserve">
     <value>Source</value>
@@ -6741,6 +6747,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_5c2fe81e5999" xml:space="preserve">
     <value>How long one snapshot serves the commands that follow it, so a run of twenty commands writes one folder instead of twenty. 0 snapshots before every command.</value>
+  </data>
+  <data name="Text_5c3b12dda665" xml:space="preserve">
+    <value>Copy GitHub issue link to clipboard</value>
   </data>
   <data name="Text_5c412a262086" xml:space="preserve">
     <value>Game</value>
@@ -13155,6 +13164,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b3be81d807e3" xml:space="preserve">
     <value>Only the filter's alert sounds</value>
   </data>
+  <data name="Text_b3dd2cdd598d" xml:space="preserve">
+    <value>Open GitHub issue in default browser</value>
+  </data>
   <data name="Text_b3eb37acb66b" xml:space="preserve">
     <value>Quit</value>
   </data>
@@ -15566,6 +15578,9 @@ Client: {2}</value>
   <data name="Text_d6152be63d74" xml:space="preserve">
     <value>Of the magic and rare drops that can take one.</value>
   </data>
+  <data name="Text_d61f63127f01" xml:space="preserve">
+    <value>Created GitHub issue #{0}.</value>
+  </data>
   <data name="Text_d61fc5870a81" xml:space="preserve">
     <value>A consistent copy of the saves before a Gateway start, a checkout switch or an account change</value>
   </data>
@@ -15926,6 +15941,9 @@ Dependencies: {2}
   <data name="Text_da86bbbc05e9" xml:space="preserve">
     <value>About Mods, Modules and Leagues</value>
   </data>
+  <data name="Text_da903a8ee3ec" xml:space="preserve">
+    <value>Could not copy to clipboard</value>
+  </data>
   <data name="Text_da95a12215a0" xml:space="preserve">
     <value>All enabled mods compatible</value>
   </data>
@@ -16029,6 +16047,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_dbefc7d15878" xml:space="preserve">
     <value>Gold amount</value>
+  </data>
+  <data name="Text_dbf362d4f210" xml:space="preserve">
+    <value>Copy link</value>
   </data>
   <data name="Text_dbf3bdcb1e94" xml:space="preserve">
     <value>Unique implicits</value>

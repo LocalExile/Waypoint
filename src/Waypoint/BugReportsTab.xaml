@@ -124,7 +124,26 @@
                                 <!-- Submission status banner (Reported / Failed) -->
                                 <Border x:Name="SubmissionBanner" Visibility="Collapsed" CornerRadius="5" Padding="10,8"
                                         Margin="0,0,0,10" BorderThickness="1" Background="{DynamicResource Shell.Background}">
-                                    <TextBlock x:Name="SubmissionBannerText" TextWrapping="Wrap" FontSize="12" />
+                                    <StackPanel>
+                                        <TextBlock x:Name="SubmissionBannerText" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold" />
+                                        <DockPanel x:Name="IssueLinkRow" Visibility="Collapsed" Margin="0,6,0,0">
+                                            <Button x:Name="CopyIssueLinkButton" DockPanel.Dock="Right" Click="CopyIssueLinkClicked"
+                                                    Margin="10,0,0,0" Padding="8,2" VerticalAlignment="Center"
+                                                    ToolTip="{l:Loc 'Copy GitHub issue link to clipboard'}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <md:PackIcon Kind="ContentCopy" Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="CopyIssueLinkText" Text="{l:Loc 'Copy link'}" FontSize="11.5" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12">
+                                                <Hyperlink x:Name="IssueHyperlink" Click="OpenIssueClicked"
+                                                           Foreground="{DynamicResource Shell.Accent}"
+                                                           ToolTip="{l:Loc 'Open GitHub issue in default browser'}">
+                                                    <Run x:Name="IssueHyperlinkText" />
+                                                </Hyperlink>
+                                            </TextBlock>
+                                        </DockPanel>
+                                    </StackPanel>
                                 </Border>
 
                                 <!-- Summary -->

@@ -118,7 +118,26 @@
                 <!-- Submission status banner (Reported / Failed) -->
                 <Border x:Name="SubmissionBanner" IsVisible="False" CornerRadius="5" Padding="10,8"
                         Margin="0,0,0,10" BorderThickness="1" Background="{DynamicResource Shell.Background}">
-                  <TextBlock x:Name="SubmissionBannerText" TextWrapping="Wrap" FontSize="12" />
+                  <StackPanel>
+                    <TextBlock x:Name="SubmissionBannerText" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold" />
+                    <DockPanel x:Name="IssueLinkRow" IsVisible="False" Margin="0,6,0,0">
+                      <Button x:Name="CopyIssueLinkButton" DockPanel.Dock="Right" Click="CopyIssueLinkClicked"
+                              Margin="10,0,0,0" Padding="8,2" VerticalAlignment="Center"
+                              ToolTip.Tip="{l:Loc 'Copy GitHub issue link to clipboard'}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <icons:MaterialIcon Kind="ContentCopy" Width="13" Height="13" VerticalAlignment="Center" />
+                          <TextBlock x:Name="CopyIssueLinkText" Text="{l:Loc 'Copy link'}" FontSize="11.5" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button x:Name="IssueLinkButton" Click="OpenIssueClicked"
+                              Background="Transparent" BorderThickness="0" Padding="0"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Hand"
+                              ToolTip.Tip="{l:Loc 'Open GitHub issue in default browser'}">
+                        <TextBlock x:Name="IssueHyperlinkText" FontSize="12" TextWrapping="Wrap"
+                                   TextDecorations="Underline" Foreground="{DynamicResource Shell.Accent}" />
+                      </Button>
+                    </DockPanel>
+                  </StackPanel>
                 </Border>
 
                 <!-- Summary -->

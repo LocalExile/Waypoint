@@ -151,30 +151,31 @@ partial class BugReportsWindow : FormWindow
 
     void UpdateSubmissionBanner(BugReportDocument report)
     {
-        if (string.Equals(report.Status, BugReportStatus.Reported, StringComparison.Ordinal))
+        var display = BugReportsHelper.GetSubmissionDisplay(report);
+        if (!display.ShowBanner)
         {
-            SubmissionBanner.IsVisible = true;
-            SubmissionBanner.BorderBrush = App.Brush("Shell.Good");
-            SubmissionBannerText.Foreground = App.Brush("Shell.Good");
-            SubmissionBannerText.Text = report.Submission?.IssueNumber is > 0
-                ? L.Text("Submitted as GitHub issue #{0}: {1}", report.Submission.IssueNumber, report.Submission.IssueUrl ?? "")
-                : L.Text("Submitted successfully.");
+            SubmissionBanner.IsVisible = false;
+            IssueLinkRow.IsVisible = false;
             return;
         }
 
-        if (string.Equals(report.Status, BugReportStatus.Failed, StringComparison.Ordinal))
-        {
-            SubmissionBanner.IsVisible = true;
-            SubmissionBanner.BorderBrush = App.Brush("Shell.Error");
-            SubmissionBannerText.Foreground = App.Brush("Shell.Error");
-            string err = string.IsNullOrWhiteSpace(report.Submission?.LastError)
-                ? L.Text("Submission failed.")
-                : report.Submission!.LastError!;
-            SubmissionBannerText.Text = L.Text("Last upload failed: {0}", err);
-            return;
-        }
+        var brush = App.Brush(display.IsError ? "Shell.Error" : "Shell.Good");
+        SubmissionBanner.IsVisible = true;
+        SubmissionBanner.BorderBrush = brush;
+        SubmissionBannerText.Foreground = brush;
+        SubmissionBannerText.Text = display.Headline;
 
-        SubmissionBanner.IsVisible = false;
+        CopyIssueLinkText.Text = L.Text("Copy link");
+        if (display.HasValidIssueUrl)
+        {
+            IssueHyperlinkText.Text = display.ValidatedIssueUrl;
+            IssueLinkRow.IsVisible = true;
+        }
+        else
+        {
+            IssueHyperlinkText.Text = "";
+            IssueLinkRow.IsVisible = false;
+        }
     }
 
     void UpdatePreviews(BugReportDocument report)
@@ -311,8 +312,25 @@ partial class BugReportsWindow : FormWindow
             ReloadReports(reportToSend.Id);
             if (result.Ok)
             {
-                Dialog.Tell(this, DialogKind.Info, L.Text("Bug report submitted"),
-                    L.Text("Created GitHub issue #{0}.\n\n{1}", result.IssueNumber, result.IssueUrl ?? ""));
+                string headline = BugReportsHelper.FormatSubmittedDialogHeadline(result);
+                string? validUrl = BugReportUrl.NormalizeValidGitHubIssueUrl(result.IssueUrl);
+                if (validUrl is not null)
+                {
+                    int action = Dialog.Show(
+                        this,
+                        DialogKind.Info,
+                        L.Text("Bug report submitted"),
+                        headline,
+                        details: validUrl,
+                        [L.Text("Open issue"), L.Text("Copy link"), L.Text("Close")],
+                        defaultButton: 0);
+                    if (action == 0) OpenValidatedIssueUrl(validUrl);
+                    else if (action == 1) await CopyIssueUrlToClipboardAsync(validUrl, showBannerFeedback: false);
+                }
+                else
+                {
+                    Dialog.Tell(this, DialogKind.Info, L.Text("Bug report submitted"), headline);
+                }
             }
             else
             {
@@ -337,11 +355,27 @@ partial class BugReportsWindow : FormWindow
         }
     }
 
-    void OpenIssueClicked(object? sender, RoutedEventArgs e)
+    void OpenIssueClicked(object? sender, RoutedEventArgs e) =>
+        OpenValidatedIssueUrl(_selected?.Submission?.IssueUrl);
+
+    void OpenValidatedIssueUrl(string? url)
     {
-        string? url = _selected?.Submission?.IssueUrl?.Trim();
-        if (!BugReportUrl.IsValidGitHubIssueUrl(url)) return;
-        ViewTools.Open(url!);
+        if (!BugReportsHelper.TryOpenValidatedIssueUrl(url, out string? error) && error is not null)
+            Dialog.Tell(this, DialogKind.Warning, L.Text("Could not open issue URL"), error);
+    }
+
+    async void CopyIssueLinkClicked(object? sender, RoutedEventArgs e)
+    {
+        string? url = BugReportUrl.NormalizeValidGitHubIssueUrl(_selected?.Submission?.IssueUrl);
+        if (url is null) return;
+        await CopyIssueUrlToClipboardAsync(url, showBannerFeedback: true);
+    }
+
+    async Task CopyIssueUrlToClipboardAsync(string url, bool showBannerFeedback)
+    {
+        bool copied = await ViewTools.Copy(this, url);
+        if (copied && showBannerFeedback && !_closed && IsVisible)
+            CopyIssueLinkText.Text = L.Text("Copied");
     }
 
     void DeleteClicked(object? sender, RoutedEventArgs e)

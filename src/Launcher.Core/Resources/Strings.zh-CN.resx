@@ -671,6 +671,9 @@
   <data name="Text_097392f51d9a" xml:space="preserve">
     <value>无已验证的发布版本</value>
   </data>
+  <data name="Text_0975de232fa2" xml:space="preserve">
+    <value>已提交为 GitHub 议题 #{0}</value>
+  </data>
   <data name="Text_097fa6a5f5fe" xml:space="preserve">
     <value>调谐石按稀有度选择阶级</value>
   </data>
@@ -1093,6 +1096,9 @@
   </data>
   <data name="Text_0e47f09a748f" xml:space="preserve">
     <value>放大</value>
+  </data>
+  <data name="Text_0e53cdd40d02" xml:space="preserve">
+    <value>错误报告已成功提交。</value>
   </data>
   <data name="Text_0e570ca6fabe" xml:space="preserve">
     <value>源码</value>
@@ -6741,6 +6747,9 @@
   </data>
   <data name="Text_5c2fe81e5999" xml:space="preserve">
     <value>此时长内的后续指令共用同一快照，连续执行二十条指令只保存一份。设为 0 时，每条指令前都创建快照。</value>
+  </data>
+  <data name="Text_5c3b12dda665" xml:space="preserve">
+    <value>将 GitHub 议题链接复制到剪贴板</value>
   </data>
   <data name="Text_5c412a262086" xml:space="preserve">
     <value>游戏</value>
@@ -13155,6 +13164,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b3be81d807e3" xml:space="preserve">
     <value>仅播放过滤器提示音</value>
   </data>
+  <data name="Text_b3dd2cdd598d" xml:space="preserve">
+    <value>在默认浏览器中打开 GitHub 议题</value>
+  </data>
   <data name="Text_b3eb37acb66b" xml:space="preserve">
     <value>退出</value>
   </data>
@@ -15566,6 +15578,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d6152be63d74" xml:space="preserve">
     <value>按符合条件的魔法和稀有掉落计算。</value>
   </data>
+  <data name="Text_d61f63127f01" xml:space="preserve">
+    <value>已创建 GitHub 议题 #{0}。</value>
+  </data>
   <data name="Text_d61fc5870a81" xml:space="preserve">
     <value>在 Gateway 启动、切换源码副本或更改账号之前，生成一份一致的存档副本</value>
   </data>
@@ -15926,6 +15941,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_da86bbbc05e9" xml:space="preserve">
     <value>关于模组、模块和联盟</value>
   </data>
+  <data name="Text_da903a8ee3ec" xml:space="preserve">
+    <value>无法复制到剪贴板</value>
+  </data>
   <data name="Text_da95a12215a0" xml:space="preserve">
     <value>所有已启用的模组均兼容</value>
   </data>
@@ -16029,6 +16047,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_dbefc7d15878" xml:space="preserve">
     <value>金币数量</value>
+  </data>
+  <data name="Text_dbf362d4f210" xml:space="preserve">
+    <value>复制链接</value>
   </data>
   <data name="Text_dbf3bdcb1e94" xml:space="preserve">
     <value>传奇固定词缀</value>
