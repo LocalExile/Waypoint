@@ -16041,7 +16041,7 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8e3cda3b4f8b" xml:space="preserve">
     <value>本地 HEAD 不可用</value>
   </data>
-  <data name="Text_8e3fec88676e" xml:space="preserve">
+  <data name="Text_1286fa28307b" xml:space="preserve">
     <value>此规则利用「同时带塑界者与裂界者影响力」特性检测极稀有的、由终极终极裂界者掉落的无权者（双诅咒）。&lt;br&gt;你可在该规则中添加基底来检测其他同时带两种影响力的物品：&lt;br&gt;因基贡：傲慢之冠&lt;br&gt;虚空弓手：原始箭袋&lt;br&gt;解离者：漩涡长杖&lt;br&gt;虚空呼唤：蓝宝石戒指&lt;br&gt;永恒之衣：血色长袍&lt;br&gt;虚空之锻：地狱之剑</value>
   </data>
   <data name="Text_8e4399cf425b" xml:space="preserve">

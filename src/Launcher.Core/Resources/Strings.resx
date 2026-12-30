@@ -16041,7 +16041,7 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8e3cda3b4f8b" xml:space="preserve">
     <value>Local HEAD unavailable</value>
   </data>
-  <data name="Text_8e3fec88676e" xml:space="preserve">
+  <data name="Text_1286fa28307b" xml:space="preserve">
     <value>This rule detects the very rare two-curse Impresence that drops from Uber Uber Elder using the fact that it has both Shaper and Elder influence.&lt;br&gt;You can detect other items that have both Shaper and Elder influences in this rule by adding their basetypes:&lt;br&gt;Indigon: Hubris Circlet&lt;br&gt;Voidfletcher: Primal Arrow Quiver&lt;br&gt;Disintegrator: Maelström Staff&lt;br&gt;Call of the Void: Sapphire Ring&lt;br&gt;Eternity Shroud: Blood Raiment&lt;br&gt;Voidforge: Infernal Sword</value>
   </data>
   <data name="Text_8e4399cf425b" xml:space="preserve">
