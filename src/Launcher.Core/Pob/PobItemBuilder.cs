@@ -10,7 +10,10 @@ internal static class PobItemBuilder
         IReadOnlyList<PobItemSummary> ItemSummaries,
         IReadOnlyList<PobSkillSummary> SkillSummaries,
         IReadOnlyList<string> Warnings,
-        Dictionary<int, string> SkillBar);
+        Dictionary<int, string> SkillBar,
+        IReadOnlyList<string>? ActiveAuras = null,
+        bool PetrifiedBlood = false,
+        string? Stance = null);
 
     sealed record Equipped(byte Row, byte X, ItemCatalog.BaseType Type, NativeItem Item, string Slot, string DisplayName, List<string> ItemWarnings);
     sealed record ParsedMod(
@@ -50,6 +53,11 @@ internal static class PobItemBuilder
         ["Weapon 1 Swap"] = 14,
         ["Weapon 2 Swap"] = 15,
     };
+
+    // The names of the gems the build socketed in the item of one slot (the groups an item grants are not socketed).
+    static string[] GemNamesIn(ParsedPobBuild build, string slot) =>
+        [.. build.Skills.Where(g => string.IsNullOrWhiteSpace(g.Source) && string.Equals(g.Slot, slot, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(g => g.Gems).Select(g => g.Name.Length > 0 ? g.Name : g.GemId ?? g.SkillId ?? "gem")];
 
     public static Result Materialize(
         ParsedPobBuild build,
@@ -92,12 +100,33 @@ internal static class PobItemBuilder
                 }
                 else
                 {
-                    throw new PobUnsupportedException($"equipment slot '{slot.Name}' is not implemented by the server");
+                    string gone = GemNamesIn(build, slot.Name) is { Length: > 0 } held ? $"; its gems ({string.Join(", ", held)}) are lost with it" : "";
+                    throw new PobUnsupportedException($"equipment slot '{slot.Name}' is not implemented by the server{gone}");
                 }
 
                 var own = new List<string>();
-                var (type, item, displayName) = ParseItem(definition, ctx, own);
-                if (finish is not null) item = finish(definition, type, item, own);
+                ItemCatalog.BaseType type;
+                NativeItem item;
+                string displayName;
+                try
+                {
+                    (type, item, displayName) = ParseItem(definition, ctx, own);
+                    if (finish is not null) item = finish(definition, type, item, own);
+                }
+                catch (PobUnsupportedException e) when (GemNamesIn(build, slot.Name) is { Length: > 0 } gemNames)
+                {
+                    // The item cannot be imported, but gems sit in its sockets: keep them in a blank stand-in base.
+                    own.Clear();
+                    string list = string.Join(", ", gemNames);
+                    try { (type, item, displayName) = ParseItem(definition, ctx, own, standIn: true); }
+                    catch (PobUnsupportedException)
+                    {
+                        throw new PobUnsupportedException($"{e.Message}; no stand-in base can hold its gems, so they are lost with it ({list})");
+                    }
+                    warnings.Add($"Skipped item in {slot.Name}: {e.Message}. The item itself is NOT imported: a blank {type.Name} " +
+                        $"with the exported sockets and links stands in so its gems stay ({list}).");
+                    own.Clear();
+                }
                 warnings.AddRange(own);
 
                 if (!PlayerInventories.Accepts(row, type.Class))
@@ -122,6 +151,14 @@ internal static class PobItemBuilder
         var offsets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var skillSummaries = new List<PobSkillSummary>();
         int key = 1;
+        // The auras the character runs: every enabled gem of an enabled, socketed group, one per aura family, in PoB's
+        // group order (the server restores them in that order while their reservation fits).
+        // Spellslinger too is saved once: the server restores a saved family once (AuraCatalog.Restore) and brings back every
+        // Spellslinger gem the character carries from that one entry, so a second entry would add nothing.
+        var auras = new List<string>();
+        var auraFamilies = new HashSet<string>(StringComparer.Ordinal);
+        bool petrifiedBlood = false;
+        var stances = new List<string>();
         // A 3.28 (Mirage league) export: its imbued supports are written as ordinary level 1 supports.
         bool mirage = build.Tree.Version?.StartsWith("3_28", StringComparison.Ordinal) == true;
 
@@ -142,9 +179,26 @@ internal static class PobItemBuilder
             try
             {
                 if (!string.IsNullOrWhiteSpace(group.Source))
+                {
+                    // The server restores auras only from socketed gems: say which aura the build loses.
+                    if (group.Enabled)
+                        foreach (var aura in group.Gems.Where(g => g.Enabled && PobAuras.Aura(g.SkillId) is not null))
+                            warnings.Add($"{aura.Name} (granted by an item): the server cannot restore an aura an item grants, " +
+                                "only socketed gems, so it will not be running and its reservation is missing.");
                     throw new PobUnsupportedException($"item-granted skill source '{group.Source}' cannot be imported as socketed gems");
+                }
                 if (group.Slot is not { Length: > 0 } slotName || !equipped.TryGetValue(slotName, out var host))
                     throw new PobUnsupportedException("its equipment slot is unspecified, unsupported, or was skipped");
+
+                // Autoexertion exerts its group's warcries as a remembered trigger the server sets up only in play; a save
+                // cannot carry it, so the build's reservation for those warcries is missing.
+                if (group.Enabled && group.Gems.Any(g => g.Enabled && g.SkillId == "Autoexertion"))
+                {
+                    string cries = string.Join(", ", group.Gems.Where(g => g.Enabled && g.SkillId != "Autoexertion"
+                        && g.Name.EndsWith("Cry", StringComparison.Ordinal)).Select(g => g.Name));
+                    warnings.Add($"{slotName}: Autoexertion{(cries.Length > 0 ? $" ({cries})" : "")} is not restored: the server cannot " +
+                        "restore it from a save, so the warcries it exerts will not be reserved for.");
+                }
 
                 // A skipped gem takes no socket.
                 var resolved = group.Gems.Select(g =>
@@ -241,11 +295,39 @@ internal static class PobItemBuilder
                             if (key <= 12 && effect >= 0 && effect < effectIds.Length && effectIds[effect] is { Length: > 0 } id
                                 && !skillBar.ContainsValue(id))
                                 skillBar[key++] = id;
+
+                    var enabledGems = resolved.Where(x => x.Parsed.Enabled).ToList();
+                    // The server reserves for a hex only through a Blasphemy support in its group (SupportedReservationCost:
+                    // "if (blasphemy is null) return null"), so a curse the build casts or triggers is no aura.
+                    bool blasphemy = enabledGems.Any(x => catalog.GemEffects(x.Gem!)
+                        .Where(effect => effect >= 0 && effect < effectIds.Length)
+                        .Select(effect => effectIds[effect]).Append(x.Parsed.SkillId).Any(PobAuras.IsBlasphemySupport));
+                    foreach (var (parsed, gem) in enabledGems)
+                    {
+                        // A Vaal gem's second effect (its base skill, e.g. Vaal Haste -> Haste) is on only when the build's gem
+                        // entry has enableGlobal2 (PoB's CalcSetup: grantedEffectList[2] needs enableGlobal2).
+                        if (PobAuras.IsVaal(parsed.SkillId) && !parsed.EnableGlobal2) continue;
+                        var ids = catalog.GemEffects(gem!)
+                            .Where(effect => effect >= 0 && effect < effectIds.Length)
+                            .Select(effect => effectIds[effect]).Append(parsed.SkillId);
+                        foreach (string? effectId in ids)
+                        {
+                            if (effectId == PobAuras.PetrifiedBlood) petrifiedBlood = true;
+                            else if (PobAuras.StanceSource(effectId) is { } source) { if (!stances.Contains(source)) stances.Add(source); }
+                            else if (PobAuras.Aura(effectId) is { } aura && (blasphemy || !PobAuras.IsHex(aura))
+                                && auraFamilies.Add(PobAuras.FamilyOf(aura)))
+                                auras.Add(aura);
+                        }
+                    }
                 }
             }
             catch (PobUnsupportedException e)
             {
-                warnings.Add($"Skipped skill group in {slotDisplay}: {e.Message}.");
+                // Name the gems the group loses (a slot no item fills, or none named): an item-granted group has none to lose.
+                string lost = string.IsNullOrWhiteSpace(group.Source)
+                    ? $" Gems not kept: {string.Join(", ", group.Gems.Select(g => g.Name.Length > 0 ? g.Name : g.GemId ?? g.SkillId ?? "gem"))}."
+                    : "";
+                warnings.Add($"Skipped skill group in {slotDisplay}: {e.Message}.{lost}");
             }
             catch (ArgumentException e)
             {
@@ -281,7 +363,15 @@ internal static class PobItemBuilder
                 entry.ItemWarnings.Distinct().ToArray()));
         }
 
-        return new Result(inventories, summaries, skillSummaries, warnings.Distinct().ToArray(), skillBar);
+        // The stance both sources share is PoB's Blood/Sand choice (Blood when unset). The server keeps Blood and Sand's
+        // runtime id (BloodStance/SandStance) in the aura list and the choice in the stance column.
+        string? stance = stances.Count == 0 ? null
+            : string.Equals(build.BloodSandStance, "SAND", StringComparison.OrdinalIgnoreCase) ? "Sand" : "Blood";
+        foreach (string source in stances)
+            auras.Add(source == PobAuras.BloodAndSand ? stance + "Stance" : source);
+
+        return new Result(inventories, summaries, skillSummaries, warnings.Distinct().ToArray(), skillBar,
+            auras, petrifiedBlood, stance);
     }
 
     /// <summary>The support gems the client can imbue, by base type id: IndexableSupportGems' Index (1-based) for its
@@ -388,10 +478,11 @@ internal static class PobItemBuilder
     }
 
     internal static (ItemCatalog.BaseType Type, NativeItem Item, string DisplayName) ParseItem(
-        ParsedPobItem definition, PobDataContext ctx, List<string> warnings)
+        ParsedPobItem definition, PobDataContext ctx, List<string> warnings, bool standIn = false)
     {
         var catalog = ctx.Items;
-        if (definition.HasAlternateVariants)
+        // blank: the item cannot be imported, so only its base and sockets are kept (a plain white stand-in that holds the gems).
+        if (definition.HasAlternateVariants && !standIn)
             throw new PobUnsupportedException("alternate item variants are not supported");
 
         var lines = definition.Text.Replace("\r", "")
@@ -411,6 +502,7 @@ internal static class PobItemBuilder
         string? title = rarity is PobItemRarity.Rare or PobItemRarity.Unique ? lines[pos++] : null;
         if (pos >= lines.Length) throw new ArgumentException("the item has no base name");
         string baseName = lines[pos++];
+        if (standIn) { rarity = PobItemRarity.Normal; title = null; relicItem = false; }
 
         if (baseName.StartsWith("Vestigial ", StringComparison.Ordinal))
             baseName = baseName["Vestigial ".Length..];
@@ -429,6 +521,11 @@ internal static class PobItemBuilder
                 || baseName.Contains(" " + t.Name + " ", StringComparison.OrdinalIgnoreCase)
                 || baseName.StartsWith(t.Name + " ", StringComparison.OrdinalIgnoreCase)
                 || baseName.EndsWith(" " + t.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            // A magic name is "[prefix ]Base[ of suffix]": a base found only inside the suffix ("of the Leviathan" holds the
+            // card "The Leviathan") is not the item's.
+            if (bases.Length > 1
+                && bases.Where(t => Regex.IsMatch(baseName, @"^(?:(?:(?! of ).)+ )?" + Regex.Escape(t.Name) + @"(?: of .+)?$", RegexOptions.IgnoreCase)).ToArray() is { Length: > 0 } outsideSuffix)
+                bases = outsideSuffix;
             if (bases.Length > 0) bases = bases.Where(t => t.Name.Length == bases.Max(b => b.Name.Length)).ToArray();
         }
         if (bases.Length == 0)
@@ -468,8 +565,6 @@ internal static class PobItemBuilder
 
         }
 
-        if (bases.Length == 1 && bases[0].Components.Contains("Transformed"))
-            throw new PobUnsupportedException("transformed Energy Blade weapons omit calculated damage in PoB text and cannot be reconstructed offline");
 
         var item = new NativeItem(0, [], 0)
         {
@@ -500,6 +595,7 @@ internal static class PobItemBuilder
 
         foreach (string raw in lines.Skip(pos))
         {
+            if (standIn && !raw.StartsWith("Sockets:", StringComparison.Ordinal)) continue;
             // Unique variants can carry the item flags too: "{variant:2}Corrupted" applies only to variant 2.
             if (raw.StartsWith('{') && ReadTags(raw, selectedVariant) is { Text: "Corrupted" or "Mirrored" } flagLine)
             {
@@ -712,7 +808,7 @@ internal static class PobItemBuilder
 
         var orderedMods = rawMods.OrderBy(m => m.Section switch
             { PobModSection.Enchant => 0, PobModSection.Scourge => 1, PobModSection.Implicit => 2, _ => 3 }).ToArray();
-        var type = bases.Length == 1 ? bases[0] : ResolveLegacyBase(bases, orderedMods, definition, item, ctx, title, warnings);
+        var type = bases.Length == 1 ? bases[0] : standIn ? bases.OrderBy(b => b.DropLevel).ThenBy(b => b.Row).First() : ResolveLegacyBase(bases, orderedMods, definition, item, ctx, title, warnings);
         item = item with { TypeHash = type.Hash, Components = type.Components, VisualIdentity = type.VisualIdentity, Charges = type.MaxCharges };
         if (title is not null) item = NativeNames.WithName(item, title, ctx, warnings);
         var unique = title is null ? null : ctx.Uniques.Definition(title, type, item);
@@ -722,8 +818,28 @@ internal static class PobItemBuilder
             Mirrored = item.Mirrored || unique?.Mirrored == true,
         };
 
-        if (bases.Length > 1 && type.Components.Contains("Transformed"))
-            throw new PobUnsupportedException("transformed Energy Blade weapons omit calculated damage in PoB text and cannot be reconstructed offline");
+        if (type.Components.Contains("Transformed"))
+        {
+            // The export holds the weapon Energy Blade conjures. A saved Energy Blade base would be swapped by the server for
+            // a stand-in (and a bare one crashes the client), so the importer writes that plain white sword itself.
+            var blank = catalog.BlankStandIn(type, item.Sockets.Count)
+                ?? throw new PobUnsupportedException($"{baseName}: no plain sword can hold the exported {item.Sockets.Count} sockets");
+            warnings.Add($"{baseName} is the weapon the Energy Blade skill conjures, so the build file holds no sword: " +
+                $"a blank {blank.Name} with the exported sockets, links and gems stands in.");
+            type = blank;
+            item = item with { TypeHash = type.Hash, Components = type.Components, VisualIdentity = type.VisualIdentity, Charges = type.MaxCharges };
+        }
+        if (standIn)
+        {
+            // The exported base when it holds the sockets, else the plain base of its class that does (the Energy Blade rule).
+            if (item.Sockets.Count > CurrencyEffects.SocketCapacity(item, type))
+            {
+                type = catalog.BlankStandIn(type, item.Sockets.Count)
+                    ?? throw new PobUnsupportedException($"no plain {type.Class} base can hold the exported {item.Sockets.Count} sockets");
+                item = item with { TypeHash = type.Hash, Components = type.Components, VisualIdentity = type.VisualIdentity, Charges = type.MaxCharges };
+            }
+            return (type, item, type.Name);
+        }
         if (item.Sockets.Count > CurrencyEffects.SocketCapacity(item, type)
             && !(type.Class is "Quiver" or "Ring" or "Amulet" or "Belt" && type.Components.Contains("Sockets") && item.Sockets.Count <= 3))
         {
@@ -750,7 +866,9 @@ internal static class PobItemBuilder
                 for (int i = 0; i < qualTable.Count; i++)
                 {
                     var r = qualTable[i];
-                    if (!r.BoolOrFalse("IsCatalyst")) continue;
+                    // Sinistral and Dextral Catalysts (prefix and suffix quality) are not flagged IsCatalyst but are jewellery
+                    // qualities all the same: they carry a ModEffectStat, as the server's AlternateQuality reads them.
+                    if (!r.BoolOrFalse("IsCatalyst") && r.IntOrNull("ModEffectStat") is null) continue;
                     int itemRow = r.IntOrNull("Item") ?? -1;
                     if (itemRow >= 0 && itemRow < basesTable.Count && basesTable[itemRow].TextOrNull("Name") is { Length: > 0 } bName)
                         map.TryAdd(bName, checked((byte)i));
@@ -825,7 +943,7 @@ internal static class PobItemBuilder
                 || !item.Corrupted && !item.Synthesised && !tinctureLines.Any(l => l.Section == PobModSection.Implicit)))
                 throw new PobUnsupportedException($"{type.Name}: missing tincture implicit values");
             mods.AddRange(PobTinctures.Resolve(type, item, title ?? baseName, tinctureLines,
-                [.. directMods.Select(d => (d.Mod, d.Fractured))], catalog.Mods, unique));
+                [.. directMods.Select(d => (d.Mod, d.Fractured))], catalog.Mods, unique, warnings));
         }
 
         // The Hungry Loop shows each consumed support only as its support line; the client's modifier for it also has
@@ -1550,6 +1668,16 @@ internal static class PobItemBuilder
                 ? $"{name}: no original implicit identifies the base. Selected the current base ({current.Id})."
                 : $"{name}: the implicit fits several bases. Selected the current base ({current.Id}).");
             return current;
+        }
+        // A replaced implicit (a corrupted Two-Stone Ring) leaves the base's own implicit out of the item, and the bases of one
+        // name differ only by that implicit: the first current one is exactly as good as any other. Only a corrupted item
+        // has its implicit replaced; on any other item a line that fits no base is a misread line, so the base stays ambiguous.
+        var currentBases = candidates.Where(b => !b.Tags.Contains(LegacyBaseTag)).OrderBy(b => b.Row).ToArray();
+        if (item.Corrupted && matchingBases.Length == 0 && lines.Length > 0 && currentBases is [var first, _, ..]
+            && currentBases.All(b => b.Class == first.Class && b.Tags.SetEquals(first.Tags) && b.Implicits is { Count: > 0 }))
+        {
+            warnings.Add($"{name}: the replaced implicit does not tell the bases apart ({string.Join(", ", bases.Select(b => b.Id))}); selected {first.Id}, which differs from the others only in the implicit that is gone.");
+            return first;
         }
         throw new PobUnsupportedException($"{name}: the native base is ambiguous ({string.Join(", ", bases.Select(b => b.Id))})");
     }
