@@ -497,6 +497,7 @@ public static class NativeModsExtender
         var env = new Dictionary<string, string?>(StringComparer.Ordinal);
         if (!optedIn)
         {
+            env["Game_MODS"] = "0";
             env["LECE_HOST_DIR"] = null;
             env["LECE_ADDRESSES_DIR"] = null;
             env["LECE_MODS_DIR"] = null;
@@ -529,6 +530,7 @@ public static class NativeModsExtender
         string formattedMods = FormatPath(modsDir);
         string formattedLog = FormatPath(logPath);
 
+        env["Game_MODS"] = null;
         env["LECE_HOST_DIR"] = formattedHost;
         env["LECE_ADDRESSES_DIR"] = formattedAddr;
         env["LECE_MODS_DIR"] = formattedMods;

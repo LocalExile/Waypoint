@@ -67,6 +67,7 @@ public partial class MainWindow : Window
     readonly TimingsTab Timings = new();
     readonly LogsTab LogsView = new();
     readonly ConsoleTab ConsoleView = new();
+    readonly BugReportsTab BugReportsView = new();
     readonly ToolsTab ToolsView = new();
     readonly SettingsTab SettingsView = new();
     bool _closing, _deciding, _explicitExit, _leaveRunning;
@@ -76,7 +77,7 @@ public partial class MainWindow : Window
     bool? _clientRunning;
     /// <summary>The window went to the tray because the game started, and comes back when it closes.</summary>
     bool _hiddenForGame;
-    void OpenBugReports(object? sender, RoutedEventArgs e) => BugReportsWindow.Open(this, _shared);
+    void OpenBugReports(object? sender, RoutedEventArgs e) => ShowSection(BugReportsView);
 
     public MainWindow()
     {
@@ -102,7 +103,9 @@ public partial class MainWindow : Window
         Performance.Attach(_shared);
         Timings.Attach(_shared);
         LogsView.Attach(_shared);
+        LogsView.OpenBugReportsRequested += () => ShowSection(BugReportsView);
         ConsoleView.Attach(_shared);
+        BugReportsView.Attach(_shared);
         ToolsView.Attach(_shared);
         SettingsView.Attach(_shared);
         Folders.Attach(_shared);
@@ -123,6 +126,7 @@ public partial class MainWindow : Window
             new("Server timings", MaterialIconKind.TimerOutline, Timings),
             new("Logs", MaterialIconKind.TextBoxOutline, LogsView),
             new("Console", MaterialIconKind.Console, ConsoleView),
+            new("Bug reports", MaterialIconKind.BugOutline, BugReportsView),
             new("Tools", MaterialIconKind.Toolbox, ToolsView),
             new("Settings", MaterialIconKind.CogOutline, SettingsView),
         ];
@@ -233,7 +237,7 @@ public partial class MainWindow : Window
             // Simple mode's one list, Modules and Leagues among it: a release takes their changes too (the adapter's
             // Get-ContentEnvironment says which). Console and Logs open from Tools: ShowSection shows a section that is
             // not listed.
-            : s.View is GameSystemsTab || s.View is PlayTab or InstallTab or ModsTab or BackupsTab or AccountsTab or ToolsTab or SettingsTab)).ToArray();
+            : Editions.IsSimpleModeSection(s.Name))).ToArray();
         // Developer Mode (Settings) unlocks the switch, on a release: a source copy has no Simple mode to switch to.
         ModeSwitch.IsVisible = Repo.IsInstall && _shared.Settings.Developer;
         var shown = Sections.SelectedItem as Section;

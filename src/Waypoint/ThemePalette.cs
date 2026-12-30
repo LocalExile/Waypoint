@@ -190,6 +190,7 @@ public static class ThemePalette
             ["Shell.Primary"] = p["PrimaryFill"],
             ["Shell.OnAccent"] = p["AccentText"],
             ["Shell.Panel"] = p["Surface"],
+            ["Shell.Scrim"] = Color.FromArgb(0x80, 0x00, 0x00, 0x00),
             ["Shell.Good"] = good,
             ["Shell.Warning"] = p["Warning"],
             ["Shell.Error"] = p["Error"],

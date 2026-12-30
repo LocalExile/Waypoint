@@ -60,11 +60,19 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <DockPanel Margin="18,8,18,12">
+    <Grid>
+    <DockPanel x:Name="ModsContent" Margin="18,8,18,12">
         <l:OutputPanel x:Name="OutputView" DockPanel.Dock="Bottom" Height="150" Margin="0,8,0,0" IsVisible="False" />
         <TextBlock x:Name="ChoiceScopeHint" DockPanel.Dock="Bottom" Text="{l:Loc 'Saved enable choices do not confirm live load status.'}" Classes="note" FontSize="11" TextWrapping="Wrap" Margin="0,12,0,0" />
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                <StackPanel x:Name="ModsMasterPanel" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8" Margin="0,0,14,0">
+                    <TextBlock Text="{l:Loc 'Mods'}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <ToggleSwitch x:Name="ModsMasterToggle" IsChecked="True" OnContent="" OffContent="" MinWidth="0" Padding="0"
+                                  IsCheckedChanged="MasterModsToggled"
+                                  ToolTip.Tip="{l:Loc 'Turn Mods off without deleting installed mods or saved selections.'}"
+                                  AutomationProperties.Name="{l:Loc 'Mods'}" />
+                </StackPanel>
                 <Button Click="RefreshInstalled" Margin="0,0,8,0" Content="{l:Loc 'Refresh'}" AutomationProperties.Name="{l:Loc 'Refresh'}" />
                 <Button x:Name="OpenModsButton" Click="OpenMods" Margin="0" AutomationProperties.Name="{l:Loc 'Open mods folder'}">
                     <StackPanel Orientation="Horizontal"><icons:MaterialIcon Kind="FolderOpenOutline" Width="17" Height="17" Margin="0,0,7,0" /><TextBlock Text="{l:Loc 'Open folder'}" /></StackPanel>
@@ -338,4 +346,23 @@
             </DockPanel>
         </Grid>
     </DockPanel>
+
+    <Border x:Name="ModsGateOverlay" Background="{DynamicResource Shell.Scrim}" IsVisible="False">
+        <Border MaxWidth="480" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="28,24" CornerRadius="12"
+                Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1">
+            <StackPanel Spacing="14">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <icons:MaterialIcon Kind="PuzzleOutline" Width="26" Height="26" VerticalAlignment="Center" Foreground="{DynamicResource Shell.Accent}" />
+                    <TextBlock Text="{l:Loc 'Enable Mods?'}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{l:Loc 'Enabling mods installs the latest Client Extender (LECE) and default starter mods (GM Commands, Overlay, Advanced Bug Reporter). You can toggle any mod off or disable Mods at any time without losing your setup.'}"
+                           Classes="note" TextWrapping="Wrap" LineHeight="20" />
+                <ProgressBar x:Name="ModsGateProgress" Height="4" MinHeight="0" IsIndeterminate="True" Foreground="{DynamicResource Shell.Accent}" IsVisible="False" />
+                <TextBlock x:Name="ModsGateStatus" Classes="note" TextWrapping="Wrap" IsVisible="False" />
+                <Button x:Name="EnableModsButton" Classes="accent" HorizontalAlignment="Left"
+                        Content="{l:Loc 'Enable Mods'}" Click="EnableModsClicked" Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+    </Border>
+    </Grid>
 </UserControl>

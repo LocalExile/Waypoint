@@ -37,13 +37,14 @@ static class NativeModsLaunch
         string? modFolder = null)
     {
         var pref = settings.NativeModsFor(root);
+        bool modsEnabled = settings.IsModsEnabledFor(root, modFolder);
         var mode = NativeModsExtender.ParseMode(pref.Mode);
         bool isLinux = OperatingSystem.IsLinux();
         string? existingWineOverrides = isLinux ? Environment.GetEnvironmentVariable("WINEDLLOVERRIDES") : null;
 
         return Task.Run(async () =>
         {
-            if (!pref.Enabled)
+            if (!modsEnabled)
             {
                 // Opt-out guarantee: ensure neither Client/version.dll nor .nmimp remains active on disk so stock runs stay 100% vanilla.
                 // Only touch what NativeMods recorded installing here: a version.dll of another tool, or a linked client, is left alone.
@@ -68,22 +69,51 @@ static class NativeModsLaunch
                 return new NativeModsLaunchPlan(true, NativeModsExtender.BuildLaunchEnvironment(root, optedIn: false, mode, isLinux, existingWineOverrides));
             }
 
+            // Existing install migrated from server-only mod-state.txt before LECE was installed:
+            // allow server mods to load (no Game_MODS=0) without requiring LECE on disk.
+            if (!pref.Enabled && !NativeModsExtender.IsInstalledOnDisk(root))
+            {
+                var serverOnlyEnv = NativeModsExtender.BuildLaunchEnvironment(
+                    root, optedIn: false, mode, isLinux, existingWineOverrides);
+                serverOnlyEnv["Game_MODS"] = null;
+                return new NativeModsLaunchPlan(true, serverOnlyEnv);
+            }
+
             // Opt-in ON: verify extender installation, build compatibility, SDK compatibility, entry point, and .merged-cache freshness.
             var status = await NativeModsExtender.GetHealthAsync(root, optedIn: true, isReleaseInstall, mode, patcher, modFolder: modFolder);
             if (!status.IsInstalled)
-                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("LECE is enabled in Settings, but the extender is not installed. Install it in Settings or turn LECE off."));
+                return new NativeModsLaunchPlan(
+                    false,
+                    new Dictionary<string, string?>(),
+                    L.Text(
+                        "Mods are enabled, but LECE (LocalExile Client Extender) is not installed. "
+                        + "Reinstall LECE in Settings or turn Mods off."));
 
             if (status.ClientIsLink)
-                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("Cannot run LECE with a linked Client folder. Make a copy of the game client or turn LECE off in Settings."));
+                return new NativeModsLaunchPlan(
+                    false,
+                    new Dictionary<string, string?>(),
+                    L.Text(
+                        "Cannot run LECE with a linked Client folder. "
+                        + "Make a copy of the game client or turn Mods off."));
 
             if (status.ClientBuild is not null && !status.BuildSupported)
                 return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("Client build {0} is not supported by LECE (supported: 3.29.3c, 3.29.3d).", status.ClientBuild));
 
             if (isReleaseInstall && mode == ExtenderInstallMode.ImportTable)
-                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("Import patch (.nmimp) mode is not supported on release installs because LocalExile.exe checks Game.patched.exe file size and resets it. Switch to Proxy (version.dll) mode in Settings."));
+                return new NativeModsLaunchPlan(
+                    false,
+                    new Dictionary<string, string?>(),
+                    L.Text(
+                        "Import patch (.nmimp) mode is not supported on release installs because LocalExile.exe "
+                        + "checks Game.patched.exe file size and resets it. "
+                        + "Switch to Proxy (version.dll) mode in Settings."));
 
             if (!status.RuntimeIntegrityOk || !status.NativeShimPresent)
-                return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(), L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
+                return new NativeModsLaunchPlan(
+                    false,
+                    new Dictionary<string, string?>(),
+                    L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
 
             var warnings = new List<string>();
 
@@ -125,8 +155,11 @@ static class NativeModsLaunch
                     {
                         var after = await NativeModsExtender.GetHealthAsync(root, optedIn: true, isReleaseInstall, mode, patcher, modFolder: modFolder);
                         if (!IsExtenderIntact(after))
-                            return new NativeModsLaunchPlan(false, new Dictionary<string, string?>(),
-                                ensured.Message ?? L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
+                            return new NativeModsLaunchPlan(
+                                false,
+                                new Dictionary<string, string?>(),
+                                ensured.Message ?? L.Text(
+                                    "LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
                         if (!string.IsNullOrWhiteSpace(ensured.Message))
                             warnings.Add(ensured.Message);
                     }
@@ -184,6 +217,18 @@ static class NativeModsLaunch
         });
     }
 
+    /// <summary>Returns <c>Game_MODS=0</c> when Mods are disabled for <paramref name="root"/>, or clears any inherited
+    /// <c>Game_MODS</c> (<c>null</c>) when Mods are enabled, so server-only launches honor the current Mods gate
+    /// without touching <c>mod-state.txt</c>.</summary>
+    public static IReadOnlyDictionary<string, string?> ModsSuppressionEnvironment(
+        string root,
+        Settings settings,
+        string? modFolder = null) =>
+        new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["Game_MODS"] = settings.IsModsEnabledFor(root, modFolder) ? null : "0",
+        };
+
     /// <summary>Merges two optional environment override dictionaries (later entries win).</summary>
     public static IReadOnlyDictionary<string, string?>? MergeEnvironment(
         IReadOnlyDictionary<string, string?>? first,
@@ -232,7 +277,10 @@ static class NativeModsLaunch
     }
 
     /// <summary>Downloads and installs the latest LECE GitHub release under <see cref="Shared.RunExclusiveAsync"/>.</summary>
-    public static async Task<NativeModsOperationResult?> InstallFromGitHubAsync(Shared shared, Action<string> progress)
+    public static async Task<NativeModsOperationResult?> InstallFromGitHubAsync(
+        Shared shared,
+        Action<string> progress,
+        CancellationToken ct = default)
     {
         string root = Environment.CurrentDirectory;
         var pref = shared.Settings.NativeModsFor(root);
@@ -243,28 +291,36 @@ static class NativeModsLaunch
         {
             outcome = await Task.Run(async () =>
             {
+                ct.ThrowIfCancellationRequested();
                 progress(L.Text("Checking GitHub for the latest LECE release…"));
                 using var http = Updates.Client();
-                var release = await NativeModsReleases.LatestAsync(http);
+                var release = await NativeModsReleases.LatestAsync(http, ct);
                 if (release is null)
                 {
                     var health = await NativeModsExtender.GetHealthAsync(root, pref.Enabled, isRelease, mode);
-                    return new NativeModsOperationResult(false, L.Text("No LECE release was found on GitHub ({0}).", NativeModsReleases.Repository), health);
+                    return new NativeModsOperationResult(
+                        false,
+                        L.Text("No LECE release was found on GitHub ({0}).", NativeModsReleases.Repository),
+                        health);
                 }
                 progress(L.Text("Downloading LECE {0}…", release.Tag));
                 var staged = await NativeModsReleases.DownloadAndStageAsync(http, release, (done, total) =>
                 {
-                    if (total > 0) progress(L.Text("Downloading LECE {0} ({1:P0})…", release.Tag, (double)done / total));
-                }, CancellationToken.None);
+                    if (total > 0)
+                        progress(L.Text("Downloading LECE {0} ({1:P0})…", release.Tag, (double)done / total));
+                }, ct);
                 try
                 {
+                    ct.ThrowIfCancellationRequested();
                     progress(L.Text("Installing LECE {0}…", staged.Version));
                     var installed = await NativeModsExtender.InstallAsync(root, staged, mode, pref.Enabled, isRelease);
-                    shared.Logs.Write($"[nativemods] {installed.Message}", installed.Succeeded ? Severity.Info : Severity.Warning);
+                    shared.Logs.Write(
+                        $"[nativemods] {installed.Message}",
+                        installed.Succeeded ? Severity.Info : Severity.Warning);
                     return installed;
                 }
                 finally { NativeModsReleases.Discard(staged); }
-            });
+            }, ct);
         });
         if (ran && outcome?.Succeeded == true) StateChanged?.Invoke();
         return ran ? outcome : null;
@@ -298,15 +354,23 @@ static class NativeModsLaunch
         return ran ? outcome : null;
     }
 
-    /// <summary>Applies a change to the opt-in toggle or injection mode under <see cref="Shared.RunExclusiveAsync"/> and persists Settings on success.</summary>
-    public static async Task<NativeModsOperationResult?> ApplyPreferenceAsync(Shared shared, bool enabled, ExtenderInstallMode mode)
+    /// <summary>Applies a change to the opt-in toggle or injection mode under <see cref="Shared.RunExclusiveAsync"/>
+    /// and persists Settings atomically on success.</summary>
+    public static async Task<NativeModsOperationResult?> ApplyPreferenceAsync(
+        Shared shared,
+        bool enabled,
+        ExtenderInstallMode mode,
+        bool syncModsEnabled = false,
+        bool notify = true,
+        CancellationToken ct = default)
     {
         string root = Environment.CurrentDirectory;
         bool isRelease = Repo.IsInstall;
         NativeModsOperationResult? outcome = null;
         bool ran = await shared.RunExclusiveAsync(L.Text("Update LECE"), async () =>
         {
-            var current = await Task.Run(() => NativeModsExtender.GetHealthAsync(root, enabled, isRelease, mode));
+            ct.ThrowIfCancellationRequested();
+            var current = await Task.Run(() => NativeModsExtender.GetHealthAsync(root, enabled, isRelease, mode), ct);
             if (!current.IsInstalled)
             {
                 // Save preference without failing when turning OFF or switching mode before install; refuse enabling until installed.
@@ -315,43 +379,29 @@ static class NativeModsLaunch
                     outcome = new(false, L.Text("Install LECE first before enabling it."), current);
                     return;
                 }
-                shared.Settings.SetNativeMods(new NativeModsPreference(false, mode.ToString()), root);
-                shared.Settings.Save();
+                SavePreference(shared, root, enabled: false, mode, syncModsEnabled);
                 outcome = new(true, L.Text("LECE preference saved."), current);
                 return;
             }
 
-            outcome = await Task.Run(() => NativeModsExtender.SetEnabledAsync(root, enabled, mode, isRelease));
+            outcome = await Task.Run(() => NativeModsExtender.SetEnabledAsync(root, enabled, mode, isRelease), ct);
             if (outcome.Succeeded)
             {
-                shared.Settings.SetNativeMods(new NativeModsPreference(enabled, mode.ToString()), root);
-                shared.Settings.Save();
+                SavePreference(shared, root, enabled, mode, syncModsEnabled);
                 shared.Logs.Write($"[nativemods] {outcome.Message}", Severity.Info);
             }
         });
-        if (ran && outcome?.Succeeded == true) StateChanged?.Invoke();
+        if (notify && ran && outcome?.Succeeded == true) StateChanged?.Invoke();
         return ran ? outcome : null;
     }
 
-    /// <summary>Uninstalls the extender under <see cref="Shared.RunExclusiveAsync"/> and turns opt-in OFF in Settings.</summary>
-    public static async Task<NativeModsOperationResult?> UninstallAsync(Shared shared, bool removeClientMods)
+    static void SavePreference(Shared shared, string root, bool enabled, ExtenderInstallMode mode, bool syncModsEnabled)
     {
-        string root = Environment.CurrentDirectory;
-        bool isRelease = Repo.IsInstall;
-        NativeModsOperationResult? outcome = null;
-        bool ran = await shared.RunExclusiveAsync(L.Text("Uninstall LECE"), async () =>
-        {
-            outcome = await Task.Run(() => NativeModsExtender.UninstallAsync(root, removeClientMods, isRelease));
-            if (outcome.Succeeded)
-            {
-                var pref = shared.Settings.NativeModsFor(root);
-                shared.Settings.SetNativeMods(pref with { Enabled = false }, root);
-                shared.Settings.Save();
-                shared.Logs.Write($"[nativemods] {outcome.Message}", Severity.Info);
-            }
-        });
-        if (ran && outcome?.Succeeded == true) StateChanged?.Invoke();
-        return ran ? outcome : null;
+        if (syncModsEnabled)
+            shared.Settings.SetModsEnabled(enabled, root, syncNativeMods: true, mode: mode.ToString());
+        else
+            shared.Settings.SetNativeMods(new NativeModsPreference(enabled, mode.ToString()), root);
+        shared.Settings.Save();
     }
 
     /// <summary>
@@ -494,10 +544,12 @@ static class NativeModsLaunch
             return (true, null);
         }
 
-        // Installed on disk, but currently off in Settings.
+        // Installed on disk, but currently off.
         bool enableApproved = confirm(
             L.Text("LECE required for {0}", modTitle),
-            L.Text("{0} requires LECE (LocalExile Client Extender), which is currently off in Settings. Enable LECE now?", modTitle),
+            L.Text(
+                "{0} requires LECE (LocalExile Client Extender), which is currently off. Enable LECE now?",
+                modTitle),
             L.Text("Enable LECE"),
             L.Text("Cancel"));
         if (!enableApproved) return (false, null);

@@ -91,6 +91,11 @@ sealed class Shared : IDisposable
                 NoteNativeModsWarning(plan.Warning);
                 if (plan.Warning is { } warning) output(warning);
             }
+            else if (request.StartsGateway)
+            {
+                extraEnv = NativeModsLaunch.ModsSuppressionEnvironment(
+                    Environment.CurrentDirectory, Settings, Workspace.Latest?.ModEnvironment?.Folder);
+            }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int code = await Scripts.RunAsync(request, Line, extraEnv);
             Logs.Write($"live.ps1 exited with {code} after {SessionLog.Seconds(clock.Elapsed)}", code == 0 ? Severity.Info : Severity.Error);

@@ -324,14 +324,39 @@ public sealed class BugReportsTests : IDisposable
     [Fact]
     public void UrlAndEndpointValidation_EnforcesSafeSchemes()
     {
-        Assert.True(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/1234"));
-        Assert.True(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/1"));
-        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/0"));
-        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/0123"));
-        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("http://github.com/LocalExile/LocalExile/issues/1234"));
-        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://evil.example/LocalExile/LocalExile/issues/1234"));
-        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/1234?foo=bar"));
+        Assert.True(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/bug-reports/issues/1234"));
+        Assert.True(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/bug-reports/issues/1"));
+        Assert.True(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/localexile/bug-reports/issues/42"));
+        Assert.Equal("https://github.com/LocalExile/bug-reports/issues/42",
+            BugReportUrl.NormalizeValidGitHubIssueUrl("  https://github.com/LocalExile/bug-reports/issues/42  "));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/LocalExile/issues/1234"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/attacker/phish/issues/1"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/bug-reports/issues/0"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/bug-reports/issues/0123"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("http://github.com/LocalExile/bug-reports/issues/1234"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://evil.example/LocalExile/bug-reports/issues/1234"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl(
+            "https://github.com/LocalExile/bug-reports/issues/1234?foo=bar"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/bug-reports/issues/1234#top"));
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("javascript:alert(1)"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("file:///C:/Windows/System32/calc.exe"));
+        Assert.Null(BugReportUrl.NormalizeValidGitHubIssueUrl("http://github.com/LocalExile/bug-reports/issues/1"));
+        Assert.Equal(
+            "https://github.com/LocalExile/bug-reports/issues/42",
+            BugReportUrl.NormalizeValidGitHubIssueUrl("https://github.com/localexile/bug-reports/issues/42"));
+
+        string[] smuggledUrls =
+        [
+            "https://github.com/LocalExile/bug-reports/issues/1/\" & calc & \"/../../42",
+            "https://github.com/LocalExile/bug-reports/issues/1/$(id)/../../42",
+            "https://github.com/LocalExile/bug-reports/issues/1/\r\nfoo/../../42",
+            @"https://github.com/LocalExile/bug-reports/issues/1\..\42",
+        ];
+        foreach (string smuggled in smuggledUrls)
+        {
+            Assert.False(BugReportUrl.IsValidGitHubIssueUrl(smuggled));
+            Assert.Null(BugReportUrl.NormalizeValidGitHubIssueUrl(smuggled));
+        }
 
         Assert.Equal("https://localexile-bug-relay.localexile.workers.dev/v1/reports", BugReportRelayClient.DefaultRelayUrl);
         Assert.Equal(BugReportRelayClient.DefaultRelayUrl,
@@ -367,7 +392,7 @@ public sealed class BugReportsTests : IDisposable
             return new HttpResponseMessage(HttpStatusCode.Created)
             {
                 Content = new StringContent(
-                    """{"issueNumber":42,"issueUrl":"https://github.com/LocalExile/LocalExile/issues/42"}""",
+                    """{"issueNumber":42,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/42"}""",
                     Encoding.UTF8, "application/json"),
             };
         });
@@ -379,14 +404,14 @@ public sealed class BugReportsTests : IDisposable
         Assert.True(result.Ok);
         Assert.Equal(201, result.StatusCode);
         Assert.Equal(42, result.IssueNumber);
-        Assert.Equal("https://github.com/LocalExile/LocalExile/issues/42", result.IssueUrl);
+        Assert.Equal("https://github.com/LocalExile/bug-reports/issues/42", result.IssueUrl);
         Assert.Equal(1, calls);
         Assert.NotNull(capturedBody);
 
         var persisted = store.Load(report.Id)!;
         Assert.Equal(BugReportStatus.Reported, persisted.Status);
         Assert.Equal(42, persisted.Submission?.IssueNumber);
-        Assert.Equal("https://github.com/LocalExile/LocalExile/issues/42", persisted.Submission?.IssueUrl);
+        Assert.Equal("https://github.com/LocalExile/bug-reports/issues/42", persisted.Submission?.IssueUrl);
         Assert.Null(persisted.Submission?.LastError);
         Assert.NotNull(persisted.Submission?.AttemptedUtc);
     }
@@ -440,7 +465,7 @@ public sealed class BugReportsTests : IDisposable
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
             {
                 Content = new StringContent(
-                    """{"issueNumber":99,"issueUrl":"https://github.com/LocalExile/LocalExile/issues/99"}""",
+                    """{"issueNumber":99,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/99"}""",
                     Encoding.UTF8, "application/json"),
             });
         });
@@ -466,7 +491,7 @@ public sealed class BugReportsTests : IDisposable
         var afterRetry = store.Load(report.Id)!;
         Assert.Equal(BugReportStatus.Reported, afterRetry.Status);
         Assert.Equal(99, afterRetry.Submission?.IssueNumber);
-        Assert.Equal("https://github.com/LocalExile/LocalExile/issues/99", afterRetry.Submission?.IssueUrl);
+        Assert.Equal("https://github.com/LocalExile/bug-reports/issues/99", afterRetry.Submission?.IssueUrl);
         Assert.Null(afterRetry.Submission?.LastError);
     }
 
@@ -576,9 +601,17 @@ public sealed class BugReportsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("""{"issueNumber":1,"issueUrl":"https://evil.example/LocalExile/LocalExile/issues/1"}""")]
+    [InlineData("""{"issueNumber":1,"issueUrl":"https://evil.example/LocalExile/bug-reports/issues/1"}""")]
+    [InlineData("""{"issueNumber":1,"issueUrl":"https://github.com/other/repo/issues/1"}""")]
+    [InlineData("""{"issueNumber":1,"issueUrl":"http://github.com/LocalExile/bug-reports/issues/1"}""")]
     [InlineData("""{"issueNumber":1,"issueUrl":"javascript:alert(1)"}""")]
-    [InlineData("""{"issueNumber":1,"issueUrl":"https://github.com/LocalExile/LocalExile/issues/1","issueUrl":"https://evil.example/phish"}""")]
+    [InlineData("""{"issueNumber":0,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/1"}""")]
+    [InlineData(
+        """{"issueNumber":1,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/1","""
+        + """ "issueUrl":"https://evil.example/phish"}""")]
+    [InlineData(
+        """{"issueNumber":1,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/1","""
+        + """ "issue_url":"https://github.com/LocalExile/bug-reports/issues/2"}""")]
     public async Task RelayClient_RejectsInvalidOrDuplicateIssueUrl(string responseJson)
     {
         var store = new BugReportStore(Path.Combine(_temp, "relay-badurl-" + Guid.NewGuid().ToString("N")));
@@ -611,7 +644,7 @@ public sealed class BugReportsTests : IDisposable
         var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
         {
             Content = new StringContent(
-                """{"issueNumber":42,"issueUrl":"  https://github.com/LocalExile/LocalExile/issues/42  "}""",
+                """{"issueNumber":42,"issueUrl":"  https://github.com/LocalExile/bug-reports/issues/42  "}""",
                 Encoding.UTF8, "application/json"),
         }));
 
@@ -622,10 +655,10 @@ public sealed class BugReportsTests : IDisposable
         Assert.True(result.Ok);
         Assert.Equal(201, result.StatusCode);
         Assert.Equal(42, result.IssueNumber);
-        Assert.Equal("https://github.com/LocalExile/LocalExile/issues/42", result.IssueUrl);
+        Assert.Equal("https://github.com/LocalExile/bug-reports/issues/42", result.IssueUrl);
         Assert.Equal(BugReportStatus.Reported, report.Status);
         Assert.Equal(42, report.Submission?.IssueNumber);
-        Assert.Equal("https://github.com/LocalExile/LocalExile/issues/42", report.Submission?.IssueUrl);
+        Assert.Equal("https://github.com/LocalExile/bug-reports/issues/42", report.Submission?.IssueUrl);
     }
 
     [Fact]
@@ -854,7 +887,7 @@ public sealed class BugReportsTests : IDisposable
         {
             AttemptedUtc = DateTimeOffset.UtcNow,
             IssueNumber = 77,
-            IssueUrl = "https://github.com/LocalExile/LocalExile/issues/77",
+            IssueUrl = "https://github.com/LocalExile/bug-reports/issues/77",
         };
         store.Save(alreadyReported);
         var res3 = await client.SendAsync(alreadyReported, BugReportRelayClient.DefaultRelayUrl, store);
@@ -865,7 +898,7 @@ public sealed class BugReportsTests : IDisposable
         var persisted = store.Load(alreadyReported.Id)!;
         Assert.Equal(BugReportStatus.Reported, persisted.Status);
         Assert.Equal(77, persisted.Submission?.IssueNumber);
-        Assert.Equal("https://github.com/LocalExile/LocalExile/issues/77", persisted.Submission?.IssueUrl);
+        Assert.Equal("https://github.com/LocalExile/bug-reports/issues/77", persisted.Submission?.IssueUrl);
         Assert.Null(persisted.Submission?.LastError);
     }
 
@@ -922,6 +955,144 @@ public sealed class BugReportsTests : IDisposable
         {
             Repo.ClientVersion = previous;
         }
+    }
+
+    [Theory]
+    [InlineData(
+        """{"issue_number":55,"issue_url":"https://github.com/LocalExile/bug-reports/issues/55"}""",
+        55,
+        "https://github.com/LocalExile/bug-reports/issues/55")]
+    [InlineData(
+        """{"issue_url":"https://github.com/LocalExile/bug-reports/issues/88"}""",
+        null,
+        "https://github.com/LocalExile/bug-reports/issues/88")]
+    [InlineData(
+        """{"issueUrl":"https://github.com/LocalExile/bug-reports/issues/91"}""",
+        null,
+        "https://github.com/LocalExile/bug-reports/issues/91")]
+    public async Task RelayClient_ParsesSnakeCaseAndOptionalIssueNumber(
+        string responseJson,
+        int? expectedNumber,
+        string expectedUrl)
+    {
+        var store = new BugReportStore(Path.Combine(_temp, "relay-variants-" + Guid.NewGuid().ToString("N")));
+        var report = SampleReport("br-20261229-012000-a401");
+        store.Save(report);
+
+        var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+        {
+            Content = new StringContent(responseJson, Encoding.UTF8, "application/json"),
+        }));
+        using var http = new HttpClient(handler);
+        var client = new BugReportRelayClient(http);
+
+        var result = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, store);
+        Assert.True(result.Ok);
+        Assert.Equal(expectedNumber, result.IssueNumber);
+        Assert.Equal(expectedUrl, result.IssueUrl);
+
+        var persisted = store.Load(report.Id)!;
+        Assert.Equal(BugReportStatus.Reported, persisted.Status);
+        Assert.Equal(expectedNumber, persisted.Submission?.IssueNumber);
+        Assert.Equal(expectedUrl, persisted.Submission?.IssueUrl);
+    }
+
+    [Fact]
+    public void Helper_SubmissionDisplay_SurfacesValidatedIssueLinkAndRejectsUnsafeUrls()
+    {
+        var draft = SampleReport("br-20261229-012000-a501", BugReportStatus.Draft);
+        var draftDisplay = BugReportsHelper.GetSubmissionDisplay(draft);
+        Assert.False(draftDisplay.ShowBanner);
+        Assert.False(draftDisplay.HasValidIssueUrl);
+
+        var reported = SampleReport("br-20261229-012000-a502", BugReportStatus.Reported);
+        reported.Submission = new BugReportSubmission
+        {
+            IssueNumber = 123,
+            IssueUrl = "  https://github.com/LocalExile/bug-reports/issues/123  ",
+        };
+        var reportedDisplay = BugReportsHelper.GetSubmissionDisplay(reported);
+        Assert.True(reportedDisplay.ShowBanner);
+        Assert.False(reportedDisplay.IsError);
+        Assert.True(reportedDisplay.HasValidIssueUrl);
+        Assert.Equal(123, reportedDisplay.IssueNumber);
+        Assert.Equal("https://github.com/LocalExile/bug-reports/issues/123", reportedDisplay.ValidatedIssueUrl);
+        Assert.Contains("#123", reportedDisplay.Headline);
+
+        var reportedNoNumber = SampleReport("br-20261229-012000-a503", BugReportStatus.Reported);
+        reportedNoNumber.Submission = new BugReportSubmission
+        {
+            IssueUrl = "https://github.com/LocalExile/bug-reports/issues/124",
+        };
+        var noNumberDisplay = BugReportsHelper.GetSubmissionDisplay(reportedNoNumber);
+        Assert.True(noNumberDisplay.ShowBanner);
+        Assert.True(noNumberDisplay.HasValidIssueUrl);
+        Assert.Null(noNumberDisplay.IssueNumber);
+        Assert.Equal("https://github.com/LocalExile/bug-reports/issues/124", noNumberDisplay.ValidatedIssueUrl);
+
+        var tampered = SampleReport("br-20261229-012000-a504", BugReportStatus.Reported);
+        tampered.Submission = new BugReportSubmission
+        {
+            IssueNumber = 125,
+            IssueUrl = "https://evil.example/LocalExile/bug-reports/issues/125",
+        };
+        var tamperedDisplay = BugReportsHelper.GetSubmissionDisplay(tampered);
+        Assert.True(tamperedDisplay.ShowBanner);
+        Assert.False(tamperedDisplay.HasValidIssueUrl);
+        Assert.Null(tamperedDisplay.ValidatedIssueUrl);
+
+        var failed = SampleReport("br-20261229-012000-a505", BugReportStatus.Failed);
+        failed.Submission = new BugReportSubmission { LastError = "HTTP 502: Upstream failure" };
+        var failedDisplay = BugReportsHelper.GetSubmissionDisplay(failed);
+        Assert.True(failedDisplay.ShowBanner);
+        Assert.True(failedDisplay.IsError);
+        Assert.False(failedDisplay.HasValidIssueUrl);
+        Assert.Contains("HTTP 502", failedDisplay.Headline);
+
+        // TryOpenValidatedIssueUrl must reject unsafe URLs immediately without launching a process.
+        Assert.False(BugReportsHelper.TryOpenValidatedIssueUrl(
+            "http://github.com/LocalExile/bug-reports/issues/1", out string? err1));
+        Assert.Null(err1);
+        Assert.False(BugReportsHelper.TryOpenValidatedIssueUrl(
+            "https://github.com/other/repo/issues/1", out string? err2));
+        Assert.Null(err2);
+        Assert.False(BugReportsHelper.TryOpenValidatedIssueUrl("javascript:alert(1)", out string? err3));
+        Assert.Null(err3);
+
+        // Dialog headline helper handles both numbered and unnumbered results.
+        var resWithNum = new BugReportSendResult(
+            true, 201, 42, "https://github.com/LocalExile/bug-reports/issues/42", null);
+        Assert.Contains("#42", BugReportsHelper.FormatSubmittedDialogHeadline(resWithNum));
+        var resNoNum = new BugReportSendResult(
+            true, 201, null, "https://github.com/LocalExile/bug-reports/issues/42", null);
+        Assert.DoesNotContain("#", BugReportsHelper.FormatSubmittedDialogHeadline(resNoNum));
+    }
+
+    [Theory]
+    [InlineData("""{"issueNumber":42,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/99"}""")]
+    [InlineData("""{"issue_number":7,"issue_url":"https://github.com/LocalExile/bug-reports/issues/8"}""")]
+    public async Task RelayClient_RejectsMismatchedIssueNumberAndIssueUrl(string responseJson)
+    {
+        var store = new BugReportStore(Path.Combine(_temp, "relay-mismatch-" + Guid.NewGuid().ToString("N")[..6]));
+        var report = SampleReport("br-20261229-012000-b509");
+        store.Save(report);
+
+        var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+        {
+            Content = new StringContent(responseJson, Encoding.UTF8, "application/json"),
+        }));
+
+        using var http = new HttpClient(handler);
+        var client = new BugReportRelayClient(http);
+        var result = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, store);
+
+        Assert.False(result.Ok);
+        Assert.Equal(201, result.StatusCode);
+        Assert.Null(result.IssueUrl);
+        Assert.Null(result.IssueNumber);
+
+        var persisted = store.Load(report.Id)!;
+        Assert.Equal(BugReportStatus.Failed, persisted.Status);
     }
 
     sealed class NonSeekableMemoryStream(byte[] data) : MemoryStream(data, writable: false)
