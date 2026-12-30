@@ -254,7 +254,10 @@ public static class NativeModsSourceBuilder
         {
             return nc.Required
                 ? new(ClientBuildStatus.Failed, manifest.Id, null, null,
-                    L.Text("{0} requires LECE (LocalExile Client Extender) to build its client half. Install LECE in Settings first.", manifest.DisplayName))
+                    L.Text(
+                        "{0} requires LECE (LocalExile Client Extender) to build its client half. "
+                        + "Enable Mods in the Mods tab first.",
+                        manifest.DisplayName))
                 : new(ClientBuildStatus.Skipped, manifest.Id, null, null,
                     L.Text("Built server half of {0}; LECE client half was skipped because LECE is not installed.", manifest.DisplayName));
         }

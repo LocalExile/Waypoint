@@ -47,27 +47,26 @@
         </StackPanel>
       </Border>
 
-      <!-- Opt-in NativeMods client script extender (OFF by default). -->
+      <!-- LECE (LocalExile Client Extender) maintenance & load mode (enabled via the Mods tab). -->
       <Border x:Name="NativeModsCard" Classes="card">
         <StackPanel Spacing="6">
           <TextBlock x:Name="NativeModsHeading" Classes="heading" />
           <DockPanel>
             <Button DockPanel.Dock="Right" x:Name="NativeModsGitHubButton" Click="InstallNativeModsGitHub" Margin="12,0,0,0" />
-            <CheckBox x:Name="NativeModsEnabled" VerticalAlignment="Center" IsCheckedChanged="NativeModsPreferenceChanged" />
+            <TextBlock x:Name="NativeModsStatus" Classes="note" TextWrapping="Wrap" VerticalAlignment="Center" />
           </DockPanel>
-          <TextBlock x:Name="NativeModsStatus" Classes="note" TextWrapping="Wrap" />
+          <TextBlock x:Name="NativeModsDisabledHint" Classes="note" TextWrapping="Wrap" IsVisible="False" />
           <Expander x:Name="NativeModsAdvancedExpander" IsExpanded="False" HorizontalAlignment="Stretch">
             <StackPanel Spacing="6" Margin="0,6,0,0">
               <WrapPanel ItemSpacing="18" LineSpacing="4">
-                <RadioButton x:Name="NativeModsProxyMode" GroupName="NativeModsMode" IsCheckedChanged="NativeModsPreferenceChanged" />
-                <RadioButton x:Name="NativeModsImportMode" GroupName="NativeModsMode" IsCheckedChanged="NativeModsPreferenceChanged" />
+                <RadioButton x:Name="NativeModsProxyMode" GroupName="NativeModsMode" IsCheckedChanged="NativeModsModeChanged" />
+                <RadioButton x:Name="NativeModsImportMode" GroupName="NativeModsMode" IsCheckedChanged="NativeModsModeChanged" />
               </WrapPanel>
               <TextBlock x:Name="NativeModsDetails" Classes="note" TextWrapping="Wrap" IsVisible="False" />
               <WrapPanel ItemSpacing="6" LineSpacing="6">
                 <Button x:Name="NativeModsZipButton" Click="ImportNativeModsZip" />
                 <Button x:Name="NativeModsFolderButton" Click="ImportNativeModsFolder" />
                 <Button x:Name="NativeModsVerifyButton" Click="VerifyNativeMods" />
-                <Button x:Name="NativeModsUninstallButton" Click="UninstallNativeMods" />
               </WrapPanel>
             </StackPanel>
           </Expander>

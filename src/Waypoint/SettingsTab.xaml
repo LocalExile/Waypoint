@@ -45,22 +45,22 @@
                 <StackPanel x:Name="DataRows" />
             </GroupBox>
 
-            <!-- Opt-in LECE (LocalExile Client Extender) (OFF by default). -->
+            <!-- LECE (LocalExile Client Extender) maintenance & load mode (enabled via the Mods tab). -->
             <GroupBox x:Name="NativeModsGroup" Header="{l:Loc 'LECE (LocalExile Client Extender)'}">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,4">
                         <Button DockPanel.Dock="Right" x:Name="NativeModsGitHubButton" Content="{l:Loc 'Install / Update'}" Click="InstallNativeModsGitHub" Margin="12,0,0,0" />
-                        <CheckBox x:Name="NativeModsEnabled" Content="{l:Loc 'Enable LECE client extender'}" VerticalAlignment="Center"
-                                  Checked="NativeModsPreferenceChanged" Unchecked="NativeModsPreferenceChanged" />
+                        <TextBlock x:Name="NativeModsStatus" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" VerticalAlignment="Center" />
                     </DockPanel>
-                    <TextBlock x:Name="NativeModsStatus" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,2,0,4" />
-                    <Expander Header="{l:Loc 'Advanced'}" IsExpanded="False" Margin="0,4,0,0">
+                    <TextBlock x:Name="NativeModsDisabledHint" Text="{l:Loc 'Enable Mods in the Mods tab to install, update, or configure LECE.'}"
+                               Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,2,0,4" Visibility="Collapsed" />
+                    <Expander x:Name="NativeModsAdvancedExpander" Header="{l:Loc 'Advanced'}" IsExpanded="False" Margin="0,4,0,0">
                         <StackPanel Margin="0,6,0,0">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <RadioButton x:Name="NativeModsProxyMode" GroupName="NativeModsMode" Content="{l:Loc 'Proxy (version.dll)'}"
-                                             Margin="0,0,18,0" Checked="NativeModsPreferenceChanged" />
+                                             Margin="0,0,18,0" Checked="NativeModsModeChanged" />
                                 <RadioButton x:Name="NativeModsImportMode" GroupName="NativeModsMode" Content="{l:Loc 'Import patch (.nmimp)'}"
-                                             Checked="NativeModsPreferenceChanged"
+                                             Checked="NativeModsModeChanged"
                                              ToolTip="{l:Loc 'Patches Client/Game.patched.exe import table reversibly (source checkouts only).'}" />
                             </StackPanel>
                             <TextBlock x:Name="NativeModsDetails" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed" />
@@ -68,7 +68,6 @@
                                 <Button x:Name="NativeModsZipButton" Content="{l:Loc 'Import local zip…'}" Click="ImportNativeModsZip" />
                                 <Button x:Name="NativeModsFolderButton" Content="{l:Loc 'Import dist folder…'}" Click="ImportNativeModsFolder" />
                                 <Button x:Name="NativeModsVerifyButton" Content="{l:Loc 'Verify'}" Click="VerifyNativeMods" />
-                                <Button x:Name="NativeModsUninstallButton" Content="{l:Loc 'Uninstall'}" Click="UninstallNativeMods" />
                             </WrapPanel>
                         </StackPanel>
                     </Expander>

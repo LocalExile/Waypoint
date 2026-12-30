@@ -86,7 +86,7 @@ static class Theme
     {
         void Set(Brush brush, params string[] keys) { foreach (string key in keys) resources[key] = brush; }
         Set(SystemColors.WindowBrush, "Background", "Sidebar", "Surface", "InputSurface", "StatusSurface", "AccentSurface",
-            "Shell.Background", "Shell.Panel", "Shell.RowAlt", "Shell.Banner", "Shell.Sidebar");
+            "Shell.Background", "Shell.Panel", "Shell.Scrim", "Shell.RowAlt", "Shell.Banner", "Shell.Sidebar");
         Set(SystemColors.WindowTextBrush, "Text", "Muted", "Outline", "Error", "Warning", "Success", "BadgeText", "CaptionIcon",
             "Shell.Text", "Shell.TextSecondary", "Shell.Border", "Shell.Good", "Shell.Warning", "Shell.Error", "Shell.Idle",
             "Shell.SidebarText", "Shell.SidebarStrong");

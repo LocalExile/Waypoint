@@ -143,7 +143,10 @@ public class NativeModsTests : IDisposable
                 (_, _, _) => throw new InvalidOperationException("Should not re-download the installed version."));
             Assert.Equal(expectedChecks, checks);
             Assert.True(plan.Ok);
-            Assert.Contains(L.Text("Update LECE in Settings to validate client mods and build their game data."), plan.Warning, StringComparison.Ordinal);
+            Assert.Contains(
+                L.Text("Update LECE in Settings to validate client mods and build their game data."),
+                plan.Warning,
+                StringComparison.Ordinal);
             Assert.False(Directory.Exists(cache));
 
             if (version == "local")
@@ -282,7 +285,11 @@ public class NativeModsTests : IDisposable
                 listReleases: _ => Task.FromResult<IReadOnlyList<NativeModsReleaseInfo>>([Release("1.7.2")]),
                 downloadAndStage: (_, _, _) => throw new InvalidOperationException("Should not download an older release."));
             Assert.Equal(SdkEnsureOutcome.NoCompatibleRelease, bridgeGap.Outcome);
-            Assert.Equal(L.Text("These mods need an LECE build that can merge client game data. Check for a newer LECE build in Settings."), bridgeGap.Message);
+            Assert.Equal(
+                L.Text(
+                    "These mods need an LECE build that can merge client game data. "
+                    + "Check for a newer LECE build in Settings."),
+                bridgeGap.Message);
         }
         finally
         {
@@ -297,7 +304,11 @@ public class NativeModsTests : IDisposable
         var ran = new List<string>();
         bool restartNoted = false;
         var cancelled = new BridgeResult(false, L.Text("Operation cancelled."), null, Cancelled: true);
-        var missingBridge = new BridgeResult(false, L.Text("Update LECE in Settings to validate client mods and build their game data."), null, L.Text("Build LECE client half"));
+        var missingBridge = new BridgeResult(
+            false,
+            L.Text("Update LECE in Settings to validate client mods and build their game data."),
+            null,
+            L.Text("Build LECE client half"));
 
         var result = await ModBrowser.RunBuildAllClientStepsAsync(serverResult, ["first", "second", "third"], id =>
         {
@@ -314,7 +325,10 @@ public class NativeModsTests : IDisposable
         Assert.True(restartNoted);
         Assert.False(result.Ok);
         Assert.Contains("first: " + L.Text("Operation cancelled."), result.Message, StringComparison.Ordinal);
-        Assert.Contains("second: " + L.Text("Update LECE in Settings to validate client mods and build their game data."), result.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "second: " + L.Text("Update LECE in Settings to validate client mods and build their game data."),
+            result.Message,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -656,7 +670,7 @@ public class NativeModsTests : IDisposable
     }
 
     [Fact]
-    public void InstalledRow_and_BrowseItem_surface_Requires_NativeMods_badge_and_warning_when_off()
+    public void InstalledRow_and_BrowseItem_omit_per_row_LECE_badges_and_surface_capability_tags()
     {
         var summary = new NativeClientSummary(Required: true, RawAccess: true, RawAccessJustification: "Custom hook", DatPatchCount: 2);
         var entry = new ModEntry("garden", "1.0.0", "feature", [], true, "Gateway stopped", "", "", "", "hash", "Harvest Garden")
@@ -672,21 +686,26 @@ public class NativeModsTests : IDisposable
         var rowOff = new InstalledRow(entry, null) { NativeModsDisabled = true };
         Assert.True(rowOff.HasNativeClient);
         Assert.True(rowOff.RequiresNativeMods);
-        Assert.True(rowOff.ShowNativeModsWarning);
-        Assert.Equal(L.Text("Requires LECE"), rowOff.NativeModsBadgeText);
-        Assert.Contains(L.Text("Requires LECE"), rowOff.Metadata);
-        Assert.NotNull(rowOff.NativeModsWarningTip);
+        Assert.False(rowOff.ShowNativeModsWarning);
+        Assert.Equal("", rowOff.NativeModsBadgeText);
+        Assert.DoesNotContain(L.Text("Requires LECE"), rowOff.Metadata);
+        Assert.Null(rowOff.NativeModsWarningTip);
 
-        var rowOn = new InstalledRow(entry, null) { NativeModsDisabled = false };
-        Assert.False(rowOn.ShowNativeModsWarning);
-        Assert.Null(rowOn.NativeModsWarningTip);
+        var rowMissingClient = new InstalledRow(entry with { ClientPayloadInstalled = false }, null)
+        {
+            NativeModsDisabled = false,
+        };
+        Assert.True(rowMissingClient.ShowNativeModsWarning);
+        Assert.NotNull(rowMissingClient.NativeModsWarningTip);
 
         var item = new BrowseItem(ModSource.Official, listing, null, null) { NativeModsDisabled = true };
-        Assert.True(item.ShowNativeModsWarning);
-        Assert.Contains(L.Text("Requires LECE"), item.Metadata);
+        Assert.False(item.ShowNativeModsWarning);
+        Assert.Equal("", item.NativeModsBadgeText);
+        Assert.DoesNotContain(L.Text("Requires LECE"), item.Metadata);
 
         var tags = ModsText.Tags(item, entry);
-        Assert.Contains(L.Text("Requires LECE"), tags);
+        Assert.DoesNotContain(L.Text("Requires LECE"), tags);
+        Assert.DoesNotContain(L.Text("LECE"), tags);
         Assert.Contains(L.Text("Raw access"), tags);
         Assert.Contains(L.Text("Dat patches"), tags);
 
@@ -939,7 +958,7 @@ public class NativeModsTests : IDisposable
         // When LECE is OFF, MissingClientPayload is false so it does not force Build or report missing client half.
         var rowOff = new InstalledRow(sourceEntry, null) { NativeModsDisabled = true };
         Assert.False(rowOff.MissingClientPayload);
-        Assert.True(rowOff.ShowNativeModsWarning);
+        Assert.False(rowOff.ShowNativeModsWarning);
         Assert.Equal(RowAction.UpToDate, rowOff.Action);
         Assert.Equal("", rowOff.Problem);
 

@@ -91,7 +91,7 @@ public sealed class LeceBridgeTests : IDisposable
         Assert.True(outcome.Removed);
         Assert.Equal(legacy
             ? L.Text("Update LECE in Settings to validate client mods and build their game data.")
-            : L.Text("Install LECE in Settings to validate client mods and build their game data."), outcome.Diagnostic);
+            : L.Text("Enable Mods in the Mods tab to install LECE and validate client mods."), outcome.Diagnostic);
         Assert.False(Directory.Exists(Cache));
         Assert.Null(Ledger.MergedCacheDigest);
         Assert.Null(Ledger.MergedCacheUpdatedUtc);

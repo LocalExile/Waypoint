@@ -1136,7 +1136,7 @@ public static class ModLoadoutChecker
                     findings.Add(new ModCheckFinding(
                         req.ModId, ModCheckSeverity.Error, ModCheckCategory.SdkVersion, "SDK_MISSING",
                         $"'{req.ModName}' requires LECE SDK {req.SdkVersionRange}, but LECE is not installed.",
-                        "Install LECE in Settings."));
+                        "Enable Mods in the Mods tab to install LECE."));
                 }
             }
             else if (sdkReport.Status == SdkCompatibilityStatus.UpdateRequired)

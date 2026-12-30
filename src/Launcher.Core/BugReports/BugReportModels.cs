@@ -59,7 +59,12 @@ public static class BugReportLimits
 
 public static class BugReportId
 {
-    static readonly Regex Pattern = new(@"\Abr-\d{8}-\d{6}-[0-9a-f]{4}\z", RegexOptions.CultureInvariant);
+    static readonly Regex Pattern = new(@"\Abr-\d{8}-\d{6}-[0-9a-z]{4}\z", RegexOptions.CultureInvariant);
+
+    /// <summary>Returns the trailing 4-character short code from a valid report ID
+    /// (e.g. <c>k4m9</c> from <c>br-20260412-143022-k4m9</c>), or empty if invalid.</summary>
+    public static string ShortCode(string? id) =>
+        IsValid(id) ? id![^4..] : "";
 
     public static string Generate(DateTimeOffset? utcNow = null)
     {
@@ -75,18 +80,23 @@ public static class BugReportId
 
 public static class BugReportUrl
 {
-    static readonly Regex GitHubIssuePath = new(@"\A/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[1-9]\d*\z", RegexOptions.CultureInvariant);
+    public const string AllowedIssueUrlPrefix = "https://github.com/LocalExile/bug-reports/issues/";
 
-    /// <summary>Validates that an issue URL is a safe HTTPS GitHub issue link (https://github.com/owner/repo/issues/123).</summary>
-    public static bool IsValidGitHubIssueUrl(string? url)
+    static readonly Regex GitHubIssueUrl = new(
+        @"\Ahttps://github\.com/LocalExile/bug-reports/issues/(?<num>[1-9][0-9]*)\z",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    /// <summary>Validates that an issue URL is a safe HTTPS GitHub issue link under
+    /// <c>https://github.com/LocalExile/bug-reports/issues/&lt;number&gt;</c>.</summary>
+    public static bool IsValidGitHubIssueUrl(string? url) =>
+        NormalizeValidGitHubIssueUrl(url) is not null;
+
+    /// <summary>Returns the canonical issue URL when <paramref name="url"/> is valid, otherwise <c>null</c>.</summary>
+    public static string? NormalizeValidGitHubIssueUrl(string? url)
     {
-        if (string.IsNullOrWhiteSpace(url)) return false;
-        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)) return false;
-        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
-        if (!string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)) return false;
-        if (!string.IsNullOrEmpty(uri.UserInfo) || !uri.IsDefaultPort) return false;
-        if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return false;
-        return GitHubIssuePath.IsMatch(uri.AbsolutePath);
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        var match = GitHubIssueUrl.Match(url.Trim());
+        return match.Success ? AllowedIssueUrlPrefix + match.Groups["num"].Value : null;
     }
 }
 

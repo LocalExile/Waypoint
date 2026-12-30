@@ -1121,6 +1121,16 @@ install for them.
 
 ### Mods
 
+Mods are **off by default** on fresh LocalExile folders (`Settings.ModsEnabled`, scoped per folder). While Mods are off,
+the **Mods** section shows a blurred preview behind an **Enable Mods** overlay card and launches pass `Game_MODS=0` with
+LECE deactivated. Clicking **Enable Mods** (or flipping the master **Mods** toggle in the header) installs the latest
+LECE build if missing or broken, activates LECE, and installs recommended starter mods (`gm-commands`, `overlay`,
+`bug-reporter`, skipping any already installed or not yet published). Turning the master toggle **off** deactivates LECE
+and sets `Game_MODS=0` while
+leaving all installed mods and `mod-state.txt` untouched. Existing folders that already had LECE enabled or enabled mods
+in `mod-state.txt` migrate automatically to enabled on first run (server-only mod installs without LECE on disk keep
+working without requiring LECE).
+
 Official mod names, summaries and setting labels follow Settings → Language in Browse, My Mods and mod details.
 Installed mods also use those display names in league controls and mod dialogs. A mod description or setting without an
 entry in Waypoint's language catalog is shown as supplied by the mod. The names of saved settings stay the same.
@@ -1194,7 +1204,7 @@ silently, and a 404 after publication drops cached install authority). Its [serv
 [invalid cases](../tests/Waypoint.Tests/Catalogue/rejections.json) mirror LocalExile/Archives under catalogue/examples/.
 Run the Archives fixture comparison when updating them. Listings remain separate by repository ID and mod ID.
 The Versions tab shows the latest listed release. The optional `leceV1` section adds dual-side mods to the server
-list in newer launchers. Search for **LECE** to find them. **Requires LECE** indicates a mandatory client component.
+list in newer launchers. Search for **LECE** to find them.
 
 Community installs ask for third-party trust and verify the ZIP digest before extraction. Waypoint checks that the
 staged client component matches the listing. Undeclared client components and RawAccess requests are blocked.
@@ -1654,9 +1664,11 @@ Advanced mode), the **Diagnostic report** button on an operation's failure dialo
 
 ### Bug reports
 
-The bug icon button (`BugOutline`) in the window's header and the **Bug reports** button in the Logs section open the
-**Bug reports** window (`BugReportsWindow`, available on Windows WPF and Linux Avalonia) to review, edit, save, delete,
-and optionally submit bug reports (`BugReportStore`, `BugReportRedactor`, `BugReportRelayClient`).
+**Bug reports** is a standalone sidebar tab (`BugReportsTab`, visible in both Simple and Advanced modes on Windows WPF
+and Linux Avalonia) to review, edit, save, delete, and optionally submit bug reports (`BugReportStore`,
+`BugReportRedactor`, `BugReportRelayClient`). The bug icon button (`BugOutline`) in the window's header and the **Bug
+reports** button in the Logs section switch directly to this tab. Each report shows its 4-character alphanumeric short
+code (`#xxxx`) beside its timestamp and source.
 
 - **Local store.** Reports are stored as UTF-8 (no BOM, LF) JSON files under `<localExileRoot>/bug-reports/*.json`, or
   the directory set by `LOCALEXILE_BUG_REPORTS_DIR`. The store rejects symlinks and reparse points, bounds reads and
@@ -2132,23 +2144,28 @@ When a monitored server or the client stops, Waypoint checks the current workspa
 
 ### LECE (LocalExile Client Extender)
 
-**Settings → LECE (LocalExile Client Extender)** manages the optional, opt-in LECE client extender for Path of Exile
-**3.29.3c** and **3.29.3d**. It is **off by default** for every LocalExile folder and never modifies stock `Client/Game.exe`,
-`Client/Content.ggpk` or `Client/Bundles2/`.
+LECE (LocalExile Client Extender) for Path of Exile **3.29.3c** and **3.29.3d** is enabled and disabled through the
+unified **Mods** gate in the **Mods** section, while LECE maintenance and load-mode controls live in **Settings →
+LECE (LocalExile Client Extender)**. It is **off by default** for every fresh LocalExile folder and never modifies
+stock `Client/Game.exe`, `Client/Content.ggpk` or `Client/Bundles2/`.
 
-- **Install & update:** **Install / Update from GitHub** downloads the latest `win-x64` bundle from
-  `LocalExile/LocalExile-ClientExtender`, checks its SHA-256, and deploys `Client/LocalExile.ClientHost.dll` and
-  `Client/nativemods-host/` (plus `addresses/`). **Import local zip…** and **Import dist folder…** accept a local release zip
-  or `dist/win-x64/` folder. A linked `Client` folder is refused.
-- **Modes & opt-in toggle:** **Proxy (`version.dll`)** (recommended) works on Windows, Linux/Proton (Waypoint appends
-  `version=n,b` to `WINEDLLOVERRIDES`), release installs and source checkouts. **Import patch (`.nmimp`)** reversibly adds a
-  single PE32+ import entry to `Client/Game.patched.exe` on source checkouts (disabled on release installs because
-  `LocalExile.exe` validates `Game.patched.exe` length on startup). Turning the opt-in toggle **off** parks
-  `Client/version.dll` as `version.dll.disabled` or unpatches `.nmimp` back to exact original bytes so launches stay vanilla.
-- **Dual-side mods:** Mods whose `mod.json` declares `nativeClient` show a **LECE** / **Requires LECE** badge
-  (with a warning icon when the extender is off). Installing or enabling a mod with `nativeClient.required: true` while LECE
-  is not installed or disabled prompts the user to install and enable LECE first before allowing the mod to be installed or
-  enabled. When LECE is already installed and enabled and an enabled or incoming mod's `nativeClient.sdkVersionRange`
+- **Install & update:** Enabling Mods downloads the latest `win-x64` bundle from
+  `LocalExile/LocalExile-ClientExtender` when LECE is missing or broken (intact installs are activated without being
+  auto-updated), checks its SHA-256, and deploys `Client/LocalExile.ClientHost.dll` and `Client/nativemods-host/` (plus
+  `addresses/`). When Mods are enabled, **Settings → LECE (LocalExile Client Extender)** provides **Install / Update**,
+  **Import local zip…**, **Import dist folder…**, and **Verify** (uninstall is not exposed in Settings; turning the
+  **Mods** master toggle off deactivates LECE without deleting installed files). A linked `Client` folder is refused.
+- **Modes & master toggle:** **Proxy (`version.dll`)** (recommended) works on Windows, Linux/Proton (Waypoint appends
+  `version=n,b` to `WINEDLLOVERRIDES`), release installs and source checkouts. **Import patch (`.nmimp`)** reversibly
+  adds a single PE32+ import entry to `Client/Game.patched.exe` on source checkouts (disabled on release installs
+  because `LocalExile.exe` validates `Game.patched.exe` length on startup). Turning the **Mods** master toggle **off**
+  parks `Client/version.dll` as `version.dll.disabled` or unpatches `.nmimp` back to exact original bytes and passes
+  `Game_MODS=0` so launches stay vanilla.
+- **Dual-side mods:** Mods whose `mod.json` declares `nativeClient` can be found by searching **LECE** (and show a
+  warning icon if their client payload is missing). Installing or enabling a mod with `nativeClient.required: true`
+  while LECE is not installed or disabled prompts the user to install and enable LECE first before allowing the mod to
+  be installed or enabled. When LECE is already installed and enabled and an enabled or incoming mod's
+  `nativeClient.sdkVersionRange`
   requires a newer LECE SDK version, Waypoint checks for updates. DAT, sprite, text and animation patches and action
   aliases also require the LECE cache bridge. Waypoint checks the actual bridge entry point even when the SDK version
   matches, including after unpacking a mod whose listing omitted these details. Waypoint automatically queries
@@ -2167,7 +2184,7 @@ When a monitored server or the client stops, Waypoint checks the current workspa
   payloads stay out of the cache until restored. Changes to the client build, stock game data or LECE bridge also
   trigger a refresh. LECE reads standalone `Content.ggpk`, Steam
   `Bundles2/_.index.bin` or loose `Data/*.datc64` files. If a rebuild fails, Waypoint removes stale data and warns
-  at launch. Install or update LECE in Settings if the runtime lacks cache support. Server-only mods work without LECE.
+  at launch. Update LECE in Settings if the runtime lacks cache support. Server-only mods work without LECE.
   An update whose `mod.json` no longer declares
   `nativeClient` moves the earlier `Client/Mods/<id>/` to `Mods/.replaced/` and drops it from the ledger and the cache.
   Turning a mod off in My Mods (or `/mod_disable` in game, from the next launch) also turns its client half off: `enabled`

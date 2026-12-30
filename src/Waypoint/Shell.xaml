@@ -30,6 +30,7 @@
     <SolidColorBrush x:Key="Shell.Primary" Color="#2442C8" />
     <SolidColorBrush x:Key="Shell.OnAccent" Color="#FFFFFF" />
     <SolidColorBrush x:Key="Shell.Panel" Color="#F6F7F9" />
+    <SolidColorBrush x:Key="Shell.Scrim" Color="#80000000" />
     <SolidColorBrush x:Key="Shell.Good" Color="#2E9E4F" />
     <SolidColorBrush x:Key="Shell.Warning" Color="#C77700" />
     <SolidColorBrush x:Key="Shell.Error" Color="#C62828" />

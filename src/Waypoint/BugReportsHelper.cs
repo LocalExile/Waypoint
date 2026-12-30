@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Text;
 using Launcher.Core.BugReports;
 
@@ -149,6 +151,64 @@ static class BugReportsHelper
         BugReportCategory.Crash => L.Text("Crash"),
         _ => L.Text("Other"),
     };
+
+    internal sealed record SubmissionDisplay(
+        bool ShowBanner,
+        bool IsError,
+        string Headline,
+        string? ValidatedIssueUrl,
+        int? IssueNumber)
+    {
+        public bool HasValidIssueUrl => ValidatedIssueUrl is not null;
+    }
+
+    internal static SubmissionDisplay GetSubmissionDisplay(BugReportDocument? report)
+    {
+        if (report is null)
+            return new(false, false, "", null, null);
+
+        if (string.Equals(report.Status, BugReportStatus.Reported, StringComparison.Ordinal))
+        {
+            string? validUrl = BugReportUrl.NormalizeValidGitHubIssueUrl(report.Submission?.IssueUrl);
+            int? issueNumber = report.Submission?.IssueNumber is > 0 ? report.Submission.IssueNumber : null;
+            string headline = issueNumber is > 0
+                ? L.Text("Submitted as GitHub issue #{0}", issueNumber)
+                : L.Text("Submitted successfully.");
+            return new(true, false, headline, validUrl, issueNumber);
+        }
+
+        if (string.Equals(report.Status, BugReportStatus.Failed, StringComparison.Ordinal))
+        {
+            string err = string.IsNullOrWhiteSpace(report.Submission?.LastError)
+                ? L.Text("Submission failed.")
+                : report.Submission!.LastError!;
+            return new(true, true, L.Text("Last upload failed: {0}", err), null, null);
+        }
+
+        return new(false, false, "", null, null);
+    }
+
+    internal static string FormatSubmittedDialogHeadline(BugReportSendResult result) =>
+        result.IssueNumber is > 0
+            ? L.Text("Created GitHub issue #{0}.", result.IssueNumber)
+            : L.Text("Bug report submitted successfully.");
+
+    internal static bool TryOpenValidatedIssueUrl(string? url, out string? error)
+    {
+        error = null;
+        string? valid = BugReportUrl.NormalizeValidGitHubIssueUrl(url);
+        if (valid is null) return false;
+        try
+        {
+            Process.Start(new ProcessStartInfo(valid) { UseShellExecute = true })?.Dispose();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or Win32Exception or InvalidOperationException)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
 
     public static IEnumerable<string> PrivatePaths(Shared shared)
     {
