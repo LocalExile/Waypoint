@@ -286,7 +286,9 @@ public class NativeModsTests : IDisposable
                 downloadAndStage: (_, _, _) => throw new InvalidOperationException("Should not download an older release."));
             Assert.Equal(SdkEnsureOutcome.NoCompatibleRelease, bridgeGap.Outcome);
             Assert.Equal(
-                L.Text("These mods need an LECE build that can merge client game data. Check for a newer LECE build in Settings."),
+                L.Text(
+                    "These mods need an LECE build that can merge client game data. "
+                    + "Check for a newer LECE build in Settings."),
                 bridgeGap.Message);
         }
         finally

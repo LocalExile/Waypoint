@@ -272,7 +272,8 @@ public sealed class BugReportRelayClient
 
             string? camelUrl = parsed.IssueUrl?.Trim();
             string? snakeUrl = parsed.IssueUrlSnake?.Trim();
-            if (camelUrl is not null && snakeUrl is not null && !string.Equals(camelUrl, snakeUrl, StringComparison.Ordinal))
+            if (camelUrl is not null && snakeUrl is not null
+                && !string.Equals(camelUrl, snakeUrl, StringComparison.Ordinal))
                 return null;
             string? issueUrl = BugReportUrl.NormalizeValidGitHubIssueUrl(camelUrl ?? snakeUrl);
             if (issueUrl is null) return null;

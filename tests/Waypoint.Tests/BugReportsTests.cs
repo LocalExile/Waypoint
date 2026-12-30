@@ -335,11 +335,28 @@ public sealed class BugReportsTests : IDisposable
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/bug-reports/issues/0123"));
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("http://github.com/LocalExile/bug-reports/issues/1234"));
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://evil.example/LocalExile/bug-reports/issues/1234"));
-        Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/bug-reports/issues/1234?foo=bar"));
+        Assert.False(BugReportUrl.IsValidGitHubIssueUrl(
+            "https://github.com/LocalExile/bug-reports/issues/1234?foo=bar"));
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("https://github.com/LocalExile/bug-reports/issues/1234#top"));
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("javascript:alert(1)"));
         Assert.False(BugReportUrl.IsValidGitHubIssueUrl("file:///C:/Windows/System32/calc.exe"));
         Assert.Null(BugReportUrl.NormalizeValidGitHubIssueUrl("http://github.com/LocalExile/bug-reports/issues/1"));
+        Assert.Equal(
+            "https://github.com/LocalExile/bug-reports/issues/42",
+            BugReportUrl.NormalizeValidGitHubIssueUrl("https://github.com/localexile/bug-reports/issues/42"));
+
+        string[] smuggledUrls =
+        [
+            "https://github.com/LocalExile/bug-reports/issues/1/\" & calc & \"/../../42",
+            "https://github.com/LocalExile/bug-reports/issues/1/$(id)/../../42",
+            "https://github.com/LocalExile/bug-reports/issues/1/\r\nfoo/../../42",
+            @"https://github.com/LocalExile/bug-reports/issues/1\..\42",
+        ];
+        foreach (string smuggled in smuggledUrls)
+        {
+            Assert.False(BugReportUrl.IsValidGitHubIssueUrl(smuggled));
+            Assert.Null(BugReportUrl.NormalizeValidGitHubIssueUrl(smuggled));
+        }
 
         Assert.Equal("https://localexile-bug-relay.localexile.workers.dev/v1/reports", BugReportRelayClient.DefaultRelayUrl);
         Assert.Equal(BugReportRelayClient.DefaultRelayUrl,
@@ -589,8 +606,12 @@ public sealed class BugReportsTests : IDisposable
     [InlineData("""{"issueNumber":1,"issueUrl":"http://github.com/LocalExile/bug-reports/issues/1"}""")]
     [InlineData("""{"issueNumber":1,"issueUrl":"javascript:alert(1)"}""")]
     [InlineData("""{"issueNumber":0,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/1"}""")]
-    [InlineData("""{"issueNumber":1,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/1","issueUrl":"https://evil.example/phish"}""")]
-    [InlineData("""{"issueNumber":1,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/1","issue_url":"https://github.com/LocalExile/bug-reports/issues/2"}""")]
+    [InlineData(
+        """{"issueNumber":1,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/1","""
+        + """ "issueUrl":"https://evil.example/phish"}""")]
+    [InlineData(
+        """{"issueNumber":1,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/1","""
+        + """ "issue_url":"https://github.com/LocalExile/bug-reports/issues/2"}""")]
     public async Task RelayClient_RejectsInvalidOrDuplicateIssueUrl(string responseJson)
     {
         var store = new BugReportStore(Path.Combine(_temp, "relay-badurl-" + Guid.NewGuid().ToString("N")));
@@ -937,10 +958,22 @@ public sealed class BugReportsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("""{"issue_number":55,"issue_url":"https://github.com/LocalExile/bug-reports/issues/55"}""", 55, "https://github.com/LocalExile/bug-reports/issues/55")]
-    [InlineData("""{"issue_url":"https://github.com/LocalExile/bug-reports/issues/88"}""", null, "https://github.com/LocalExile/bug-reports/issues/88")]
-    [InlineData("""{"issueUrl":"https://github.com/LocalExile/bug-reports/issues/91"}""", null, "https://github.com/LocalExile/bug-reports/issues/91")]
-    public async Task RelayClient_ParsesSnakeCaseAndOptionalIssueNumber(string responseJson, int? expectedNumber, string expectedUrl)
+    [InlineData(
+        """{"issue_number":55,"issue_url":"https://github.com/LocalExile/bug-reports/issues/55"}""",
+        55,
+        "https://github.com/LocalExile/bug-reports/issues/55")]
+    [InlineData(
+        """{"issue_url":"https://github.com/LocalExile/bug-reports/issues/88"}""",
+        null,
+        "https://github.com/LocalExile/bug-reports/issues/88")]
+    [InlineData(
+        """{"issueUrl":"https://github.com/LocalExile/bug-reports/issues/91"}""",
+        null,
+        "https://github.com/LocalExile/bug-reports/issues/91")]
+    public async Task RelayClient_ParsesSnakeCaseAndOptionalIssueNumber(
+        string responseJson,
+        int? expectedNumber,
+        string expectedUrl)
     {
         var store = new BugReportStore(Path.Combine(_temp, "relay-variants-" + Guid.NewGuid().ToString("N")));
         var report = SampleReport("br-20261229-012000-a401");
@@ -1017,17 +1050,21 @@ public sealed class BugReportsTests : IDisposable
         Assert.Contains("HTTP 502", failedDisplay.Headline);
 
         // TryOpenValidatedIssueUrl must reject unsafe URLs immediately without launching a process.
-        Assert.False(BugReportsHelper.TryOpenValidatedIssueUrl("http://github.com/LocalExile/bug-reports/issues/1", out string? err1));
+        Assert.False(BugReportsHelper.TryOpenValidatedIssueUrl(
+            "http://github.com/LocalExile/bug-reports/issues/1", out string? err1));
         Assert.Null(err1);
-        Assert.False(BugReportsHelper.TryOpenValidatedIssueUrl("https://github.com/other/repo/issues/1", out string? err2));
+        Assert.False(BugReportsHelper.TryOpenValidatedIssueUrl(
+            "https://github.com/other/repo/issues/1", out string? err2));
         Assert.Null(err2);
         Assert.False(BugReportsHelper.TryOpenValidatedIssueUrl("javascript:alert(1)", out string? err3));
         Assert.Null(err3);
 
         // Dialog headline helper handles both numbered and unnumbered results.
-        var resWithNum = new BugReportSendResult(true, 201, 42, "https://github.com/LocalExile/bug-reports/issues/42", null);
+        var resWithNum = new BugReportSendResult(
+            true, 201, 42, "https://github.com/LocalExile/bug-reports/issues/42", null);
         Assert.Contains("#42", BugReportsHelper.FormatSubmittedDialogHeadline(resWithNum));
-        var resNoNum = new BugReportSendResult(true, 201, null, "https://github.com/LocalExile/bug-reports/issues/42", null);
+        var resNoNum = new BugReportSendResult(
+            true, 201, null, "https://github.com/LocalExile/bug-reports/issues/42", null);
         Assert.DoesNotContain("#", BugReportsHelper.FormatSubmittedDialogHeadline(resNoNum));
     }
 

@@ -374,8 +374,19 @@ partial class BugReportsWindow : FormWindow
     async Task CopyIssueUrlToClipboardAsync(string url, bool showBannerFeedback)
     {
         bool copied = await ViewTools.Copy(this, url);
-        if (copied && showBannerFeedback && !_closed && IsVisible)
-            CopyIssueLinkText.Text = L.Text("Copied");
+        if (_closed || !IsVisible) return;
+        if (copied)
+        {
+            if (showBannerFeedback) CopyIssueLinkText.Text = L.Text("Copied");
+        }
+        else
+        {
+            Dialog.Tell(
+                this,
+                DialogKind.Warning,
+                L.Text("Could not copy to clipboard"),
+                L.Text("The clipboard is not available."));
+        }
     }
 
     void DeleteClicked(object? sender, RoutedEventArgs e)

@@ -1203,7 +1203,7 @@ silently, and a 404 after publication drops cached install authority). Its [serv
 [invalid cases](../tests/Waypoint.Tests/Catalogue/rejections.json) mirror LocalExile/Archives under catalogue/examples/.
 Run the Archives fixture comparison when updating them. Listings remain separate by repository ID and mod ID.
 The Versions tab shows the latest listed release. The optional `leceV1` section adds dual-side mods to the server
-list in newer launchers. Search for **LECE** to find them. **Requires LECE** indicates a mandatory client component.
+list in newer launchers. Search for **LECE** to find them.
 
 Community installs ask for third-party trust and verify the ZIP digest before extraction. Waypoint checks that the
 staged client component matches the listing. Undeclared client components and RawAccess requests are blocked.
@@ -2159,8 +2159,8 @@ stock `Client/Game.exe`, `Client/Content.ggpk` or `Client/Bundles2/`.
   because `LocalExile.exe` validates `Game.patched.exe` length on startup). Turning the **Mods** master toggle **off**
   parks `Client/version.dll` as `version.dll.disabled` or unpatches `.nmimp` back to exact original bytes and passes
   `Game_MODS=0` so launches stay vanilla.
-- **Dual-side mods:** Mods whose `mod.json` declares `nativeClient` show a **LECE** / **Requires LECE** badge
-  (with a warning icon when the extender is off). Installing or enabling a mod with `nativeClient.required: true` while LECE
+- **Dual-side mods:** Mods whose `mod.json` declares `nativeClient` can be found by searching **LECE** (and show a
+  warning icon if their client payload is missing). Installing or enabling a mod with `nativeClient.required: true` while LECE
   is not installed or disabled prompts the user to install and enable LECE first before allowing the mod to be installed or
   enabled. When LECE is already installed and enabled and an enabled or incoming mod's `nativeClient.sdkVersionRange`
   requires a newer LECE SDK version, Waypoint checks for updates. DAT, sprite, text and animation patches and action

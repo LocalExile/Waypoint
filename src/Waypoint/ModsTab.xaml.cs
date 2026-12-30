@@ -178,6 +178,7 @@ public partial class ModsTab : UserControl
                 }),
                 _gateCts.Token);
             finished = true;
+            if (_gateCts.IsCancellationRequested || !IsLoaded) return;
             if (!result.Succeeded)
             {
                 ModsGateStatus.Foreground = Theme.Brush("Shell.Error");
@@ -187,14 +188,15 @@ public partial class ModsTab : UserControl
             ModsGateStatus.Text = "";
             ModsGateStatus.Visibility = Visibility.Collapsed;
             FillSources();
-            if (result.Warnings is { Count: > 0 } warnings)
-                Dialog.Tell(Owner, DialogKind.Info, L.Text("Mods enabled"), string.Join("\n", warnings));
+            if (result.Warnings is { Count: > 0 } warnings && Owner is { } owner)
+                Dialog.Tell(owner, DialogKind.Info, L.Text("Mods enabled"), string.Join("\n", warnings));
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException
             or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException
             or TaskCanceledException)
         {
             finished = true;
+            if (_gateCts.IsCancellationRequested || !IsLoaded) return;
             ModsGateStatus.Foreground = Theme.Brush("Shell.Error");
             ModsGateStatus.Text = L.Describe(ex.Message);
         }
@@ -202,9 +204,12 @@ public partial class ModsTab : UserControl
         {
             finished = true;
             _gateBusy = false;
-            ModsGateProgress.Visibility = Visibility.Collapsed;
-            EnableModsButton.IsEnabled = true;
-            Render();
+            if (IsLoaded)
+            {
+                ModsGateProgress.Visibility = Visibility.Collapsed;
+                EnableModsButton.IsEnabled = true;
+                Render();
+            }
         }
     }
 
@@ -222,21 +227,23 @@ public partial class ModsTab : UserControl
         try
         {
             var result = await ModsGate.DisableModsAsync(_shared, _gateCts.Token);
-            if (!result.Succeeded)
+            if (_gateCts.IsCancellationRequested || !IsLoaded) return;
+            if (!result.Succeeded && Owner is { } owner)
                 Dialog.Tell(
-                    Owner,
+                    owner,
                     DialogKind.Warning,
                     L.Text("Mods"),
                     result.Error ?? L.Text("Could not disable Mods."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Dialog.Tell(Owner, DialogKind.Warning, L.Text("Mods"), L.Describe(ex.Message));
+            if (!_gateCts.IsCancellationRequested && IsLoaded && Owner is { } owner)
+                Dialog.Tell(owner, DialogKind.Warning, L.Text("Mods"), L.Describe(ex.Message));
         }
         finally
         {
             _gateBusy = false;
-            Render();
+            if (IsLoaded) Render();
         }
     }
 

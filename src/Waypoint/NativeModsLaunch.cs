@@ -106,7 +106,8 @@ static class NativeModsLaunch
                     new Dictionary<string, string?>(),
                     L.Text(
                         "Import patch (.nmimp) mode is not supported on release installs because LocalExile.exe "
-                        + "checks Game.patched.exe file size and resets it. Switch to Proxy (version.dll) mode in Settings."));
+                        + "checks Game.patched.exe file size and resets it. "
+                        + "Switch to Proxy (version.dll) mode in Settings."));
 
             if (!status.RuntimeIntegrityOk || !status.NativeShimPresent)
                 return new NativeModsLaunchPlan(
@@ -157,8 +158,8 @@ static class NativeModsLaunch
                             return new NativeModsLaunchPlan(
                                 false,
                                 new Dictionary<string, string?>(),
-                                ensured.Message
-                                    ?? L.Text("LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
+                                ensured.Message ?? L.Text(
+                                    "LECE runtime files are incomplete. Reinstall or verify LECE in Settings."));
                         if (!string.IsNullOrWhiteSpace(ensured.Message))
                             warnings.Add(ensured.Message);
                     }

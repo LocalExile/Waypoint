@@ -464,7 +464,12 @@ partial class SettingsTab : UserControl
         bool modsEnabled = IsModsEnabled();
         var mode = Repo.IsInstall ? ExtenderInstallMode.ProxyVersionDll : NativeModsExtender.ParseMode(pref.Mode);
         var folder = _healthModFolder = _shared.Workspace.Latest?.ModEnvironment?.Folder;
-        var health = await Task.Run(() => NativeModsExtender.GetHealthAsync(Environment.CurrentDirectory, modsEnabled && pref.Enabled, Repo.IsInstall, mode, modFolder: folder));
+        var health = await Task.Run(() => NativeModsExtender.GetHealthAsync(
+            Environment.CurrentDirectory,
+            modsEnabled && pref.Enabled,
+            Repo.IsInstall,
+            mode,
+            modFolder: folder));
         if (gen == _nativeModsGeneration) ApplyNativeModsHealth(health, IsModsEnabled());
     }
 
@@ -543,7 +548,9 @@ partial class SettingsTab : UserControl
             {
                 if (result.Succeeded && IsModsEnabled() && !S.NativeModsFor().Enabled)
                 {
-                    var mode = Repo.IsInstall ? ExtenderInstallMode.ProxyVersionDll : NativeModsExtender.ParseMode(S.NativeModsFor().Mode);
+                    var mode = Repo.IsInstall
+                        ? ExtenderInstallMode.ProxyVersionDll
+                        : NativeModsExtender.ParseMode(S.NativeModsFor().Mode);
                     await NativeModsLaunch.ApplyPreferenceAsync(_shared, enabled: true, mode);
                 }
                 Dialog.Tell(ViewTools.Owner(this), result.Succeeded ? DialogKind.Info : DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), result.Message);
@@ -608,7 +615,9 @@ partial class SettingsTab : UserControl
             {
                 if (result.Succeeded && IsModsEnabled() && !S.NativeModsFor().Enabled)
                 {
-                    var mode = Repo.IsInstall ? ExtenderInstallMode.ProxyVersionDll : NativeModsExtender.ParseMode(S.NativeModsFor().Mode);
+                    var mode = Repo.IsInstall
+                        ? ExtenderInstallMode.ProxyVersionDll
+                        : NativeModsExtender.ParseMode(S.NativeModsFor().Mode);
                     await NativeModsLaunch.ApplyPreferenceAsync(_shared, enabled: true, mode);
                 }
                 Dialog.Tell(ViewTools.Owner(this), result.Succeeded ? DialogKind.Info : DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), result.Message);

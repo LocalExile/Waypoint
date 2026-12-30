@@ -82,26 +82,22 @@ public static class BugReportUrl
 {
     public const string AllowedIssueUrlPrefix = "https://github.com/LocalExile/bug-reports/issues/";
 
-    static readonly Regex GitHubIssuePath = new(
-        @"\A/LocalExile/bug-reports/issues/[1-9]\d*\z",
+    static readonly Regex GitHubIssueUrl = new(
+        @"\Ahttps://github\.com/LocalExile/bug-reports/issues/(?<num>[1-9][0-9]*)\z",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     /// <summary>Validates that an issue URL is a safe HTTPS GitHub issue link under
     /// <c>https://github.com/LocalExile/bug-reports/issues/&lt;number&gt;</c>.</summary>
-    public static bool IsValidGitHubIssueUrl(string? url)
-    {
-        if (string.IsNullOrWhiteSpace(url)) return false;
-        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)) return false;
-        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
-        if (!string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)) return false;
-        if (!string.IsNullOrEmpty(uri.UserInfo) || !uri.IsDefaultPort) return false;
-        if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return false;
-        return GitHubIssuePath.IsMatch(uri.AbsolutePath);
-    }
+    public static bool IsValidGitHubIssueUrl(string? url) =>
+        NormalizeValidGitHubIssueUrl(url) is not null;
 
-    /// <summary>Returns the trimmed URL when it passes <see cref="IsValidGitHubIssueUrl"/>, otherwise <c>null</c>.</summary>
-    public static string? NormalizeValidGitHubIssueUrl(string? url) =>
-        IsValidGitHubIssueUrl(url) ? url!.Trim() : null;
+    /// <summary>Returns the canonical issue URL when <paramref name="url"/> is valid, otherwise <c>null</c>.</summary>
+    public static string? NormalizeValidGitHubIssueUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        var match = GitHubIssueUrl.Match(url.Trim());
+        return match.Success ? AllowedIssueUrlPrefix + match.Groups["num"].Value : null;
+    }
 }
 
 public static class BugReportJson
