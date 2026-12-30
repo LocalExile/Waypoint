@@ -1904,6 +1904,21 @@ currency. Jewellery found at a Mist encounter can exceed it. The importer keeps 
 in the preview.
 
 For rare items, the importer also checks the base, item level and influence when resolving affixes with the same wording.
+A socketed-support line is read with or without the trailing " Support" that newer Path of Building exports add
+("Socketed Gems are Supported by Level 20 Faster Attacks Support"); the client's wording has no suffix.
+Other lines in Path of Building's own wording are read the same way: a granted skill without the trailing " Skill"
+("Grants Summon Greater Harbinger of Brutality", "Grants Level 20 Penance Mark Skill"), "Grants Embrace Madness"
+(no level), "Has 1 Abyssal Sockets" and the Bino's Kitchen Knife poison spread ("nearby Enemies"). A stat with several
+descriptions (Offerings effect) matches any of their wordings. A wrapped two-line description takes the line right
+below its first line when two modifiers end in the same words. A unique's roll that its line never shows (Hallowing
+Flame) takes the middle of the range; an older export's value beside a fixed 3.29 roll (Lightpoacher's 82% Spirit
+Charge) is kept and reported as beyond the native roll.
+A hybrid whose second line a plain affix took (a Jun blind or shatter hybrid next to
+a Physical Damage total) is still imported, and the shared line is counted once: the hybrid takes a value inside its
+own roll (the whole line when its roll covers it) and the plain affix keeps the rest, so the item's total of that stat
+equals the exported line. A line the 3.29 client has no modifier for (the Linked targets jewel damage,
+Shock or Freeze against Cursed Enemies, Delirium Fog, the Equipped-armour jewel modifiers) stays an "unsupported
+modifier" warning.
 Elevated affixes are matched using the client's influence upgrade table and the item's class and influence. The extra
 stat on an elevated hybrid or a roll above the ordinary tier can identify the upgrade.
 For unscaled single-stat affixes, an exported roll can also identify a tier outside the base's normal spawn pool when
@@ -1928,12 +1943,15 @@ whose roll fits is preferred to a unique-only modifier of the same wording.
 
 Bases of one name (the three Two-Stone Rings, a legacy and a current quiver) are told apart by the exported implicit,
 by its wording when catalyst quality pushes its value past the roll range; when that cannot decide, the one current base
-is used and the preview says so. An export with catalyst quality but no `Catalyst:` line (Path of Building writes none
+is used and the preview says so (a corrupted item, whose implicit is replaced, takes the first current base; any other item whose
+implicit fits no base stays ambiguous). An export with catalyst quality but no `Catalyst:` line (Path of Building writes none
 for a catalyst it cannot name) gets the catalyst whose quality brings the most rolls back into their ranges. A modifier
 is worded as the item shows it: a stat fixed at zero has no line, a `local_display_` stat stands without the aura or buff
 stat it describes, and the client's value handlers (per-minute, millisecond and the `divide_by_…` ones) are applied. The
 Hungry Loop's consumed supports, a Foulborn unique whose artwork id ends in `_`, "Global" in a cluster jewel theme and
 Path of Building's "This item can be anointed by Cassia" are recognized. Jewel corruption implicits fit cluster jewels.
+A jewel in a Medium cluster jewel's socket moves to the cell the server opens it on; when another jewel already holds
+that cell, the preview names the jewel the server will return to the inventory (a loss in strict mode).
 A negative range keeps one sign when rolled (`+(-80--70)%` becomes `-71%`). `Corrupted` and `Mirrored` lines honour a
 `{variant:N}` tag, so only the selected variant is flagged. Path of Building's display-only lines, the catalyst's
 `Quality (… Modifiers): +N%` (the catalyst itself comes from `Catalyst:` and `CatalystQuality:`), an Abyss jewel's
@@ -1953,6 +1971,56 @@ its level 1 supports). Each goes into the group's skill gems in order, saved as 
 group without a skill gem, is named in the warnings. The column comes with the server's update that adds it: start the
 Gateway once after updating before importing. A save without the column gets the gems without their imbues, and the
 import says how many it left out, in its toast, its warnings and the log.
+
+The auras the build runs are saved with the character, so the server reserves mana and life for them as Path of
+Building does. Every enabled gem of an enabled skill group that sits in an imported item counts: a disabled gem, a
+disabled group and an item-granted group do not. A Vaal aura gem (Vaal Haste, Vaal Impurity of Ice) is saved as its base
+aura. Only the kinds the server restores are saved, one of each kind, in the order of Path of Building's groups. A curse
+counts only in a group with a Blasphemy support: the server reserves for a hex only then, so a curse the build casts or
+triggers is not saved as an aura. A
+Petrified Blood gem sets Petrified Blood, and Blood and Sand or Flesh and Stone set the stance from the Blood or Sand
+choice in Path of Building's Config tab (Blood when unset). The server restores them on entering an area outside a
+town, and only while the reservation fits, so a build whose reservations Path of Building lets overflow ends with
+fewer auras running.
+
+The Kitava resistance penalty follows the build's own setting. The server takes the penalty from campaign quest flags,
+not from a setting, so the importer reads the build's Config tab (`resistancePenalty`; Path of Building assumes Act 10,
+-60, when the tab sets nothing) and adds the flags to the character's quest flags: both Kitava flags for -60, the Act 5
+one for -30, none for no penalty. It only adds flags, it never removes the campaign progress a character already has: when the
+character already has a Kitava flag that gives a bigger penalty than the build's setting, the import result warns that the
+character has the bigger penalty (a saved `EndGameAvailable` counts as the Act 10 flag: the server never saves the copy every
+character is given at login, so a saved one was earned), and when the save database has no `quest_flags` column it warns that the build's penalty
+was not written; Strict mode turns both into a refusal that is checked before anything is written (the character's flags
+are read first), so a strict import never leaves a character with a bigger penalty than the build's. The Act 10 flag (Lani's book) also gives 2 passive points. When it loads the character the server sets the
+imported passive point budget to what the build needs minus the quest points (never below 0), so the character always has at
+least the points the build needs; a build that needs fewer than the quest points give (a leveling build, or one that spends
+none of them) ends with the difference unspent, and the import result says how many. The quest points are counted as the
+server counts them: every flag the character has that the client's `QuestStaticRewards` table gives passive points for (reward
+books of every act, not only Act 1 and 10), and the flag of the build's bandit choice (Eramir's gives a point; another bandit
+takes a saved Eramir flag away).
+
+An export made while the Energy Blade skill is running holds the weapon the skill conjures (`Energy Blade One Handed` or
+`Two Handed`), not the sword behind it, and carries no damage lines. The server swaps a saved Energy Blade base for a
+stand-in on load, and a bare one crashes the client, so the importer writes the stand-in itself: a plain white sword of
+the blade's class (no modifiers), the lowest-drop-level droppable base that fits the blade's cells and has room for the
+exported sockets, skipping the bases `world.db`'s `retired_items` names (the server's own stand-in rule). Sockets, links and gems stay as exported, in Weapon 1 and in the swap
+slot, so the gems' auras still run. A short note says the build file holds only the conjured blade; it is not a loss, so
+strict mode accepts it. The cast projects the blade over the sword the character has equipped.
+
+Gems socketed in an item the importer cannot import (a unique this client lacks, an unsupported modifier) are kept: the
+item is saved as a blank white base with the exported sockets and links, the exported base when it holds them, else the
+plain base of its class that does (the Energy Blade rule). The warning ("Skipped item in <slot> ... NOT imported") names
+the item and the gems that stay; the item is not the real one, so strict mode still refuses it. If no base can hold the
+sockets, or the item sits in a slot the server has no row for, the warning names the gems lost with it.
+
+A unique's own modifiers from `world.db` are added to what the text gave only where the exported text did not already save
+a modifier of the same stats or of the same wording: when the text resolver read a line as another modifier (a base's
+implicit, a Synthesis implicit, an old dagger implicit that words a unique's crit chance the same way) the definition's
+modifier does not count it a second time.
+
+A modifier that shows one line of its own and holds a fixed second stat (Flashfire Blade's Flame Dash trigger and its
+travel-skill cooldown) is worded both with and without that stat's line: when the item shows the line, the one modifier
+covers it, and it is not saved a second time as another modifier of that stat.
 
 Pearl of Tsoatha keeps its selected one-support or two-support variant. When `world.db` lists random modifiers for a
 unique and its base, the importer prefers those matches. It can still use the fixed modifiers and base information
