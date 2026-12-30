@@ -207,7 +207,7 @@ partial class ModsTab : UserControl
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException
             or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException
-            or TaskCanceledException)
+            or OperationCanceledException)
         {
             finished = true;
             if (_gateCts.IsCancellationRequested || TopLevel.GetTopLevel(this) is null) return;
@@ -249,7 +249,8 @@ partial class ModsTab : UserControl
                     L.Text("Mods"),
                     result.Error ?? L.Text("Could not disable Mods."));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or OperationCanceledException)
         {
             if (!_gateCts.IsCancellationRequested && TopLevel.GetTopLevel(this) is not null && Owner is { } owner)
                 Dialog.Tell(owner, DialogKind.Warning, L.Text("Mods"), L.Describe(ex.Message));

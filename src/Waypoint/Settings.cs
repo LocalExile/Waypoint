@@ -154,28 +154,34 @@ sealed class Settings
         return NativeModsFor(root).Enabled || HasEnabledModInStateFile(root, modFolder);
     }
 
-    /// <summary>Applies first-run migration for <paramref name="folder"/> so <see cref="ModsEnabled"/> and
-    /// <see cref="NativeMods"/> stay synchronized when an existing install already had LECE or enabled mods.
-    /// Server-only mod installs without LECE on disk keep <c>NativeMods.Enabled = false</c>.
+    /// <summary>Applies first-run migration for <paramref name="folder"/> so <see cref="ModsEnabled"/> is persisted
+    /// once (avoiding repeated <c>mod-state.txt</c> reads on fresh installs) and <see cref="NativeMods"/> cannot stay
+    /// enabled when Mods are explicitly off. Never sets <c>NativeMods.Enabled = true</c> without disk activation.
     /// Returns whether Mods are enabled.</summary>
-    public bool EnsureModsMigration(string? folder = null, string? modFolder = null)
+    public bool EnsureModsMigration(string? folder = null, string? modFolder = null) =>
+        EnsureModsMigration(folder, modFolder, out _);
+
+    /// <inheritdoc cref="EnsureModsMigration(string?, string?)"/>
+    public bool EnsureModsMigration(string? folder, string? modFolder, out bool mutated)
     {
         string root = folder ?? Environment.CurrentDirectory;
+        mutated = false;
         if (ExplicitModsEnabledFor(root) is { } explicitValue)
         {
             var pref = NativeModsFor(root);
             if (!explicitValue && pref.Enabled)
+            {
                 SetNativeMods(pref with { Enabled = false }, root);
-            else if (explicitValue && !pref.Enabled && NativeModsExtender.IsInstalledOnDisk(root))
-                SetNativeMods(pref with { Enabled = true }, root);
+                mutated = true;
+            }
             return explicitValue;
         }
         bool leceEnabled = NativeModsFor(root).Enabled;
         bool hasServerMods = HasEnabledModInStateFile(root, modFolder);
-        if (!leceEnabled && !hasServerMods) return false;
-        bool enableLece = leceEnabled || NativeModsExtender.IsInstalledOnDisk(root);
-        SetModsEnabled(true, root, syncNativeMods: enableLece);
-        return true;
+        bool enabled = leceEnabled || hasServerMods;
+        SetModsEnabled(enabled, root, syncNativeMods: false);
+        mutated = true;
+        return enabled;
     }
 
     /// <summary>Sets the unified Mods enabled state for <paramref name="folder"/> and optionally synchronizes

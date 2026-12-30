@@ -1123,9 +1123,10 @@ install for them.
 
 Mods are **off by default** on fresh LocalExile folders (`Settings.ModsEnabled`, scoped per folder). While Mods are off,
 the **Mods** section shows a blurred preview behind an **Enable Mods** overlay card and launches pass `Game_MODS=0` with
-LECE deactivated. Clicking **Enable Mods** (or flipping the master **Mods** toggle in the header) installs and activates
-the latest LECE build and installs recommended starter mods (`gm-commands`, `overlay`, `bug-reporter`, skipping any
-already installed or not yet published). Turning the master toggle **off** deactivates LECE and sets `Game_MODS=0` while
+LECE deactivated. Clicking **Enable Mods** (or flipping the master **Mods** toggle in the header) installs the latest
+LECE build if missing or broken, activates LECE, and installs recommended starter mods (`gm-commands`, `overlay`,
+`bug-reporter`, skipping any already installed or not yet published). Turning the master toggle **off** deactivates LECE
+and sets `Game_MODS=0` while
 leaving all installed mods and `mod-state.txt` untouched. Existing folders that already had LECE enabled or enabled mods
 in `mod-state.txt` migrate automatically to enabled on first run (server-only mod installs without LECE on disk keep
 working without requiring LECE).
@@ -2149,10 +2150,11 @@ LECE (LocalExile Client Extender)**. It is **off by default** for every fresh Lo
 stock `Client/Game.exe`, `Client/Content.ggpk` or `Client/Bundles2/`.
 
 - **Install & update:** Enabling Mods downloads the latest `win-x64` bundle from
-  `LocalExile/LocalExile-ClientExtender`, checks its SHA-256, and deploys `Client/LocalExile.ClientHost.dll` and
-  `Client/nativemods-host/` (plus `addresses/`). When Mods are enabled, **Settings → LECE (LocalExile Client
-  Extender)** provides **Install / Update**, **Import local zip…**, **Import dist folder…**, and **Verify**. A linked
-  `Client` folder is refused.
+  `LocalExile/LocalExile-ClientExtender` when LECE is missing or broken (intact installs are activated without being
+  auto-updated), checks its SHA-256, and deploys `Client/LocalExile.ClientHost.dll` and `Client/nativemods-host/` (plus
+  `addresses/`). When Mods are enabled, **Settings → LECE (LocalExile Client Extender)** provides **Install / Update**,
+  **Import local zip…**, **Import dist folder…**, and **Verify** (uninstall is not exposed in Settings; turning the
+  **Mods** master toggle off deactivates LECE without deleting installed files). A linked `Client` folder is refused.
 - **Modes & master toggle:** **Proxy (`version.dll`)** (recommended) works on Windows, Linux/Proton (Waypoint appends
   `version=n,b` to `WINEDLLOVERRIDES`), release installs and source checkouts. **Import patch (`.nmimp`)** reversibly
   adds a single PE32+ import entry to `Client/Game.patched.exe` on source checkouts (disabled on release installs
@@ -2160,9 +2162,10 @@ stock `Client/Game.exe`, `Client/Content.ggpk` or `Client/Bundles2/`.
   parks `Client/version.dll` as `version.dll.disabled` or unpatches `.nmimp` back to exact original bytes and passes
   `Game_MODS=0` so launches stay vanilla.
 - **Dual-side mods:** Mods whose `mod.json` declares `nativeClient` can be found by searching **LECE** (and show a
-  warning icon if their client payload is missing). Installing or enabling a mod with `nativeClient.required: true` while LECE
-  is not installed or disabled prompts the user to install and enable LECE first before allowing the mod to be installed or
-  enabled. When LECE is already installed and enabled and an enabled or incoming mod's `nativeClient.sdkVersionRange`
+  warning icon if their client payload is missing). Installing or enabling a mod with `nativeClient.required: true`
+  while LECE is not installed or disabled prompts the user to install and enable LECE first before allowing the mod to
+  be installed or enabled. When LECE is already installed and enabled and an enabled or incoming mod's
+  `nativeClient.sdkVersionRange`
   requires a newer LECE SDK version, Waypoint checks for updates. DAT, sprite, text and animation patches and action
   aliases also require the LECE cache bridge. Waypoint checks the actual bridge entry point even when the SDK version
   matches, including after unpacking a mod whose listing omitted these details. Waypoint automatically queries

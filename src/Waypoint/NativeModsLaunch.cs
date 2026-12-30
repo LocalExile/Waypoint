@@ -75,7 +75,7 @@ static class NativeModsLaunch
             {
                 var serverOnlyEnv = NativeModsExtender.BuildLaunchEnvironment(
                     root, optedIn: false, mode, isLinux, existingWineOverrides);
-                serverOnlyEnv.Remove("Game_MODS");
+                serverOnlyEnv["Game_MODS"] = null;
                 return new NativeModsLaunchPlan(true, serverOnlyEnv);
             }
 

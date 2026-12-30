@@ -1068,6 +1068,33 @@ public sealed class BugReportsTests : IDisposable
         Assert.DoesNotContain("#", BugReportsHelper.FormatSubmittedDialogHeadline(resNoNum));
     }
 
+    [Theory]
+    [InlineData("""{"issueNumber":42,"issueUrl":"https://github.com/LocalExile/bug-reports/issues/99"}""")]
+    [InlineData("""{"issue_number":7,"issue_url":"https://github.com/LocalExile/bug-reports/issues/8"}""")]
+    public async Task RelayClient_RejectsMismatchedIssueNumberAndIssueUrl(string responseJson)
+    {
+        var store = new BugReportStore(Path.Combine(_temp, "relay-mismatch-" + Guid.NewGuid().ToString("N")[..6]));
+        var report = SampleReport("br-20261229-012000-b509");
+        store.Save(report);
+
+        var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+        {
+            Content = new StringContent(responseJson, Encoding.UTF8, "application/json"),
+        }));
+
+        using var http = new HttpClient(handler);
+        var client = new BugReportRelayClient(http);
+        var result = await client.SendAsync(report, BugReportRelayClient.DefaultRelayUrl, store);
+
+        Assert.False(result.Ok);
+        Assert.Equal(201, result.StatusCode);
+        Assert.Null(result.IssueUrl);
+        Assert.Null(result.IssueNumber);
+
+        var persisted = store.Load(report.Id)!;
+        Assert.Equal(BugReportStatus.Failed, persisted.Status);
+    }
+
     sealed class NonSeekableMemoryStream(byte[] data) : MemoryStream(data, writable: false)
     {
         public override bool CanSeek => false;

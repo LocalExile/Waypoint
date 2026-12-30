@@ -109,6 +109,7 @@ public partial class SettingsTab : UserControl
         var value = Theme.Current;
         string scheme = value.Scheme == "custom" ? L.Text("Custom") : L.Text(ThemePalette.Schemes.First(s => s.Id == value.Scheme).Name);
         AppearanceSummary.Text = L.Text("{0} · {1} · {2}% text", scheme, L.Text(value.Mode), value.TextScale);
+        NativeModsStatus.Foreground = Theme.Brush(_nativeModsStatusBrushKey);
     }
 
     void ChangeAppearance(object sender, RoutedEventArgs e) =>
@@ -415,8 +416,9 @@ public partial class SettingsTab : UserControl
     bool _nativeModsBusy;
     string? _healthModFolder;
     int _nativeModsGeneration;
+    string _nativeModsStatusBrushKey = "Shell.TextSecondary";
 
-    bool IsModsEnabled() => S.IsModsEnabledFor(modFolder: _shared.Workspace.Latest?.ModEnvironment?.Folder);
+    bool IsModsEnabled() => ModsGate.IsEnabled(_shared);
 
     async Task RefreshNativeModsAsync()
     {
@@ -438,6 +440,7 @@ public partial class SettingsTab : UserControl
     void ApplyNativeModsHealth(NativeModsHealth health, bool modsEnabled)
     {
         var (summary, brushKey, details) = NativeModsLaunch.DescribeHealth(health);
+        _nativeModsStatusBrushKey = brushKey;
         NativeModsStatus.Text = summary;
         NativeModsStatus.Foreground = Theme.Brush(brushKey);
         NativeModsDisabledHint.Visibility = modsEnabled ? Visibility.Collapsed : Visibility.Visible;
@@ -506,17 +509,7 @@ public partial class SettingsTab : UserControl
         {
             var result = await NativeModsLaunch.InstallFromGitHubAsync(_shared, text => Dispatcher.BeginInvoke(() => NativeModsStatus.Text = text));
             if (result is not null)
-            {
-                if (result.Succeeded && IsModsEnabled() && !S.NativeModsFor().Enabled)
-                {
-                    var mode = Repo.IsInstall
-                        ? ExtenderInstallMode.ProxyVersionDll
-                        : NativeModsExtender.ParseMode(S.NativeModsFor().Mode);
-                    await NativeModsLaunch.ApplyPreferenceAsync(_shared, enabled: true, mode);
-                }
-                Dialog.Tell(Window.GetWindow(this), result.Succeeded ? DialogKind.Info : DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), result.Message);
-                ApplyNativeModsHealth(result.Health, IsModsEnabled());
-            }
+                await HandleNativeModsInstallResultAsync(result);
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException or TaskCanceledException)
         {
@@ -567,17 +560,7 @@ public partial class SettingsTab : UserControl
         {
             var result = await NativeModsLaunch.InstallFromLocalAsync(_shared, path, isZip, text => Dispatcher.BeginInvoke(() => NativeModsStatus.Text = text));
             if (result is not null)
-            {
-                if (result.Succeeded && IsModsEnabled() && !S.NativeModsFor().Enabled)
-                {
-                    var mode = Repo.IsInstall
-                        ? ExtenderInstallMode.ProxyVersionDll
-                        : NativeModsExtender.ParseMode(S.NativeModsFor().Mode);
-                    await NativeModsLaunch.ApplyPreferenceAsync(_shared, enabled: true, mode);
-                }
-                Dialog.Tell(Window.GetWindow(this), result.Succeeded ? DialogKind.Info : DialogKind.Warning, L.Text("LECE (LocalExile Client Extender)"), result.Message);
-                ApplyNativeModsHealth(result.Health, IsModsEnabled());
-            }
+                await HandleNativeModsInstallResultAsync(result);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
@@ -588,6 +571,35 @@ public partial class SettingsTab : UserControl
             _nativeModsBusy = false;
             await RefreshNativeModsAsync();
         }
+    }
+
+    async Task HandleNativeModsInstallResultAsync(NativeModsOperationResult result)
+    {
+        var health = result.Health;
+        if (result.Succeeded && IsModsEnabled() && !S.NativeModsFor().Enabled)
+        {
+            var mode = Repo.IsInstall
+                ? ExtenderInstallMode.ProxyVersionDll
+                : NativeModsExtender.ParseMode(S.NativeModsFor().Mode);
+            var activated = await NativeModsLaunch.ApplyPreferenceAsync(_shared, enabled: true, mode);
+            if (activated is null or { Succeeded: false })
+            {
+                Dialog.Tell(
+                    Window.GetWindow(this),
+                    DialogKind.Warning,
+                    L.Text("LECE (LocalExile Client Extender)"),
+                    activated?.Message ?? L.Text("A workspace operation is in progress."));
+                ApplyNativeModsHealth(activated?.Health ?? health, IsModsEnabled());
+                return;
+            }
+            health = activated.Health;
+        }
+        Dialog.Tell(
+            Window.GetWindow(this),
+            result.Succeeded ? DialogKind.Info : DialogKind.Warning,
+            L.Text("LECE (LocalExile Client Extender)"),
+            result.Message);
+        ApplyNativeModsHealth(health, IsModsEnabled());
     }
 
     async void VerifyNativeMods(object sender, RoutedEventArgs e)

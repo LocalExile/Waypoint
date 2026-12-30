@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -283,6 +284,12 @@ public sealed class BugReportRelayClient
                 return null;
             int? issueNumber = parsed.IssueNumber ?? parsed.IssueNumberSnake;
             if (issueNumber is <= 0) return null;
+            if (issueNumber is int num)
+            {
+                string trailing = issueUrl[BugReportUrl.AllowedIssueUrlPrefix.Length..];
+                if (!string.Equals(trailing, num.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
+                    return null;
+            }
 
             return new ParsedRelaySuccess(issueNumber, issueUrl);
         }

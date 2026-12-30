@@ -1,5 +1,6 @@
 using Launcher.Core.BugReports;
 using Launcher.Core.NativeMods;
+using LocalExile.Client.Waypoint;
 using Waypoint;
 
 namespace Waypoint.Tests;
@@ -76,8 +77,107 @@ public sealed class ModsGateTests : IDisposable
 
         var plan = await NativeModsLaunch.PrepareAsync(_root, settings, isReleaseInstall: false, modFolder: modDir);
         Assert.True(plan.Ok);
-        Assert.False(plan.Environment.ContainsKey("Game_MODS"));
+        Assert.True(plan.Environment.TryGetValue("Game_MODS", out string? gameMods));
+        Assert.Null(gameMods);
         Assert.Null(plan.Environment["LECE_HOST_DIR"]);
+    }
+
+    [Fact]
+    public void BuildLaunchEnvironment_optedIn_strips_inherited_Game_MODS()
+    {
+        var winEnv = NativeModsExtender.BuildLaunchEnvironment(
+            _root, optedIn: true, ExtenderInstallMode.ProxyVersionDll, isLinux: false);
+        Assert.True(winEnv.TryGetValue("Game_MODS", out string? winGameMods));
+        Assert.Null(winGameMods);
+
+        var linuxEnv = NativeModsExtender.BuildLaunchEnvironment(
+            "/games/LocalExile", optedIn: true, ExtenderInstallMode.ProxyVersionDll, isLinux: true);
+        Assert.True(linuxEnv.TryGetValue("Game_MODS", out string? linuxGameMods));
+        Assert.Null(linuxGameMods);
+    }
+
+    [Fact]
+    public void EnsureModsMigration_repairs_drift_when_ModsEnabled_false_and_NativeMods_true_and_reports_mutated()
+    {
+        var settings = new Settings();
+        settings.SetModsEnabled(false, _root, syncNativeMods: false);
+        settings.SetNativeMods(new NativeModsPreference(Enabled: true), _root);
+
+        Assert.False(settings.EnsureModsMigration(_root, null, out bool firstMutated));
+        Assert.True(firstMutated);
+        Assert.False(settings.NativeModsFor(_root).Enabled);
+
+        Assert.False(settings.EnsureModsMigration(_root, null, out bool secondMutated));
+        Assert.False(secondMutated);
+    }
+
+    [Fact]
+    public void EnsureModsMigration_does_not_enable_NativeMods_in_memory_without_disk_activation()
+    {
+        string shimPath = WaypointExtenderManager.GetNativeShimPath(_root);
+        Directory.CreateDirectory(Path.GetDirectoryName(shimPath)!);
+        File.WriteAllText(shimPath, "shim");
+        string hostDir = WaypointExtenderManager.GetManagedHostDir(_root);
+        Directory.CreateDirectory(hostDir);
+        foreach (string file in NativeModsReleases.RequiredHostFiles)
+            File.WriteAllText(Path.Combine(hostDir, file), "stub");
+        Assert.True(NativeModsExtender.IsInstalledOnDisk(_root));
+
+        var settings = new Settings();
+        settings.SetModsEnabled(true, _root, syncNativeMods: false);
+        Assert.False(settings.NativeModsFor(_root).Enabled);
+
+        Assert.True(settings.EnsureModsMigration(_root, null, out bool mutated));
+        Assert.False(mutated);
+        Assert.False(settings.NativeModsFor(_root).Enabled);
+    }
+
+    [Fact]
+    public void EnsureModsMigration_persists_false_on_fresh_install_avoiding_repeated_mod_state_reads()
+    {
+        string modDir = Path.Combine(_root, "Mods", "Binaries");
+        var settings = new Settings();
+
+        Assert.Null(settings.ExplicitModsEnabledFor(_root));
+        Assert.False(settings.EnsureModsMigration(_root, modDir, out bool firstMutated));
+        Assert.True(firstMutated);
+        Assert.Equal(false, settings.ExplicitModsEnabledFor(_root));
+
+        Assert.False(settings.EnsureModsMigration(_root, modDir, out bool secondMutated));
+        Assert.False(secondMutated);
+
+        // Writing an enabled mod afterwards must not flip the already-persisted explicit false.
+        Directory.CreateDirectory(modDir);
+        File.WriteAllText(Path.Combine(modDir, "mod-state.txt"), "gm-commands on\n");
+        Assert.False(settings.IsModsEnabledFor(_root, modDir));
+        Assert.False(settings.EnsureModsMigration(_root, modDir, out bool thirdMutated));
+        Assert.False(thirdMutated);
+    }
+
+    [Fact]
+    public async Task EnableModsAsync_and_DisableModsAsync_return_cancelled_result_when_token_already_cancelled()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var enableResult = await ModsGate.EnableModsAsync(null!, ct: cts.Token);
+        Assert.False(enableResult.Succeeded);
+        Assert.Equal(L.Text("Operation cancelled."), enableResult.Error);
+
+        var disableResult = await ModsGate.DisableModsAsync(null!, ct: cts.Token);
+        Assert.False(disableResult.Succeeded);
+        Assert.Equal(L.Text("Operation cancelled."), disableResult.Error);
+    }
+
+    [Fact]
+    public async Task ModBrowser_ReadAsync_honors_cancelled_CancellationToken()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        using var browser = new ModBrowser(null!);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => browser.ReadAsync(ModSource.Official, again: false, cts.Token));
     }
 
     [Fact]

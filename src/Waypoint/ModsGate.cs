@@ -27,9 +27,8 @@ static class ModsGate
     {
         string root = Environment.CurrentDirectory;
         string? modFolder = shared.Workspace.Latest?.ModEnvironment?.Folder;
-        bool hadExplicit = shared.Settings.ExplicitModsEnabledFor(root) is not null;
-        bool enabled = shared.Settings.EnsureModsMigration(root, modFolder);
-        if (!hadExplicit && enabled) shared.Settings.Save();
+        bool enabled = shared.Settings.EnsureModsMigration(root, modFolder, out bool mutated);
+        if (mutated) shared.Settings.Save();
         return enabled;
     }
 
@@ -75,7 +74,9 @@ static class ModsGate
         Action<string>? progress = null,
         CancellationToken ct = default)
     {
-        if (!await GateLock.WaitAsync(0, ct))
+        if (ct.IsCancellationRequested)
+            return new(false, L.Text("Operation cancelled."));
+        if (!await GateLock.WaitAsync(0, CancellationToken.None))
             return new(false, L.Text("A workspace operation is in progress."));
 
         bool persistedEnabled = false;
@@ -165,7 +166,7 @@ static class ModsGate
                 await shared.Workspace.RefreshAsync();
                 var entries = shared.Workspace.Latest is { } state ? ModCatalog.Read(state) : [];
                 var browser = shared.ModBrowser;
-                await browser.ReadAllAsync(again: false, entries);
+                await browser.ReadAsync(ModSource.Official, again: false, ct);
                 var officialItems = browser.Items(ModSource.Official, entries);
                 var (toInstall, missing) = SelectStarterModsToInstall(officialItems, entries);
                 foreach (string missingId in missing)
@@ -242,7 +243,9 @@ static class ModsGate
     /// </summary>
     public static async Task<ModsGateResult> DisableModsAsync(Shared shared, CancellationToken ct = default)
     {
-        if (!await GateLock.WaitAsync(0, ct))
+        if (ct.IsCancellationRequested)
+            return new(false, L.Text("Operation cancelled."));
+        if (!await GateLock.WaitAsync(0, CancellationToken.None))
             return new(false, L.Text("A workspace operation is in progress."));
 
         try

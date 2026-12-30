@@ -530,6 +530,7 @@ public static class NativeModsExtender
         string formattedMods = FormatPath(modsDir);
         string formattedLog = FormatPath(logPath);
 
+        env["Game_MODS"] = null;
         env["LECE_HOST_DIR"] = formattedHost;
         env["LECE_ADDRESSES_DIR"] = formattedAddr;
         env["LECE_MODS_DIR"] = formattedMods;

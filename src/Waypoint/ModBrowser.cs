@@ -579,17 +579,18 @@ sealed class ModBrowser(Shared shared) : IDisposable
 
     /// <summary>Reads a repository's index and releases (or the Archives community catalogue); with <paramref name="again"/>
     /// false, serves a fresh in-memory or disk-cached copy first.</summary>
-    public async Task<ModRepositoryView?> ReadAsync(ModSource source, bool again)
+    public async Task<ModRepositoryView?> ReadAsync(ModSource source, bool again, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         if (source.IsCommunityCatalogue)
         {
-            await ReadCommunityAsync(again);
+            await ReadCommunityAsync(again).WaitAsync(ct);
             return null;
         }
         // Opening Browse during My Mods' refresh shares the same release pages and icon refresh.
-        if (_reads.TryGetValue(source.CacheKey, out var reading)) return await reading;
+        if (_reads.TryGetValue(source.CacheKey, out var reading)) return await reading.WaitAsync(ct);
         if (!again && TryGetFreshView(source) is { } known) return known;
-        var refresh = _reads[source.CacheKey] = ReadSourceAsync(source);
+        var refresh = _reads[source.CacheKey] = ReadSourceAsync(source, ct);
         try { return await refresh; }
         finally { if (_reads.GetValueOrDefault(source.CacheKey) == refresh) _reads.Remove(source.CacheKey); }
     }
@@ -618,14 +619,14 @@ sealed class ModBrowser(Shared shared) : IDisposable
         ex is GitHubRateLimitException
         || ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests };
 
-    async Task<ModRepositoryView?> ReadSourceAsync(ModSource source)
+    async Task<ModRepositoryView?> ReadSourceAsync(ModSource source, CancellationToken ct = default)
     {
         // Warm from disk cache before hitting the network so a rate-limit failure preserves a known-good view.
         if (!_views.ContainsKey(source.CacheKey) && _cache.TryLoadView(source) is { } disk)
             _views[source.CacheKey] = disk;
         try
         {
-            var view = await ModRepository.ReadAsync(_http, source, tryStaticReleaseIndex: true);
+            var view = await ModRepository.ReadAsync(_http, source, tryStaticReleaseIndex: true, stop: ct);
             if (!IsStillConfigured(source)) return null;
             if (!view.HistoryComplete && view.RateLimitedUntil is not null
                 && _views.TryGetValue(source.CacheKey, out var existing) && existing.HistoryComplete)
@@ -660,7 +661,9 @@ sealed class ModBrowser(Shared shared) : IDisposable
             _authErrorKeys.Add(source.CacheKey);
             return _views.GetValueOrDefault(source.CacheKey);
         }
-        catch (Exception e) when (e is HttpRequestException or InvalidDataException or System.Text.Json.JsonException or IOException or InvalidOperationException or TaskCanceledException)
+        catch (Exception e) when (!ct.IsCancellationRequested
+            && e is HttpRequestException or InvalidDataException or System.Text.Json.JsonException or IOException
+                or InvalidOperationException or TaskCanceledException)
         {
             if (!IsStillConfigured(source)) return null;
             _rateLimitNotices.Remove(source.CacheKey);
