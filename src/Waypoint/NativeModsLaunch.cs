@@ -217,15 +217,17 @@ static class NativeModsLaunch
         });
     }
 
-    /// <summary>Returns <c>Game_MODS=0</c> when Mods are disabled for <paramref name="root"/> so server-only
-    /// launches also skip loading mods without touching <c>mod-state.txt</c>.</summary>
-    public static IReadOnlyDictionary<string, string?>? ModsSuppressionEnvironment(
+    /// <summary>Returns <c>Game_MODS=0</c> when Mods are disabled for <paramref name="root"/>, or clears any inherited
+    /// <c>Game_MODS</c> (<c>null</c>) when Mods are enabled, so server-only launches honor the current Mods gate
+    /// without touching <c>mod-state.txt</c>.</summary>
+    public static IReadOnlyDictionary<string, string?> ModsSuppressionEnvironment(
         string root,
         Settings settings,
         string? modFolder = null) =>
-        settings.IsModsEnabledFor(root, modFolder)
-            ? null
-            : new Dictionary<string, string?>(StringComparer.Ordinal) { ["Game_MODS"] = "0" };
+        new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["Game_MODS"] = settings.IsModsEnabledFor(root, modFolder) ? null : "0",
+        };
 
     /// <summary>Merges two optional environment override dictionaries (later entries win).</summary>
     public static IReadOnlyDictionary<string, string?>? MergeEnvironment(

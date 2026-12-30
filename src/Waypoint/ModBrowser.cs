@@ -482,7 +482,9 @@ static class GatewayMods
 /// update of one mod: download and check it in Waypoint's folder, then the adapter's InstallMod puts it in the checkout (a
 /// project installed from source is built later, by Build). Each mod's job shows on its row; downloads run side by side, the
 /// checkout's operations wait their turn.</summary>
-sealed class ModBrowser(Shared shared) : IDisposable
+sealed class ModBrowser(
+    Shared shared,
+    Func<ModSource, CancellationToken, Task<ModRepositoryView>>? readRepository = null) : IDisposable
 {
     internal static readonly TimeSpan CacheFreshWindow = TimeSpan.FromMinutes(15);
     internal static readonly TimeSpan VerifyFreshWindow = TimeSpan.FromMinutes(5);
@@ -588,11 +590,23 @@ sealed class ModBrowser(Shared shared) : IDisposable
             return null;
         }
         // Opening Browse during My Mods' refresh shares the same release pages and icon refresh.
+        // Run the shared read uncancelled so one caller cancelling never poisons concurrent callers.
         if (_reads.TryGetValue(source.CacheKey, out var reading)) return await reading.WaitAsync(ct);
         if (!again && TryGetFreshView(source) is { } known) return known;
-        var refresh = _reads[source.CacheKey] = ReadSourceAsync(source, ct);
-        try { return await refresh; }
-        finally { if (_reads.GetValueOrDefault(source.CacheKey) == refresh) _reads.Remove(source.CacheKey); }
+        var refresh = ReadSourceAsync(source);
+        if (!refresh.IsCompleted)
+        {
+            _reads[source.CacheKey] = refresh;
+            _ = RemoveWhenDoneAsync(source.CacheKey, refresh);
+        }
+        return await refresh.WaitAsync(ct);
+    }
+
+    async Task RemoveWhenDoneAsync(string key, Task<ModRepositoryView?> task)
+    {
+        try { await task; }
+        catch { /* Observed by callers awaiting task. */ }
+        finally { if (_reads.GetValueOrDefault(key) == task) _reads.Remove(key); }
     }
 
     ModRepositoryView? TryGetFreshView(ModSource source)
@@ -619,14 +633,16 @@ sealed class ModBrowser(Shared shared) : IDisposable
         ex is GitHubRateLimitException
         || ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests };
 
-    async Task<ModRepositoryView?> ReadSourceAsync(ModSource source, CancellationToken ct = default)
+    async Task<ModRepositoryView?> ReadSourceAsync(ModSource source)
     {
         // Warm from disk cache before hitting the network so a rate-limit failure preserves a known-good view.
         if (!_views.ContainsKey(source.CacheKey) && _cache.TryLoadView(source) is { } disk)
             _views[source.CacheKey] = disk;
         try
         {
-            var view = await ModRepository.ReadAsync(_http, source, tryStaticReleaseIndex: true, stop: ct);
+            var view = readRepository is not null
+                ? await readRepository(source, CancellationToken.None)
+                : await ModRepository.ReadAsync(_http, source, tryStaticReleaseIndex: true);
             if (!IsStillConfigured(source)) return null;
             if (!view.HistoryComplete && view.RateLimitedUntil is not null
                 && _views.TryGetValue(source.CacheKey, out var existing) && existing.HistoryComplete)
@@ -661,9 +677,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
             _authErrorKeys.Add(source.CacheKey);
             return _views.GetValueOrDefault(source.CacheKey);
         }
-        catch (Exception e) when (!ct.IsCancellationRequested
-            && e is HttpRequestException or InvalidDataException or System.Text.Json.JsonException or IOException
-                or InvalidOperationException or TaskCanceledException)
+        catch (Exception e) when (e is HttpRequestException or InvalidDataException or System.Text.Json.JsonException
+            or IOException or InvalidOperationException or TaskCanceledException)
         {
             if (!IsStillConfigured(source)) return null;
             _rateLimitNotices.Remove(source.CacheKey);

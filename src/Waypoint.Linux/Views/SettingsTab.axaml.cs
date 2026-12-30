@@ -115,6 +115,7 @@ partial class SettingsTab : UserControl
         var value = AppTheme.Current;
         string scheme = value.Scheme == "custom" ? L.Text("Custom") : L.Text(ThemePalette.Schemes.First(s => s.Id == value.Scheme).Name);
         AppearanceSummary.Text = L.Text("{0} · {1}", scheme, L.Text(value.Mode));
+        NativeModsStatus.Foreground = App.Brush(_nativeModsStatusBrushKey);
     }
 
     void ChangeAppearance(object? sender, RoutedEventArgs e) =>
@@ -453,6 +454,7 @@ partial class SettingsTab : UserControl
     bool _nativeModsBusy;
     string? _healthModFolder;
     int _nativeModsGeneration;
+    string _nativeModsStatusBrushKey = "Shell.TextSecondary";
 
     bool IsModsEnabled() => ModsGate.IsEnabled(_shared);
 
@@ -476,6 +478,7 @@ partial class SettingsTab : UserControl
     void ApplyNativeModsHealth(NativeModsHealth health, bool modsEnabled)
     {
         var (summary, brushKey, details) = NativeModsLaunch.DescribeHealth(health);
+        _nativeModsStatusBrushKey = brushKey;
         NativeModsStatus.Text = summary;
         NativeModsStatus.Foreground = App.Brush(brushKey);
         NativeModsDisabledHint.IsVisible = !modsEnabled;

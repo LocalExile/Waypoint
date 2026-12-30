@@ -373,11 +373,13 @@ partial class BugReportsWindow : FormWindow
 
     async Task CopyIssueUrlToClipboardAsync(string url, bool showBannerFeedback)
     {
+        string? selectedId = _selected?.Id;
         bool copied = await ViewTools.Copy(this, url);
         if (_closed || !IsVisible) return;
         if (copied)
         {
-            if (showBannerFeedback) CopyIssueLinkText.Text = L.Text("Copied");
+            if (showBannerFeedback && _selected?.Id == selectedId)
+                CopyIssueLinkText.Text = L.Text("Copied");
         }
         else
         {

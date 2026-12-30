@@ -181,6 +181,44 @@ public sealed class ModsGateTests : IDisposable
     }
 
     [Fact]
+    public async Task ModBrowser_ReadAsync_cancelled_caller_does_not_poison_concurrent_uncancelled_caller()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<ModRepositoryView>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int readCalls = 0;
+        bool receivedCancelableToken = false;
+
+        using var browser = new ModBrowser(null!, (source, stop) =>
+        {
+            Interlocked.Increment(ref readCalls);
+            receivedCancelableToken = stop.CanBeCanceled;
+            started.TrySetResult();
+            return gate.Task;
+        });
+
+        using var cts = new CancellationTokenSource();
+        var cancelledCaller = browser.ReadAsync(ModSource.Official, again: true, cts.Token);
+        await started.Task;
+
+        var concurrentCaller = browser.ReadAsync(ModSource.Official, again: true, CancellationToken.None);
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledCaller);
+
+        var expected = new ModRepositoryView(
+            ModSource.Official,
+            [],
+            new Dictionary<string, IReadOnlyList<ModRelease>>(),
+            DateTimeOffset.UtcNow);
+        gate.SetResult(expected);
+
+        var actual = await concurrentCaller;
+        Assert.Same(expected, actual);
+        Assert.Equal(1, readCalls);
+        Assert.False(receivedCancelableToken);
+    }
+
+    [Fact]
     public void Migration_stays_false_when_mod_state_only_has_disabled_mods()
     {
         string modDir = Path.Combine(_root, "Mods", "Binaries");
@@ -221,7 +259,9 @@ public sealed class ModsGateTests : IDisposable
 
         var settings = new Settings();
         settings.SetModsEnabled(true, _root);
-        Assert.Null(NativeModsLaunch.ModsSuppressionEnvironment(_root, settings, modDir));
+        var enabledEnv = NativeModsLaunch.ModsSuppressionEnvironment(_root, settings, modDir);
+        Assert.True(enabledEnv.TryGetValue("Game_MODS", out string? enabledGameMods));
+        Assert.Null(enabledGameMods);
 
         // Master toggle OFF
         settings.SetModsEnabled(false, _root);
@@ -246,11 +286,13 @@ public sealed class ModsGateTests : IDisposable
         Assert.Equal("0", plan.Environment["Game_MODS"]);
         Assert.Null(plan.Environment["LECE_HOST_DIR"]);
 
-        // Re-enabling restores state cleanly
+        // Re-enabling restores state cleanly and strips inherited Game_MODS=0
         settings.SetModsEnabled(true, _root);
         Assert.True(settings.IsModsEnabledFor(_root, modDir));
         Assert.True(settings.NativeModsFor(_root).Enabled);
-        Assert.Null(NativeModsLaunch.ModsSuppressionEnvironment(_root, settings, modDir));
+        var reEnabledEnv = NativeModsLaunch.ModsSuppressionEnvironment(_root, settings, modDir);
+        Assert.True(reEnabledEnv.TryGetValue("Game_MODS", out string? reEnabledGameMods));
+        Assert.Null(reEnabledGameMods);
         Assert.Equal(originalState, File.ReadAllText(stateFile));
     }
 
