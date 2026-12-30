@@ -267,7 +267,8 @@ public static class PobSaveApplier
         string accountName,
         string newCharacterName,
         string league,
-        PobPreparedBuild build)
+        PobPreparedBuild build,
+        bool strict = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(accountName);
@@ -387,9 +388,11 @@ public static class PobSaveApplier
                 ins.ExecuteNonQuery();
             }
 
+            var warnings = new List<string>();
+            var apply = new ApplyContext(PobBuildImporter.QuestPassivePoints(repoRoot), strict);
             string backupKey = relational
-                ? ApplyRelational(conn, tx, accountId, charName, build, seedTownWaypoint: build.Level > 1)
-                : ApplyLegacyJson(conn, tx, accountId, charName, build, seedTownWaypoint: build.Level > 1);
+                ? ApplyRelational(conn, tx, accountId, charName, build, warnings, apply, seedTownWaypoint: build.Level > 1)
+                : ApplyLegacyJson(conn, tx, accountId, charName, build, warnings, apply, seedTownWaypoint: build.Level > 1);
 
             VerifyIntegrity(conn, tx);
             if (relational) VerifyForeignKeys(conn, tx);
@@ -401,7 +404,8 @@ public static class PobSaveApplier
                 BackupKey: backupKey,
                 DatabasePath: mainDb,
                 IsRelational: relational,
-                ImbuesLeftOut: ImbuesLeftOut(conn, relational, build));
+                ImbuesLeftOut: ImbuesLeftOut(conn, relational, build),
+                Warnings: warnings);
         }
         catch
         {
@@ -419,7 +423,8 @@ public static class PobSaveApplier
         string repoRoot,
         string accountName,
         string characterName,
-        PobPreparedBuild build)
+        PobPreparedBuild build,
+        bool strict = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(accountName);
@@ -457,10 +462,12 @@ public static class PobSaveApplier
                 throw new InvalidDataException($"Account '{accountName}' was not found.");
 
             string backupKey;
+            var warnings = new List<string>();
+            var apply = new ApplyContext(PobBuildImporter.QuestPassivePoints(repoRoot), strict);
             if (relational)
-                backupKey = ApplyRelational(conn, tx, accountId, characterName.Trim(), build);
+                backupKey = ApplyRelational(conn, tx, accountId, characterName.Trim(), build, warnings, apply);
             else
-                backupKey = ApplyLegacyJson(conn, tx, accountId, characterName.Trim(), build);
+                backupKey = ApplyLegacyJson(conn, tx, accountId, characterName.Trim(), build, warnings, apply);
 
             // 2. Verify database integrity & foreign keys before commit.
             VerifyIntegrity(conn, tx);
@@ -473,7 +480,8 @@ public static class PobSaveApplier
                 BackupKey: backupKey,
                 DatabasePath: mainDb,
                 IsRelational: relational,
-                ImbuesLeftOut: ImbuesLeftOut(conn, relational, build));
+                ImbuesLeftOut: ImbuesLeftOut(conn, relational, build),
+                Warnings: warnings);
         }
         catch
         {
@@ -482,12 +490,58 @@ public static class PobSaveApplier
         }
     }
 
+    /// <summary>What an apply needs besides the build: the passive points the client's quest flags give (as the server
+    /// counts them).</summary>
+    sealed record ApplyContext(IReadOnlyDictionary<string, int> QuestPoints, bool Strict = false);
+
+    const string NoQuestFlagsColumnPrefix = "Kitava resistance penalty: this save database has no quest_flags column";
+
+    static string NoQuestFlagsColumnWarning(PobPreparedBuild build) =>
+        NoQuestFlagsColumnPrefix + $", so the build's {PobBuildImporter.KitavaPenalty(build.QuestFlags ?? [])}% penalty was not written "
+        + "and the character keeps its own.";
+
+    static List<string> MergeQuestFlags(IEnumerable<string> current, IReadOnlyList<string>? buildFlags)
+    {
+        var merged = current.ToList();
+        if (buildFlags is { Count: > 0 }) merged.AddRange(buildFlags.Where(f => !merged.Contains(f)));
+        return merged;
+    }
+
+    /// <summary>Strict mode: what the character's own flags make the import lose (a Kitava penalty bigger than the build's, a
+    /// save database that cannot hold the build's) is known before anything is written, so refuse then. <paramref name="existing"/>
+    /// is null when the save database has no quest_flags column.</summary>
+    static void RefuseWhenStrict(ApplyContext apply, PobPreparedBuild build, string character, IReadOnlyCollection<string>? existing)
+    {
+        if (!apply.Strict) return;
+        string? loss = existing is null
+            ? build.QuestFlags is { Count: > 0 } ? NoQuestFlagsColumnWarning(build) : null
+            : PobBuildImporter.KitavaWarnings(character, build.QuestFlags, MergeQuestFlags(existing, build.QuestFlags),
+                    build.ExtraPassivePoints, build.Bandit, apply.QuestPoints)
+                .FirstOrDefault(w => w.StartsWith("Kitava resistance penalty:", StringComparison.Ordinal));
+        if (loss is not null)
+            throw new InvalidDataException("Strict mode: the import was refused and nothing was written. " + loss);
+    }
+
+    static List<string> ReadRelationalQuestFlags(SqliteConnection conn, SqliteTransaction tx, long? saveId, PobPreparedBuild build)
+    {
+        if (saveId is null) return [];
+        using var read = conn.CreateCommand();
+        read.Transaction = tx;
+        read.CommandText = "SELECT quest_flags FROM character_saves WHERE id = $id";
+        read.Parameters.AddWithValue("$id", saveId.Value);
+        var current = read.ExecuteScalar() as string;
+        try { return current is { Length: > 0 } ? JsonSerializer.Deserialize<List<string>>(current) ?? [] : []; }
+        catch (JsonException) when (build.QuestFlags is not { Count: > 0 }) { return []; }
+    }
+
     static string ApplyRelational(
         SqliteConnection conn,
         SqliteTransaction tx,
         string accountId,
         string characterName,
         PobPreparedBuild build,
+        List<string> warnings,
+        ApplyContext apply,
         bool seedTownWaypoint = false)
     {
         var acCols = GetColumns(conn, "main", "account_characters");
@@ -534,6 +588,11 @@ public static class PobSaveApplier
             if (cmd.ExecuteScalar() is long found) existingSaveId = found;
         }
 
+        if (apply.Strict)
+            RefuseWhenStrict(apply, build, actualName,
+                GetColumns(conn, "main", "character_saves").Contains("quest_flags")
+                    ? ReadRelationalQuestFlags(conn, tx, existingSaveId, build) : null);
+
         // Write pre-import backup to meta (same key convention as LocalExile CharacterBuildImports.Apply).
         Guid parsedCharId = Guid.TryParse(charId, out var g) ? g : Guid.NewGuid();
         string backupKey = $"character-build-backup/{parsedCharId:N}/{Guid.NewGuid():N}";
@@ -577,10 +636,28 @@ public static class PobSaveApplier
         if (seedTownWaypoint)
             SetCol("waypoints", "[\"1_1_town\"]");
 
-        // Clear stale session state (exact parity with CharacterBuildImports.Merge).
-        SetCol("active_auras", null);
-        SetCol("petrified_blood", null);
-        SetCol("stance", null);
+        // Clear stale session state (as CharacterBuildImports.Merge does; it also clears Petrified Blood, which is written
+        // again below, and adds no quest flags, which are added below).
+        // The auras, Petrified Blood and the stance the build runs are written in their place; the server restores them
+        // on entering an area outside a town while their reservation fits.
+        SetCol("active_auras", build.ActiveAuras is { Count: > 0 } ? JsonSerializer.Serialize(build.ActiveAuras, JsonOpts) : null);
+        SetCol("petrified_blood", build.PetrifiedBlood ? 1L : null);
+        SetCol("stance", build.Stance);
+        if (csCols.Contains("quest_flags"))
+        {
+            // Campaign progress stays; the flags the build assumes (Kitava's resistance penalty) are added to it, and a
+            // penalty the character already has beyond the build's is reported, never removed.
+            var merged = ReadRelationalQuestFlags(conn, tx, saveId, build);
+            if (build.QuestFlags is { Count: > 0 } questFlags)
+            {
+                merged.AddRange(questFlags.Where(f => !merged.Contains(f)));
+                SetCol("quest_flags", JsonSerializer.Serialize(merged, JsonOpts));
+            }
+            warnings.AddRange(PobBuildImporter.KitavaWarnings(actualName, build.QuestFlags, merged, build.ExtraPassivePoints,
+                build.Bandit, apply.QuestPoints));
+        }
+        else if (build.QuestFlags is { Count: > 0 })
+            warnings.Add(NoQuestFlagsColumnWarning(build));
         SetCol("life", null);
         SetCol("mana", null);
         SetCol("vitals_character", null);
@@ -823,12 +900,21 @@ public static class PobSaveApplier
         return itemId;
     }
 
+    /// <summary>The flag names of a legacy save's <c>QuestFlags</c> array; an entry that is not a string is no flag (the
+    /// relational path ignores a malformed column the same way).</summary>
+    static List<string> LegacyQuestFlags(JsonNode? flags) =>
+        flags is JsonArray array
+            ? [.. array.Select(f => f is JsonValue v && v.TryGetValue<string>(out var s) ? s : null).OfType<string>()]
+            : [];
+
     static string ApplyLegacyJson(
         SqliteConnection conn,
         SqliteTransaction tx,
         string accountId,
         string characterName,
         PobPreparedBuild build,
+        List<string> warnings,
+        ApplyContext apply,
         bool seedTownWaypoint = false)
     {
         string? charId = null;
@@ -866,6 +952,11 @@ public static class PobSaveApplier
             cmd.Parameters.AddWithValue("$name", actualName);
             existingSaveJson = cmd.ExecuteScalar() as string;
         }
+
+        if (apply.Strict)
+            RefuseWhenStrict(apply, build, actualName,
+                existingSaveJson is not null && JsonNode.Parse(existingSaveJson) is JsonObject existingSave
+                    ? LegacyQuestFlags(existingSave["QuestFlags"]) : []);
 
         Guid parsedCharId = Guid.TryParse(charId, out var g) ? g : Guid.NewGuid();
         string backupKey = $"character-build-backup/{parsedCharId:N}/{Guid.NewGuid():N}";
@@ -951,8 +1042,25 @@ public static class PobSaveApplier
             save["Waypoints"] = new JsonArray("1_1_town");
 
         // Clear stale session vitals/auras/tutorial.
-        foreach (string field in new[] { "ActiveAuras", "PetrifiedBlood", "Stance", "Life", "Mana", "VitalsOwner", "Tutorial", "StartWeapon", "AttackInPlaceSlots", "SkillBarMask52" })
+        foreach (string field in new[] { "Life", "Mana", "VitalsOwner", "Tutorial", "StartWeapon", "AttackInPlaceSlots", "SkillBarMask52" })
             save[field] = null;
+
+        save["ActiveAuras"] = build.ActiveAuras is { Count: > 0 }
+            ? JsonSerializer.SerializeToNode(build.ActiveAuras, JsonOpts) : null;
+        save["PetrifiedBlood"] = build.PetrifiedBlood ? JsonValue.Create(true) : null;
+        save["Stance"] = build.Stance;
+        {
+            var flags = save["QuestFlags"] as JsonArray;
+            if (flags is null && build.QuestFlags is { Count: > 0 })
+                save["QuestFlags"] = flags = new JsonArray();
+            flags ??= new JsonArray();
+            var present = LegacyQuestFlags(flags);
+            foreach (string flag in build.QuestFlags ?? [])
+                if (!present.Contains(flag)) { flags.Add(flag); present.Add(flag); }
+            warnings.AddRange(PobBuildImporter.KitavaWarnings(actualName,
+                build.QuestFlags, present, build.ExtraPassivePoints,
+                build.Bandit, apply.QuestPoints));
+        }
 
         // Merge ModuleData preserving non-golem keys.
         var moduleData = save["ModuleData"] is JsonObject existingMod ? existingMod.DeepClone().AsObject() : new JsonObject();

@@ -6,7 +6,7 @@ using Waypoint.Pob;
 
 namespace Waypoint.Tests;
 
-public sealed class PobImportTests : IDisposable
+public sealed partial class PobImportTests : IDisposable
 {
     readonly string _tempRoot;
 
@@ -828,6 +828,93 @@ public sealed class PobImportTests : IDisposable
         Assert.Equal(2, mods.Count);
         Assert.Contains(mods, m => m.Id == "UniqueLife" && m.Values[0] == 5);
         Assert.Contains(mods, m => m.Id == "UniqueSpellDamage" && m.Values[0] == 6);
+    }
+
+    // A unique's line the text resolver read as another modifier of the same stat (here a plain life modifier of the base's
+    // domain, the unique's own modifier being in another domain) must not be saved a second time as the definition's own modifier.
+    [Fact]
+    public void Preview_UniqueLineReadAsAnotherModifierOfTheSameStat_IsNotAddedAgainFromTheDefinition()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max) VALUES
+                (8,'PlainLife',109,1,1,1,0,1,20,NULL,0,0),
+                (9,'UniqueLife',110,10,3,1,0,5,5,NULL,0,0);
+            """);
+        AddImportData(repo, "world.db", "UPDATE unique_item_mods SET mod='UniqueLife';");
+        var item = PreviewItem(repo, """
+            Rarity: UNIQUE
+            Eyes of the Greatwolf
+            Greatwolf Talisman
+            Implicits: 0
+            +5 to maximum Life
+            """, "Amulet", 5);
+
+        Assert.Equal(5, item.Mods!.Sum(m => m.Values[0]));
+        Assert.Single(item.Mods!);
+    }
+
+    // The same line can come from two modifiers of different stats (an old dagger implicit and a unique's crit chance both
+    // read "+30% to Global Critical Strike Chance"). A line already saved as one is covered: the definition's modifier
+    // with the same wording must not add it a second time.
+    [Fact]
+    public void Preview_UniqueLineReadAsAnotherStatWithTheSameWording_IsNotAddedAgainFromTheDefinition()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Stats VALUES (7,'old_alias_life_stat',0,0);
+            INSERT INTO stat_descriptions VALUES (6,'description' || char(10) || '1 old_alias_life_stat' || char(10) ||
+                '1' || char(10) || '# "{0:+d} to maximum Life"');
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max) VALUES
+                (8,'PlainLifeAlias',109,1,1,1,7,1,20,NULL,0,0),
+                (9,'UniqueLife',110,10,3,1,0,5,5,NULL,0,0);
+            """);
+        AddImportData(repo, "world.db", "UPDATE unique_item_mods SET mod='UniqueLife';");
+        var item = PreviewItem(repo, """
+            Rarity: UNIQUE
+            Eyes of the Greatwolf
+            Greatwolf Talisman
+            Implicits: 0
+            +5 to maximum Life
+            """, "Amulet", 5);
+
+        Assert.Equal(5, item.Mods!.Sum(m => m.Values[0]));
+        Assert.Single(item.Mods!);
+    }
+
+    // A modifier with a display line and a fixed second stat that shows as a line of its own (Flashfire Blade's trigger and
+    // its travel-skill cooldown) is read whole: the second line is not also saved as another modifier of that stat.
+    [Fact]
+    public void Preview_FixedStatLineOfAHybridImplicit_IsNotSavedAgainAsAnotherModifier()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Stats VALUES (7,'local_display_test_trigger',1,0),(8,'test_travel_speed_+%',0,1),
+                (9,'local_test_support_level_without_a_line',1,0);
+            INSERT INTO stat_descriptions VALUES
+                (6,'description' || char(10) || '1 local_display_test_trigger' || char(10) ||
+                    '1' || char(10) || '1 "Trigger Test Dash when you use a Socketed Skill"'),
+                (7,'description' || char(10) || '1 test_travel_speed_+%' || char(10) ||
+                    '1' || char(10) || '# "{0}% increased Test Travel Speed"');
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max, StatsKey3, Stat3Min, Stat3Max) VALUES
+                (8,'TestHybridImplicit',109,1,3,1,7,1,1,9,2,2,8,20,20),
+                (9,'TestTravelPlain',110,1,3,1,8,15,25,NULL,0,0,NULL,0,0);
+            """);
+        var ring = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 70
+            Implicits: 2
+            Trigger Test Dash when you use a Socketed Skill
+            20% increased Test Travel Speed
+            """, "Ring 1", 6);
+
+        Assert.Single(ring.Mods!);
+        Assert.Equal("TestHybridImplicit", ring.Mods![0].Id);
     }
 
     [Fact]

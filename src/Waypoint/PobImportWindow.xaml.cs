@@ -374,8 +374,8 @@ public partial class PobImportWindow : FormWindow
                     return;
                 }
                 applyResult = await Task.Run(() => create
-                    ? PobSaveApplier.CreateAndApply(root, account.Name, targetCharName, targetLeague, prepared)
-                    : PobSaveApplier.Apply(root, account.Name, targetCharName, prepared));
+                    ? PobSaveApplier.CreateAndApply(root, account.Name, targetCharName, targetLeague, prepared, strict)
+                    : PobSaveApplier.Apply(root, account.Name, targetCharName, prepared, strict));
             });
 
             if (!IsLoaded) return;
@@ -409,11 +409,17 @@ public partial class PobImportWindow : FormWindow
                     preview.Level, role, preview.EquippedItemCount, preview.SocketedGemCount, preview.PassiveCount, preview.Warnings.Count)
                 : L.Text("Level {0} {1} · {2} items · {3} gems · {4} passives. Backup saved.",
                     preview.Level, role, preview.EquippedItemCount, preview.SocketedGemCount, preview.PassiveCount);
+            if (applyResult.Warnings is { Count: > 0 } applyWarnings)
+            {
+                // What the character it landed on changes about the build (campaign flags the import never removes).
+                foreach (string note in applyWarnings) _shared.Logs.Write($"PoB import: {note}", Severity.Warning);
+                SetIssues(BuildIssueRows([], [.. preview.Warnings, .. applyWarnings]), L.Text("No warnings or errors."));
+            }
             if (applyResult.ImbuesLeftOut > 0)
             {
                 string lost = L.Text("{0} imbued support(s) were left out: this save can't hold them until LocalExile has started once. Start it, stop it, then import again.", applyResult.ImbuesLeftOut);
                 _shared.Logs.Write($"PoB import left out {applyResult.ImbuesLeftOut} imbued support(s): items.support_gem_index is missing.", Severity.Warning);
-                SetIssues(BuildIssueRows([], [.. preview.Warnings, lost]), L.Text("No warnings or errors."));
+                SetIssues(BuildIssueRows([], [.. preview.Warnings, .. applyResult.Warnings ?? [], lost]), L.Text("No warnings or errors."));
                 detail += " " + lost;
             }
             ShowToast(title, detail, ToastKind.Success);
