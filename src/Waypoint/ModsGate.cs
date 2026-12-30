@@ -10,7 +10,7 @@ sealed record ModsGateResult(bool Succeeded, string? Error = null, IReadOnlyList
 
 /// <summary>
 /// Coordinates the unified Mods gate shared by both WPF and Avalonia:
-/// enabling mods installs/activates the latest LECE and installs recommended starter mods
+/// enabling mods installs LECE when missing or broken and installs recommended starter mods
 /// (<see cref="DefaultStarterModIds"/>); disabling mods turns off LECE and sets <c>Game_MODS=0</c>
 /// while keeping all installed mods and <c>mod-state.txt</c> completely intact.
 /// </summary>
@@ -26,8 +26,13 @@ static class ModsGate
     public static bool IsEnabled(Shared shared)
     {
         string root = Environment.CurrentDirectory;
-        string? modFolder = shared.Workspace.Latest?.ModEnvironment?.Folder;
-        bool enabled = shared.Settings.EnsureModsMigration(root, modFolder, out bool mutated);
+        var latest = shared.Workspace.Latest;
+        string? modFolder = latest?.ModEnvironment?.Folder;
+        bool enabled = shared.Settings.EnsureModsMigration(
+            root,
+            modFolder,
+            canPersistFalse: latest is not null,
+            out bool mutated);
         if (mutated) shared.Settings.Save();
         return enabled;
     }
@@ -65,7 +70,7 @@ static class ModsGate
     }
 
     /// <summary>
-    /// Enables Mods for the current folder: installs/activates the latest LECE if missing, persists
+    /// Enables Mods for the current folder: installs LECE when missing or broken, persists
     /// <c>ModsEnabled=true</c> + <c>NativeMods.Enabled=true</c> atomically, and installs any missing starter mods
     /// from the official repository (non-fatal if a starter mod is not yet published or fails to download).
     /// </summary>

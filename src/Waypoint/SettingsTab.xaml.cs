@@ -46,7 +46,8 @@ public partial class SettingsTab : UserControl
         L.Current.PropertyChanged += (_, _) => _ = RefreshNativeModsAsync();
         shared.Workspace.Changed += () =>
         {
-            if (shared.Workspace.Latest?.ModEnvironment?.Folder != _healthModFolder)
+            bool loaded = shared.Workspace.Latest is not null;
+            if (loaded != _healthWorkspaceLoaded || shared.Workspace.Latest?.ModEnvironment?.Folder != _healthModFolder)
                 Dispatcher.BeginInvoke(() => { Show(); _ = RefreshNativeModsAsync(); });
         };
         NativeModsLaunch.StateChanged += () => Dispatcher.BeginInvoke(() => { Show(); _ = RefreshNativeModsAsync(); });
@@ -414,6 +415,7 @@ public partial class SettingsTab : UserControl
     // ---- LECE (LocalExile Client Extender) maintenance & load mode ----
 
     bool _nativeModsBusy;
+    bool _healthWorkspaceLoaded;
     string? _healthModFolder;
     int _nativeModsGeneration;
     string _nativeModsStatusBrushKey = "Shell.TextSecondary";
@@ -427,6 +429,7 @@ public partial class SettingsTab : UserControl
         var pref = S.NativeModsFor();
         bool modsEnabled = IsModsEnabled();
         var mode = Repo.IsInstall ? ExtenderInstallMode.ProxyVersionDll : NativeModsExtender.ParseMode(pref.Mode);
+        _healthWorkspaceLoaded = _shared.Workspace.Latest is not null;
         var folder = _healthModFolder = _shared.Workspace.Latest?.ModEnvironment?.Folder;
         var health = await Task.Run(() => NativeModsExtender.GetHealthAsync(
             Environment.CurrentDirectory,
