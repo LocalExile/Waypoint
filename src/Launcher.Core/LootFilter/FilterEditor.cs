@@ -554,7 +554,8 @@ public sealed partial class FilterEditor
     async Task<IReadOnlyList<OptionChapter>> ChaptersAsync(IReadOnlyList<ModFilter> mods, CancellationToken stop = default)
     {
         _chapters ??= OptionFile.Parse(await FilterSources.ReadAsync(_http, FilterSources.Options, _data, stop));
-        return ModFilters.Chapter(mods, L.Text("Mods")) is { } chapter ? [.. _chapters, chapter] : _chapters;
+        // Canonical English key: chapter headers and breadcrumbs localize dynamically on language switch.
+        return ModFilters.Chapter(mods, "Mods") is { } chapter ? [.. _chapters, chapter] : _chapters;
     }
 
     async Task<ItemCatalog> CatalogAsync(CancellationToken stop = default) => _catalog ??= ItemCatalog.Parse(await FilterSources.ReadAsync(_http, FilterSources.BaseTypes, _data, stop));

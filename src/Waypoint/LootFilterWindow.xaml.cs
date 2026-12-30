@@ -30,6 +30,7 @@ public partial class LootFilterWindow : FormWindow
     IReadOnlyList<string> _suggested = [];
     // While controls are being filled their events change nothing.
     bool _filling;
+    bool _closed;
     int _busy, _searches, _previews, _checks, _soundRun;
     CancellationTokenSource? _openCts;
     string _page = "";
@@ -66,6 +67,7 @@ public partial class LootFilterWindow : FormWindow
         Loaded += async (_, _) => { KeepOnScreen(); await OpenAsync(stop => _editor.OpenAsync(stop: stop), L.Text("Loading loot filter…")); };
         Closed += (_, _) =>
         {
+            _closed = true;
             _openCts?.Cancel();
             L.Current.PropertyChanged -= LanguageChanged;
             foreach (var timer in new[] { _save, _search, _refresh, _pasted }) timer.Stop();
@@ -886,17 +888,24 @@ public partial class LootFilterWindow : FormWindow
     void LanguageChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(L.Language)) return;
-        string typed = AddBox.Text;
-        int suggested = Suggestions.SelectedIndex;
-        var chosen = Chosen.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string? section = (SectionList.SelectedItem as EditorSection)?.Title;
-        ShowTexts();
-        ShowFilter(section, _rule?.Id);
-        if (ItemList.ItemsSource is IEnumerable<ItemChoice> items)
-            foreach (var c in items) if (chosen.Contains(c.Original)) ItemList.SelectedItems.Add(c);
-        AddBox.Text = typed;
-        Suggestions.ItemsSource = _suggested.Select(n => new ItemChoice(n, L.Text(n))).ToList();
-        Suggestions.SelectedIndex = Math.Clamp(suggested, -1, Suggestions.Items.Count - 1);
+        // SetLanguage can be called off the UI thread; WPF requires marshaling every control touch.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_closed) return;
+            ShowTexts();
+            // Do not wipe the load error/progress or re-bind mid-open or before a filter is loaded.
+            if (_busy != 0 || _editor.Id.Length == 0) return;
+            string typed = AddBox.Text;
+            int suggested = Suggestions.SelectedIndex;
+            var chosen = Chosen.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string? section = (SectionList.SelectedItem as EditorSection)?.Title;
+            ShowFilter(section, _rule?.Id);
+            if (ItemList.ItemsSource is IEnumerable<ItemChoice> items)
+                foreach (var c in items) if (chosen.Contains(c.Original)) ItemList.SelectedItems.Add(c);
+            AddBox.Text = typed;
+            Suggestions.ItemsSource = _suggested.Select(n => new ItemChoice(n, L.Text(n))).ToList();
+            Suggestions.SelectedIndex = Math.Clamp(suggested, -1, Suggestions.Items.Count - 1);
+        });
     }
 
     void ShowTexts()

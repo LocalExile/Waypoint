@@ -42,17 +42,25 @@ public sealed class L : INotifyPropertyChanged
     // and hashing them each time would dominate the search. Cleared together on a language switch.
     static readonly object _cacheLock = new();
     static Dictionary<(string Language, string Source), string?> _textCache = [];
+    const int TextCacheLimit = 8192;
     static string? CachedText(State state, string source)
     {
         string lang = state.Language;
+        // English is the source text itself: no SHA-256, no resource lookup, no cache entry.
+        if (lang == "en") return null;
         var key = (lang, source);
         lock (_cacheLock)
             if (_textCache.TryGetValue(key, out string? cached)) return cached;
         // Keep SHA-256 and resource lookup outside the lock; English is the source text itself.
-        string? found = lang == "en" ? null : Resources.GetString(ResourceKey(source), state.Culture);
+        string? found = Resources.GetString(ResourceKey(source), state.Culture);
         lock (_cacheLock)
         {
-            if (_state.Language == lang) _textCache[key] = found;
+            if (_state.Language == lang)
+            {
+                // Unbounded misses (dynamic mod text, paths, diagnostics) must not grow forever.
+                if (_textCache.Count >= TextCacheLimit && !_textCache.ContainsKey(key)) _textCache.Clear();
+                _textCache[key] = found;
+            }
             return found;
         }
     }
@@ -99,7 +107,8 @@ public sealed class L : INotifyPropertyChanged
     static Dictionary<string, string[]> BuildShown(string language)
     {
         if (language == "en") return [];
-        var found = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        // Shown names typed with different casing must reverse to their canonical source.
+        var found = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         var culture = CultureInfo.GetCultureInfo(language);
         if (Resources.GetResourceSet(CultureInfo.InvariantCulture, true, false) is not { } english) return [];
         foreach (System.Collections.DictionaryEntry entry in english)
@@ -108,7 +117,7 @@ public sealed class L : INotifyPropertyChanged
                 if (!found.TryGetValue(shown, out var list)) found[shown] = list = [];
                 if (!list.Contains(source, StringComparer.Ordinal)) list.Add(source);
             }
-        return found.ToDictionary(g => g.Key, g => g.Value.ToArray(), StringComparer.Ordinal);
+        return found.ToDictionary(g => g.Key, g => g.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
     }
     /// <summary>Language-tagged candidates for a localizable document (e.g. README.zh-CN.md, README.zh-Hans.md,
     /// README.zh.md, README.md), in the same culture order as the resource catalogs. The last one is the English default;

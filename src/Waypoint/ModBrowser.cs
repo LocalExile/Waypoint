@@ -1320,24 +1320,34 @@ sealed class ModBrowser(
     /// A missing or unreadable file falls through to the next candidate instead of throwing.</summary>
     static async Task<string?> ReadLocalDocAsync(string folder, IReadOnlyList<string> names)
     {
+        if (names.Count == 0) return null;
         string[] files;
         try
         {
             if (!ModCatalog.Physical(folder)) return null;
             files = Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).Equals(".md", StringComparison.OrdinalIgnoreCase)).ToArray();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
         foreach (string name in names)
             foreach (string file in files)
             {
                 if (!Path.GetFileName(file).Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
                 try
                 {
-                    if (!ModCatalog.Physical(file) || new FileInfo(file).Length >= 256 * 1024) continue;
-                    string text = await File.ReadAllTextAsync(file);
+                    if (!ModCatalog.Physical(file)) continue;
+                    // A single bounded stream avoids a TOCTOU gap between a size check and a full read.
+                    const int limit = 256 * 1024;
+                    using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    if (stream.Length >= limit) continue;
+                    using var reader = new StreamReader(stream, System.Text.Encoding.UTF8,
+                        detectEncodingFromByteOrderMarks: true);
+                    char[] buffer = new char[limit];
+                    int read = await reader.ReadAsync(buffer, 0, limit);
+                    string text = new(buffer, 0, read);
                     if (text.Trim().Length > 0) return text;
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException
+                    or ArgumentException or NotSupportedException) { }
             }
         return null;
     }

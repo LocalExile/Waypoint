@@ -35,6 +35,7 @@ partial class LootFilterWindow : FormWindow
     IReadOnlyList<string> _suggested = [];
     // While controls are being filled their events change nothing.
     bool _filling;
+    bool _closed;
     int _busy, _searches, _previews, _checks, _soundRun;
     CancellationTokenSource? _openCts;
     string _page = "";
@@ -81,6 +82,7 @@ partial class LootFilterWindow : FormWindow
         Opened += async (_, _) => await OpenAsync(stop => _editor.OpenAsync(stop: stop), L.Text("Loading loot filter…"));
         Closed += (_, _) =>
         {
+            _closed = true;
             _openCts?.Cancel();
             L.Current.PropertyChanged -= LanguageChanged;
             foreach (var timer in new[] { _save, _search, _refresh, _pasted }) timer.Stop();
@@ -933,11 +935,13 @@ partial class LootFilterWindow : FormWindow
         if (e.PropertyName != nameof(L.Language)) return;
         Dispatcher.UIThread.Post(() =>
         {
+            ShowTexts();
+            // The posted delegate may run after the window closes; never re-bind or leak handlers then.
+            if (_closed || _busy != 0 || _editor.Id.Length == 0) return;
             string typed = AddBox.Text ?? "";
             int suggested = Suggestions.SelectedIndex;
             var chosen = Chosen.ToHashSet(StringComparer.OrdinalIgnoreCase);
             string? section = (SectionList.SelectedItem as EditorSection)?.Title;
-            ShowTexts();
             ShowFilter(section, _rule?.Id);
             if (ItemList.ItemsSource is IEnumerable<ItemChoice> items)
                 foreach (var c in items) if (chosen.Contains(c.Original)) ItemList.SelectedItems?.Add(c);
