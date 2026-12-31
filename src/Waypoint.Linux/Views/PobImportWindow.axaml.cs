@@ -407,9 +407,10 @@ partial class PobImportWindow : FormWindow
             string title = create
                 ? L.Text("Imported as new character '{0}'", targetCharName)
                 : L.Text("Imported into '{0}'", targetCharName);
-            string detail = preview.Warnings.Count > 0
+            int warningCount = applyResult.TotalWarnings(preview.Warnings.Count);
+            string detail = warningCount > 0
                 ? L.Text("Level {0} {1} · {2} items · {3} gems · {4} passives · {5} warning(s). Backup saved.",
-                    preview.Level, role, preview.EquippedItemCount, preview.SocketedGemCount, preview.PassiveCount, preview.Warnings.Count)
+                    preview.Level, role, preview.EquippedItemCount, preview.SocketedGemCount, preview.PassiveCount, warningCount)
                 : L.Text("Level {0} {1} · {2} items · {3} gems · {4} passives. Backup saved.",
                     preview.Level, role, preview.EquippedItemCount, preview.SocketedGemCount, preview.PassiveCount);
             if (applyResult.Warnings is { Count: > 0 } applyWarnings)

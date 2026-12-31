@@ -317,6 +317,60 @@ public sealed partial class PobImportTests
         Assert.Equal(60, LifeOf(body, "PlainLifeBody") + LifeOf(body, "UnveiledLifeAndSpell") + LifeOf(body, "UnveiledLifeAndCold"));
     }
 
+    // A hybrid that two plain affixes could each share a line with, but whose second share falls below its roll, is rejected
+    // whole: the share it took from the first plain affix must not stay taken for the next hybrid (the line's remainder).
+    [Fact]
+    public void Preview_RejectedHybrid_LeavesTheSharedLineWhole_ForTheNextHybrid()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max, StatsKey3, Stat3Min, Stat3Max, SpawnWeight_TagsKeys, SpawnWeight_Values) VALUES
+                (8, 'PlainLifeBody', 4001, 1, 2, 1, 0, 10, 70, NULL, 0, 0, NULL, 0, 0, '[2]', '[1000]'),
+                (9, 'AUnveiledLifeSpellFire', 4002, 28, 1, 50, 0, 15, 15, 3, 20, 20, 1, 10, 10, '[2]', '[0]'),
+                (10, 'UnveiledLifeAndFire', 4003, 28, 2, 1, 0, 12, 12, 1, 30, 30, NULL, 0, 0, '[2]', '[0]'),
+                (11, 'PlainSpellBody', 4004, 1, 1, 1, 3, 5, 80, NULL, 0, 0, NULL, 0, 0, '[2]', '[1000]');
+            """);
+        var body = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Vaal Regalia
+            Item Level: 86
+            Implicits: 0
+            +10% to Fire Resistance
+            +60 to maximum Life
+            10% increased Spell Damage
+            """, "Body Armour", 1, out _);
+
+        Assert.Equal(60, LifeOf(body, "PlainLifeBody") + LifeOf(body, "UnveiledLifeAndFire") + LifeOf(body, "AUnveiledLifeSpellFire"));
+    }
+
+    // A line at the edge of 32 bits is read in 64: -2147483648 negated in 32 bits wraps to itself, which read as "below the
+    // hybrid's roll" and refused a hybrid the line can share.
+    [Fact]
+    public void Preview_SharedHybridLine_AtThe32BitEdge_DoesNotWrap()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                StatsKey2, Stat2Min, Stat2Max, SpawnWeight_TagsKeys, SpawnWeight_Values) VALUES
+                (8, 'PlainLifeBody', 4001, 1, 1, 1, 0, -70, -10, NULL, 0, 0, '[2]', '[1000]'),
+                (9, 'UnveiledLifeAndSpell', 4002, 28, 1, 1, 0, -15, -15, 3, 20, 20, '[2]', '[0]');
+            """);
+        var body = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Vaal Regalia
+            Item Level: 86
+            Implicits: 0
+            -2147483648 to maximum Life
+            20% increased Spell Damage
+            """, "Body Armour", 1, out _);
+
+        Assert.Equal(int.MinValue, LifeOf(body, "PlainLifeBody") + LifeOf(body, "UnveiledLifeAndSpell"));
+        Assert.Contains(body.Mods!, m => m.Id == "UnveiledLifeAndSpell");
+    }
+
     static int LifeOf(PobSavedItem item, string id) =>
         item.Mods!.Where(m => m.Id == id).Sum(m => m.Values[0]);
 

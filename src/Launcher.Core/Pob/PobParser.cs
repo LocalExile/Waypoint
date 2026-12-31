@@ -106,7 +106,8 @@ public static class PobParser
     static int ReadResistancePenalty(XElement root)
     {
         if (ReadConfigInput(root, "resistancePenalty") is not { } input) return PobConfigDefaults.ResistancePenalty;
-        if (!double.TryParse(Optional(input, "number"), NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+        if (!double.TryParse(Optional(input, "number"), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+            || !double.IsFinite(value))
             return PobConfigDefaults.ResistancePenalty;
         return value <= -60 ? -60 : value <= -30 ? -30 : 0;
     }

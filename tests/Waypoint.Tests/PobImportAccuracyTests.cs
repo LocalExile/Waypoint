@@ -751,6 +751,72 @@ public sealed partial class PobImportTests
         Assert.Contains("a5q6-CompletedBoss", flags.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() : null));
     }
 
+    // The relational column is read like the legacy array: an entry that is not a string is no flag, and it must not make the
+    // import throw (a null element reached Dictionary.TryGetValue; a number made the list parse fail when the build has flags).
+    [Theory]
+    [InlineData("[null, \"a5q6-CompletedBoss\"]")]
+    [InlineData("[7, \"a5q6-CompletedBoss\", null]")]
+    public void Apply_RelationalSave_WithANonStringQuestFlagsEntry_StillImports(string column)
+    {
+        string repo = CreateSyntheticRepo();
+        SeedRelationalSplitDb(repo);
+        AddImportData(repo, "characters.db", $"UPDATE character_saves SET quest_flags = '{column}' WHERE name = 'HeroOne'");
+        var prepared = PobBuildImporter.Preview(AuraBuildXml(config: ConfigWith("-60")), repo).PreparedBuild!;
+
+        var result = PobSaveApplier.Apply(repo, "TestAccount", "HeroOne", prepared);
+
+        Assert.True(result.Ok);
+        var flags = JsonSerializer.Deserialize<List<string>>(ScalarOf(repo, "characters.db",
+            "SELECT quest_flags FROM character_saves WHERE name = 'HeroOne'")!)!;
+        Assert.Contains("a5q6-CompletedBoss", flags);
+        Assert.Contains("a10q3-UsedRewardBook", flags);
+    }
+
+    [Theory]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("-Infinity")]
+    public void Parse_NonFiniteResistancePenalty_FallsBackToTheDefault(string setting)
+    {
+        Assert.Equal(-60, PobParser.Parse(AuraBuildXml(config: ConfigWith(setting))).ResistancePenalty);
+    }
+
+    // A build that names the gem and leaves the skillId out still resolves a Vaal gem, and its second effect needs enableGlobal2.
+    [Theory]
+    [InlineData("""enableGlobal2="false" """, new string[0])]
+    [InlineData("""enableGlobal2="true" """, new[] { "Haste" })]
+    public void Preview_VaalGemWithoutASkillId_FollowsEnableGlobal2(string flags, string[] expected)
+    {
+        string repo = CreateSyntheticRepo();
+        AddAuraGems(repo);
+        string groups = $"""
+            <Skill slot="Body Armour" enabled="true">
+              <Gem nameSpec="Vaal Haste" level="20" quality="0" enabled="true" {flags}/>
+            </Skill>
+            """;
+
+        var preview = PobBuildImporter.Preview(AuraBuildXml(groups: groups), repo);
+
+        Assert.True(preview.Success, string.Join("; ", preview.Errors));
+        Assert.Equal(expected, preview.PreparedBuild!.ActiveAuras ?? []);
+    }
+
+    // The success toast counts the apply step's warnings (Kitava mismatch) next to the preview's: the issue panel lists both.
+    [Fact]
+    public void Apply_ResultCountsItsWarningsForTheSuccessToast()
+    {
+        string repo = CreateSyntheticRepo();
+        SeedLegacyJsonDb(repo);
+        AddImportData(repo, "saves.db", "UPDATE characters SET save = json_set(save, '$.QuestFlags', json('[\"a5q6-CompletedBoss\"]'))");
+        var prepared = PobBuildImporter.Preview(AuraBuildXml(config: ConfigWith("0")), repo).PreparedBuild!;
+
+        var result = PobSaveApplier.Apply(repo, "LegacyAcc", "LegacyChar", prepared);
+
+        Assert.Single(result.Warnings!);
+        Assert.Equal(3, result.TotalWarnings(2));
+        Assert.Equal(2, new PobApplyResult(true, "", null, null, false).TotalWarnings(2));
+    }
+
     [Fact]
     public void Apply_LegacySave_AddsKitavaFlags()
     {
@@ -949,6 +1015,37 @@ public sealed partial class PobImportTests
           </SkillSet></Skills>
         </PathOfBuilding>
         """;
+
+    // The stand-in is a plain white base with the exported sockets and gems: nothing of the skipped item's identity stays.
+    [Theory]
+    [InlineData("Rusted Sword", "R-W-W", 3)]
+    [InlineData("Gemstone Sword", "R-W-W", 3)]
+    [InlineData("Small Blade", "R-W-W-R-W-R", 6)]
+    public void Preview_SkippedUnique_StandIn_IsABlankNormalItem(string baseName, string sockets, int count)
+    {
+        string repo = EnergyBladeRepo();
+        string xml = SkippedUniqueBuild("Foulborn The Covetous Dark", baseName, sockets)
+            .Replace("+10 to Strength", "+10 to Strength\nCorrupted\nMirrored\nQuality: 20\nShaper Item\nSynthesised Item\nFractured Item");
+
+        var preview = PobBuildImporter.Preview(xml, repo);
+
+        Assert.True(preview.Success, string.Join("; ", preview.Errors));
+        var item = preview.PreparedBuild!.Inventories.Values.SelectMany(v => v).SingleOrDefault()?.Item
+            ?? throw new Xunit.Sdk.XunitException(string.Join("; ", preview.Warnings));
+        Assert.Equal(PobItemRarity.Normal, item.Rarity);
+        Assert.True(item.Mods is null or { Count: 0 });
+        Assert.True(item.Name is null or { Count: 0 });
+        Assert.False(item.Corrupted);
+        Assert.False(item.Mirrored);
+        Assert.False(item.Foulborn);
+        Assert.False(item.Synthesised);
+        Assert.Equal(PobItemInfluence.None, item.Influences);
+        Assert.Equal(0, item.Quality);
+        Assert.Equal(0, item.Fractured);
+        Assert.Null(item.RelicStyle);
+        Assert.Equal(count, item.Sockets!.Count);
+        Assert.Contains(item.Sockets, sock => sock.Gem is not null);
+    }
 
     [Theory]
     [InlineData("Rusted Sword", 8102u)] // the exported base holds the sockets and is kept

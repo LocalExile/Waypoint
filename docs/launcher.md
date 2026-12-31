@@ -1916,7 +1916,9 @@ Charge) is kept and reported as beyond the native roll.
 A hybrid whose second line a plain affix took (a Jun blind or shatter hybrid next to
 a Physical Damage total) is still imported, and the shared line is counted once: the hybrid takes a value inside its
 own roll (the whole line when its roll covers it) and the plain affix keeps the rest, so the item's total of that stat
-equals the exported line. A line the 3.29 client has no modifier for (the Linked targets jewel damage,
+equals the exported line. A hybrid is taken whole or not at all: when any plain affix on its lines cannot give it a share
+(no single common stat, or a line below the hybrid's roll), the hybrid is refused and every line stays as it was for the next
+hybrid. A line the 3.29 client has no modifier for (the Linked targets jewel damage,
 Shock or Freeze against Cursed Enemies, Delirium Fog, the Equipped-armour jewel modifiers) stays an "unsupported
 modifier" warning.
 Elevated affixes are matched using the client's influence upgrade table and the item's class and influence. The extra
@@ -1970,7 +1972,8 @@ its level 1 supports). Each goes into the group's skill gems in order, saved as 
 `IndexableSupportGems` index; the server applies it when it builds the skill). A support the client cannot imbue, or a
 group without a skill gem, is named in the warnings. The column comes with the server's update that adds it: start the
 Gateway once after updating before importing. A save without the column gets the gems without their imbues, and the
-import says how many it left out, in its toast, its warnings and the log.
+import says how many it left out, in its toast, its warnings and the log. The success toast's warning count includes
+the warnings the apply step adds (a Kitava penalty bigger than the build's, spare quest points), not only the preview's.
 
 The auras the build runs are saved with the character, so the server reserves mana and life for them as Path of
 Building does. Every enabled gem of an enabled skill group that sits in an imported item counts: a disabled gem, a
@@ -1985,7 +1988,7 @@ fewer auras running.
 
 The Kitava resistance penalty follows the build's own setting. The server takes the penalty from campaign quest flags,
 not from a setting, so the importer reads the build's Config tab (`resistancePenalty`; Path of Building assumes Act 10,
--60, when the tab sets nothing) and adds the flags to the character's quest flags: both Kitava flags for -60, the Act 5
+-60, when the tab sets nothing or holds a value that is not a finite number) and adds the flags to the character's quest flags: both Kitava flags for -60, the Act 5
 one for -30, none for no penalty. It only adds flags, it never removes the campaign progress a character already has: when the
 character already has a Kitava flag that gives a bigger penalty than the build's setting, the import result warns that the
 character has the bigger penalty (a saved `EndGameAvailable` counts as the Act 10 flag: the server never saves the copy every

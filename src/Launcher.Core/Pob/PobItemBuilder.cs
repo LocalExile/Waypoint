@@ -306,10 +306,11 @@ internal static class PobItemBuilder
                     {
                         // A Vaal gem's second effect (its base skill, e.g. Vaal Haste -> Haste) is on only when the build's gem
                         // entry has enableGlobal2 (PoB's CalcSetup: grantedEffectList[2] needs enableGlobal2).
-                        if (PobAuras.IsVaal(parsed.SkillId) && !parsed.EnableGlobal2) continue;
+                        // The gem's effects count too: a build that names the gem without a skillId still resolves a Vaal gem.
                         var ids = catalog.GemEffects(gem!)
                             .Where(effect => effect >= 0 && effect < effectIds.Length)
-                            .Select(effect => effectIds[effect]).Append(parsed.SkillId);
+                            .Select(effect => effectIds[effect]).Append(parsed.SkillId).ToList();
+                        if (!parsed.EnableGlobal2 && ids.Any(PobAuras.IsVaal)) continue;
                         foreach (string? effectId in ids)
                         {
                             if (effectId == PobAuras.PetrifiedBlood) petrifiedBlood = true;

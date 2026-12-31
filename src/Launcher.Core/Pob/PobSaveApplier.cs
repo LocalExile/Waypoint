@@ -530,7 +530,8 @@ public static class PobSaveApplier
         read.CommandText = "SELECT quest_flags FROM character_saves WHERE id = $id";
         read.Parameters.AddWithValue("$id", saveId.Value);
         var current = read.ExecuteScalar() as string;
-        try { return current is { Length: > 0 } ? JsonSerializer.Deserialize<List<string>>(current) ?? [] : []; }
+        // An entry that is not a string (a number, a null) is no flag, as in the legacy path.
+        try { return current is { Length: > 0 } ? LegacyQuestFlags(JsonNode.Parse(current)) : []; }
         catch (JsonException) when (build.QuestFlags is not { Count: > 0 }) { return []; }
     }
 

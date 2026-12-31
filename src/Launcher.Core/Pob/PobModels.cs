@@ -115,7 +115,12 @@ public sealed record PobApplyResult(
     string? DatabasePath,
     bool IsRelational,
     int ImbuesLeftOut = 0,
-    IReadOnlyList<string>? Warnings = null);
+    IReadOnlyList<string>? Warnings = null)
+{
+    /// <summary>The warnings the import ends with: the preview's and the ones the apply step added (the character's own
+    /// campaign flags). Both import windows count them in their success toast.</summary>
+    public int TotalWarnings(int previewWarnings) => previewWarnings + (Warnings?.Count ?? 0);
+}
 
 public sealed record PobBackupResult(
     string BackupDirectory,

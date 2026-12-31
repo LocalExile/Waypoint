@@ -735,48 +735,55 @@ internal sealed class ModText
                 foreach (var owner in owners.Where(f => !shared.Contains(f)))
                 {
                     int line = owner.Lines[0];
-                    if (mods.ByHash(owner.Mod.Hash) is not { } row) continue;
-                    // The stat the plain affix and the hybrid have in common is the shared line's.
-                    var common = Enumerable.Range(0, hybrid.Mod.Stats.Count).Where(j => j < values.Length
-                        && row.Stats.Any(s => s.Name == hybrid.Mod.Stats[j].Name)).ToArray();
-                    if (common.Length != 1) continue;
+                    // The stat the plain affix and the hybrid have in common is the shared line's. An owner that has no single
+                    // such stat cannot be split, and leaving it in would count its line twice: the hybrid is refused whole.
+                    var common = mods.ByHash(owner.Mod.Hash) is { } row
+                        ? Enumerable.Range(0, hybrid.Mod.Stats.Count).Where(j => j < values.Length
+                            && row.Stats.Any(s => s.Name == hybrid.Mod.Stats[j].Name)).ToArray()
+                        : [];
+                    if (common.Length != 1) { take = false; break; }
                     plains.Add((owner, line, common[0]));
                 }
-                if (plains.Count == 0) continue;
+                if (!take || plains.Count == 0) continue;
+                // What the shares leave on each line is staged with the edits and committed only when the hybrid is taken,
+                // so a hybrid refused on a later owner leaves every line as it was for the next one. Sums run in 64 bits.
                 var edits = new List<(Found Old, Found? New)>();
+                var leftovers = new List<(int Line, int Left)>();
                 foreach (var (owner, line, stat) in plains)
                 {
                     var row = mods.ByHash(owner.Mod.Hash)!;
                     int k = row.Stats.ToList().FindIndex(s => s.Name == hybrid.Mod.Stats[stat].Name);
-                    if (k < 0 || k >= owner.Mod.Values.Count) continue;
+                    if (k < 0 || k >= owner.Mod.Values.Count) { take = false; break; }
                     // Compared by magnitude: a negative stat (-15 in a -70..-10 plain affix) is "beyond" its roll when it is
                     // more negative, so the comparison runs on the negated values.
                     int sign = Math.Max(hybrid.Mod.Stats[stat].Min, hybrid.Mod.Stats[stat].Max) <= 0
                         && Math.Min(hybrid.Mod.Stats[stat].Min, hybrid.Mod.Stats[stat].Max) < 0 ? -1 : 1;
-                    int left = sign * (remaining.TryGetValue(line, out var r) ? r : owner.Mod.Values[k]);
-                    int lo = Math.Min(sign * hybrid.Mod.Stats[stat].Min, sign * hybrid.Mod.Stats[stat].Max);
-                    int hi = Math.Max(sign * hybrid.Mod.Stats[stat].Min, sign * hybrid.Mod.Stats[stat].Max);
-                    int share;
+                    long original = remaining.TryGetValue(line, out var r) ? r : owner.Mod.Values[k];
+                    long left = sign * original;
+                    long lo = Math.Min(sign * (long)hybrid.Mod.Stats[stat].Min, sign * (long)hybrid.Mod.Stats[stat].Max);
+                    long hi = Math.Max(sign * (long)hybrid.Mod.Stats[stat].Min, sign * (long)hybrid.Mod.Stats[stat].Max);
+                    long share;
                     if (left >= lo && left <= hi) share = left;
                     else if (left < lo) { take = false; break; }
                     else
                     {
                         // Beyond its roll: the hybrid takes what its roll allows and the plain affix the rest,
                         // preferably a rest inside the plain affix's own roll.
-                        int plo = Math.Min(sign * row.Stats[k].Min, sign * row.Stats[k].Max);
-                        int phi = Math.Max(sign * row.Stats[k].Min, sign * row.Stats[k].Max);
-                        int from = Math.Max(lo, left - phi), to = Math.Min(hi, left - plo);
+                        long plo = Math.Min(sign * (long)row.Stats[k].Min, sign * (long)row.Stats[k].Max);
+                        long phi = Math.Max(sign * (long)row.Stats[k].Min, sign * (long)row.Stats[k].Max);
+                        long from = Math.Max(lo, left - phi), to = Math.Min(hi, left - plo);
                         share = from <= to ? to : hi;
                     }
-                    left *= sign;
-                    share *= sign;
-                    values[stat] = share;
-                    remaining[line] = left - share;
-                    int[] rest = [.. owner.Mod.Values];
-                    rest[k] = left - share;
-                    edits.Add((owner, left - share != 0 ? owner with { Mod = owner.Mod with { Values = rest } } : null));
+                    long rest = original - sign * share;
+                    if (rest is < int.MinValue or > int.MaxValue) { take = false; break; }
+                    values[stat] = (int)(sign * share);
+                    leftovers.Add((line, (int)rest));
+                    int[] restValues = [.. owner.Mod.Values];
+                    restValues[k] = (int)rest;
+                    edits.Add((owner, rest != 0 ? owner with { Mod = owner.Mod with { Values = restValues } } : null));
                 }
                 if (!take) continue;
+                foreach (var (line, left) in leftovers) remaining[line] = left;
                 if (hybrid.Outside)
                     outside = Enumerable.Range(0, hybrid.Mod.Stats.Count).Any(j => j < values.Length
                         && plains.All(p => p.Stat != j)
