@@ -169,7 +169,8 @@ partial class GemCrafterWindow : FormWindow
         string search = (GemSearch.Text ?? "").Trim();
         var rows = _catalog.Gems
             .Where(g => GemCrafting.Matches(g, filter, search, GemName(g)))
-            .OrderBy(g => g.Name, NameOrder)
+            .OrderBy(g => CrafterSearch.Rank(search, GemName(g), g.Name))
+            .ThenBy(g => g.Name, NameOrder)
             .ThenBy(g => g.Variant)
             .Select(g => new GemRow(g, GemName(g), GemDetail(g), GameColour(g.Colour)))
             .ToList();
@@ -243,7 +244,8 @@ partial class GemCrafterWindow : FormWindow
         string search = (ImbueSearch.Text ?? "").Trim();
         var rows = _gem is { Support: true } ? []
             : _catalog.Gems.Where(g => g.Imbues && g.Support && GemCrafting.Matches(g, "all", search, GemName(g)))
-                .OrderBy(g => g.Name, NameOrder)
+                .OrderBy(g => CrafterSearch.Rank(search, GemName(g), g.Name))
+                .ThenBy(g => g.Name, NameOrder)
                 .Select(g => new GemRow(g, GemName(g), GemDetail(g), GameColour(g.Colour)))
                 .ToList();
         // The chosen support stays chosen when the list is built again (a language or theme change, a search).
@@ -532,7 +534,8 @@ partial class GemCrafterWindow : FormWindow
                 }.Where(s => s.Length > 0));
                 return new GemSavedRow(i, name, detail, gem is null ? GameColour("") : GameColour(gem.Colour));
             })
-            .Where(r => search.Length == 0 || r.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || r.Detail.Contains(search, StringComparison.OrdinalIgnoreCase))
+            .Where(r => search.Length == 0 || CrafterSearch.Matches(r.Name, search) || CrafterSearch.Matches(r.Detail, search))
+            .OrderBy(r => CrafterSearch.Rank(search, r.Name, r.Detail))
             .ToList();
         _updating = true;
         SavedList.ItemsSource = rows;

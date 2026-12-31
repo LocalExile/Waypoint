@@ -47,7 +47,7 @@ static class GemCrafting
     {
         if (!InFilter(gem, kindFilter)) return false;
         if (search.Length == 0) return true;
-        return name.Contains(search, StringComparison.OrdinalIgnoreCase) || gem.Name.Contains(search, StringComparison.OrdinalIgnoreCase);
+        return CrafterSearch.Matches(name, search) || CrafterSearch.Matches(gem.Name, search);
     }
 
     /// <summary>Whether the gem is a Trarthan one: its kind says so, or its name does (an older Gateway names it only so).</summary>

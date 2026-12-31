@@ -410,4 +410,23 @@ public class GemCraftingTests
         Assert.True(GemCrafting.Matches(Gem("vaal"), "vaal", "", "Vaal"));
         Assert.True(GemCrafting.Matches(skill, "all", "", "Fireball"));
     }
+
+    [Theory]
+    [InlineData("frball", true)]
+    [InlineData("fire ball", true)]
+    [InlineData("fireball", true)]
+    [InlineData("frebal", true)]
+    [InlineData("balfire", false)]
+    public void The_gem_search_skips_characters_like_the_other_crafters(string search, bool expected)
+    {
+        var gem = new CraftGem("G", 0, "Fireball", "ordinary", false, "red", 20, 21, [], false);
+        Assert.Equal(expected, GemCrafting.Matches(gem, "all", search, "Fireball"));
+    }
+
+    [Fact]
+    public void The_gem_search_still_applies_the_kind_filter()
+    {
+        var support = new CraftGem("G", 0, "Fireball", "ordinary", true, "red", 20, 21, [], false);
+        Assert.False(GemCrafting.Matches(support, "skill", "frball", "Fireball"));
+    }
 }
