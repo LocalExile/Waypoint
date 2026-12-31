@@ -560,6 +560,9 @@
   <data name="Text_07902cde892e" xml:space="preserve">
     <value>Разрешить замену суффикса префиксом и наоборот запретной сферой поглощения</value>
   </data>
+  <data name="Text_07a0c8da14d7" xml:space="preserve">
+    <value>После Тумана: {0}</value>
+  </data>
   <data name="Text_07a72f39e37a" xml:space="preserve">
     <value>В {0} нет объекта settings</value>
   </data>
@@ -743,6 +746,9 @@
   <data name="Text_0a63ffdd26c0" xml:space="preserve">
     <value>ТРЕБОВАНИЕ</value>
   </data>
+  <data name="Text_0a6524825f0a" xml:space="preserve">
+    <value>Отражённый</value>
+  </data>
   <data name="Text_0a66acdd673a" xml:space="preserve">
     <value>Предупреждения и ошибки</value>
   </data>
@@ -917,6 +923,9 @@
   <data name="Text_0c45ed6e2c58" xml:space="preserve">
     <value>Ослабление — только доступные базе свойства</value>
   </data>
+  <data name="Text_0c513fdee7fe" xml:space="preserve">
+    <value>Нельзя отразить: Туман отказывается принимать осквернённый, зеркальный, синтезированный предмет или предмет с влиянием.</value>
+  </data>
   <data name="Text_0c5391923000" xml:space="preserve">
     <value>Установленные моды</value>
   </data>
@@ -949,6 +958,9 @@
   </data>
   <data name="Text_0c9e7b062660" xml:space="preserve">
     <value>Сотворение чар</value>
+  </data>
+  <data name="Text_0cab4d91d01b" xml:space="preserve">
+    <value>Множитель Тумана отражения в процентах, от {0} до {1}.</value>
   </data>
   <data name="Text_0cad8e682400" xml:space="preserve">
     <value>Флаги для игроков, игровые режимы и выбор модулей для каждой лиги.</value>
@@ -1469,9 +1481,6 @@
   <data name="Text_1399abee99aa" xml:space="preserve">
     <value>Отключить моды без удаления установленных модов и сохранённых настроек.</value>
   </data>
-  <data name="Text_13a5edeb40a9" xml:space="preserve">
-    <value>Перезагрузить локальные отчёты об ошибках с диска</value>
-  </data>
   <data name="Text_13aa2f3dfce2" xml:space="preserve">
     <value>Возвращает лигу Горнило с деревьями пассивных умений оружия и щитов, добычей лиги, жеодами, останками, верстаком объединения и печами в Кузне титанов. Для штатного интерфейса кузни доступен плагин LECE.</value>
   </data>
@@ -1916,6 +1925,9 @@
   <data name="Text_19aa570d1e8e" xml:space="preserve">
     <value>Для любых предметов</value>
   </data>
+  <data name="Text_19bea638695c" xml:space="preserve">
+    <value>У уникального предмета может быть до трёх разных неявных свойств синтеза.</value>
+  </data>
   <data name="Text_19c29440bac8" xml:space="preserve">
     <value>У этого мода нет исходного проекта в выбранном репозитории.</value>
   </data>
@@ -1999,9 +2011,6 @@
   </data>
   <data name="Text_1abeed0bb8b9" xml:space="preserve">
     <value>При включении кнопка опознания и /qol id действуют и на содержимое рюкзака.</value>
-  </data>
-  <data name="Text_1ac5f44a4203" xml:space="preserve">
-    <value>Показано осквернённых собственных свойств: {0}. Выберите одно кнопкой +, двойным щелчком или Enter; выбор другого заменит его.</value>
   </data>
   <data name="Text_1ac6734160c8" xml:space="preserve">
     <value>Восстановить сохранения…</value>
@@ -2411,6 +2420,9 @@
   <data name="Text_209c25b228f6" xml:space="preserve">
     <value>В этом Gateway нет базы {0}</value>
   </data>
+  <data name="Text_209cd14bbdfe" xml:space="preserve">
+    <value>Множитель Тумана отражения</value>
+  </data>
   <data name="Text_20ac8cc2b369" xml:space="preserve">
     <value>Выбранный значок: {0}</value>
   </data>
@@ -2777,6 +2789,9 @@
   <data name="Text_24d8d6631c8e" xml:space="preserve">
     <value>Найдите команды сервера и используйте нужную в игре.</value>
   </data>
+  <data name="Text_24d915f1af69" xml:space="preserve">
+    <value>Осквернённое собственное свойство {0} уже добавлено</value>
+  </data>
   <data name="Text_24ee657570ef" xml:space="preserve">
     <value>Обновить мод</value>
   </data>
@@ -2788,6 +2803,9 @@
   </data>
   <data name="Text_24fcca00ea50" xml:space="preserve">
     <value>Проверить снова</value>
+  </data>
+  <data name="Text_250925bdc8f8" xml:space="preserve">
+    <value>Нельзя отразить: Туман принимает только редкий предмет.</value>
   </data>
   <data name="Text_2509a2687740" xml:space="preserve">
     <value>Головоломка</value>
@@ -3095,6 +3113,9 @@
   </data>
   <data name="Text_288994eb8c4a" xml:space="preserve">
     <value>Сначала закройте игру. Если безопасно остановить службы не удастся, Waypoint останется открытым.</value>
+  </data>
+  <data name="Text_28b70637cdb6" xml:space="preserve">
+    <value>Показано осквернённых собственных свойств: {0}. Выберите до двух кнопкой +, двойным щелчком или Enter; третье заменит первое.</value>
   </data>
   <data name="Text_28c07dd19179" xml:space="preserve">
     <value>LocalExile нужны ещё некоторые данные.</value>
@@ -5018,6 +5039,9 @@
   <data name="Text_4301a52bd0d5" xml:space="preserve">
     <value>У этого мода пока нет описания.</value>
   </data>
+  <data name="Text_430ea65c6071" xml:space="preserve">
+    <value>Осквернение Ваала: выберите одно осквернённое собственное свойство или два (двойное осквернение, Locus of Corruption) в «Добавить свойства», тип «Осквернённые собственные свойства»; скрытые свойства сохраняются.</value>
+  </data>
   <data name="Text_431027eb3edb" xml:space="preserve">
     <value>Открыть Waypoint</value>
   </data>
@@ -6227,11 +6251,17 @@
   <data name="Text_54809688a8ed" xml:space="preserve">
     <value>Правила, через которые он проходит, по порядку:</value>
   </data>
+  <data name="Text_5486cb6a4001" xml:space="preserve">
+    <value>Показано неявных свойств синтеза: {0}. Выберите до трёх кнопкой +, двойным щелчком или Enter; убрать можно крестиком на карточке.</value>
+  </data>
   <data name="Text_5493a9520726" xml:space="preserve">
     <value>Буфер обмена занят — повторите</value>
   </data>
   <data name="Text_54941e76228c" xml:space="preserve">
     <value>Свернуть Waypoint</value>
+  </data>
+  <data name="Text_54a081adb13e" xml:space="preserve">
+    <value>На предмет можно добавить до трёх разных синтезированных скрытых свойств.</value>
   </data>
   <data name="Text_54a6527e5701" xml:space="preserve">
     <value>Чёрная бария — 1 из N ларцов</value>
@@ -6699,6 +6729,9 @@
   </data>
   <data name="Text_5b1a8c5b3e21" xml:space="preserve">
     <value>Ищите затонувшие сокровища и обуздайте силу Всепламени. После смерти персонаж переносится в лигу «Всепламень».</value>
+  </data>
+  <data name="Text_5b471dc2c157" xml:space="preserve">
+    <value>Отражённый предмет не может получить скрытый модификатор: снимите «Отражён», прежде чем добавлять его.</value>
   </data>
   <data name="Text_5b484c123a86" xml:space="preserve">
     <value>При выпадении уникальных предметов или изменении их валютой доводит до максимума значения явных свойств (/tto_uniques).</value>
@@ -8553,6 +8586,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_74b6d7d1e9c0" xml:space="preserve">
     <value>Поиск служб …</value>
   </data>
+  <data name="Text_74bf43716278" xml:space="preserve">
+    <value>Туман отражения: предмет — зеркальная половина, которую оставляет Туман, со смасштабированными свойствами. Здесь выбирается множитель, а на карточках свойств — какие из них отрицательные.</value>
+  </data>
   <data name="Text_74d7e0d9f460" xml:space="preserve">
     <value>Загрузка фильтра предметов…</value>
   </data>
@@ -8856,6 +8892,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_790ba4e3a7f7" xml:space="preserve">
     <value>Только максимум</value>
   </data>
+  <data name="Text_790d183d564c" xml:space="preserve">
+    <value>Нельзя отразить: Туман отказывается принимать предмет со скрытым свойством под покровом.</value>
+  </data>
   <data name="Text_791b3d3434ac" xml:space="preserve">
     <value>Использовать отдельные настройки LocalExile (рекомендуется)</value>
   </data>
@@ -9047,6 +9086,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_7b4f5fbac492" xml:space="preserve">
     <value>Добыча полными стопками</value>
+  </data>
+  <data name="Text_7b5ab9f24b63" xml:space="preserve">
+    <value>Отражение снято. {0}</value>
   </data>
   <data name="Text_7b76625dcf1e" xml:space="preserve">
     <value>{0} скопирована.</value>
@@ -9360,8 +9402,14 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Поиск по веткам, заголовкам PR, авторам или хешам коммитов</value>
   </data>
+  <data name="Text_7fdb32abba73" xml:space="preserve">
+    <value>Нельзя отразить: Туман принимает только опознанный предмет.</value>
+  </data>
   <data name="Text_7fe8f088bca8" xml:space="preserve">
     <value>Проверка скачанных файлов · {0}</value>
+  </data>
+  <data name="Text_7fea4f4f2878" xml:space="preserve">
+    <value>Добавлено неявное свойство синтеза: {0}</value>
   </data>
   <data name="Text_7fefa2a00ff5" xml:space="preserve">
     <value>{0} (не отображается)</value>
@@ -9590,6 +9638,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_838557924a5c" xml:space="preserve">
     <value>Резервное копирование</value>
+  </data>
+  <data name="Text_8385e1631cd0" xml:space="preserve">
+    <value>Отрицательное</value>
   </data>
   <data name="Text_8386a4dafcc0" xml:space="preserve">
     <value>Назад к имени и режиму</value>
@@ -10545,6 +10596,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9177978bef85" xml:space="preserve">
     <value>Диагностика (обезличенный предпросмотр отправки)</value>
   </data>
+  <data name="Text_915e52e25109" xml:space="preserve">
+    <value>Нельзя отразить: Туман отказывается принимать предмет с гнёздами.</value>
+  </data>
   <data name="Text_9181eb9207d3" xml:space="preserve">
     <value>Редкие предметы</value>
   </data>
@@ -10728,6 +10782,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_93b00067b03e" xml:space="preserve">
     <value>Компас ереси — повышение шанса одержимости редких монстров (%)</value>
+  </data>
+  <data name="Text_93b24996bb03" xml:space="preserve">
+    <value>ВЛИЯНИЕ</value>
   </data>
   <data name="Text_93b94b945388" xml:space="preserve">
     <value>При повышении уровня автоматически распределяет следующие связанные пассивные умения из плана PoB.</value>
@@ -11161,6 +11218,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_98a95c9d60d7" xml:space="preserve">
     <value>Для функции «{0}» нужна Frida, чтобы взаимодействовать с запущенной игрой. Для обычной игры Frida не требуется. Установить её в эту папку LocalExile? Глобальные пакеты Python не изменятся.</value>
+  </data>
+  <data name="Text_98b013cd432f" xml:space="preserve">
+    <value>Неявные свойства синтеза</value>
   </data>
   <data name="Text_98bd471737f7" xml:space="preserve">
     <value>Мастерские</value>
@@ -11825,6 +11885,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>Скачать Python</value>
   </data>
+  <data name="Text_a1162c18168c" xml:space="preserve">
+    <value>Случайных модификаторов с уровня предмета {1}: {0}</value>
+  </data>
   <data name="Text_a14bac75fafd" xml:space="preserve">
     <value>Диалог</value>
   </data>
@@ -12025,6 +12088,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a45a59aa1dcf" xml:space="preserve">
     <value>не удалось закрыть {0}: {1}</value>
+  </data>
+  <data name="Text_a45f59976cae" xml:space="preserve">
+    <value>Задать {0}</value>
   </data>
   <data name="Text_a46403b71ed5" xml:space="preserve">
     <value>Удалено веток: {0}.</value>
@@ -12463,6 +12529,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a9c8cf61662e" xml:space="preserve">
     <value>Увеличенные стопки</value>
   </data>
+  <data name="Text_a9cb459d34c7" xml:space="preserve">
+    <value>Показано жутких собственных свойств: {0}. Выберите кнопкой +, двойным щелчком или Enter; свойство той же группы заменяется. Убрать можно крестиком на карточке.</value>
+  </data>
   <data name="Text_a9cdee2ac3fb" xml:space="preserve">
     <value>Вечный Лабиринт</value>
   </data>
@@ -12594,9 +12663,6 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_abc3ff524839" xml:space="preserve">
     <value>Не удалось сохранить отчёт об ошибке</value>
-  </data>
-  <data name="Text_abcc3dcd0544" xml:space="preserve">
-    <value>Удалить отчёт об ошибке?</value>
   </data>
   <data name="Text_abd5f06f5144" xml:space="preserve">
     <value>Установить / обновить с GitHub</value>
@@ -14646,6 +14712,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_c827708ef040" xml:space="preserve">
     <value>Данные аккаунта обновлены.</value>
   </data>
+  <data name="Text_c828a51157f2" xml:space="preserve">
+    <value>Добавлено неявное свойство: {0}</value>
+  </data>
   <data name="Text_c83931177471" xml:space="preserve">
     <value>Это не предмет: скопируйте его через Ctrl+C в Path of Building или в игре.</value>
   </data>
@@ -15527,6 +15596,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d505316d6f5f" xml:space="preserve">
     <value>Выход полностью закрывает Waypoint. В обоих случаях серверы и игра продолжают работать.</value>
   </data>
+  <data name="Text_d50ee2d541c3" xml:space="preserve">
+    <value>Синтезированный предмет нельзя отразить: снимите «Отражённый», прежде чем добавлять синтезированное скрытое свойство.</value>
+  </data>
   <data name="Text_d50f7d8768f4" xml:space="preserve">
     <value>Сколько уникальных свойств может быть на волшебном или редком предмете. Они не считаются префиксами или суффиксами.</value>
   </data>
@@ -15878,6 +15950,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d97c78c8c57d" xml:space="preserve">
     <value>Необязательно: шаги воспроизведения, ожидаемое и фактическое поведение</value>
   </data>
+  <data name="Text_d97e020ac61a" xml:space="preserve">
+    <value>Этот Gateway не поддерживает отражённые предметы, поэтому предмет показан и выдаётся обычным.</value>
+  </data>
   <data name="Text_d98ee0e5f939" xml:space="preserve">
     <value>ОШИБКА</value>
   </data>
@@ -16182,6 +16257,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_ddbc21ff64fa" xml:space="preserve">
     <value>Без ограничений — любое снаряжение. Свойства самого предмета (локальные параметры, гнёзда) по-прежнему требуют тот же тип</value>
+  </data>
+  <data name="Text_ddbe1baff278" xml:space="preserve">
+    <value>Нельзя отразить: Туман не принимает эту базу.</value>
   </data>
   <data name="Text_ddc95fd087c9" xml:space="preserve">
     <value>Подготовьте существующую копию клиента инструментами Auth и Patch LocalExile. Имеющиеся ключи сохраняются. Будут созданы недостающие ключи и Game.patched.exe, а список шлюзов копии будет настроен на localhost. Готовые исполняемые файлы не перезаписываются.</value>
@@ -16783,6 +16861,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_e5df59f3e7d9" xml:space="preserve">
     <value>Закрепляет тег. Следующая валюта должна добавить, удалить или изменить свойство с этим тегом. /exciting chisel fire задаёт тег на следующий раз, иначе он выбирается среди свойств предмета.</value>
+  </data>
+  <data name="Text_e5f308581894" xml:space="preserve">
+    <value>Отражённый предмет не может иметь гнёзда: снимите «Отражён», прежде чем добавлять их.</value>
   </data>
   <data name="Text_e5ff9cc64a8e" xml:space="preserve">
     <value>Самоцвет</value>
@@ -18686,5 +18767,11 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>Свойства секстантов Атласа сохраняют прежние веса (50 у крылатого скарабея против 520 у ржавого). Остальные имеют вес самых частых. При отключении шансы равны.</value>
+  </data>
+  <data name="Text_13a5edeb40a9" xml:space="preserve">
+    <value>Перезагрузить локальные отчёты об ошибках с диска</value>
+  </data>
+  <data name="Text_abcc3dcd0544" xml:space="preserve">
+    <value>Удалить отчёт об ошибке?</value>
   </data>
 </root>

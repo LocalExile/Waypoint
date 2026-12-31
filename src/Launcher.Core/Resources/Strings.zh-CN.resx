@@ -560,6 +560,9 @@
   <data name="Text_07902cde892e" xml:space="preserve">
     <value>禁忌虹吸石允许前后缀互换</value>
   </data>
+  <data name="Text_07a0c8da14d7" xml:space="preserve">
+    <value>经过雾之后：{0}</value>
+  </data>
   <data name="Text_07a72f39e37a" xml:space="preserve">
     <value>{0} 中没有 settings 对象</value>
   </data>
@@ -743,6 +746,9 @@
   <data name="Text_0a63ffdd26c0" xml:space="preserve">
     <value>需求</value>
   </data>
+  <data name="Text_0a6524825f0a" xml:space="preserve">
+    <value>已反射</value>
+  </data>
   <data name="Text_0a66acdd673a" xml:space="preserve">
     <value>警告与错误</value>
   </data>
@@ -917,6 +923,9 @@
   <data name="Text_0c45ed6e2c58" xml:space="preserve">
     <value>削弱：仅限底材可生成的词缀</value>
   </data>
+  <data name="Text_0c513fdee7fe" xml:space="preserve">
+    <value>无法反射：迷雾不接受已腐化、已镜像、已合成或带有影响的物品。</value>
+  </data>
   <data name="Text_0c5391923000" xml:space="preserve">
     <value>已安装模组</value>
   </data>
@@ -949,6 +958,9 @@
   </data>
   <data name="Text_0c9e7b062660" xml:space="preserve">
     <value>施法</value>
+  </data>
+  <data name="Text_0cab4d91d01b" xml:space="preserve">
+    <value>反射之雾的倍率（百分比），{0} 到 {1}。</value>
   </data>
   <data name="Text_0cad8e682400" xml:space="preserve">
     <value>管理玩家可见的旗帜、游戏模式和各联盟的模块选择。</value>
@@ -1469,9 +1481,6 @@
   <data name="Text_1399abee99aa" xml:space="preserve">
     <value>关闭模组，但不删除已安装的模组或已保存的选择。</value>
   </data>
-  <data name="Text_13a5edeb40a9" xml:space="preserve">
-    <value>从磁盘重新加载本地错误报告</value>
-  </data>
   <data name="Text_13aa2f3dfce2" xml:space="preserve">
     <value>恢复熔火冥狱赛季，包括武器和盾牌天赋树、赛季掉落、精晶、遗迹、泰坦熔炉的合成台和熔炉，以及可选的 LECE 原生熔炉界面插件。</value>
   </data>
@@ -1916,6 +1925,9 @@
   <data name="Text_19aa570d1e8e" xml:space="preserve">
     <value>适用于任何物品</value>
   </data>
+  <data name="Text_19bea638695c" xml:space="preserve">
+    <value>一件传奇物品最多可有三个不同的合成固定词缀。</value>
+  </data>
   <data name="Text_19c29440bac8" xml:space="preserve">
     <value>所选源码副本中没有此模组的源码项目。</value>
   </data>
@@ -1999,9 +2011,6 @@
   </data>
   <data name="Text_1abeed0bb8b9" xml:space="preserve">
     <value>开启后，鉴定按钮和 /qol id 也会鉴定行囊内的物品。</value>
-  </data>
-  <data name="Text_1ac5f44a4203" xml:space="preserve">
-    <value>已显示 {0} 条已污染固定词缀。可通过 +、双击或 Enter 选择；选择另一条会替换当前选择。</value>
   </data>
   <data name="Text_1ac6734160c8" xml:space="preserve">
     <value>恢复存档…</value>
@@ -2411,6 +2420,9 @@
   <data name="Text_209c25b228f6" xml:space="preserve">
     <value>此 Gateway 没有基础类型 {0}</value>
   </data>
+  <data name="Text_209cd14bbdfe" xml:space="preserve">
+    <value>反射之雾倍率</value>
+  </data>
   <data name="Text_20ac8cc2b369" xml:space="preserve">
     <value>已选图标：{0}</value>
   </data>
@@ -2777,6 +2789,9 @@
   <data name="Text_24d8d6631c8e" xml:space="preserve">
     <value>查找服务器命令，并在游戏中使用。</value>
   </data>
+  <data name="Text_24d915f1af69" xml:space="preserve">
+    <value>已污染固定词缀 {0} 已添加</value>
+  </data>
   <data name="Text_24ee657570ef" xml:space="preserve">
     <value>更新模组</value>
   </data>
@@ -2788,6 +2803,9 @@
   </data>
   <data name="Text_24fcca00ea50" xml:space="preserve">
     <value>重新检查</value>
+  </data>
+  <data name="Text_250925bdc8f8" xml:space="preserve">
+    <value>无法反射：迷雾只接受稀有物品。</value>
   </data>
   <data name="Text_2509a2687740" xml:space="preserve">
     <value>谜题</value>
@@ -3095,6 +3113,9 @@
   </data>
   <data name="Text_288994eb8c4a" xml:space="preserve">
     <value>请先关闭游戏。如果服务无法安全停止，Waypoint 将保持打开。</value>
+  </data>
+  <data name="Text_28b70637cdb6" xml:space="preserve">
+    <value>已显示 {0} 条已污染固定词缀。可通过 +、双击或 Enter 最多选择两条；选择第三条会替换第一条。</value>
   </data>
   <data name="Text_28c07dd19179" xml:space="preserve">
     <value>LocalExile 还需要你提供一些信息。</value>
@@ -5018,6 +5039,9 @@
   <data name="Text_4301a52bd0d5" xml:space="preserve">
     <value>此模组还没有说明。</value>
   </data>
+  <data name="Text_430ea65c6071" xml:space="preserve">
+    <value>瓦尔污染：在“添加词缀”中、类型为“已污染固定词缀”的列表里选一条已污染固定词缀，或选两条（双重污染，污染之源）；隐藏词缀保留。</value>
+  </data>
   <data name="Text_431027eb3edb" xml:space="preserve">
     <value>打开 Waypoint</value>
   </data>
@@ -6227,11 +6251,17 @@
   <data name="Text_54809688a8ed" xml:space="preserve">
     <value>依次经过的规则：</value>
   </data>
+  <data name="Text_5486cb6a4001" xml:space="preserve">
+    <value>显示 {0} 个合成固定词缀。用 +、双击或回车最多选择三个;可用词缀卡片上的 × 移除。</value>
+  </data>
   <data name="Text_5493a9520726" xml:space="preserve">
     <value>剪贴板正忙，请重试</value>
   </data>
   <data name="Text_54941e76228c" xml:space="preserve">
     <value>最小化 Waypoint</value>
+  </data>
+  <data name="Text_54a081adb13e" xml:space="preserve">
+    <value>一件物品最多可有三个不同的合成固有词缀。</value>
   </data>
   <data name="Text_54a6527e5701" xml:space="preserve">
     <value>漆黑巨灵之币：保险箱掉率 1/N</value>
@@ -6699,6 +6729,9 @@
   </data>
   <data name="Text_5b1a8c5b3e21" xml:space="preserve">
     <value>搜寻沉没的宝藏，掌控不灭之火的力量。角色死亡后会转移到不灭之火联盟。</value>
+  </data>
+  <data name="Text_5b471dc2c157" xml:space="preserve">
+    <value>反射物品不能添加隐藏词缀：请先取消勾选“反射”再添加。</value>
   </data>
   <data name="Text_5b484c123a86" xml:space="preserve">
     <value>传奇物品掉落或使用通货重骰时，将非固定词缀数值取满（/tto_uniques）。</value>
@@ -8553,6 +8586,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_74b6d7d1e9c0" xml:space="preserve">
     <value>正在查找服务…</value>
   </data>
+  <data name="Text_74bf43716278" xml:space="preserve">
+    <value>反射之雾：该物品是雾所保留的镜像一半，其词缀会被缩放。在此选择倍率，并在各词缀卡片上选择哪些为负面。</value>
+  </data>
   <data name="Text_74d7e0d9f460" xml:space="preserve">
     <value>正在加载物品过滤器…</value>
   </data>
@@ -8856,6 +8892,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_790ba4e3a7f7" xml:space="preserve">
     <value>仅封顶（高于上限时降低）</value>
   </data>
+  <data name="Text_790d183d564c" xml:space="preserve">
+    <value>无法反射：迷雾不接受带有隐匿词缀的物品。</value>
+  </data>
   <data name="Text_791b3d3434ac" xml:space="preserve">
     <value>为 LocalExile 使用独立设置（推荐）</value>
   </data>
@@ -9047,6 +9086,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_7b4f5fbac492" xml:space="preserve">
     <value>整组掉落</value>
+  </data>
+  <data name="Text_7b5ab9f24b63" xml:space="preserve">
+    <value>已取消反射。{0}</value>
   </data>
   <data name="Text_7b76625dcf1e" xml:space="preserve">
     <value>{0} 已复制。</value>
@@ -9360,8 +9402,14 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>搜索分支名称、PR 标题、作者或提交哈希</value>
   </data>
+  <data name="Text_7fdb32abba73" xml:space="preserve">
+    <value>无法反射：迷雾只接受已鉴定的物品。</value>
+  </data>
   <data name="Text_7fe8f088bca8" xml:space="preserve">
     <value>正在校验已下载文件 · {0}</value>
+  </data>
+  <data name="Text_7fea4f4f2878" xml:space="preserve">
+    <value>已添加合成固定词缀:{0}</value>
   </data>
   <data name="Text_7fefa2a00ff5" xml:space="preserve">
     <value>{0}（不显示）</value>
@@ -9590,6 +9638,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_838557924a5c" xml:space="preserve">
     <value>备份</value>
+  </data>
+  <data name="Text_8385e1631cd0" xml:space="preserve">
+    <value>负面版本</value>
   </data>
   <data name="Text_8386a4dafcc0" xml:space="preserve">
     <value>返回名称与模式</value>
@@ -10545,6 +10596,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9177978bef85" xml:space="preserve">
     <value>诊断信息（脱敏后的上传预览）</value>
   </data>
+  <data name="Text_915e52e25109" xml:space="preserve">
+    <value>无法反射：迷雾不接受带有插槽的物品。</value>
+  </data>
   <data name="Text_9181eb9207d3" xml:space="preserve">
     <value>稀有物品</value>
   </data>
@@ -10728,6 +10782,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_93b00067b03e" xml:space="preserve">
     <value>异端罗盘：稀有怪物被附身几率增幅（%）</value>
+  </data>
+  <data name="Text_93b24996bb03" xml:space="preserve">
+    <value>势力</value>
   </data>
   <data name="Text_93b94b945388" xml:space="preserve">
     <value>角色升级时，自动分配 PoB 规划中与已分配天赋相连的后续节点。</value>
@@ -11161,6 +11218,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_98a95c9d60d7" xml:space="preserve">
     <value>“{0}”需要 Frida 才能与运行中的游戏交互。正常游戏不需要 Frida。要将其安装到此 LocalExile 文件夹中吗？不会更改全局 Python 软件包。</value>
+  </data>
+  <data name="Text_98b013cd432f" xml:space="preserve">
+    <value>合成固定词缀</value>
   </data>
   <data name="Text_98bd471737f7" xml:space="preserve">
     <value>工坊</value>
@@ -11825,6 +11885,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>获取 Python</value>
   </data>
+  <data name="Text_a1162c18168c" xml:space="preserve">
+    <value>物品等级 {1} 起有 {0} 个随机词缀</value>
+  </data>
   <data name="Text_a14bac75fafd" xml:space="preserve">
     <value>对话</value>
   </data>
@@ -12025,6 +12088,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a45a59aa1dcf" xml:space="preserve">
     <value>无法关闭 {0}：{1}</value>
+  </data>
+  <data name="Text_a45f59976cae" xml:space="preserve">
+    <value>设为 {0}</value>
   </data>
   <data name="Text_a46403b71ed5" xml:space="preserve">
     <value>已删除 {0} 个分支。</value>
@@ -12463,6 +12529,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a9c8cf61662e" xml:space="preserve">
     <value>提高堆叠上限</value>
   </data>
+  <data name="Text_a9cb459d34c7" xml:space="preserve">
+    <value>显示 {0} 个异能固定词缀。用 +、双击或回车选择;同组词缀会被替换。可用词缀卡片上的 × 移除。</value>
+  </data>
   <data name="Text_a9cdee2ac3fb" xml:space="preserve">
     <value>永恒帝王迷宫</value>
   </data>
@@ -12594,9 +12663,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_abc3ff524839" xml:space="preserve">
     <value>无法保存错误报告</value>
-  </data>
-  <data name="Text_abcc3dcd0544" xml:space="preserve">
-    <value>删除错误报告？</value>
   </data>
   <data name="Text_abd5f06f5144" xml:space="preserve">
     <value>从 GitHub 安装 / 更新</value>
@@ -14646,6 +14712,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_c827708ef040" xml:space="preserve">
     <value>账号数据已更新。</value>
   </data>
+  <data name="Text_c828a51157f2" xml:space="preserve">
+    <value>已添加固定词缀:{0}</value>
+  </data>
   <data name="Text_c83931177471" xml:space="preserve">
     <value>这不是物品：请在 Path of Building 或游戏中用 Ctrl+C 复制一件物品。</value>
   </data>
@@ -15527,6 +15596,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d505316d6f5f" xml:space="preserve">
     <value>退出会完全关闭 Waypoint。无论哪种方式，服务器和游戏都会继续运行。</value>
   </data>
+  <data name="Text_d50ee2d541c3" xml:space="preserve">
+    <value>合成物品无法被反射：添加合成固有词缀前请先取消勾选“已反射”。</value>
+  </data>
   <data name="Text_d50f7d8768f4" xml:space="preserve">
     <value>魔法或稀有物品可拥有的传奇词缀数量。这些词缀不计入前后缀。</value>
   </data>
@@ -15878,6 +15950,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d97c78c8c57d" xml:space="preserve">
     <value>可选：多行复现步骤、预期行为与实际行为</value>
   </data>
+  <data name="Text_d97e020ac61a" xml:space="preserve">
+    <value>此 Gateway 不支持镜像物品，因此该物品将作为普通物品显示和发放。</value>
+  </data>
   <data name="Text_d98ee0e5f939" xml:space="preserve">
     <value>错误</value>
   </data>
@@ -16182,6 +16257,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_ddbc21ff64fa" xml:space="preserve">
     <value>无限制模式可转移到任意装备，仅对物品本身生效的词缀（局部属性、插槽等）仍限同类物品</value>
+  </data>
+  <data name="Text_ddbe1baff278" xml:space="preserve">
+    <value>无法反射：迷雾不接受此基底。</value>
   </data>
   <data name="Text_ddc95fd087c9" xml:space="preserve">
     <value>使用 LocalExile 的 Auth 和 Patch 工具准备现有的客户端副本。现有密钥会保留。会创建缺失的密钥和 Game.patched.exe，并将该副本的网关列表设为 localhost。绝不会覆盖已有的已准备可执行文件。</value>
@@ -16783,6 +16861,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e5df59f3e7d9" xml:space="preserve">
     <value>锁定一个词缀标签，下次使用通货必须添加、移除或重骰带该标签的词缀。用 /exciting chisel fire 指定下次的标签，否则从现有词缀随机选取。</value>
+  </data>
+  <data name="Text_e5f308581894" xml:space="preserve">
+    <value>反射物品不能有插槽：请先取消勾选“反射”再添加。</value>
   </data>
   <data name="Text_e5ff9cc64a8e" xml:space="preserve">
     <value>珠宝</value>
@@ -18686,5 +18767,11 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>异界六分仪词缀沿用旧权重（有翼圣甲虫 50，锈蚀圣甲虫 520），其他词缀按最常见的权重计算。关闭后等概率。</value>
+  </data>
+  <data name="Text_13a5edeb40a9" xml:space="preserve">
+    <value>从磁盘重新加载本地错误报告</value>
+  </data>
+  <data name="Text_abcc3dcd0544" xml:space="preserve">
+    <value>删除错误报告？</value>
   </data>
 </root>

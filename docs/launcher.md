@@ -1730,9 +1730,12 @@ write and gives it to the character in game.
   item of that base has: a cluster jewel's "Adds N Passive Skills", which also holds its theme (what its small passives
   grant), and its jewel sockets. Without them it adds no passive. Explicit modifiers the new base can have stay.
 - **Add modifiers** (left): one kind at a time: prefixes, suffixes, the bench's crafted modifiers, what each influence
-  on the item adds, the base's enchantments (to put one back), corruption and Eldritch implicits, special crafting-source
-  categories from the Gateway (Beastcrafted, Essence, Incursion (Temple), Veiled, Delve, Synthesis, Elevated influence,
-  Recombinator, Enchantments, Map fragments, Special modifiers, Legacy / unreferenced), or any modifier without rules.
+  on the item adds, the base's enchantments (to put one back), corruption, Eldritch and synthesis implicits (a synthesis
+  implicit only for the item classes that can have it, when the Gateway knows them), the essence,
+  veiled, delve, recombinator, beastcraft, incursion and elevated modifiers of the base's class (a Gateway that knows
+  them lists only what the base can have; an older one lists every one of them under its own source), special
+  crafting-source categories from the Gateway (Enchantments, Map fragments, Special modifiers, Legacy / unreferenced),
+  or any modifier without rules.
   **Legacy / other** also lists zero-weight modifiers no 3.29 crafting system references; it is off by default. Each
   shows its tier (T1 the best),
   its range as the game words it, its affix name and the item level it needs; **Best tier only** keeps the best tier for
@@ -1749,8 +1752,31 @@ write and gives it to the character in game.
   counts. The theme decides the jewel's affixes: Prefixes and Suffixes then list that theme's notables ("1 Added
   Passive Skill is …") with the modifiers every theme has. The prefix and suffix count for the rarity
   shows above them, and two modifiers of one group are marked; neither is refused.
+- **Reflected** (a chip after the states, on a rare ring or amulet the Gateway says Reflecting Mist takes) makes the item
+  the mirrored half the Mist keeps: its box is the Mist's multiplier, 130 to 160 percent, and every explicit modifier the
+  Mist scales shows **Negative one** and **After the Mist**, its line as it comes out. The values you set are the item
+  before the Mist; the Gateway scales them (cut toward zero) and makes each negative modifier its Inverted row, or its
+  scalable values negated. The preview shows the result. The item cannot also be corrupted, mirrored, synthesised or
+  influenced (the server allows a corrupted item that can still be modified while corrupted; Waypoint blocks every
+  corrupted one), or any rarity but rare: those states cannot be chosen while it is reflected, and Reflected cannot be chosen
+  while one of them is on. It is refused as well for a veiled explicit modifier, an unidentified item (only a saved or
+  imported file has one) and sockets on the item, as the server refuses them; the chip's tooltip says which reason applies.
+  Adding a veiled modifier, a synthesis implicit or sockets to a reflected item is refused with a message and changes
+  nothing; a change that cannot be refused (a rare turned magic) removes the reflection, and the status line says why.
+  Changing a modifier's tier keeps its Negative mark, and ending the reflection drops the marks. A Gateway that does not
+  say which bases the Mist takes keeps a saved reflected item as it is, so saving it does not erase the reflection, but shows
+  and gives it as a plain item (no multiplier, no negative cards, no `reflect` sent) and says so on the status line. A Negative mark only
+  goes with a scaled (explicit, scalable) modifier. Changing the base drops a synthesis implicit the new base lacks, and the Synthesised
+  state with the last one. Kinds whose pool is empty for the base (synthesis, veiled …) are not listed, in both crafters. A synthesis implicit follows the unique crafter's rule: up to three
+  different ones, and the item becomes synthesised (so a reflected item takes none: untick Reflected first).
+  An older Gateway ignores the option in the spec without an error; the chip is hidden there, since it does not say which
+  bases the Mist takes.
 - **Quality** on a ring, amulet, belt or map has a list of types: the catalysts, or the map chisels. A catalyst raises only
   the modifiers it names. The preview shows the raised values, the modifier rows the item's own.
+- **Search boxes** in the crafters (the base list, the modifier lists and the saved items, in the item and unique
+  crafters; the gem list, the imbued supports and the saved gems, in the gem crafter) find a row when every word typed is
+  in its text, as typed or with characters left out (`xz` finds `xyz`); the letters keep their order and stay close
+  together, so a short word does not match across a long text. Rows that hold the words as typed come first.
 - **Preview** (right): the item as text in the game's rarity and modifier colours (readable on every scheme), with its
   name, item level, requirements, sockets, implicits, modifiers and states.
 - **Save** keeps it in **Saved** (left) with an optional label, in `crafted-items.json` beside Waypoint's settings:
@@ -1829,17 +1855,36 @@ without `unique` lines shows an empty unique list.
   rolled ones when chosen; each of them can be picked from a list of everything the unique can have, with a search box
   above long lists; **Reroll modifiers** rolls them again, keeping a Foulborn replacement and the chosen corruption
   implicit. Precursor's Emblem can have the same modifier more than once; the list leaves out what the others on the
-  ring rule out (a second +1 to a maximum, or Intimidate beside +1 to maximum Endurance Charges). Uniques whose roll pool
-  grows at a higher item level (e.g. Watcher's Eye: 2 modifiers below ilvl 86, 3 at ilvl 86+) automatically add or trim
-  rolled modifier slots when item level crosses that threshold while preserving existing picks and corruption implicits.
+  ring rule out (a second +1 to a maximum, or Intimidate beside +1 to maximum Endurance Charges).
+  A unique whose random pool draws more modifiers from a higher item level (Watcher's Eye: two below item level 86, three
+  from 86, as the Uber Elder drops it) says so under the item level, with a button that sets that level. Crossing that
+  level adds or trims the pool's random slots (`UniqueCrafting.TemplateMods`, `AdjustForItemLevel`): only a new slot is
+  drawn, and the existing picks, a Foulborn replacement and the added implicits stay. Each pool grows by itself, from its
+  `baseCount`/`highLevel`/`highLevelCount` in the Gateway's catalog; with several pools the line gives the total at each
+  rising level. An older Gateway that does not send them shows nothing; one that sends `highLevel` but no `baseCount` is
+  read as upstream reads it (`count` is the lower count), so on a line at the rise it shows the same slots at every level.
+  An item saved with more pool picks than its level allows (Watcher's Eye with three auras at level 60) is trimmed on
+  opening, and one saved with fewer (two auras at level 86) gets the missing slot drawn at random, so opening an old
+  file can change its mods.
 - **Corruption** (center): **None**, **Vaal corruption** or **Volatile Vaal Orb**, never both:
-  - **Vaal corruption** chooses one corruption implicit from the base's corrupted pool: under **Add modifiers** (left),
-    kind **Corruption implicits**. It is added alongside the unique's existing implicits (choosing another replaces it), and the item is marked
-    Corrupted.
+  - **Vaal corruption** chooses one corruption implicit from the base's corrupted pool, or two for a double corruption
+    (the Locus of Corruption, 3.29): under **Add modifiers** (left), kind **Corruption implicits**. They are added
+    alongside the unique's existing implicits, and the item is marked Corrupted. The two are of different families:
+    choosing one of a family already chosen replaces it, and a third choice replaces the first.
   - **Volatile Vaal Orb** is offered only when the server says the unique can take that orb. Selecting it marks the item
     Corrupted with no chosen corruption implicit, rolls a surviving result the way the server does, and expands each
     explicit scalable stat's slider and box to its 0.78-1.22x possible range. The destroyed outcome is not made.
     Leaving Volatile (switching to None or Vaal corruption) clamps explicit values to their native ranges.
+- **Synthesis implicits** (Modifiers page, kind **Synthesis implicits**): up to three different synthesis implicits can
+  be added to a unique, from the ones its class can have (the Gateway knows which, from PoEDB's table); the first one marks the item `Synthesised`. Each shows as a card tagged Synthesis with a
+  remove button, and removing the last one takes the mark off. They work beside Vaal corruption, enchantments, Foulborn
+  and influences.
+- **Eldritch implicits** (Modifiers page, kind **Eldritch implicits**): the base's Eater and Exarch implicits can be added
+  to a unique, with one implicit of a family at a time and one Eater and one Exarch at most. A unique takes only
+  corruption, synthesis and eldritch implicits; influences are a mark only.
+- **Influence** (center): any unique can carry one or more of the six influences (Shaper, Elder, Crusader, Redeemer,
+  Hunter, Warlord). They are sent as item states and show as `Shaper Item` and so on in the preview; they add no
+  modifiers. An influence the unique has by itself stays on.
 - **Foulborn** (center): a unique with a Foulborn version in LocalExile can be marked **Foulborn unique** and have up to
   two explicit modifiers replaced with their Foulborn counterparts, chosen per modifier. Replaced mod cards show a
   Foulborn tag, the preview and saved list show `Foulborn {Name}`, and turning Foulborn off restores the original mods.

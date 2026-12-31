@@ -560,6 +560,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_07902cde892e" xml:space="preserve">
     <value>Forbidden Orb of Siphoning: a prefix may replace a suffix</value>
   </data>
+  <data name="Text_07a0c8da14d7" xml:space="preserve">
+    <value>After the Mist: {0}</value>
+  </data>
   <data name="Text_07a72f39e37a" xml:space="preserve">
     <value>{0} has no settings object</value>
   </data>
@@ -743,6 +746,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0a63ffdd26c0" xml:space="preserve">
     <value>REQUIREMENT</value>
   </data>
+  <data name="Text_0a6524825f0a" xml:space="preserve">
+    <value>Reflected</value>
+  </data>
   <data name="Text_0a66acdd673a" xml:space="preserve">
     <value>Warnings &amp; errors</value>
   </data>
@@ -917,6 +923,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0c45ed6e2c58" xml:space="preserve">
     <value>Nerf: only modifiers the base can roll</value>
   </data>
+  <data name="Text_0c513fdee7fe" xml:space="preserve">
+    <value>Cannot be reflected: the Mist refuses a corrupted, mirrored, synthesised or influenced item.</value>
+  </data>
   <data name="Text_0c5391923000" xml:space="preserve">
     <value>Installed mods</value>
   </data>
@@ -949,6 +958,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0c9e7b062660" xml:space="preserve">
     <value>Casting</value>
+  </data>
+  <data name="Text_0cab4d91d01b" xml:space="preserve">
+    <value>Reflecting Mist's multiplier in percent, {0} to {1}.</value>
   </data>
   <data name="Text_0cad8e682400" xml:space="preserve">
     <value>Manage player-facing flags, game modes and each league's module choices.</value>
@@ -1469,9 +1481,6 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_1399abee99aa" xml:space="preserve">
     <value>Turn Mods off without deleting installed mods or saved selections.</value>
   </data>
-  <data name="Text_13a5edeb40a9" xml:space="preserve">
-    <value>Reload local bug reports from disk</value>
-  </data>
   <data name="Text_13aa2f3dfce2" xml:space="preserve">
     <value>Restore the Crucible league with weapon and shield passive trees, league drops, Geodes, Remnants, the Forge of the Titans combining bench and furnaces, and an optional LECE plugin for the native Forge interface.</value>
   </data>
@@ -1916,6 +1925,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_19aa570d1e8e" xml:space="preserve">
     <value>Works on any item</value>
   </data>
+  <data name="Text_19bea638695c" xml:space="preserve">
+    <value>A unique takes up to three different synthesis implicits.</value>
+  </data>
   <data name="Text_19c29440bac8" xml:space="preserve">
     <value>This mod has no source project in the selected checkout.</value>
   </data>
@@ -1999,9 +2011,6 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_1abeed0bb8b9" xml:space="preserve">
     <value>When on, the Identify button and /qol id also identify items in your Rucksack.</value>
-  </data>
-  <data name="Text_1ac5f44a4203" xml:space="preserve">
-    <value>{0} corruption implicits shown. Choose one with +, double-click or Enter; choosing another replaces it.</value>
   </data>
   <data name="Text_1ac6734160c8" xml:space="preserve">
     <value>Restore saves…</value>
@@ -2411,6 +2420,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_209c25b228f6" xml:space="preserve">
     <value>This Gateway has no base {0}</value>
   </data>
+  <data name="Text_209cd14bbdfe" xml:space="preserve">
+    <value>Reflecting Mist multiplier</value>
+  </data>
   <data name="Text_20ac8cc2b369" xml:space="preserve">
     <value>Selected icon: {0}</value>
   </data>
@@ -2777,6 +2789,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_24d8d6631c8e" xml:space="preserve">
     <value>Look up the server's commands and use one in the game.</value>
   </data>
+  <data name="Text_24d915f1af69" xml:space="preserve">
+    <value>Corruption implicit {0} is already added</value>
+  </data>
   <data name="Text_24ee657570ef" xml:space="preserve">
     <value>Update mod</value>
   </data>
@@ -2788,6 +2803,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_24fcca00ea50" xml:space="preserve">
     <value>Re-check</value>
+  </data>
+  <data name="Text_250925bdc8f8" xml:space="preserve">
+    <value>Cannot be reflected: the Mist takes only a rare item.</value>
   </data>
   <data name="Text_2509a2687740" xml:space="preserve">
     <value>Puzzle</value>
@@ -3095,6 +3113,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_288994eb8c4a" xml:space="preserve">
     <value>Close the game first. If services cannot stop safely, Waypoint stays open.</value>
+  </data>
+  <data name="Text_28b70637cdb6" xml:space="preserve">
+    <value>{0} corruption implicits shown. Choose up to two with +, double-click or Enter; a third replaces the first.</value>
   </data>
   <data name="Text_28c07dd19179" xml:space="preserve">
     <value>LocalExile needs a little more from you.</value>
@@ -5018,6 +5039,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4301a52bd0d5" xml:space="preserve">
     <value>This mod has no description yet.</value>
   </data>
+  <data name="Text_430ea65c6071" xml:space="preserve">
+    <value>Vaal corruption: pick one corruption implicit, or two for a double corruption (Locus of Corruption), under Add modifiers, kind Corruption implicits; hidden modifiers are kept.</value>
+  </data>
   <data name="Text_431027eb3edb" xml:space="preserve">
     <value>Open Waypoint</value>
   </data>
@@ -6227,11 +6251,17 @@ This checkout has modified tracked files.</value>
   <data name="Text_54809688a8ed" xml:space="preserve">
     <value>Rules it passes, in order:</value>
   </data>
+  <data name="Text_5486cb6a4001" xml:space="preserve">
+    <value>{0} synthesis implicits shown. Choose up to three with +, double-click or Enter; remove one with its × on the card.</value>
+  </data>
   <data name="Text_5493a9520726" xml:space="preserve">
     <value>Clipboard busy — try again</value>
   </data>
   <data name="Text_54941e76228c" xml:space="preserve">
     <value>Minimize Waypoint</value>
+  </data>
+  <data name="Text_54a081adb13e" xml:space="preserve">
+    <value>An item takes up to three different synthesis implicits.</value>
   </data>
   <data name="Text_54a6527e5701" xml:space="preserve">
     <value>The Black Barya from strongboxes: 1 in</value>
@@ -6699,6 +6729,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_5b1a8c5b3e21" xml:space="preserve">
     <value>Plunder sunken treasures and harness the power of the Allflame. A character killed in Hardcore Allflame is moved to Allflame League.</value>
+  </data>
+  <data name="Text_5b471dc2c157" xml:space="preserve">
+    <value>A reflected item cannot take a veiled modifier: untick Reflected before adding one.</value>
   </data>
   <data name="Text_5b484c123a86" xml:space="preserve">
     <value>Maximizes numeric values on Unique item explicit modifiers when rolled with currency or dropped (/tto_uniques).</value>
@@ -8553,6 +8586,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_74b6d7d1e9c0" xml:space="preserve">
     <value>Looking for the services …</value>
   </data>
+  <data name="Text_74bf43716278" xml:space="preserve">
+    <value>Reflecting Mist: the item is the mirrored half the Mist keeps, with its modifiers scaled. Choose the multiplier here and which modifiers are negative on their cards.</value>
+  </data>
   <data name="Text_74d7e0d9f460" xml:space="preserve">
     <value>Loading loot filter…</value>
   </data>
@@ -8856,6 +8892,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_790ba4e3a7f7" xml:space="preserve">
     <value>Cap only (lower above upper bound)</value>
   </data>
+  <data name="Text_790d183d564c" xml:space="preserve">
+    <value>Cannot be reflected: the Mist refuses an item with a veiled modifier.</value>
+  </data>
   <data name="Text_791b3d3434ac" xml:space="preserve">
     <value>Use separate LocalExile settings (recommended)</value>
   </data>
@@ -9047,6 +9086,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_7b4f5fbac492" xml:space="preserve">
     <value>Full Stack Drops</value>
+  </data>
+  <data name="Text_7b5ab9f24b63" xml:space="preserve">
+    <value>Reflected was removed. {0}</value>
   </data>
   <data name="Text_7b76625dcf1e" xml:space="preserve">
     <value>{0} is copied.</value>
@@ -9360,8 +9402,14 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7fd994d683da" xml:space="preserve">
     <value>Search branch names, PR titles, authors or commit hashes</value>
   </data>
+  <data name="Text_7fdb32abba73" xml:space="preserve">
+    <value>Cannot be reflected: the Mist takes only an identified item.</value>
+  </data>
   <data name="Text_7fe8f088bca8" xml:space="preserve">
     <value>Validating existing files · {0}</value>
+  </data>
+  <data name="Text_7fea4f4f2878" xml:space="preserve">
+    <value>Added synthesis implicit {0}</value>
   </data>
   <data name="Text_7fefa2a00ff5" xml:space="preserve">
     <value>{0} (not shown)</value>
@@ -9590,6 +9638,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_838557924a5c" xml:space="preserve">
     <value>Backup</value>
+  </data>
+  <data name="Text_8385e1631cd0" xml:space="preserve">
+    <value>Negative one</value>
   </data>
   <data name="Text_8386a4dafcc0" xml:space="preserve">
     <value>Back to name and mode</value>
@@ -10545,6 +10596,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_9177978bef85" xml:space="preserve">
     <value>Diagnostics (redacted upload preview)</value>
   </data>
+  <data name="Text_915e52e25109" xml:space="preserve">
+    <value>Cannot be reflected: the Mist refuses an item with sockets.</value>
+  </data>
   <data name="Text_9181eb9207d3" xml:space="preserve">
     <value>Rare items</value>
   </data>
@@ -10728,6 +10782,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_93b00067b03e" xml:space="preserve">
     <value>Compass of Heresy: rare monsters more likely Possessed (%)</value>
+  </data>
+  <data name="Text_93b24996bb03" xml:space="preserve">
+    <value>INFLUENCE</value>
   </data>
   <data name="Text_93b94b945388" xml:space="preserve">
     <value>Automatically allocates the next connected planned passive skill nodes whenever the character levels up.</value>
@@ -11161,6 +11218,9 @@ Dependencies: {3}
   </data>
   <data name="Text_98a95c9d60d7" xml:space="preserve">
     <value>{0} needs Frida to talk to the running game. Frida is optional for normal play. Install it in this LocalExile folder? No global Python packages will be changed.</value>
+  </data>
+  <data name="Text_98b013cd432f" xml:space="preserve">
+    <value>Synthesis implicits</value>
   </data>
   <data name="Text_98bd471737f7" xml:space="preserve">
     <value>workshops</value>
@@ -11825,6 +11885,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a101713cac16" xml:space="preserve">
     <value>Get Python</value>
   </data>
+  <data name="Text_a1162c18168c" xml:space="preserve">
+    <value>{0} random modifiers from item level {1}</value>
+  </data>
   <data name="Text_a14bac75fafd" xml:space="preserve">
     <value>Dialogue</value>
   </data>
@@ -12025,6 +12088,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a45a59aa1dcf" xml:space="preserve">
     <value>could not close {0}: {1}</value>
+  </data>
+  <data name="Text_a45f59976cae" xml:space="preserve">
+    <value>Set to {0}</value>
   </data>
   <data name="Text_a46403b71ed5" xml:space="preserve">
     <value>Deleted {0} branch(es).</value>
@@ -12463,6 +12529,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a9c8cf61662e" xml:space="preserve">
     <value>Bigger Stacks</value>
   </data>
+  <data name="Text_a9cb459d34c7" xml:space="preserve">
+    <value>{0} eldritch implicits shown. Choose with +, double-click or Enter; one of the same family is replaced. Remove one with its × on the card.</value>
+  </data>
   <data name="Text_a9cdee2ac3fb" xml:space="preserve">
     <value>The Eternal Labyrinth</value>
   </data>
@@ -12594,9 +12663,6 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_abc3ff524839" xml:space="preserve">
     <value>Could not save bug report</value>
-  </data>
-  <data name="Text_abcc3dcd0544" xml:space="preserve">
-    <value>Delete bug report?</value>
   </data>
   <data name="Text_abd5f06f5144" xml:space="preserve">
     <value>Install / Update from GitHub</value>
@@ -14646,6 +14712,9 @@ Last reported Gateway event. Open Gateway output for details.</value>
   <data name="Text_c827708ef040" xml:space="preserve">
     <value>Account data updated.</value>
   </data>
+  <data name="Text_c828a51157f2" xml:space="preserve">
+    <value>Added implicit {0}</value>
+  </data>
   <data name="Text_c83931177471" xml:space="preserve">
     <value>This is not an item: copy one with Ctrl+C in Path of Building or in the game.</value>
   </data>
@@ -15527,6 +15596,9 @@ Client: {2}</value>
   <data name="Text_d505316d6f5f" xml:space="preserve">
     <value>Exit closes Waypoint completely. Servers and the game keep running either way.</value>
   </data>
+  <data name="Text_d50ee2d541c3" xml:space="preserve">
+    <value>A synthesised item cannot be reflected: untick Reflected before adding a synthesis implicit.</value>
+  </data>
   <data name="Text_d50f7d8768f4" xml:space="preserve">
     <value>How many unique modifiers a magic or rare item can hold. They do not count as prefixes or suffixes.</value>
   </data>
@@ -15878,6 +15950,9 @@ Client: {2}</value>
   <data name="Text_d97c78c8c57d" xml:space="preserve">
     <value>Optional multi-line steps to reproduce, expected vs actual behavior</value>
   </data>
+  <data name="Text_d97e020ac61a" xml:space="preserve">
+    <value>This Gateway does not support reflected items, so the item is shown and given as a plain one.</value>
+  </data>
   <data name="Text_d98ee0e5f939" xml:space="preserve">
     <value>ERROR</value>
   </data>
@@ -16182,6 +16257,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_ddbc21ff64fa" xml:space="preserve">
     <value>NoLimit: a modifier goes on any equipment, except one that works only on its own item (local stats, sockets), which keeps to its kind</value>
+  </data>
+  <data name="Text_ddbe1baff278" xml:space="preserve">
+    <value>Cannot be reflected: the Mist does not take this base.</value>
   </data>
   <data name="Text_ddc95fd087c9" xml:space="preserve">
     <value>Prepare the existing client copy using LocalExile's Auth and Patch tools. Existing keys are retained. Missing keys and Game.patched.exe are created, and the copy's gateway list is set to localhost. Existing prepared executables are never overwritten.</value>
@@ -16783,6 +16861,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e5df59f3e7d9" xml:space="preserve">
     <value>Locks an item to a modifier tag: the next currency used on it must add, remove or reroll a modifier with that tag. /exciting chisel fire chooses the tag for the next one; otherwise a random tag of the item's modifiers.</value>
+  </data>
+  <data name="Text_e5f308581894" xml:space="preserve">
+    <value>A reflected item cannot have sockets: untick Reflected before adding them.</value>
   </data>
   <data name="Text_e5ff9cc64a8e" xml:space="preserve">
     <value>Jewel</value>
@@ -18686,5 +18767,11 @@ This replaces the saved choices only. Mod DLLs and saves are not restored. The c
   </data>
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>Atlas sextant modifiers keep their old sextant weights (a Winged Scarab's 50 against a Rusted's 520); the others are as likely as the most common. Off: all as likely.</value>
+  </data>
+  <data name="Text_13a5edeb40a9" xml:space="preserve">
+    <value>Reload local bug reports from disk</value>
+  </data>
+  <data name="Text_abcc3dcd0544" xml:space="preserve">
+    <value>Delete bug report?</value>
   </data>
 </root>
