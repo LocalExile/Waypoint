@@ -22,6 +22,16 @@ public class UniqueCraftingTests
         [.. unique.Mods.Select(m => new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] })];
 
     [Fact]
+    public void The_three_implicit_kinds_are_told_apart_when_the_list_is_rebuilt_in_another_language()
+    {
+        Assert.False(UniqueCrafting.SameKind(null, true, null, null, false, null));
+        Assert.False(UniqueCrafting.SameKind(null, false, "eldritch", null, true, null));
+        Assert.False(UniqueCrafting.SameKind(null, false, "eldritch", null, false, null));
+        Assert.True(UniqueCrafting.SameKind(null, true, null, null, true, null));
+        Assert.True(UniqueCrafting.SameKind(null, false, "eldritch", null, false, "eldritch"));
+    }
+
+    [Fact]
     public void AtItemLevel_adds_the_random_slot_from_the_rising_level_and_AdjustForItemLevel_follows()
     {
         var template = Eye(Pool(86, 3));

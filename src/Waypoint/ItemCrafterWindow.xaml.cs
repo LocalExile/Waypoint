@@ -56,7 +56,7 @@ public partial class ItemCrafterWindow : FormWindow
     readonly TextBox _reflectBox = new();
     static readonly string[] States = ["corrupted", "mirrored", "split", "synthesised", .. Influences];
 
-    readonly SearchDebounce _typing = new(a => System.Windows.Application.Current.Dispatcher.BeginInvoke(a));
+    readonly SearchDebounce _typing;
 
     internal ItemCrafterWindow(Shared shared)
     {
@@ -65,6 +65,7 @@ public partial class ItemCrafterWindow : FormWindow
         // The sliders' ranges raise ValueChanged while the window is still being built.
         _updating = true;
         _saved = CraftedItems.Load(CraftedItems.DefaultFile, out _loadProblem);
+        _typing = new(a => Dispatcher.BeginInvoke(a));
         InitializeComponent();
         _updating = false;
         foreach (string rarity in Rarities)
@@ -630,7 +631,7 @@ public partial class ItemCrafterWindow : FormWindow
     {
         if (_updating) return;
         string text = SocketBox.Text.Trim();
-        if (CrafterCatalog.SocketsRefusal(_item, text) != CrafterCatalog.ReflectRefusal.None)
+        if ((_catalog?.SocketsRefusal(_item, text) ?? CrafterCatalog.ReflectRefusal.None) != CrafterCatalog.ReflectRefusal.None)
         {
             _updating = true;
             SocketBox.Text = _item.Sockets ?? "";
@@ -640,6 +641,7 @@ public partial class ItemCrafterWindow : FormWindow
         }
         _item.Sockets = text.Length == 0 ? null : text;
         ShowSockets();
+        ShowReflectChip();
         ShowPreview();
     }
 
@@ -727,6 +729,27 @@ public partial class ItemCrafterWindow : FormWindow
         ShowItem();
     }
 
+    /// <summary>The multiplier this window reflects the item with: none on an older Gateway that cannot reflect.</summary>
+    int? Reflecting => _catalog is null ? _item.Reflect : _catalog.EffectiveReflect(_item);
+
+    /// <summary>Sets the Reflected chip's state and tip, and the multiplier box's, from the item as it stands (sockets
+    /// and states change whether it can be reflected).</summary>
+    void ShowReflectChip()
+    {
+        bool was = _updating;
+        _updating = true;
+        try
+        {
+            var chipState = _catalog?.ReflectChipOf(_base, _item) ?? CrafterCatalog.ReflectChip.Off;
+            _reflectChip.Visibility = _reflectBox.Visibility = chipState.Visible ? Visibility.Visible : Visibility.Collapsed;
+            _reflectChip.IsChecked = chipState.Checked;
+            _reflectChip.IsEnabled = chipState.Enabled;
+            _reflectChip.ToolTip = CrafterLanguage.ReflectTip(chipState.Why);
+            _reflectBox.IsEnabled = Reflecting is not null;
+        }
+        finally { _updating = was; }
+    }
+
     /// <summary>Everything about the item on screen: the controls, the modifier rows and the preview.</summary>
     void ShowItem()
     {
@@ -758,14 +781,9 @@ public partial class ItemCrafterWindow : FormWindow
             foreach (var (state, chip) in _stateButtons)
             {
                 chip.IsChecked = _item.States.Contains(state);
-                chip.IsEnabled = _item.Reflect is null || !CrafterCatalog.BlocksReflect(state);
+                chip.IsEnabled = Reflecting is null || !CrafterCatalog.BlocksReflect(state);
             }
-            var chipState = _catalog?.ReflectChipOf(_base, _item) ?? CrafterCatalog.ReflectChip.Off;
-            _reflectChip.Visibility = _reflectBox.Visibility = chipState.Visible ? Visibility.Visible : Visibility.Collapsed;
-            _reflectChip.IsChecked = chipState.Checked;
-            _reflectChip.IsEnabled = chipState.Enabled;
-            _reflectChip.ToolTip = CrafterLanguage.ReflectTip(chipState.Why);
-            _reflectBox.IsEnabled = _item.Reflect is not null;
+            ShowReflectChip();
             _reflectBox.Text = (_item.Reflect ?? CraftedItem.ReflectDefault).ToString();
             LevelSlider.Value = _item.ItemLevel;
             LevelBox.Text = _item.ItemLevel.ToString();
@@ -918,7 +936,17 @@ public partial class ItemCrafterWindow : FormWindow
             head.Children.Add(socketBox);
         }
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
-        void ShowText() => text.Text = ModLine(m, mod);
+        // The "After the Mist" line (below, when the item is reflected) follows the stat edits too.
+        TextBlock? afterMist = null;
+        void ShowText()
+        {
+            text.Text = ModLine(m, mod);
+            if (afterMist is not null && catalog.EffectiveReflect(_item) is int reflected)
+            {
+                var (shownNow, definitionNow) = catalog.Reflected(m, mod, reflected);
+                afterMist.Text = L.Text("After the Mist: {0}", ModLine(shownNow, definitionNow).Replace("\n", " / "));
+            }
+        }
         ShowText();
         head.Children.Add(text);
 
@@ -1008,12 +1036,13 @@ public partial class ItemCrafterWindow : FormWindow
             negative.Checked += (_, _) => { if (!_updating) { m.Negative = true; ShowItem(); } };
             negative.Unchecked += (_, _) => { if (!_updating) { m.Negative = false; ShowItem(); } };
             sliders.Children.Add(negative);
-            var (shown, definition) = catalog.Reflected(m, mod, percent);
-            sliders.Children.Add(new TextBlock
+            afterMist = new TextBlock
             {
-                Text = L.Text("After the Mist: {0}", ModLine(shown, definition).Replace("\n", " / ")), FontSize = 11.5, TextWrapping = TextWrapping.Wrap,
+                FontSize = 11.5, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 2, 6, 0), Foreground = Theme.Brush("Shell.TextSecondary"),
-            });
+            };
+            ShowText();
+            sliders.Children.Add(afterMist);
         }
         return card;
     }

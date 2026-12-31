@@ -53,7 +53,7 @@ public partial class UniqueCrafterWindow : FormWindow
 
     static readonly (string Mode, string Label)[] Modes = [("none", "None"), ("vaal", "Vaal corruption"), ("volatile", "Volatile Vaal Orb")];
 
-    readonly SearchDebounce _typing = new(a => System.Windows.Application.Current.Dispatcher.BeginInvoke(a));
+    readonly SearchDebounce _typing;
 
     internal UniqueCrafterWindow(Shared shared)
     {
@@ -61,6 +61,7 @@ public partial class UniqueCrafterWindow : FormWindow
         Standalone = true;
         _updating = true;
         _saved = CraftedItems.Load(CraftedItems.UniqueFile, out _loadProblem);
+        _typing = new(a => Dispatcher.BeginInvoke(a));
         InitializeComponent();
         _updating = false;
         foreach (var (mode, _) in Modes)
@@ -272,7 +273,7 @@ public partial class UniqueCrafterWindow : FormWindow
             if (_catalog.Pool(b, "eldritch").Count > 0) kinds.Add(new UniqueKind(L.Text("Eldritch implicits"), null, Pool: "eldritch"));
         }
         var chosen = previous is null ? null
-            : kinds.FirstOrDefault(k => k.Label == previous.Label) ?? kinds.FirstOrDefault(k => k.Method == previous.Method);
+            : kinds.FirstOrDefault(k => k.Label == previous.Label) ?? kinds.FirstOrDefault(k => UniqueCrafting.SameKind(k.Method, k.Synthesis, k.Pool, previous.Method, previous.Synthesis, previous.Pool));
         bool was = _updating;
         _updating = true;
         try

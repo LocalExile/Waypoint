@@ -10,6 +10,11 @@ static class UniqueCrafting
 {
     public const int MinPercent = 78, MaxPercent = 122, MaxFoulborn = 2;
 
+    /// <summary>Whether two modifier kinds of the unique crafter are the same kind: the same enchanting method, synthesis
+    /// flag and pool. The label is no key (it changes with the language, and the three implicit kinds share no method).</summary>
+    public static bool SameKind(CraftEnchanting? methodA, bool synthesisA, string? poolA, CraftEnchanting? methodB, bool synthesisB, string? poolB) =>
+        methodA == methodB && synthesisA == synthesisB && poolA == poolB;
+
     public static bool Scales(CraftMod mod, CraftStat stat) => !mod.Unscalable && stat.Scalable;
 
     public static bool HasFoulborn(CraftUnique unique) =>

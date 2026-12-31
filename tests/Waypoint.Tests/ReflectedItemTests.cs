@@ -186,9 +186,9 @@ public class ReflectedItemTests
             catalog.AddToItem(reflected, new CraftedMod { Id = "Synth1", Section = "implicit", Values = [1] }));
         Assert.Equal(150, reflected.Reflect);
         Assert.Single(reflected.Mods);
-        Assert.Equal(CrafterCatalog.ReflectRefusal.Sockets, CrafterCatalog.SocketsRefusal(reflected, "R"));
-        Assert.Equal(CrafterCatalog.ReflectRefusal.None, CrafterCatalog.SocketsRefusal(reflected, ""));
-        Assert.Equal(CrafterCatalog.ReflectRefusal.None, CrafterCatalog.SocketsRefusal(new CraftedItem { Rarity = "rare" }, "R"));
+        Assert.Equal(CrafterCatalog.ReflectRefusal.Sockets, catalog.SocketsRefusal(reflected, "R"));
+        Assert.Equal(CrafterCatalog.ReflectRefusal.None, catalog.SocketsRefusal(reflected, ""));
+        Assert.Equal(CrafterCatalog.ReflectRefusal.None, catalog.SocketsRefusal(new CraftedItem { Rarity = "rare" }, "R"));
         Assert.All(new[] { CrafterCatalog.AddResult.VeiledReflected, CrafterCatalog.AddResult.SynthesisReflected, CrafterCatalog.AddResult.SynthesisFull },
             r => Assert.NotEmpty(CrafterLanguage.AddRefused(r)));
         // An item that is not reflected takes them, and a plain mod is added either way.
@@ -196,6 +196,19 @@ public class ReflectedItemTests
         Assert.Equal(CrafterCatalog.AddResult.Added, catalog.AddToItem(plain, new CraftedMod { Id = "Veiled1", Section = "explicit", Values = [1] }));
         Assert.Equal(CrafterCatalog.AddResult.Added, catalog.AddToItem(reflected, new CraftedMod { Id = "Plain1", Section = "explicit", Values = [5] }));
         Assert.Equal(2, reflected.Mods.Count);
+    }
+
+    [Fact]
+    public void An_older_Gateway_blocks_no_edit_on_a_saved_reflected_item()
+    {
+        var older = CrafterCatalog.Parse(Lines.Replace(",\"reflect\":true", ""));
+        Assert.False(older.KnowsReflect);
+        var saved = new CraftedItem { Rarity = "rare", Reflect = 140 };
+        Assert.Equal(CrafterCatalog.SynthesisResult.Added, older.AddSynthesis(saved, new CraftedMod { Id = "Synth1", Section = "implicit", Values = [1] }));
+        Assert.Equal(CrafterCatalog.AddResult.Added,
+            older.AddToItem(saved, new CraftedMod { Id = "Veiled1", Section = "explicit", Values = [1] }));
+        Assert.Equal(CrafterCatalog.ReflectRefusal.None, older.SocketsRefusal(saved, "R"));
+        Assert.Equal(140, saved.Reflect);
     }
 
     [Fact]

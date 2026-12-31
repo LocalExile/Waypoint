@@ -719,7 +719,7 @@ sealed class CrafterCatalog
     /// <summary>Adds a synthesis implicit by the unique crafter's rule: up to <see cref="UniqueCrafting.MaxSynthesis"/> different
     /// ones, and the item becomes synthesised (which Reflecting Mist refuses, so a reflected item takes none).</summary>
     public SynthesisResult AddSynthesis(CraftedItem item, CraftedMod implicitMod) =>
-        item.Reflect is not null ? SynthesisResult.Reflected
+        EffectiveReflect(item) is not null ? SynthesisResult.Reflected
         : UniqueCrafting.AddSynthesis(item, implicitMod, IsSynthesisId) ? SynthesisResult.Added : SynthesisResult.Full;
 
     /// <summary>What adding a mod to an item came to: the synthesis refusals, and a veiled modifier on a reflected item.</summary>
@@ -736,7 +736,7 @@ sealed class CrafterCatalog
                 SynthesisResult.Reflected => AddResult.SynthesisReflected,
                 _ => AddResult.SynthesisFull,
             };
-        if (item.Reflect is not null && m.Section == "explicit" && Mods.GetValueOrDefault(m.Id) is { Domain: VeiledDomain })
+        if (EffectiveReflect(item) is not null && m.Section == "explicit" && Mods.GetValueOrDefault(m.Id) is { Domain: VeiledDomain })
             return AddResult.VeiledReflected;
         item.Mods.Add(m);
         return AddResult.Added;
@@ -856,9 +856,10 @@ sealed class CrafterCatalog
             if (m.Negative && (Mods.GetValueOrDefault(m.Id) is not { } mod || !ReflectScales(mod, m))) m.Negative = false;
     }
 
-    /// <summary>Why typing these sockets on the item is refused: the Mist refuses a reflected item with sockets.</summary>
-    public static ReflectRefusal SocketsRefusal(CraftedItem item, string? sockets) =>
-        item.Reflect is not null && !string.IsNullOrEmpty(sockets) ? ReflectRefusal.Sockets : ReflectRefusal.None;
+    /// <summary>Why typing these sockets on the item is refused: the Mist refuses a reflected item with sockets. An older
+    /// Gateway cannot reflect (<see cref="EffectiveReflect"/>), so it refuses nothing there.</summary>
+    public ReflectRefusal SocketsRefusal(CraftedItem item, string? sockets) =>
+        EffectiveReflect(item) is not null && !string.IsNullOrEmpty(sockets) ? ReflectRefusal.Sockets : ReflectRefusal.None;
 
     /// <summary>Whether the item can be reflected as it stands (see <see cref="ReflectRefusalOf"/>).</summary>
     public bool CanReflect(CraftBase? b, CraftedItem item) => ReflectRefusalOf(b, item) == ReflectRefusal.None;
