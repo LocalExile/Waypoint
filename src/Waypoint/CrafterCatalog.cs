@@ -9,7 +9,7 @@ sealed record CraftStat(string Id, int Min, int Max, bool Scalable = true);
 /// <param name="Generation">Mods.dat GenerationType: 1 prefix, 2 suffix, 3 implicit, 5 corruption, 28/29 Eldritch …</param>
 sealed record CraftMod(string Id, string Name, int Generation, int Domain, int Level, IReadOnlyList<int> Families,
     IReadOnlyList<string> Tags, IReadOnlyList<CraftStat> Stats, bool Unscalable = false,
-    IReadOnlyList<string>? Sources = null, bool Legacy = false)
+    IReadOnlyList<string>? Sources = null, bool Legacy = false, string? Inverted = null)
 {
     public bool Prefix => Generation == 1;
     public bool Suffix => Generation == 2;
@@ -38,14 +38,15 @@ sealed record CraftTheme(int Value, string Name, string Tag, IReadOnlyList<Craft
 sealed record CraftCluster(int Size, string Passives, int Min, int Max, IReadOnlyList<(int Count, string Mod)> Sockets,
     IReadOnlyList<CraftTheme> Themes);
 
-/// <param name="Pools">"pool" (prefixes and suffixes), "crafted", "corrupted", "eldritch", and "shaper" … "warlord" (what
+/// <param name="Pools">"pool" (prefixes and suffixes), "crafted", "corrupted", "eldritch", "synthesis" (the implicits of its class), "essence", "veiled", "delve", "recombinator", "beastcraft", "incursion" and "elevated" (the modifiers of its class), and "shaper" … "warlord" (what
 /// an influence adds).</param>
 /// <param name="Enchants">Empty for most bases, and for every base of a Gateway that does not list them yet.</param>
 /// <param name="QualityTypes">The ids of the quality types (catalysts, chisels) the base takes, in the catalog's order.</param>
 /// <param name="Enchanting">The methods that enchant the base (Instilling Orb, Enkindling Orb …), with the pool of their outcomes.</param>
 sealed record CraftBase(string Id, string Name, string Class, int Width, int Height, int DropLevel, IReadOnlyList<int> Requirements,
     int Sockets, bool Quality, IReadOnlyList<string> Implicits, IReadOnlyDictionary<string, int> Pools, IReadOnlyList<CraftEnchant> Enchants,
-    CraftCluster? Cluster = null, IReadOnlyList<string>? QualityTypes = null, IReadOnlyList<CraftEnchanting>? Enchanting = null);
+    CraftCluster? Cluster = null, IReadOnlyList<string>? QualityTypes = null, IReadOnlyList<CraftEnchanting>? Enchanting = null,
+    bool Reflect = false);
 
 /// <summary>A method that enchants a base: its name as the server sends it, the id of the pool of its outcomes, how many
 /// enchantments an item can have at once from it (Max), and whether its outcomes are passives (Passives, see CraftPassive).</summary>
@@ -72,7 +73,9 @@ sealed record QualityTypeRow(string? Id, string Text);
 
 sealed record DescriptionVariant(IReadOnlyList<string> When, string Text, IReadOnlyList<(string Name, int Stat)> Handlers);
 
-sealed record StatDescription(IReadOnlyList<string> Stats, IReadOnlyList<DescriptionVariant> Variants);
+/// <param name="Wrap">A flag stat with no wording of its own that conditions the mod's other lines ("While a Unique Enemy is
+/// in your Presence, {0}"): each of the mod's lines goes in place of {0}. Null for an ordinary description.</param>
+sealed record StatDescription(IReadOnlyList<string> Stats, IReadOnlyList<DescriptionVariant> Variants, string? Wrap = null);
 
 sealed record RareWord(int List, uint Key, string Text);
 
@@ -93,12 +96,15 @@ sealed record UniqueRollOption(string Id, IReadOnlyList<int> Values, IReadOnlyLi
 /// <summary>A random unique modifier pool from a catalog "unique" line ("rolls"): the options it draws from and how
 /// several draws of it stay distinct.</summary>
 /// <param name="Repeats">The same option can be drawn more than once (Precursor's Emblem).</param>
-/// <param name="Count">Default draw count exported by the Gateway, when present.</param>
-/// <param name="BaseCount">Draw count below <paramref name="HighLevel"/> on rising pools; falls back to <paramref name="Count"/> when absent.</param>
-/// <param name="HighLevel">Item level threshold from which <paramref name="HighLevelCount"/> applies.</param>
+/// <param name="Count">The catalog "count": what the line's own item level draws (the server's meaning).</param>
+/// <param name="BaseCount">The catalog "baseCount": the count below <paramref name="HighLevel"/>, whatever the line's item level;
+/// falls back to <paramref name="Count"/> when absent (an older Gateway).</param>
+/// <param name="HighLevel">With <paramref name="HighLevelCount"/>: from this item level the pool draws that many rows instead of
+/// its lower count (a catalog "highLevel"/"highLevelCount"; only a rise is sent, null from an older Gateway).</param>
 /// <param name="HighLevelCount">Draw count at or above <paramref name="HighLevel"/>.</param>
+/// <param name="Section">The section a slot of this pool is in when the unique has none of its own.</param>
 sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options, bool Repeats = false,
-    int? Count = null, int? BaseCount = null, int? HighLevel = null, int? HighLevelCount = null)
+    int? Count = null, int? BaseCount = null, int? HighLevel = null, int? HighLevelCount = null, string Section = "explicit")
 {
     public UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options, bool Repeats)
         : this(Distinct, Options, Repeats, null, null, null, null) { }
@@ -112,6 +118,9 @@ sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> O
         return Math.Max(0, count);
     }
 }
+
+/// <summary>From <paramref name="ItemLevel"/> a unique draws <paramref name="Rows"/> random modifiers in total.</summary>
+sealed record UniqueLevelRows(int ItemLevel, int Rows);
 
 /// <summary>A selectable unique from a catalog "unique" line (a definition or one of its variants).</summary>
 /// <param name="Enchanting">The unique's own enchanting methods; null for the base's (an empty list: none).</param>
@@ -253,7 +262,8 @@ sealed class CrafterCatalog
                             Bool(s, "scalable", true)))],
                         Bool(e, "unscalable", false),
                         modSources,
-                        e.TryGetProperty("legacy", out var legacy) && legacy.ValueKind == JsonValueKind.True);
+                        e.TryGetProperty("legacy", out var legacy) && legacy.ValueKind == JsonValueKind.True,
+                        OptionalString(e, "inverted"));
                     mods[mod.Id] = mod;
                     break;
                 case "source":
@@ -264,8 +274,8 @@ sealed class CrafterCatalog
                     break;
                 case "base":
                     var pools = new Dictionary<string, int>(StringComparer.Ordinal);
-                    foreach (string key in (string[])["pool", "crafted", "corrupted", "eldritch"])
-                        if (e.TryGetProperty(key, out var p)) pools[key] = p.GetInt32();
+                    foreach (var poolKey in PoolKeys)
+                        if (e.TryGetProperty(poolKey.Key, out var p)) pools[poolKey.Key] = p.GetInt32();
                     if (e.TryGetProperty("influence", out var influence))
                         foreach (var i in influence.EnumerateObject()) pools[i.Name] = i.Value.GetInt32();
                     bases.Add(new CraftBase(Str(e, "id"), Str(e, "name"), Str(e, "class"), Int(e, "width"), Int(e, "height"),
@@ -275,7 +285,8 @@ sealed class CrafterCatalog
                         e.TryGetProperty("cluster", out var cluster) ? Cluster(cluster) : null,
                         e.TryGetProperty("qualityTypes", out var qualityTypes) ? [.. qualityTypes.EnumerateArray().Select(q => q.GetString()!)] : null,
                         e.TryGetProperty("enchanting", out var enchanting) && enchanting.ValueKind == JsonValueKind.Array
-                            ? [.. enchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting).OfType<CraftEnchanting>()] : null));
+                            ? [.. enchanting.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.Object).Select(Enchanting).OfType<CraftEnchanting>()] : null,
+                        Bool(e, "reflect", false)));
                     break;
                 case "desc":
                     var description = ParseDescription(e);
@@ -354,7 +365,8 @@ sealed class CrafterCatalog
         OptInt(e, "count"),
         OptInt(e, "baseCount"),
         OptInt(e, "highLevel"),
-        OptInt(e, "highLevelCount"));
+        OptInt(e, "highLevelCount"),
+        e.TryGetProperty("section", out var section) && section.ValueKind == JsonValueKind.String ? section.GetString()! : "explicit");
 
     static int? OptInt(JsonElement e, string name) =>
         e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int n) ? n : null;
@@ -373,7 +385,8 @@ sealed class CrafterCatalog
         [.. e.GetProperty("stats").EnumerateArray().Select(s => s.GetString()!)],
         [.. e.GetProperty("variants").EnumerateArray().Select(v => new DescriptionVariant(
             [.. v.GetProperty("when").EnumerateArray().Select(w => w.GetString()!)], Str(v, "text"),
-            [.. v.GetProperty("handlers").EnumerateArray().Select(h => (h[0].GetString()!, h[1].GetInt32()))]))]);
+            [.. v.GetProperty("handlers").EnumerateArray().Select(h => (h[0].GetString()!, h[1].GetInt32()))]))],
+        e.TryGetProperty("wrap", out var wrap) && wrap.ValueKind == JsonValueKind.String ? wrap.GetString() : null);
 
     /// <summary>One of a base's "enchants": {"id", "values", "ranges": [[min, max] …]}.</summary>
     static CraftEnchant Enchant(JsonElement e) => new(Str(e, "id"),
@@ -672,6 +685,216 @@ sealed class CrafterCatalog
         return [];
     }
 
+    /// <summary>The states that keep Reflecting Mist off an item (the server refuses a mirrored, corrupted, synthesised or
+    /// influenced one).</summary>
+    static readonly string[] ReflectBlockingStates = ["corrupted", "mirrored", "synthesised", "shaper", "elder", "crusader", "redeemer", "hunter", "warlord"];
+
+    /// <summary>One of the pools a base has under its own key. <paramref name="Implicit"/>: its mods go in the implicit list.
+    /// <paramref name="PerBase"/>: a Gateway that knows which classes take it gives a base its own pool of it, and the
+    /// crafter lists it as a kind of the base; an older Gateway only lists it as a source of every class.</summary>
+    public sealed record PoolKey(string Key, bool Implicit = false, bool PerBase = false);
+
+    /// <summary>Every pool key a base row can carry besides the influences: the one place to add a pool a server starts to
+    /// export (the catalogue reader, the kinds of the modifier list and the tier lookup all read it).</summary>
+    public static readonly IReadOnlyList<PoolKey> PoolKeys =
+    [
+        new("pool"), new("crafted"), new("corrupted", Implicit: true), new("eldritch", Implicit: true),
+        new("synthesis", Implicit: true, PerBase: true),
+        new("essence", PerBase: true), new("veiled", PerBase: true), new("delve", PerBase: true), new("recombinator", PerBase: true),
+        new("beastcraft", PerBase: true), new("incursion", PerBase: true), new("elevated", PerBase: true),
+    ];
+
+    /// <summary>Whether a pool key's mods go in the implicit list.</summary>
+    public static bool IsImplicitPool(string key) => PoolKeys.Any(k => k.Implicit && k.Key == key);
+
+    /// <summary>Whether a source id is a pool a base has its own of (when the Gateway knows its classes).</summary>
+    public static bool IsPerBase(string id) => PoolKeys.Any(k => k.PerBase && k.Key == id);
+
+    /// <summary>Whether a mod id is a synthesis implicit.</summary>
+    public bool IsSynthesisId(string id) => Mods.GetValueOrDefault(id) is { } mod && UniqueCrafting.IsSynthesis(mod);
+
+    /// <summary>What adding a synthesis implicit to an item came to.</summary>
+    public enum SynthesisResult { Added, Reflected, Full }
+
+    /// <summary>Adds a synthesis implicit by the unique crafter's rule: up to <see cref="UniqueCrafting.MaxSynthesis"/> different
+    /// ones, and the item becomes synthesised (which Reflecting Mist refuses, so a reflected item takes none).</summary>
+    public SynthesisResult AddSynthesis(CraftedItem item, CraftedMod implicitMod) =>
+        item.Reflect is not null ? SynthesisResult.Reflected
+        : UniqueCrafting.AddSynthesis(item, implicitMod, IsSynthesisId) ? SynthesisResult.Added : SynthesisResult.Full;
+
+    /// <summary>What adding a mod to an item came to: the synthesis refusals, and a veiled modifier on a reflected item.</summary>
+    public enum AddResult { Added, SynthesisReflected, SynthesisFull, VeiledReflected }
+
+    /// <summary>Adds a mod to the item's list by the crafter's rules: a synthesis implicit by the unique crafter's rule, a veiled
+    /// modifier refused on a reflected item (the Mist refuses it), anything else as it is. One rule for both windows.</summary>
+    public AddResult AddToItem(CraftedItem item, CraftedMod m)
+    {
+        if (m.Section == "implicit" && IsSynthesisId(m.Id))
+            return AddSynthesis(item, m) switch
+            {
+                SynthesisResult.Added => AddResult.Added,
+                SynthesisResult.Reflected => AddResult.SynthesisReflected,
+                _ => AddResult.SynthesisFull,
+            };
+        if (item.Reflect is not null && m.Section == "explicit" && Mods.GetValueOrDefault(m.Id) is { Domain: VeiledDomain })
+            return AddResult.VeiledReflected;
+        item.Mods.Add(m);
+        return AddResult.Added;
+    }
+
+    /// <summary>What a base's mod kinds list holds besides the fixed ones.</summary>
+    /// <param name="Synthesis">The base has its own synthesis pool.</param>
+    /// <param name="PerBase">The sources the base has its own pool of (essence, veiled, elevated …).</param>
+    /// <param name="Listed">The sources only listed as a source of every class (an older Gateway, or no pool for this base).</param>
+    public sealed record BaseKinds(bool Synthesis, IReadOnlyList<CraftSource> PerBase, IReadOnlyList<CraftSource> Listed);
+
+    /// <summary>Which pool kinds a base gets: a Gateway that knows which classes take a pool gives the base its own pool of it
+    /// (synthesis implicits, then essence, veiled, elevated …: <see cref="PoolKeys"/>); an older one only lists them all, as a
+    /// source. One rule for both windows.</summary>
+    public BaseKinds KindsOf(CraftBase? b)
+    {
+        // A pool the Gateway sends empty is no kind (the server gives every base every key); a base without the key at all
+        // (an older Gateway) keeps the source listed.
+        bool Has(string key) => b?.Pools.ContainsKey(key) == true;
+        bool synthesis = Has("synthesis") && Pool(b!, "synthesis").Count > 0;
+        var perBase = Sources.Where(s => s.Id != "synthesis" && IsPerBase(s.Id) && Has(s.Id) && Pool(b!, s.Id).Count > 0).ToList();
+        var own = new HashSet<string>(perBase.Select(s => s.Id), StringComparer.Ordinal);
+        if (Has("synthesis")) own.Add("synthesis");
+        foreach (var s in Sources) if (s.Id != "synthesis" && IsPerBase(s.Id) && Has(s.Id)) own.Add(s.Id);
+        return new(synthesis, perBase, [.. Sources.Where(s => !own.Contains(s.Id))]);
+    }
+
+    /// <summary>Whether the unique crafter lists synthesis implicits for the base: its own pool is not empty, or the Gateway
+    /// gives no pool for it (an older one lists them for every base). Shares <see cref="KindsOf"/>'s rule.</summary>
+    public bool ListsSynthesis(CraftBase b) => !b.Pools.ContainsKey("synthesis") || Pool(b, "synthesis").Count > 0;
+
+    /// <summary>Puts the item on a base (its mods as <see cref="ModsOnBase"/> says); an item that loses its last synthesis
+    /// implicit with the old base stops being synthesised, as when they are removed one by one. One rule for both windows.</summary>
+    public void ApplyBase(CraftedItem item, CraftBase b)
+    {
+        bool had = item.Mods.Any(m => m.Section == "implicit" && IsSynthesisId(m.Id));
+        item.Base = b.Id;
+        item.Mods = ModsOnBase(b, item.Mods);
+        if (had && !item.Mods.Any(m => m.Section == "implicit" && IsSynthesisId(m.Id))) item.States.Remove("synthesised");
+    }
+
+    /// <summary>Removes a mod from an item; the item stops being synthesised with its last synthesis implicit.</summary>
+    public void RemoveMod(CraftedItem item, CraftedMod m)
+    {
+        if (m.Section == "implicit" && IsSynthesisId(m.Id)) UniqueCrafting.RemoveSynthesis(item, m.Id, IsSynthesisId, []);
+        else item.Mods.Remove(m);
+    }
+
+    /// <summary>Replaces a mod of a list by another (a tier, a socket count): the new one keeps the Negative mark.</summary>
+    public static void ReplaceMod(List<CraftedMod> mods, CraftedMod old, CraftedMod replacement)
+    {
+        replacement.Negative = old.Negative;
+        mods[mods.IndexOf(old)] = replacement;
+    }
+
+    /// <summary>Why Reflecting Mist refuses an item (what the server's ReflectRefusal decides, in its order).</summary>
+    public enum ReflectRefusal { None, Veiled, Base, Unidentified, State, Rarity, Sockets }
+
+    /// <summary>The Mods.dat domain of a veiled modifier: the Mist refuses an item that has one (error 0x1D76).</summary>
+    public const int VeiledDomain = 26;
+
+    /// <summary>Why the Mist would refuse the item as it stands, or <see cref="ReflectRefusal.None"/>: a veiled explicit
+    /// modifier, a base the Mist does not take (not a ring or amulet, or sockets as the Unset Ring), an unidentified item
+    /// (only a saved or imported file has one), a state it refuses, any rarity but rare, or sockets on the item. One rule
+    /// for both windows.</summary>
+    public ReflectRefusal ReflectRefusalOf(CraftBase? b, CraftedItem item)
+    {
+        if (item.Mods.Any(m => m.Section == "explicit" && Mods.GetValueOrDefault(m.Id) is { Domain: VeiledDomain })) return ReflectRefusal.Veiled;
+        if (b is not { Reflect: true }) return ReflectRefusal.Base;
+        if (!item.Identified) return ReflectRefusal.Unidentified;
+        if (item.States.Any(ReflectBlockingStates.Contains)) return ReflectRefusal.State;
+        if (item.Rarity != "rare" || !string.IsNullOrEmpty(item.Unique)) return ReflectRefusal.Rarity;
+        return string.IsNullOrEmpty(item.Sockets) ? ReflectRefusal.None : ReflectRefusal.Sockets;
+    }
+
+    /// <summary>Whether this Gateway says which bases the Mist takes at all (a "reflect" key on a base); an older one does not.</summary>
+    public bool KnowsReflect => Bases.Any(b => b.Reflect);
+
+    /// <summary>The state of the Reflected chip: whether it shows, is ticked and can be used, and why it cannot be ticked.</summary>
+    public sealed record ReflectChip(bool Visible, bool Checked, bool Enabled, ReflectRefusal Why)
+    {
+        public static readonly ReflectChip Off = new(false, false, false, ReflectRefusal.Base);
+    }
+
+    /// <summary>The Reflected chip for the item: shown on a base the Mist takes, ticked when the item is reflected, usable
+    /// when it is or could be. One rule for both windows.</summary>
+    public ReflectChip ReflectChipOf(CraftBase? b, CraftedItem item)
+    {
+        var why = item.Reflect is not null ? ReflectRefusal.None : ReflectRefusalOf(b, item);
+        return new(b is { Reflect: true }, item.Reflect is not null, why == ReflectRefusal.None, why);
+    }
+
+    /// <summary>Makes an item that the Mist would refuse not reflected, and says why (<see cref="ReflectRefusal.None"/> when
+    /// nothing changed). A Gateway that does not say which bases the Mist takes keeps a saved reflection as it is: the item
+    /// cannot be judged there, and dropping it would make saving erase it.</summary>
+    public ReflectRefusal DropReflection(CraftBase? b, CraftedItem item)
+    {
+        if (item.Reflect is null || !KnowsReflect) return ReflectRefusal.None;
+        var why = ReflectRefusalOf(b, item);
+        if (why != ReflectRefusal.None) item.StopReflecting();
+        return why;
+    }
+
+    /// <summary>Whether the item is reflected but this Gateway does not say which bases the Mist takes (an older one): its
+    /// server ignores <c>reflect</c> and <c>negative</c>, so the item stays saved as it is but is shown and given plain.</summary>
+    public bool ReflectUnsupported(CraftedItem item) => item.Reflect is not null && !KnowsReflect;
+
+    /// <summary>The multiplier to preview and send: the item's, unless this Gateway cannot reflect (<see cref="ReflectUnsupported"/>).
+    /// One rule for the preview, the cards and the command, in both windows.</summary>
+    public int? EffectiveReflect(CraftedItem item) => ReflectUnsupported(item) ? null : item.Reflect;
+
+    /// <summary>Clears the Negative mark of a mod the Mist does not scale (the server refuses it): only an explicit mod with a
+    /// scalable stat can carry one.</summary>
+    public void ClearUnscaledMarks(CraftedItem item)
+    {
+        foreach (var m in item.Mods)
+            if (m.Negative && (Mods.GetValueOrDefault(m.Id) is not { } mod || !ReflectScales(mod, m))) m.Negative = false;
+    }
+
+    /// <summary>Why typing these sockets on the item is refused: the Mist refuses a reflected item with sockets.</summary>
+    public static ReflectRefusal SocketsRefusal(CraftedItem item, string? sockets) =>
+        item.Reflect is not null && !string.IsNullOrEmpty(sockets) ? ReflectRefusal.Sockets : ReflectRefusal.None;
+
+    /// <summary>Whether the item can be reflected as it stands (see <see cref="ReflectRefusalOf"/>).</summary>
+    public bool CanReflect(CraftBase? b, CraftedItem item) => ReflectRefusalOf(b, item) == ReflectRefusal.None;
+
+    /// <summary>Whether the Mist scales the mod: an explicit mod with a scalable stat (the server's rule).</summary>
+    public static bool ReflectScales(CraftMod mod, CraftedMod m) =>
+        m.Section == "explicit" && mod.Stats.Take(m.Values.Count).Any(s => s.Scalable);
+
+    /// <summary>Whether a state keeps Reflecting Mist off the item.</summary>
+    public static bool BlocksReflect(string state) => ReflectBlockingStates.Contains(state);
+
+    /// <summary>The mod as Reflecting Mist leaves it at <paramref name="percent"/> percent, for the preview (the server makes
+    /// the real one, with the same rule): a mod it scales has its scalable values scaled, and the negative one is its Inverted
+    /// row where the catalogue has it (values negated where that row's stat runs negative), else its scalable values negated.
+    /// Any other mod is returned as it is.</summary>
+    public (CraftedMod Mod, CraftMod Definition) Reflected(CraftedMod m, CraftMod mod, int percent)
+    {
+        if (!ReflectScales(mod, m)) return (m, mod);
+        bool Scaled(int s) => s < mod.Stats.Count && mod.Stats[s].Scalable;
+        var values = m.Values.Select((v, s) => Scaled(s) ? ReflectedValue(v, percent) : v).ToList();
+        if (!m.Negative) return (new CraftedMod { Id = m.Id, Section = m.Section, Values = values }, mod);
+        if (mod.Inverted is { } id && Mods.GetValueOrDefault(id) is { } inverted)
+        {
+            var kept = values.Select((v, s) => Scaled(s) && s < inverted.Stats.Count && inverted.Stats[s].Id == mod.Stats[s].Id
+                && inverted.Stats[s].Max < 0 ? -v : v).ToList();
+            return (new CraftedMod { Id = id, Section = m.Section, Values = kept }, inverted);
+        }
+        return (new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. values.Select((v, s) => Scaled(s) ? -v : v)] }, mod);
+    }
+
+    /// <summary>A value as the Mist leaves it at <paramref name="percent"/> percent: the sign kept, the size cut to a whole
+    /// number toward zero, kept within plus or minus <see cref="int.MaxValue"/> (the server's rule, so the largest values and the
+    /// most negative one neither throw nor wrap).</summary>
+    public static int ReflectedValue(int value, int percent) =>
+        (int)Math.Clamp(Math.Sign(value) * (Math.Abs((long)value) * percent / 100), -int.MaxValue, int.MaxValue);
+
     /// <summary>Whether two enchantments are the same one: the same mod with the same values (a passive enchantment of
     /// another value is another passive).</summary>
     public static bool SameEnchantment(CraftedMod a, CraftedMod b) => a.Id == b.Id && a.Values.SequenceEqual(b.Values);
@@ -763,9 +986,11 @@ static class ModText
     {
         var lines = new List<string>();
         var done = new HashSet<StatDescription>(ReferenceEqualityComparer.Instance);
+        string? wrap = null;
         foreach (var stat in mod.Stats)
         {
             if (describe(stat.Id) is not { } d || !done.Add(d)) continue;
+            if (d.Wrap is { Length: > 0 }) wrap ??= d.Wrap;
             var ranges = d.Stats.Select(id =>
             {
                 int i = IndexOf(mod, id);
@@ -774,7 +999,7 @@ static class ModText
             }).ToArray();
             if (Format(d, ranges, passive) is { Length: > 0 } line) lines.AddRange(line.Split('\n'));
         }
-        return lines;
+        return wrap is null ? lines : [.. lines.Select(l => wrap.Replace("{0}", l))];
     }
 
     static int IndexOf(CraftMod mod, string stat)

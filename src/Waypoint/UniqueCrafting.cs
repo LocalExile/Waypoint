@@ -15,7 +15,114 @@ static class UniqueCrafting
     public static bool HasFoulborn(CraftUnique unique) =>
         unique.Mods.Any(m => m.Section == "explicit" && m.Foulborn?.Count > 0);
 
+    /// <summary>The influences an item can carry, by their /item_state names.</summary>
+    public static readonly string[] Influences = ["shaper", "elder", "crusader", "redeemer", "hunter", "warlord"];
+
+    /// <summary>Switches one influence on or off in an item's states. A name that is no influence changes nothing, and
+    /// one the unique has by itself (<paramref name="inherent"/>) stays on.</summary>
+    public static void SetInfluence(List<string> states, string influence, bool on, IReadOnlyCollection<string> inherent)
+    {
+        if (!Influences.Contains(influence)) return;
+        if (on) { if (!states.Contains(influence)) states.Add(influence); }
+        else if (!inherent.Contains(influence)) states.Remove(influence);
+    }
+
+    public const int MaxSynthesis = 3;
+
+    /// <summary>Whether a mod is a synthesis implicit (the catalogue tags them with the "synthesis" source).</summary>
+    public static bool IsSynthesis(CraftMod mod) => mod.Sources?.Contains("synthesis") == true;
+
+    /// <summary>Adds a synthesis implicit after the item's other mods and marks the item synthesised. False, with nothing
+    /// changed, when the item has that implicit already or <see cref="MaxSynthesis"/> of them.</summary>
+    public static bool AddSynthesis(CraftedItem item, CraftedMod implicitMod, Func<string, bool> isSynthesis)
+    {
+        var have = item.Mods.Where(m => m.Section == "implicit" && isSynthesis(m.Id)).ToList();
+        if (have.Count >= MaxSynthesis || have.Any(m => m.Id == implicitMod.Id)) return false;
+        item.Mods.Add(implicitMod);
+        if (!item.States.Contains("synthesised")) item.States.Add("synthesised");
+        return true;
+    }
+
+    /// <summary>Removes a synthesis implicit; the item stops being synthesised with its last one, unless the unique is
+    /// synthesised by itself (<paramref name="inherent"/>).</summary>
+    public static void RemoveSynthesis(CraftedItem item, string id, Func<string, bool> isSynthesis, IReadOnlyCollection<string> inherent)
+    {
+        int at = item.Mods.FindIndex(m => m.Section == "implicit" && m.Id == id && isSynthesis(m.Id));
+        if (at < 0) return;
+        item.Mods.RemoveAt(at);
+        if (!item.Mods.Any(m => m.Section == "implicit" && isSynthesis(m.Id)) && !inherent.Contains("synthesised"))
+            item.States.Remove("synthesised");
+    }
+
     public static bool HasRolls(CraftUnique unique) => unique.Rolls is { Count: > 0 };
+
+    /// <summary>How many random slots (mods drawn from one of the unique's pools) <paramref name="mods"/> has.</summary>
+    static int RandomSlots(CraftUnique unique, IReadOnlyList<UniqueMod> mods) =>
+        mods.Count(m => m.Roll is int pool && Pool(unique, pool) is not null);
+
+    /// <summary>The item levels where the unique gets more random modifiers than one level below, each with the total
+    /// there, in order (from a pool's "highLevel", counted with <see cref="TemplateMods"/>); empty from an older Gateway.</summary>
+    public static IReadOnlyList<UniqueLevelRows> Rises(CraftUnique unique)
+    {
+        var rises = new List<UniqueLevelRows>();
+        foreach (int level in (unique.Rolls ?? []).Where(p => p.HighLevel is >= 1 and <= 100 && p.HighLevelCount is not null)
+            .Select(p => p.HighLevel!.Value).Distinct().Order())
+        {
+            int now = RandomSlots(unique, TemplateMods(unique, level)), before = RandomSlots(unique, TemplateMods(unique, level - 1));
+            if (now > before) rises.Add(new UniqueLevelRows(level, now));
+        }
+        return rises;
+    }
+
+    /// <summary>The first rise above <paramref name="level"/>, or null.</summary>
+    public static UniqueLevelRows? NextRise(CraftUnique unique, int level) => Rises(unique).FirstOrDefault(r => r.ItemLevel > level);
+
+    /// <summary>The unique as it is made at item level <paramref name="level"/>: its mods are <see cref="TemplateMods"/>
+    /// there. A unique whose slots do not change is returned as it is.</summary>
+    public static CraftUnique AtItemLevel(CraftUnique unique, int level) =>
+        TemplateMods(unique, level) is var mods && ReferenceEquals(mods, unique.Mods) ? unique : unique with { Mods = mods };
+
+    /// <summary>Whether two shapes of one unique have the same number of random slots in every pool.</summary>
+    public static bool SameSlots(CraftUnique a, CraftUnique b) =>
+        Enumerable.Range(0, Math.Max(a.Rolls?.Count ?? 0, b.Rolls?.Count ?? 0))
+            .All(p => a.Mods.Count(m => m.Roll == p) == b.Mods.Count(m => m.Roll == p));
+
+    /// <summary>Whether the item's modifiers already fill every slot of <paramref name="unique"/>: each random slot holds one
+    /// of its pool's options (or a Foulborn replacement), in the same sections.</summary>
+    public static bool HoldsSlots(CraftUnique unique, IReadOnlyList<CraftedMod> mods) =>
+        mods.Count >= unique.Mods.Count && Enumerable.Range(0, unique.Mods.Count).All(i =>
+            mods[i].Section == unique.Mods[i].Section
+            && (unique.Mods[i].Roll is not int p || Pool(unique, p) is not { } pool || FindOption(pool, mods[i]) is not null
+                || IsFoulbornReplacement(unique.Mods[i], mods[i])))
+        // A mod after the slots that is an option of a pool, in that pool's section, is a leftover slot of a larger shape.
+        && !mods.Skip(unique.Mods.Count).Any(m => IsPoolPick(unique, m));
+
+    static bool IsPoolPick(CraftUnique unique, CraftedMod mod) =>
+        unique.Rolls?.Any(pool => pool.Section == mod.Section && FindOption(pool, mod) is not null) == true;
+
+    /// <summary>Marks the picks already held by mods that fill no template slot (a leftover of a larger shape) as taken
+    /// in their pool, so a draw cannot repeat them.</summary>
+    static void CountLeftovers(CraftUnique unique, IReadOnlyList<CraftedMod> mods, IEnumerable<int> alignedSlots,
+        List<(int PoolIndex, UniqueRollOption Option)> rolled, Dictionary<int, List<UniqueRollOption>> takenByPool,
+        Dictionary<int, HashSet<int>> takenIndicesByPool)
+    {
+        var skip = alignedSlots.ToHashSet();
+        for (int i = 0; i < mods.Count; i++)
+        {
+            if (skip.Contains(i)) continue;
+            for (int rollIndex = 0; rollIndex < (unique.Rolls?.Count ?? 0); rollIndex++)
+            {
+                var pool = unique.Rolls![rollIndex];
+                if (pool.Section != mods[i].Section || FindOption(pool, mods[i]) is not { } match) continue;
+                rolled.Add((rollIndex, match.Option));
+                if (!takenByPool.TryGetValue(rollIndex, out var list)) takenByPool[rollIndex] = list = [];
+                list.Add(match.Option);
+                if (!takenIndicesByPool.TryGetValue(rollIndex, out var set)) takenIndicesByPool[rollIndex] = set = [];
+                set.Add(match.Index);
+                break;
+            }
+        }
+    }
 
     public static bool HasRisingPools(CraftUnique unique) =>
         unique.Rolls is { Count: > 0 } rolls && rolls.Any(p => p.HighLevel is not null);
@@ -43,7 +150,12 @@ static class UniqueCrafting
         {
             var pool = unique.Rolls[rollIndex];
             int current = templateCounts.GetValueOrDefault(rollIndex);
-            int target = pool.HighLevel is not null ? pool.DrawCount(level, current) : current;
+            // A pool with neither "baseCount" nor "count" on a line at or above the rise: the lower count is unknown, so
+            // the pool keeps the unique's own slots. A Gateway that sends "highLevel" without "baseCount" (before 065146a0c5
+            // in LocalExile) is read the way upstream reads it: "count" is the lower count, right on a line below the rise;
+            // on a line at the rise it equals the higher count, so the item shows the same slots at every level.
+            int target = pool.HighLevel is int from && !(pool.BaseCount is null && pool.Count is null && unique.ItemLevel >= from)
+                ? pool.DrawCount(level, current) : current;
             if (pool.HighLevel is not null && !pool.Repeats)
                 target = Math.Min(target, DistinctWeightedOptionCount(pool));
             targets[rollIndex] = target;
@@ -84,7 +196,7 @@ static class UniqueCrafting
             var seed = pool.Options.FirstOrDefault(o => o.Weight > 0) ?? pool.Options.FirstOrDefault();
             if (seed is null) continue;
             for (int extra = 0; extra < target; extra++)
-                result.Add(new UniqueMod(seed.Id, "explicit", seed.Values, seed.Ranges, null, rollIndex));
+                result.Add(new UniqueMod(seed.Id, pool.Section, seed.Values, seed.Ranges, null, rollIndex));
         }
         return result;
     }
@@ -652,11 +764,14 @@ static class UniqueCrafting
             slots.Add(slot);
         }
         var rolled = new List<(int PoolIndex, UniqueRollOption Option)>();
+        var leftTaken = new Dictionary<int, List<UniqueRollOption>>();
+        var leftIndices = new Dictionary<int, HashSet<int>>();
+        CountLeftovers(unique, source, aligned.Select(a => a.ActiveIndex), rolled, leftTaken, leftIndices);
         foreach (var (rollIndex, slots) in slotsByPool)
         {
             var pool = Pool(unique, rollIndex)!;
-            var taken = new List<UniqueRollOption>();
-            var takenIndices = new HashSet<int>();
+            var taken = leftTaken.TryGetValue(rollIndex, out var lt) ? lt : [];
+            var takenIndices = leftIndices.TryGetValue(rollIndex, out var li) ? li : [];
             foreach (int slot in slots)
             {
                 var candidates = new List<(int Index, UniqueRollOption Option)>();
@@ -692,6 +807,20 @@ static class UniqueCrafting
             }
         }
         return source;
+    }
+
+    /// <summary>The shape and mods of a saved item opened at its own item level: the shape when its mods fill the
+    /// slots there, else the mods grown or trimmed (picks kept) from the level whose shape they actually hold: the
+    /// catalogue's, then each rise, then the lowest. Shared by both crafter windows.</summary>
+    public static (CraftUnique Shape, List<CraftedMod> Mods) OpenAtItemLevel(CraftUnique unique,
+        IReadOnlyDictionary<string, CraftMod> catalogMods, IReadOnlyList<CraftedMod> mods, int itemLevel, Random random,
+        bool volatileMode = false)
+    {
+        var leveled = AtItemLevel(unique, itemLevel);
+        if (HoldsSlots(leveled, mods)) return (leveled, [.. mods]);
+        var levels = new[] { unique.ItemLevel }.Concat(Rises(unique).Select(r => r.ItemLevel)).Append(1).Distinct();
+        int from = levels.FirstOrDefault(l => HoldsSlots(AtItemLevel(unique, l), mods), unique.ItemLevel);
+        return (leveled, AdjustForItemLevel(unique, catalogMods, mods, from, itemLevel, random, volatileMode));
     }
 
     /// <summary>Adjusts <paramref name="activeMods"/> when <paramref name="unique"/>'s item level crosses a rising
@@ -766,6 +895,7 @@ static class UniqueCrafting
             }
         }
 
+        CountLeftovers(unique, activeMods, aligned.Select(a => a.ActiveIndex), rolled, takenByPool, takenIndicesByPool);
         foreach (int slot in addedSlots)
         {
             if (nextTemplate[slot].Roll is not int rollIndex || Pool(unique, rollIndex) is not { } pool) continue;

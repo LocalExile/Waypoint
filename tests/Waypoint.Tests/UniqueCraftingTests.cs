@@ -8,6 +8,115 @@ public class UniqueCraftingTests
     static CraftMod Mod(string id, params (int Min, int Max)[] ranges) =>
         new(id, "", 1, 1, 1, [], [], [.. ranges.Select((r, i) => new CraftStat($"stat{i}", r.Min, r.Max))]);
 
+    static UniqueMod Slot(string id, int? roll) => new(id, "explicit", [1], [(1, 2)], null, roll);
+    static UniqueRollPool Pool(int? level = null, int? count = null) => new(null,
+        [new UniqueRollOption("A", [1], [(1, 2)]), new UniqueRollOption("B", [1], [(1, 2)]), new UniqueRollOption("C", [1], [(1, 2)]), new UniqueRollOption("D", [1], [(1, 2)])],
+        false, HighLevel: level, HighLevelCount: count);
+
+    static CraftUnique Eye(params UniqueRollPool[] pools) => new("Eye", "Metadata/Items/Jewels/JewelInt", "Jewel", 85, [], 0, false,
+        [Slot("Fixed", null), Slot("A", 0), Slot("B", 0), .. pools.Length > 1 ? new[] { Slot("B", 1) } : []], pools);
+
+    static readonly Dictionary<string, CraftMod> CatalogMods = new[] { "A", "B", "C", "D" }.ToDictionary(id => id, id => Mod(id, (1, 2)));
+
+    static List<CraftedMod> Item(CraftUnique unique) =>
+        [.. unique.Mods.Select(m => new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] })];
+
+    [Fact]
+    public void AtItemLevel_adds_the_random_slot_from_the_rising_level_and_AdjustForItemLevel_follows()
+    {
+        var template = Eye(Pool(86, 3));
+        Assert.Same(template, UniqueCrafting.AtItemLevel(template, 85));
+        var at86 = UniqueCrafting.AtItemLevel(template, 100);
+        Assert.Equal([null, 0, 0, 0], at86.Mods.Select(m => m.Roll));
+        Assert.Equal([new UniqueLevelRows(86, 3)], UniqueCrafting.Rises(template));
+        Assert.Equal(86, UniqueCrafting.NextRise(template, 85)!.ItemLevel);
+        Assert.Null(UniqueCrafting.NextRise(template, 86));
+        var grown = UniqueCrafting.AdjustForItemLevel(template, CatalogMods, Item(template), 85, 100, new Random(1));
+        Assert.Equal(4, grown.Count);
+        Assert.Equal("Fixed", grown[0].Id);
+        Assert.Equal(3, grown.Skip(1).Select(m => m.Id).Distinct().Count());
+        var shrunk = UniqueCrafting.AdjustForItemLevel(template, CatalogMods, grown, 100, 85, new Random(1));
+        Assert.Equal(grown.Take(3).Select(m => m.Id), shrunk.Select(m => m.Id));
+        // Only the new slot was drawn: the user's choices stay.
+        Assert.Equal(Item(template).Select(m => m.Id), grown.Take(3).Select(m => m.Id));
+    }
+
+    [Fact]
+    public void Several_pools_grow_and_shrink_each_by_itself_and_the_hint_totals_the_rows()
+    {
+        var template = Eye(Pool(86, 3), Pool(90, 2));
+        Assert.Equal([new UniqueLevelRows(86, 4), new UniqueLevelRows(90, 5)], UniqueCrafting.Rises(template));
+        var at86 = UniqueCrafting.AtItemLevel(template, 88);
+        Assert.Equal([null, 0, 0, 0, 1], at86.Mods.Select(m => m.Roll));
+        var at90 = UniqueCrafting.AtItemLevel(template, 90);
+        Assert.Equal([null, 0, 0, 0, 1, 1], at90.Mods.Select(m => m.Roll));
+        var grown = UniqueCrafting.AdjustForItemLevel(template, CatalogMods,
+            UniqueCrafting.AdjustForItemLevel(template, CatalogMods, Item(template), 85, 88, new Random(2)), 88, 90, new Random(2));
+        Assert.Equal(6, grown.Count);
+        var back = UniqueCrafting.AdjustForItemLevel(template, CatalogMods, grown, 90, 85, new Random(2));
+        Assert.Equal(new[] { grown[0].Id, grown[1].Id, grown[2].Id, grown[4].Id }, back.Select(m => m.Id));
+        Assert.Equal(4, back.Count);
+    }
+
+    [Fact]
+    public void A_user_pick_in_the_template_pool_slots_is_kept_when_a_slot_is_added()
+    {
+        // A user pick in the template's first pool slots is kept when a slot is added.
+        var t = Eye(Pool(86, 3));
+        var item = Item(t);
+        item[1] = new CraftedMod { Id = "D", Section = "explicit", Values = [2] };
+        var grown = UniqueCrafting.AdjustForItemLevel(t, CatalogMods, item, 85, 90, new Random(4));
+        Assert.Equal(["D", "B"], grown.Skip(1).Take(2).Select(m => m.Id));
+        Assert.DoesNotContain(grown[3].Id, new[] { "D", "B" });
+    }
+
+    // The shape the Gateway exports (item-crafter.md): "count" is what the line's own item level draws, "baseCount" the lower count.
+    static CraftUnique ParsedEye(int itemLevel, string baseCount, int count) => CrafterCatalog.Parse(
+        "{\"type\":\"unique\",\"name\":\"Watcher's Eye\",\"base\":\"B\",\"class\":\"Jewel\",\"itemLevel\":" + itemLevel
+        + ",\"states\":[],\"fractured\":0,\"volatile\":true,\"rolls\":[{\"section\":\"explicit\",\"count\":" + count + baseCount
+        + ",\"highLevel\":86,\"highLevelCount\":3,\"options\":[{\"id\":\"A\",\"values\":[1],\"ranges\":[[1,2]]},"
+        + "{\"id\":\"B\",\"values\":[1],\"ranges\":[[1,2]]},{\"id\":\"C\",\"values\":[1],\"ranges\":[[1,2]]}]}],"
+        + "\"mods\":[" + string.Join(",", Enumerable.Range(0, count).Select(i =>
+            "{\"id\":\"" + "ABC"[i] + "\",\"section\":\"explicit\",\"values\":[1],\"ranges\":[[1,2]],\"roll\":0}")) + "]}").Uniques[0];
+
+    [Fact]
+    public void A_line_exported_at_a_high_item_level_draws_its_baseCount_below_the_rise()
+    {
+        // Watcher's Eye as exported at item level 86: "count" is 3 there, "baseCount" 2 below the rise.
+        var eye = ParsedEye(86, ",\"baseCount\":2", 3);
+        Assert.Equal(3, eye.Mods.Count);
+        Assert.Equal(2, UniqueCrafting.AtItemLevel(eye, 60).Mods.Count);
+        Assert.Equal(3, UniqueCrafting.AtItemLevel(eye, 86).Mods.Count);
+        Assert.Equal([new UniqueLevelRows(86, 3)], UniqueCrafting.Rises(eye));
+        // The window's flow: the item shaped at 60, then raised to 86 again from that shape.
+        var at60 = UniqueCrafting.AtItemLevel(eye, 60);
+        var mods60 = UniqueCrafting.AdjustForItemLevel(eye, CatalogMods, Item(eye), 86, 60, new Random(3));
+        Assert.Equal(["A", "B"], mods60.Select(m => m.Id));
+        Assert.True(UniqueCrafting.HoldsSlots(at60, mods60));
+        var mods86 = UniqueCrafting.AdjustForItemLevel(at60, CatalogMods, mods60, 60, 86, new Random(3));
+        Assert.Equal(["A", "B", "C"], mods86.Select(m => m.Id));
+        Assert.True(UniqueCrafting.SameSlots(UniqueCrafting.AtItemLevel(at60, 86), UniqueCrafting.AtItemLevel(eye, 86)));
+        // A line exported below the rise carries count = baseCount; it reads the same.
+        var low = ParsedEye(60, ",\"baseCount\":2", 2);
+        Assert.Equal(3, UniqueCrafting.AtItemLevel(low, 90).Mods.Count);
+        Assert.Equal([new UniqueLevelRows(86, 3)], UniqueCrafting.Rises(low));
+        // An older Gateway sends no baseCount: "count" at a line below the rise is the base count.
+        var old = ParsedEye(60, "", 2);
+        Assert.Equal(2, UniqueCrafting.AtItemLevel(old, 60).Mods.Count);
+        Assert.Equal(3, UniqueCrafting.AtItemLevel(old, 90).Mods.Count);
+    }
+
+    [Fact]
+    public void A_unique_without_the_rule_or_from_an_older_Gateway_is_left_alone()
+    {
+        var plain = Eye(Pool());
+        Assert.Same(plain, UniqueCrafting.AtItemLevel(plain, 100));
+        Assert.Empty(UniqueCrafting.Rises(plain));
+        Assert.Null(UniqueCrafting.NextRise(plain, 1));
+        // A template already made at or above the level has no rise to offer.
+        Assert.Empty(UniqueCrafting.Rises(Eye(Pool(80, 3))));
+    }
+
     [Fact]
     public void ActiveMod_and_FoulbornCount_track_a_replaced_explicit_mod()
     {
@@ -302,6 +411,74 @@ public class UniqueCraftingTests
         Assert.True(UniqueCrafting.MatchesChoice("+10% to Fire Resistance", "FireRes", "fire  RESIST"));
         Assert.True(UniqueCrafting.MatchesChoice("Adds 5 to Maximum Life", "Life_Flat", "life flat"));
         Assert.False(UniqueCrafting.MatchesChoice("+10% to Fire Resistance", "FireRes", "fire cold"));
+    }
+    [Fact]
+    public void SetInfluence_adds_and_removes_an_influence_and_keeps_the_other_states()
+    {
+        var states = new List<string> { "corrupted" };
+        UniqueCrafting.SetInfluence(states, "shaper", true, []);
+        UniqueCrafting.SetInfluence(states, "shaper", true, []);
+        UniqueCrafting.SetInfluence(states, "hunter", true, []);
+        Assert.Equal(["corrupted", "shaper", "hunter"], states);
+
+        UniqueCrafting.SetInfluence(states, "shaper", false, []);
+        Assert.Equal(["corrupted", "hunter"], states);
+    }
+
+    [Fact]
+    public void SetInfluence_never_removes_an_influence_the_unique_has_by_itself_or_a_name_that_is_no_influence()
+    {
+        var states = new List<string> { "elder" };
+        UniqueCrafting.SetInfluence(states, "elder", false, ["elder"]);
+        UniqueCrafting.SetInfluence(states, "corrupted", true, []);
+        UniqueCrafting.SetInfluence(states, "mirrored", true, []);
+        Assert.Equal(["elder"], states);
+    }
+
+    static CraftedMod Implicit(string id) => new() { Id = id, Section = "implicit", Values = [1] };
+    static bool IsSynth(string id) => id.StartsWith("Synth");
+
+    [Fact]
+    public void AddSynthesis_adds_up_to_three_implicits_marks_the_item_and_ignores_a_repeat()
+    {
+        var item = new CraftedItem();
+        item.Mods.Add(new CraftedMod { Id = "Own", Section = "explicit" });
+        Assert.True(UniqueCrafting.AddSynthesis(item, Implicit("Synth1"), IsSynth));
+        Assert.False(UniqueCrafting.AddSynthesis(item, Implicit("Synth1"), IsSynth));
+        Assert.True(UniqueCrafting.AddSynthesis(item, Implicit("Synth2"), IsSynth));
+        Assert.True(UniqueCrafting.AddSynthesis(item, Implicit("Synth3"), IsSynth));
+        Assert.False(UniqueCrafting.AddSynthesis(item, Implicit("Synth4"), IsSynth));
+        Assert.Equal(["Own", "Synth1", "Synth2", "Synth3"], item.Mods.Select(m => m.Id));
+        Assert.Contains("synthesised", item.States);
+    }
+
+    [Fact]
+    public void AddSynthesis_does_not_count_a_corruption_implicit_among_the_three()
+    {
+        var item = new CraftedItem();
+        item.Mods.Add(Implicit("Corrupt1"));
+        foreach (string id in new[] { "Synth1", "Synth2", "Synth3" })
+            Assert.True(UniqueCrafting.AddSynthesis(item, Implicit(id), IsSynth));
+        Assert.Equal(4, item.Mods.Count);
+    }
+
+    [Fact]
+    public void RemoveSynthesis_takes_the_state_off_with_the_last_synthesis_implicit_unless_the_unique_has_it()
+    {
+        var item = new CraftedItem { States = ["synthesised"] };
+        item.Mods.AddRange([Implicit("Synth1"), Implicit("Synth2"), Implicit("Corrupt1")]);
+        UniqueCrafting.RemoveSynthesis(item, "Synth1", IsSynth, []);
+        Assert.Contains("synthesised", item.States);
+        UniqueCrafting.RemoveSynthesis(item, "Synth2", IsSynth, []);
+        Assert.DoesNotContain("synthesised", item.States);
+        Assert.Equal(["Corrupt1"], item.Mods.Select(m => m.Id));
+        UniqueCrafting.RemoveSynthesis(item, "Corrupt1", IsSynth, []);
+        Assert.Single(item.Mods);
+
+        var own = new CraftedItem { States = ["synthesised"] };
+        own.Mods.Add(Implicit("Synth1"));
+        UniqueCrafting.RemoveSynthesis(own, "Synth1", IsSynth, ["synthesised"]);
+        Assert.Contains("synthesised", own.States);
     }
 
     [Fact]
