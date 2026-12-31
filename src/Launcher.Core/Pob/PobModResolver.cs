@@ -64,7 +64,7 @@ internal static class NativeModText
             .ToLookup(p => p.Stat, p => p.Description);
         var result = new List<Pattern>();
 
-        foreach (var mod in mods ?? ctx.Mods.All)
+        void AddPatterns(ModCatalog.Mod mod, bool relaxed)
         {
             var positions = mod.Stats.Select((s, i) => (Id: s.Name, i))
                 .GroupBy(x => x.Id)
@@ -82,8 +82,10 @@ internal static class NativeModText
             {
             var states = new List<State>
             {
-                new(mod.Stats.Select(s => Math.Min(s.Min, s.Max)).ToArray(),
-                    mod.Stats.Select(s => Math.Max(s.Min, s.Max)).ToArray(), [], [], []),
+                relaxed
+                    ? new([-int.MaxValue], [int.MaxValue], [], [], [])
+                    : new(mod.Stats.Select(s => Math.Min(s.Min, s.Max)).ToArray(),
+                        mod.Stats.Select(s => Math.Max(s.Min, s.Max)).ToArray(), [], [], []),
             };
             if (reflected && mod.GenerationType is 1 or 2 && mod.Domain is 1 or 9 or 28 && mod.Stats.Any(Reversible))
                 states.Add(new(mod.Stats.Select(s => Reversible(s) ? -int.MaxValue : Math.Min(s.Min, s.Max)).ToArray(),
@@ -92,11 +94,11 @@ internal static class NativeModText
             string? presence = null;
             foreach (var stat in mod.Stats)
             {
+                // A fixed stat that is no display line can be left out of the item (the aura it grants) or shown as a line
+                // of its own (Flashfire Blade's cooldown line): word it both ways.
+                List<State>? skipped = null;
                 if (displayOnly && !Display(stat) && stat.Min == stat.Max)
-                {
-                    states = [.. states.Select(s => s with { Done = new HashSet<string>(s.Done) { stat.Name } })];
-                    continue;
-                }
+                    skipped = [.. states.Select(s => s with { Done = new HashSet<string>(s.Done) { stat.Name } })];
                 // The client wraps the displayed stat with a condition from ClientStrings.
                 // Its second, local stat is a fixed flag and has no stat description of its own.
                 if (mod.GenerationType is 28 or 29 && stat.Min == 1 && stat.Max == 1 && stat.Name is
@@ -111,7 +113,11 @@ internal static class NativeModText
                 {
                     if (state.Done.Contains(stat.Name)) { next.Add(state); continue; }
                     int at = positions[stat.Name];
-                    if (stat.Name is "local_jewel_effect_base_radius" or "dummy_stat_display_nothing" or "number_of_stackable_unique_jewels"
+                    // The Abyss jewels' size, start-distance and notable flags have no line of their own.
+                    if ((stat.Name is "local_jewel_effect_base_radius" or "dummy_stat_display_nothing"
+                            or "number_of_stackable_unique_jewels"
+                        || stat.Name.StartsWith("local_unique_jewel_passive_tree_abyss_", StringComparison.Ordinal)
+                        || stat.Name == "local_unique_jewel_x_abyss_ascendancy_notables")
                         && state.Low[at] == state.High[at])
                     {
                         next.Add(state with { Done = new HashSet<string>(state.Done) { stat.Name } });
@@ -128,6 +134,9 @@ internal static class NativeModText
                     bool hidden = state.Low[at] == state.High[at] && (stat.Name == "local_jewel_effect_base_radius"
                         || state.Low[at] == 0 || !stat.Local && !byStat[stat.Name].Any());
                     bool rendered = false;
+                    // A stat can have several descriptions with different wordings ("Your Offerings have N% increased
+                    // Effect" and "N% increased effect of Offerings"): each wording is one way the item shows the line.
+                    var wordings = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var description in byStat[stat.Name])
                     {
                         foreach (var variant in description.Variants)
@@ -135,6 +144,12 @@ internal static class NativeModText
                             int[] low = state.Low.ToArray(), high = state.High.ToArray();
                             var conditions = state.Conditions.ToList();
                             bool valid = true;
+                            // The relaxed pass only adds the wordings the mod's own fixed value does not reach.
+                            if (relaxed && description.Stats.Count == 1)
+                            {
+                                int own = mod.Stats[0].Min, ownHigh = mod.Stats[0].Max;
+                                if (Restrict(variant.Conditions[0], ref own, ref ownHigh)) continue;
+                            }
                             for (int i = 0; i < description.Stats.Count; i++)
                             {
                                 int position = positions.GetValueOrDefault(description.Stats[i], -1);
@@ -143,17 +158,18 @@ internal static class NativeModText
                                 else valid &= Restrict(condition, ref low[position], ref high[position]);
                                 conditions.Add(new(position, condition));
                             }
-                            if (!valid || Render(variant, description.Stats, positions, low, high) is not { } fragment) continue;
+                            if (!valid || Render(variant, description.Stats, positions, low, high) is not { } fragment
+                                || !wordings.Add(fragment.Text)) continue;
                             var done = new HashSet<string>(state.Done);
                             done.UnionWith(description.Stats);
                             next.Add(new(low, high, done, [.. state.Fragments, fragment], conditions));
                             rendered = true;
                         }
-                        if (rendered) break;
                     }
                     if (!rendered && hidden)
                         next.Add(state with { Done = new HashSet<string>(state.Done) { stat.Name } });
                 }
+                if (skipped is not null) next.AddRange(skipped);
                 states = next;
                 if (states.Count == 0) break;
             }
@@ -162,16 +178,32 @@ internal static class NativeModText
             {
                 if (state.Fragments.Count == 0) continue;
                 var bindings = state.Fragments.SelectMany(f => f.Bindings).ToArray();
-                if (Enumerable.Range(0, mod.Stats.Count).Any(i => state.Low[i] != state.High[i] && !bindings.Any(b => b.Stat == i)))
+                // A unique's roll that its line never shows (Hallowing Flame's magnitude) takes the middle of its
+                // range, as PoB does for a roll it has no number for.
+                var hidden = Enumerable.Range(0, mod.Stats.Count)
+                    .Where(i => state.Low[i] != state.High[i] && !bindings.Any(b => b.Stat == i)).ToArray();
+                if (hidden.Length > 0 && (mod.GenerationType != 3 || relaxed))
                     continue;
+                var defaults = state.Low.ToArray();
+                foreach (int i in hidden) defaults[i] = (int)(((long)state.Low[i] + state.High[i]) / 2);
                 result.Add(new Pattern(
                     mod.Id,
                     state.Fragments.SelectMany(f => ((presence ?? "") + f.Text).Replace("\\n", "\n").Split('\n')).ToArray(),
-                    state.Low,
+                    defaults,
                     bindings,
                     state.Conditions.ToArray()));
             }
             }
+        }
+
+        foreach (var mod in mods ?? ctx.Mods.All)
+        {
+            AddPatterns(mod, false);
+            // A unique's fixed value can sit outside the wording its description gives that value (3.29 made
+            // Lightpoacher's 82% chance a guaranteed one), while the PoB export still shows the old roll: read it
+            // anyway.
+            if (mod.GenerationType == 3 && mod.Stats is [{ Min: var min, Max: var max }] && min == max)
+                AddPatterns(mod, true);
         }
         return result;
     }
@@ -190,6 +222,8 @@ internal static class NativeModText
                 "negate" => -1,
                 "divide_by_one_hundred" or "divide_by_one_hundred_2dp_if_required" or "divide_by_one_hundred_2dp" => .01,
                 "divide_by_one_hundred_and_negate" => -.01,
+                // Life and Energy Shield lost per minion: 3000 permyriad per minute is 0.5% per second.
+                "permyriad_per_minute_to_%_per_second" => 1d / 6000,
                 "negate_and_double" => -2,
                 "per_minute_to_per_second" or "per_minute_to_per_second_2dp" or "per_minute_to_per_second_0dp"
                     or "per_minute_to_per_second_1dp" or "per_minute_to_per_second_2dp_if_required" => 1d / 60,
@@ -216,6 +250,7 @@ internal static class NativeModText
             else if (name.Contains("1dp", StringComparison.Ordinal)) precision[index - 1] = 1;
             else if (name.Contains("0dp", StringComparison.Ordinal)) precision[index - 1] = 0;
             else if (name == "per_minute_to_per_second") precision[index - 1] = 2;
+            else if (name == "permyriad_per_minute_to_%_per_second") precision[index - 1] = 1;
         }
 
         var output = new StringBuilder();
@@ -357,7 +392,7 @@ internal static class IndexedMods
             var skill = Match(line.Text, @"^(?<level>[+-]\d+) to Level of all (?<name>.+) Gems$");
             var pearl = Match(line.Text, @"^Skills Socketed in your (?<slot>Helmet|Gloves|Boots) are Supported by level (?<level>\d+) (?<name>.+)$");
             var tree = Match(line.Text, @"^Skills granted by your Passive Tree are Supported by level (?<level>\d+) (?<name>.+)$");
-            var support = Match(line.Text, @"^Socketed Gems are Supported by Level (?<level>\d+) (?<name>.+)$");
+            var support = Match(line.Text, @"^Socketed Gems are Supported by Level (?<level>\d+) (?<name>.+?)(?: Support)?$");
 
             if (skill.Success && tables.Skills.TryGetValue(skill.Groups["name"].Value, out int skillIndex))
             {
@@ -425,18 +460,48 @@ internal sealed class ModText
     readonly PobDataContext _ctx;
     readonly IReadOnlyDictionary<string, string[]> _entries;
     readonly Lazy<ILookup<string, Entry>> _byWording;
+    readonly Lazy<Dictionary<string, List<HashSet<string>>>> _patternsById;
 
     public ModText(IReadOnlyList<NativeModText.Pattern> patterns, PobDataContext ctx)
     {
         _ctx = ctx;
         _entries = patterns.Select((p, i) => (p, i)).ToDictionary(x => x.p.Id + "#" + x.i, x => x.p.Lines);
+        _patternsById = new(() => patterns.GroupBy(p => p.Id)
+            .ToDictionary(g => g.Key, g => g.Select(p => p.Lines.Select(Wording).ToHashSet()).ToList()));
         _byWording = new(() => patterns
             .Select(e => new Entry(e))
             .SelectMany(e => e.Lines.Select(l => (Wording: Wording(l), Entry: e)))
             .ToLookup(p => p.Wording, p => p.Entry));
     }
 
-    static string Canonical(string line)
+    // Newer PoB exports end a socketed-support line in " Support"; the client's descriptions mostly do not.
+    // Both sides drop it, so Elemental Army (whose description really ends in "Support") still matches either way.
+    static readonly Regex SupportSuffix = new(@"^(Socketed Gems are Supported by Level .+?) Support$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    static string Canonical(string line) => Alias(SupportSuffix.Replace(Reversed(line), "$1"));
+
+    // PoB words a few lines differently from the client's descriptions; both sides are read the same way, so a
+    // description that really has the longer wording still matches.
+    static string Alias(string line)
+    {
+        // "Grants Summon Greater Harbinger of Brutality" / "Grants Level 20 Penance Mark Skill": no trailing " Skill".
+        if (line.StartsWith("Grants ", StringComparison.OrdinalIgnoreCase)
+            && line.EndsWith(" Skill", StringComparison.OrdinalIgnoreCase))
+            line = line[..^" Skill".Length];
+        // PoB leaves the level out of the one-level skill grant.
+        if (string.Equals(line, "Grants Embrace Madness", StringComparison.OrdinalIgnoreCase))
+            return "Grants Level 1 Embrace Madness";
+        // The client says "1 Abyssal Socket"; PoB writes the plural for one.
+        if (string.Equals(line, "Has 1 Abyssal Sockets", StringComparison.OrdinalIgnoreCase))
+            return "Has 1 Abyssal Socket";
+        // Bino's Kitchen Knife: PoB words the poison spread as "nearby Enemies", the client "Enemies within 3 metres".
+        return line.Replace("Poisoned Enemy, nearby Enemies are Poisoned",
+            "Poisoned Enemy, Enemies within 3 metres are Poisoned", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The wordings PoB prints reversed ("Lose N Mana per Enemy Killed"): the numbers flip sign.
+    static string Reversed(string line)
     {
         const string mana = " Mana per Enemy Killed", curse = "% reduced Curse Duration";
         if (line.StartsWith("Lose ", StringComparison.OrdinalIgnoreCase) && line.EndsWith(mana, StringComparison.OrdinalIgnoreCase)
@@ -539,6 +604,18 @@ internal sealed class ModText
             .DistinctBy(c => c.Mod.Id).OrderByDescending(c => c.Mod.Level)];
     }
 
+    /// <summary>True when the modifier <paramref name="defined"/>, read with all the lines it can show, is worded by lines
+    /// <paramref name="shown"/> also has: reading an exported line as <paramref name="shown"/> already saves it. A modifier
+    /// with several wordings of one line (an "increased" and a "reduced" one) is covered by any of them.</summary>
+    public bool ShowsEveryLineOf(string shown, string defined)
+    {
+        if (!_patternsById.Value.TryGetValue(defined, out var needs) || !_patternsById.Value.TryGetValue(shown, out var has))
+            return false;
+        var have = has.SelectMany(p => p).ToHashSet();
+        int most = needs.Max(p => p.Count);
+        return needs.Any(p => p.Count == most && p.All(have.Contains));
+    }
+
     /// <summary>The modifiers whose description has a line worded like <paramref name="text"/>.</summary>
     public IEnumerable<string> IdsWithLine(string text) => _byWording.Value[Wording(text)].Select(e => e.Id).Distinct();
 
@@ -586,6 +663,11 @@ internal sealed class ModText
         // An explicitly tagged export can still identify one by unique wording.
         if (item.TaggedMutations)
         {
+            // A mutated modifier of another slot's domain (a boots mod on a jewel) is no alternative to the jewel's
+            // own.
+            candidates.RemoveAll(c => lines[c.Lines[0]].Mutated && c.Mod.Domain != type.ModDomain
+                && candidates.Any(o => o.Mod.Domain == type.ModDomain && o.Lines.Contains(c.Lines[0])
+                    && lines[o.Lines[0]].Mutated));
             var possible = candidates.Where(c => lines[c.Lines[0]].Mutated)
                 .SelectMany(c => c.Lines.Select(i => (Line: i, c.Mod.Id)))
                 .ToLookup(x => x.Line, x => x.Id);
@@ -632,6 +714,92 @@ internal sealed class ModText
             result.Add(new Found(new ItemMod(available.Section, available.Mod.Hash, available.Values), available.Lines, available.Outside));
         }
 
+        // A hybrid's second line can have been taken by a plain affix of the same stat (the game adds equal stats
+        // into one line: a Jun hybrid's "% increased Physical Damage" sits inside the item's total). When the hybrid's
+        // own line has no other reading, the hybrid is the only way to explain it, so it takes the shared line too,
+        // but only a value inside its own roll. The plain affix keeps the rest, so the item's total of that stat
+        // stays the exported line. A hybrid whose roll covers the whole line replaces the plain affix.
+        var shared = new HashSet<Found>();
+        var remaining = new Dictionary<int, int>();
+        if (item.Rarity != PobItemRarity.Unique)
+            foreach (var hybrid in candidates.Where(c => c.Lines.Length > 1 && c.Section == PobModSection.Explicit)
+                .OrderBy(c => c.Outside).ThenBy(c => c.Distance).ThenByDescending(c => c.Mod.Level)
+                .ThenBy(c => c.Mod.Id, StringComparer.Ordinal).ToArray())
+            {
+                if (hybrid.Lines.All(i => !used.Contains(i)) || hybrid.Lines.All(used.Contains)) continue;
+                var owners = result.Where(f => f.Lines.Any(i => hybrid.Lines.Contains(i))).ToArray();
+                if (owners.Any(f => f.Lines.Count != 1 && !shared.Contains(f))) continue;
+                var values = (int[])hybrid.Values.Clone();
+                bool outside = hybrid.Outside, take = true;
+                var plains = new List<(Found Owner, int Line, int Stat)>();
+                foreach (var owner in owners.Where(f => !shared.Contains(f)))
+                {
+                    int line = owner.Lines[0];
+                    // The stat the plain affix and the hybrid have in common is the shared line's. An owner that has no single
+                    // such stat cannot be split, and leaving it in would count its line twice: the hybrid is refused whole.
+                    var common = mods.ByHash(owner.Mod.Hash) is { } row
+                        ? Enumerable.Range(0, hybrid.Mod.Stats.Count).Where(j => j < values.Length
+                            && row.Stats.Any(s => s.Name == hybrid.Mod.Stats[j].Name)).ToArray()
+                        : [];
+                    if (common.Length != 1) { take = false; break; }
+                    plains.Add((owner, line, common[0]));
+                }
+                if (!take || plains.Count == 0) continue;
+                // What the shares leave on each line is staged with the edits and committed only when the hybrid is taken,
+                // so a hybrid refused on a later owner leaves every line as it was for the next one. Sums run in 64 bits.
+                var edits = new List<(Found Old, Found? New)>();
+                var leftovers = new List<(int Line, int Left)>();
+                foreach (var (owner, line, stat) in plains)
+                {
+                    var row = mods.ByHash(owner.Mod.Hash)!;
+                    int k = row.Stats.ToList().FindIndex(s => s.Name == hybrid.Mod.Stats[stat].Name);
+                    if (k < 0 || k >= owner.Mod.Values.Count) { take = false; break; }
+                    // Compared by magnitude: a negative stat (-15 in a -70..-10 plain affix) is "beyond" its roll when it is
+                    // more negative, so the comparison runs on the negated values.
+                    int sign = Math.Max(hybrid.Mod.Stats[stat].Min, hybrid.Mod.Stats[stat].Max) <= 0
+                        && Math.Min(hybrid.Mod.Stats[stat].Min, hybrid.Mod.Stats[stat].Max) < 0 ? -1 : 1;
+                    long original = remaining.TryGetValue(line, out var r) ? r : owner.Mod.Values[k];
+                    long left = sign * original;
+                    long lo = Math.Min(sign * (long)hybrid.Mod.Stats[stat].Min, sign * (long)hybrid.Mod.Stats[stat].Max);
+                    long hi = Math.Max(sign * (long)hybrid.Mod.Stats[stat].Min, sign * (long)hybrid.Mod.Stats[stat].Max);
+                    long share;
+                    if (left >= lo && left <= hi) share = left;
+                    else if (left < lo) { take = false; break; }
+                    else
+                    {
+                        // Beyond its roll: the hybrid takes what its roll allows and the plain affix the rest,
+                        // preferably a rest inside the plain affix's own roll.
+                        long plo = Math.Min(sign * (long)row.Stats[k].Min, sign * (long)row.Stats[k].Max);
+                        long phi = Math.Max(sign * (long)row.Stats[k].Min, sign * (long)row.Stats[k].Max);
+                        long from = Math.Max(lo, left - phi), to = Math.Min(hi, left - plo);
+                        share = from <= to ? to : hi;
+                    }
+                    long rest = original - sign * share;
+                    if (rest is < int.MinValue or > int.MaxValue) { take = false; break; }
+                    values[stat] = (int)(sign * share);
+                    leftovers.Add((line, (int)rest));
+                    int[] restValues = [.. owner.Mod.Values];
+                    restValues[k] = (int)rest;
+                    edits.Add((owner, rest != 0 ? owner with { Mod = owner.Mod with { Values = restValues } } : null));
+                }
+                if (!take) continue;
+                foreach (var (line, left) in leftovers) remaining[line] = left;
+                if (hybrid.Outside)
+                    outside = Enumerable.Range(0, hybrid.Mod.Stats.Count).Any(j => j < values.Length
+                        && plains.All(p => p.Stat != j)
+                        && (values[j] < Math.Min(hybrid.Mod.Stats[j].Min, hybrid.Mod.Stats[j].Max)
+                            || values[j] > Math.Max(hybrid.Mod.Stats[j].Min, hybrid.Mod.Stats[j].Max)));
+                foreach (var (old, replacement) in edits)
+                {
+                    result.Remove(old);
+                    if (replacement is not null) result.Add(replacement);
+                }
+                used.UnionWith(hybrid.Lines);
+                var found = new Found(new ItemMod(hybrid.Section, hybrid.Mod.Hash, values), hybrid.Lines, outside);
+                shared.Add(found);
+                result.Add(found);
+            }
+
         result.AddRange(IndexedMods.Resolve(lines, item, mods, _ctx).Where(f => !f.Lines.Any(used.Contains)));
         return result;
     }
@@ -660,7 +828,10 @@ internal sealed class ModText
     {
         // Jewel (10) and abyss jewel (13) modifiers never appear on equipment (cluster jewels are jewels and take them),
         // and talisman enchantments only on talismans.
-        if (mod.Domain == 10 && mod.Domain != type.ModDomain && type.Class != "Jewel") return false;
+        // The Timeless-style Abyss jewels (Historic, Conquered by the Abyssal) are unique modifiers of the jewel
+        // domain.
+        if (mod.Domain == 10 && mod.Domain != type.ModDomain && type.Class != "Jewel"
+            && !(type.Class == "AbyssJewel" && mod.GenerationType == 3)) return false;
         if (mod.Domain == 13 && mod.Domain != type.ModDomain && type.Class != "AbyssJewel") return false;
         if (mod.Id.StartsWith("TalismanEnchant", StringComparison.Ordinal) && !type.Tags.Contains("talisman")
             && !type.Name.EndsWith(" Talisman", StringComparison.Ordinal)) return false;
@@ -766,8 +937,12 @@ internal sealed class ModText
         {
             string wording = Wording(text);
             var ranges = Tokens(text).ToArray();
+            // A wrapped description puts its next line right below; with equal numbers, the nearest line below wins
+            // (two modifiers can end in the same second line, as on Wyrmscale Gauntlets).
+            int next = chosen.Count == 0 ? -1 : chosen[^1] + 1;
             int index = indices.Where(i => !chosen.Contains(i) && !excluded.Contains(i) && Wording(lines[i].Text) == wording)
                 .OrderBy(i => ranges.Zip(Values(lines[i].Text), (r, v) => r.Distance(v)).Sum())
+                .ThenBy(i => next < 0 ? 0 : i == next ? 0 : 1)
                 .FirstOrDefault(-1);
             if (index < 0) return null;
             if (text == "-1 to maximum Sockets" && lines[index].Text != text) return null;
@@ -781,7 +956,7 @@ internal sealed class ModText
         foreach (string text in entry.Lines)
         {
             int count = Number.Matches(text).Count;
-            if (Canonical(text) != text)
+            if (Reversed(text) != text)
                 for (int n = 0; n < count; n++) numbers[offset + n] = -numbers[offset + n];
             offset += count;
         }

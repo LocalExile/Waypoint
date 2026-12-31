@@ -96,7 +96,34 @@ public static class PobParser
             PobFlag(selectedItems, "useSecondWeaponSet", false),
             Optional(build, "bandit"),
             Optional(build, "pantheonMajorGod"),
-            Optional(build, "pantheonMinorGod"));
+            Optional(build, "pantheonMinorGod"),
+            ReadConfigInput(root, "bloodSandStance")?.Attribute("string")?.Value,
+            ReadResistancePenalty(root));
+    }
+
+    /// <summary>The Kitava resistance penalty the build assumes: 0 (none), -30 (Act 5) or -60 (Act 10, PoB's default when
+    /// the Config tab sets nothing).</summary>
+    static int ReadResistancePenalty(XElement root)
+    {
+        if (ReadConfigInput(root, "resistancePenalty") is not { } input) return PobConfigDefaults.ResistancePenalty;
+        if (!double.TryParse(Optional(input, "number"), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+            || !double.IsFinite(value))
+            return PobConfigDefaults.ResistancePenalty;
+        return value <= -60 ? -60 : value <= -30 ? -30 : 0;
+    }
+
+    /// <summary>One <c>Input</c> of the active Config set (the tab's settings), or null when the build leaves it unset.</summary>
+    static XElement? ReadConfigInput(XElement root, string name)
+    {
+        try
+        {
+            var set = SelectSet(Single(root, "Config"), "ConfigSet", "activeConfigSet");
+            return set?.Elements("Input").FirstOrDefault(i => Optional(i, "name") == name);
+        }
+        catch (FormatException)
+        {
+            return null; // A damaged Config tab only loses its settings; the build itself still imports.
+        }
     }
 
     static string DecodeShareCode(string code)
@@ -413,7 +440,8 @@ public static class PobParser
                     Number(gem, "level", defaultLevel, 1, 40),
                     Number(gem, "quality", defaultQuality, 0, 100),
                     PobFlag(gem, "enabled", true),
-                    Optional(gem, "qualityId")));
+                    Optional(gem, "qualityId"),
+                    PobFlag(gem, "enableGlobal2", false)));
             }
 
             result.Add(new ParsedPobSkillGroup(

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Data.Sqlite;
 using System.Text.RegularExpressions;
 
 namespace Waypoint.Pob;
@@ -58,7 +59,8 @@ public static class PobBuildImporter
                     build);
             }
             warnings.Add(
-                $"This build uses passive tree version '{treeVersion}' (LocalExile runs 3.29). Any passive nodes, masteries, or items changed between versions will be skipped and listed below.");
+                $"This build uses passive tree version '{treeVersion}' (LocalExile runs 3.29). Items that changed between versions are skipped and listed below; " +
+                "the import is refused when a passive node or mastery effect is absent from 3.29.");
         }
 
         PobDataContext ctx;
@@ -122,7 +124,12 @@ public static class PobBuildImporter
             if (uniques.Definition(title, type, item) is not { } unique) return item;
             try
             {
-                return UniqueCatalog.Completed(item, type, unique, catalog.Mods);
+                var completed = UniqueCatalog.Completed(item, type, unique, catalog.Mods, ctx.ModText);
+                // The server's definition of an encounter or Vaal-only unique is corrupted; an export that shows it clean
+                // (PoB keeps no flag for it) is saved corrupted all the same.
+                if (completed.Corrupted && !item.Corrupted)
+                    own.Add($"Unique '{title}' is corrupted in the server's definition; the export shows it uncorrupted, so it is saved corrupted.");
+                return completed;
             }
             catch (ArgumentException ex)
             {
@@ -378,6 +385,25 @@ public static class PobBuildImporter
             }
         }
 
+        // A cluster jewel smaller than its cell (a Medium in an outer Large socket) opens its socket on the middle
+        // child's grandchild cell (server ClusterJewelLayout: ClusterIndex 1 -> 0, e.g. 17 -> 46 -> 49), while PoB names
+        // the cell's first child (6910 -> 45). Move a jewel there, or the server returns it to the inventory on load.
+        for (int i = 0; i < jewels.Count; i++)
+        {
+            if (cells.Parent(jewels[i].Cell) is not int parentCell) continue;
+            var host = jewels.FirstOrDefault(j => j.Cell == parentCell);
+            if (host.ClusterSize is not int hs || !cells.Size.TryGetValue(parentCell, out int ps) || hs >= ps) continue;
+            int middle = cells.Children(parentCell).FirstOrDefault(c => cells.Index[c] == 1, -1);
+            int target = middle < 0 ? -1 : cells.Children(middle).FirstOrDefault(c => cells.Index[c] == 0, -1);
+            if (target < 0 || target == jewels[i].Cell) continue;
+            if (jewels.FirstOrDefault(j => j.Cell == target) is { Item: not null } holder)
+                warnings.Add($"Jewel '{jewels[i].DisplayName}' (cell {jewels[i].Cell}): the server opens its socket on " +
+                    $"cell {target}, which another jewel ('{holder.DisplayName}') already holds, so it returns it to the " +
+                    "inventory on load.");
+            else
+                jewels[i] = jewels[i] with { Cell = target };
+        }
+
         // 5. Cluster passives (PoB v1 & v2 hashes >= 0x10000, skipping mastery decoration index 12)
         var templates = ctx.ClusterTemplatesMap;
         var clusterIds = new SortedSet<ushort>();
@@ -521,7 +547,11 @@ public static class PobBuildImporter
                 equipment.SkillBar,
                 rawInput,
                 summary,
-                distinctWarnings)
+                distinctWarnings,
+                equipment.ActiveAuras is { Count: > 0 } ? equipment.ActiveAuras : null,
+                equipment.PetrifiedBlood,
+                equipment.Stance,
+                KitavaQuestFlags(build.ResistancePenalty))
             : null;
 
         return new PobPreviewResult(
@@ -551,6 +581,110 @@ public static class PobBuildImporter
             Summary: summary,
             PreparedBuild: prepared);
     }
+
+    /// <summary>
+    /// The quest flags that give the server the Kitava resistance penalty the build assumes (it takes the penalty from the
+    /// flags, not from a setting): -30 after the Act 5 Kitava, another -30 after the Act 10 one. Null when the build
+    /// assumes no penalty. The import only adds flags and never removes any (campaign progress), so a character that
+    /// already has a bigger penalty keeps it and the apply result says so (<see cref="KitavaWarnings"/>).
+    /// The Act 10 flag (Lani's book) also gives 2 passive points. The server then sets the budget it loads the character
+    /// with to <c>max(0, needed - quest points)</c> (<c>ImportedProgress.Normalize</c>), so the character ends with at
+    /// least the points the build needs, and with more when the build needs fewer than the quest points give (all the
+    /// quest flags it has count, read from the client's <c>QuestStaticRewards</c>, and Eramir's bandit flag):
+    /// <see cref="PassivePointNote"/> says how many stay unspent when the import is applied.
+    /// </summary>
+    internal static IReadOnlyList<string>? KitavaQuestFlags(int resistancePenalty) => resistancePenalty switch
+    {
+        <= -60 => ["a5q6-CompletedBoss", "a10q3-UsedRewardBook"],
+        <= -30 => ["a5q6-CompletedBoss"],
+        _ => null,
+    };
+
+    // The flags that carry the server's Kitava penalty (Player.ResistancePenaltyAct5/Act10). EndGameAvailable counts for
+    // Act 10 too: every character is given it at login for the Atlas, but only in memory (Progression: the login flags minus
+    // the saved ones, and an unearned flag is never saved), so a saved EndGameAvailable was earned and gives -30.
+    static readonly string[] KitavaAct5Flags = ["a5q6-CompletedBoss", "SinOnKitavaDefeat"],
+        KitavaAct10Flags = ["EndGameAvailable", "a10q3-UsedRewardBook"];
+
+    /// <summary>
+    /// The passive points each quest flag gives, read from the client's tables the way the server reads them
+    /// (<c>QuestStaticRewards.Load</c>: the row's <c>QuestFlag</c> indexes <c>QuestFlags</c>, <c>__col1</c> is the points).
+    /// Empty when the tables are missing, as on the server, where the flags then give nothing.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, int> QuestPassivePoints(string repoRoot)
+    {
+        try
+        {
+            return PobDataContext.ForRepo(repoRoot).Shared("quest-passive-points", static c =>
+            {
+                var points = new Dictionary<string, int>(StringComparer.Ordinal);
+                if (c.TableOrNull("QuestFlags") is not { } flags || c.TableOrNull("QuestStaticRewards") is not { } rewards
+                    || !flags.HasColumn("Id") || !rewards.HasColumn("QuestFlag") || !rewards.HasColumn("__col1"))
+                    return points;
+                var names = flags.Select(f => f.Text("Id") ?? "").ToArray();
+                foreach (var row in rewards)
+                    if (row.IntOrNull("QuestFlag") is int index && index >= 0 && index < names.Length)
+                        points[names[index]] = row.IntOrNull("__col1") ?? 0;
+                return points;
+            });
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or SqliteException or IOException)
+        {
+            return new Dictionary<string, int>();
+        }
+    }
+
+    // The flags an imported bandit choice puts on and takes off (ImportedProgress.Normalize: RewardFlags, in the order of
+    // Kraityn, Alira, Oak, Eramir); the server counts the quest points after that.
+    static readonly string[] BanditRewardFlags =
+        ["a2q1-QuestRewardTaken", "a2q2-QuestRewardTaken", "a2q3-QuestRewardTaken", "a2q7-QuestRewardTaken"];
+    static readonly string[] BanditChoices = ["Kraityn", "Alira", "Oak", "Eramir"];
+
+    /// <summary>The Kitava resistance penalty (0, -30 or -60) a set of quest flags gives.</summary>
+    internal static int KitavaPenalty(IEnumerable<string> flags)
+    {
+        var set = flags.ToHashSet(StringComparer.Ordinal);
+        return (KitavaAct5Flags.Any(set.Contains) ? -30 : 0) + (KitavaAct10Flags.Any(set.Contains) ? -30 : 0);
+    }
+
+    /// <summary>The passive points the server counts for a character with <paramref name="flags"/> once it applies the
+    /// import's bandit choice (it removes the other bandit reward flags and sets its own; Eramir's gives a point).</summary>
+    internal static int QuestPoints(IEnumerable<string> flags, string? bandit, IReadOnlyDictionary<string, int> table)
+    {
+        var set = flags.ToHashSet(StringComparer.Ordinal);
+        int choice = bandit is null ? -1 : Array.IndexOf(BanditChoices, bandit);
+        if (choice >= 0)
+        {
+            set.ExceptWith(BanditRewardFlags);
+            set.Add(BanditRewardFlags[choice]);
+        }
+        return set.Sum(f => table.GetValueOrDefault(f));
+    }
+
+    /// <summary>
+    /// Warnings for the character the build lands on: the flags it already has can give a bigger Kitava penalty than the
+    /// build's own setting (the import never removes flags), and with the flags it ends with, the quest points can exceed
+    /// what the build needs, leaving points unspent.
+    /// </summary>
+    internal static IEnumerable<string> KitavaWarnings(string character, IReadOnlyList<string>? buildFlags,
+        IReadOnlyCollection<string> mergedFlags, int needed, string? bandit, IReadOnlyDictionary<string, int> questPoints)
+    {
+        int assumed = KitavaPenalty(buildFlags ?? []);
+        int actual = KitavaPenalty(mergedFlags);
+        if (actual != assumed)
+            yield return $"Kitava resistance penalty: the build assumes {assumed}% but '{character}' already has "
+                + $"{string.Join(", ", mergedFlags.Where(f => KitavaAct5Flags.Contains(f) || KitavaAct10Flags.Contains(f)))} "
+                + $"(campaign progress the import never removes), so the character has {actual}%.";
+        if (PassivePointNote(character, needed, QuestPoints(mergedFlags, bandit, questPoints)) is { } note) yield return note;
+    }
+
+    /// <summary>A note when the quest passive points exceed what the build needs beyond its level: the server hands the
+    /// character <c>max(0, needed - quest points)</c> extra points on top of the quest points, so the rest stays unspent.</summary>
+    internal static string? PassivePointNote(string character, int needed, int questPoints) =>
+        questPoints > needed
+            ? $"Passive points: '{character}' has {questPoints} passive point(s) from quest flags and the build needs {needed} "
+                + $"beyond its level, so {questPoints - needed} point(s) stay unspent."
+            : null;
 
     static (uint Experience, List<ushort> Passives, Dictionary<ushort, ushort> Masteries,
         Dictionary<ushort, string> Tattoos, Dictionary<ushort, ushort> TattooKeystones)
@@ -755,6 +889,11 @@ public static class PobBuildImporter
         var mods = (item.Mods ?? []).Where(m => m.Id != "JewelExpansionPassiveNodes"
             && ctx.Mods.ById(m.Id)?.Stats.Any(s => s.Name == "local_jewel_expansion_passive_node_count") != true).ToList();
         mods.Insert(0, new PobSavedMod("JewelExpansionPassiveNodes", PobModSection.Enchant, [theme + 1, count]));
+        // The text matches the Large variants of the socket mod first; a Medium cluster has its own (same stat, one socket).
+        if (size == 1 && ctx.Mods.ById("JewelExpansionJewelNodesMedium") is not null)
+            for (int i = 0; i < mods.Count; i++)
+                if (mods[i].Id.StartsWith("JewelExpansionJewelNodesLarge", StringComparison.Ordinal))
+                    mods[i] = mods[i] with { Id = "JewelExpansionJewelNodesMedium" };
         return item with { Mods = mods };
     }
 

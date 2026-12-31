@@ -229,6 +229,51 @@ internal sealed class ItemCatalog
     public BaseDefences? Defences(BaseType type) => _defences.Value.TryGetValue(type.Row, out var value) ? value : null;
 
     public BaseType[] OrdinaryBases => GetBaseIndex().All;
+    static readonly string[] NeverDropped = ["Royale", "Demigod", "Talisman", "Breach", "Synthesis", "Fishing", "Test", "Unarmed", "Atlas",
+        "Expedition", "Heist", "Relic", "Basilisk", "Crusader", "Eyrie", "Elder", "Shaper", "Necropolis", "Sanctum", "Ultimatum", "Legion"];
+
+    /// <summary>The plain sword an Energy Blade (a Transformed type) stands for: the server's own stand-in rule
+    /// (<c>ItemCatalog.TransformedStandIn</c>: the lowest-drop-level droppable base of the blade's class that fits in its
+    /// cells, ties by row), also needing room for <paramref name="sockets"/> (the blade's cells are the bound, as for the server).
+    /// Copy of the server's <c>ItemDrops.Droppable</c> (<c>NotDropped</c>, the tag rules and <c>retired_items</c> from
+    /// <c>world.db</c>, read here from the same table); keep it in step with that method.</summary>
+    public BaseType? BlankStandIn(BaseType blade, int sockets)
+    {
+        var retired = _ctx.Shared("retired-items", LoadRetiredItems);
+        return All.Where(t => t.Supported && !t.Components.Contains("Transformed") && t.Class == blade.Class
+                && !retired.Contains(t.Id)
+                && t.Width <= blade.Width && t.Height <= blade.Height
+                && t.DropLevel >= 1 && t.Name.Length > 0 && !t.Tags.Contains("experimental_base")
+                && (!t.Tags.Contains("not_for_sale") || t.Tags.Contains("atlas_base_type") || t.Tags.Contains("top_tier_base_item_type")
+                    || t.Tags.Contains("maraketh"))
+                && !NeverDropped.Any(n => t.Id.Contains(n, StringComparison.Ordinal)
+                    && !(n == "Atlas" && t.Tags.Contains("atlas_base_type")))
+                && (sockets == 0 || CurrencyEffects.SocketCapacity(
+                    new NativeItem(0, [], 0) { Components = t.Components }, t) >= sockets))
+            .OrderBy(t => t.DropLevel).ThenBy(t => t.Row).FirstOrDefault();
+    }
+
+    // world.db's retired_items: the ids the client keeps and nothing gives any more. A world.db without the table (an older
+    // extract) retires nothing, as for the server.
+    static HashSet<string> LoadRetiredItems(PobDataContext ctx)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (!File.Exists(ctx.WorldDbPath)) return ids;
+        try
+        {
+            using var db = PobDataContext.OpenReadOnly(ctx.WorldDbPath);
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "SELECT item_id FROM retired_items";
+            using var rows = cmd.ExecuteReader();
+            while (rows.Read()) ids.Add(rows.GetString(0));
+        }
+        catch (SqliteException)
+        {
+            ids.Clear();
+        }
+        return ids;
+    }
+
     public BaseType[] BasesNamed(string name) => GetBaseIndex().ByName.GetValueOrDefault(name) ?? [];
 
     (BaseType[] All, Dictionary<string, BaseType[]> ByName) GetBaseIndex()
@@ -574,10 +619,12 @@ internal static class CatalystQuality
                 int at = index++;
                 if (row.IntOrNull("ModEffectStat") is not int effect || effect < 0 || effect >= effects.Count) continue;
                 var rule = effects[effect];
+                // ApplyToExplicit is set on every row: a row that also names one side is for that side only.
+                bool explicitAll = rule.BoolOrFalse("ApplyToExplicit") && rule.BoolOrFalse("ApplyToPrefix") == rule.BoolOrFalse("ApplyToSuffix");
                 var ruleTags = rule.Ints("TagsKeys").Where(t => t >= 0 && t < tags.Length).Select(t => tags[t]).ToHashSet(StringComparer.Ordinal);
                 next[checked((byte)at)] = new Rule(
                     ruleTags,
-                    rule.BoolOrFalse("ApplyToExplicit"),
+                    explicitAll,
                     rule.BoolOrFalse("ApplyToImplicit"),
                     rule.BoolOrFalse("ApplyToPrefix"),
                     rule.BoolOrFalse("ApplyToSuffix"),
@@ -962,7 +1009,8 @@ internal sealed class UniqueCatalog
             ? definition with { Jewel = jewel } : definition;
     }
 
-    public static NativeItem Completed(NativeItem item, ItemCatalog.BaseType type, UniqueDefinition unique, ModCatalog mods)
+    public static NativeItem Completed(NativeItem item, ItemCatalog.BaseType type, UniqueDefinition unique, ModCatalog mods,
+        ModText? text = null)
     {
         var parsed = item.Mods.ToList();
         bool Has(string id) => parsed.Any(m => m.Section == PobModSection.Explicit && mods.ByHash(m.Hash)?.Id == id);
@@ -972,9 +1020,24 @@ internal sealed class UniqueCatalog
 
         // Text resolution already identified the exported roll and section. A standard
         // unique definition can describe a different corruption, mutation or jewel variant.
+        // The text resolver can read an exported line as another modifier of the same stat (a base's implicit, a Synthesis implicit)
+        // than the unique's own definition names. Such a line is already saved: adding the definition's modifier too would count
+        // it twice (the item's total would be the line plus the modifier). One foreign modifier of the stats covers one definition
+        // modifier of those stats.
+        static string Key(ModCatalog.Mod m) => string.Join('|', m.Stats.Select(s => s.Name));
+        var foreign = parsed.Where(m => m.Section == PobModSection.Explicit && mods.ByHash(m.Hash) is { } row && !unique.Mods.Contains(row.Id))
+            .Select(m => mods.ByHash(m.Hash)!).ToList();
         foreach (string id in unique.Mods)
         {
             if (Has(id) || item.Foulborn) continue;
+            // The same stats, or another stat worded the same ("+30% to Global Critical Strike Chance" is an old dagger
+            // implicit and a unique's own modifier): the line is saved once, as the modifier already there.
+            if (mods.ById(id) is { } defined && foreign.FindIndex(f => Key(f) == Key(defined)
+                || text?.ShowsEveryLineOf(f.Id, defined.Id) == true) is >= 0 and var covered)
+            {
+                foreign.RemoveAt(covered);
+                continue;
+            }
             // Pearl of Tsoatha drops with one support or two; world.db lists only the two-support variant.
             if (id == "UniquePearlSupportTwo" && Has("UniquePearlSupportOne")) continue;
             var mod = mods.ById(id) ?? throw new ArgumentException($"Native unique modifier '{id}' is unavailable.");
@@ -1534,4 +1597,85 @@ internal static class TattooResolver
             return new Catalogue(entries, keystones, statIds);
         });
     }
+}
+
+// ---------------------------------------------------------------------------
+// Auras the server restores from a save
+// ---------------------------------------------------------------------------
+
+/// <summary>
+/// The skills a save's <c>active_auras</c> may name. The list is copied from the server's
+/// <c>AuraCatalog.BuffRows</c> keys (LocalExile <c>src/GameServer.Gateway/Combat/AuraCatalog.cs</c>) because Waypoint
+/// cannot reference the server projects; the server's own import rejects any other id, so the list must not grow past
+/// it. Blood and Sand and Flesh and Stone are stance sources, handled apart.
+/// </summary>
+internal static class PobAuras
+{
+    public const string BloodAndSand = "BloodAndSand";
+    public const string FleshAndStone = "FleshAndStone";
+    public const string PetrifiedBlood = "PetrifiedBlood";
+
+    /// <summary>The server's aura families by GrantedEffects id: the keys of <c>AuraCatalog.BuffRows</c> (LocalExile
+    /// <c>src/GameServer.Gateway/Combat/AuraCatalog.cs</c>) without the stance sources. To re-sync, read the new keys there,
+    /// change this set and <c>PobAuras_Families_PinsTheImportersCopyOfTheServersAuraList</c> together (that test pins this copy,
+    /// it does not compare it with the server).</summary>
+    static readonly HashSet<string> Families = new(StringComparer.Ordinal)
+    {
+        "PurityOfElements", "PurityOfFire", "PurityOfIce", "PurityOfLightning", "Clarity", "Vitality", "Precision",
+        "Haste", "Determination", "Grace", "Discipline", "Anger", "Hatred", "Wrath", "Zealotry", "Malevolence", "Envy",
+        "Pride", "TemporalChains", "ElementalWeakness", "Flammability", "Frostbite", "Conductivity", "Enfeeble",
+        "Vulnerability", "Punishment", "Despair", "ArcticArmour", "TempestShield", "ManaInfusedStaff", "Spellslinger",
+        "HeraldOfAsh", "HeraldOfIce", "HeraldOfThunder", "HeraldOfPurity", "HeraldOfAgony", "HeraldOfTheBreach",
+        "SummonSkitterbots", "TemporalRift", "CatAspect", "AspectOfTheAvian", "AspectOfTheSpider", "AspectOfTheCrab",
+    };
+
+    /// <summary>Every family id (for the test that pins the list).</summary>
+    internal static IReadOnlyCollection<string> AllFamilies => Families;
+
+    /// <summary>The server's <c>AuraCatalog.Family</c> aliases that a PoB skill id can be.</summary>
+    static string Family(string id) => id == "AspectOfTheCat" ? "CatAspect" : id;
+
+    /// <summary>A Vaal aura gem's base aura: the <c>secondaryGrantedEffectId</c> of the gem in Path of Building's
+    /// <c>src/Data/Gems.lua</c> (evryBuild), for the Vaal gems whose base skill the server restores as an aura. Other
+    /// Vaal gems (Vaal Arc and the like) have no aura.</summary>
+    static readonly Dictionary<string, string> VaalBase = new(StringComparer.Ordinal)
+    {
+        ["VaalHaste"] = "Haste", ["VaalDiscipline"] = "Discipline", ["VaalGrace"] = "Grace", ["VaalClarity"] = "Clarity",
+        ["VaalArcticArmour"] = "ArcticArmour", ["VaalImpurityOfFire"] = "PurityOfFire",
+        ["VaalImpurityOfIce"] = "PurityOfIce", ["VaalImpurityOfLightning"] = "PurityOfLightning",
+    };
+
+    /// <summary>Whether a PoB skill id names a Vaal gem.</summary>
+    public static bool IsVaal(string? effectId) => effectId?.StartsWith("Vaal", StringComparison.Ordinal) == true;
+
+    /// <summary>The id to save for a skill (a Vaal aura gem reserves for its base aura, as in PoB), or null when the
+    /// server does not restore it as an aura. The caller decides whether a Vaal gem's base effect is on.</summary>
+    public static string? Aura(string? effectId)
+    {
+        if (string.IsNullOrEmpty(effectId)) return null;
+        if (IsVaal(effectId)) effectId = VaalBase.GetValueOrDefault(effectId, effectId);
+        return Families.Contains(Family(effectId)) ? effectId : null;
+    }
+
+    /// <summary>The server's hexes among the aura families (<c>CurseCatalog.Hex</c> without the marks, plus Temporal Chains):
+    /// the server reserves for one only with a Blasphemy support in its group.</summary>
+    static readonly HashSet<string> Hexes = new(StringComparer.Ordinal)
+    {
+        "TemporalChains", "ElementalWeakness", "Flammability", "Frostbite", "Conductivity", "Enfeeble", "Vulnerability",
+        "Punishment", "Despair",
+    };
+
+    /// <summary>Whether an aura id is a hex.</summary>
+    public static bool IsHex(string aura) => Hexes.Contains(Family(aura));
+
+    /// <summary>Whether a skill id is a Blasphemy support (the server's <c>Reservations.IsBlasphemySupport</c>).</summary>
+    public static bool IsBlasphemySupport(string? effectId) =>
+        effectId is "SupportBlasphemy" or "SupportAwakenedBlasphemy" or "SupportEldritchBlasphemy" or "SupportBlasphemyPlus";
+
+    /// <summary>The family the server keeps one aura of.</summary>
+    public static string FamilyOf(string effectId) => Family(effectId);
+
+    /// <summary>The stance source an effect id is, or null.</summary>
+    public static string? StanceSource(string? effectId) =>
+        effectId is BloodAndSand or FleshAndStone ? effectId : null;
 }

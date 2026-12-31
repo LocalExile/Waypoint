@@ -85,7 +85,11 @@ public sealed record PobPreparedBuild(
     IReadOnlyDictionary<int, string> SkillBar,
     string SourceCode,
     string Summary,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<string>? ActiveAuras = null,
+    bool PetrifiedBlood = false,
+    string? Stance = null,
+    IReadOnlyList<string>? QuestFlags = null);
 
 public sealed record PobCharacterInfo(
     string Id,
@@ -110,7 +114,13 @@ public sealed record PobApplyResult(
     string? BackupKey,
     string? DatabasePath,
     bool IsRelational,
-    int ImbuesLeftOut = 0);
+    int ImbuesLeftOut = 0,
+    IReadOnlyList<string>? Warnings = null)
+{
+    /// <summary>The warnings the import ends with: the preview's and the ones the apply step added (the character's own
+    /// campaign flags). Both import windows count them in their success toast.</summary>
+    public int TotalWarnings(int previewWarnings) => previewWarnings + (Warnings?.Count ?? 0);
+}
 
 public sealed record PobBackupResult(
     string BackupDirectory,
@@ -257,7 +267,16 @@ internal sealed record ParsedPobBuild(
     bool UseSecondWeaponSet = false,
     string? Bandit = null,
     string? PantheonMajor = null,
-    string? PantheonMinor = null);
+    string? PantheonMinor = null,
+    string? BloodSandStance = null,
+    int ResistancePenalty = PobConfigDefaults.ResistancePenalty);
+
+/// <summary>What Path of Building assumes when its Config tab leaves a setting unset.</summary>
+internal static class PobConfigDefaults
+{
+    /// <summary>The resistance penalty of CalcSetup (<c>resistancePenalty or -60</c>): the Act 10 Kitava penalty.</summary>
+    public const int ResistancePenalty = -60;
+}
 
 internal sealed record ParsedPobTree(
     int ClassId,
@@ -301,7 +320,8 @@ internal sealed record ParsedPobGem(
     int Level,
     int Quality,
     bool Enabled,
-    string? QualityId = null);
+    string? QualityId = null,
+    bool EnableGlobal2 = false);
 
 internal sealed class PobUnsupportedException(string message) : ArgumentException(message);
 
