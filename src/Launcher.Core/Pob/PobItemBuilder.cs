@@ -750,7 +750,8 @@ internal static class PobItemBuilder
                 for (int i = 0; i < qualTable.Count; i++)
                 {
                     var r = qualTable[i];
-                    if (!r.BoolOrFalse("IsCatalyst")) continue;
+                    // Sinistral and Dextral Catalysts have IsCatalyst = 0 in PoE 3.29; every jewellery catalyst has a ModEffectStat.
+                    if (!r.BoolOrFalse("IsCatalyst") && r.IntOrNull("ModEffectStat") is null) continue;
                     int itemRow = r.IntOrNull("Item") ?? -1;
                     if (itemRow >= 0 && itemRow < basesTable.Count && basesTable[itemRow].TextOrNull("Name") is { Length: > 0 } bName)
                         map.TryAdd(bName, checked((byte)i));
@@ -1502,7 +1503,7 @@ internal static class PobItemBuilder
 
         var types = ctx.TableOrEmpty("AlternateQualityTypes");
         var baseline = Fitting(item);
-        var best = Enumerable.Range(0, types.Count).Where(i => types[i].BoolOrFalse("IsCatalyst") && i <= byte.MaxValue)
+        var best = Enumerable.Range(0, types.Count).Where(i => (types[i].BoolOrFalse("IsCatalyst") || types[i].IntOrNull("ModEffectStat") is not null) && i <= byte.MaxValue)
             .Select(i => item with { Quality = checked((byte)quality), AlternateQualityType = (byte)i })
             .Select(candidate => (Item: candidate, Fitting: Fitting(candidate)))
             .OrderByDescending(c => c.Fitting).ThenBy(c => c.Item.AlternateQualityType).FirstOrDefault();
