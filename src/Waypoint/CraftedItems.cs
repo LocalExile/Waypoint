@@ -9,6 +9,8 @@ sealed class CraftedMod
     public string Id { get; set; } = "";
     public string Section { get; set; } = "explicit";
     public List<int> Values { get; set; } = [];
+    /// <summary>With the item reflected: this is the negative one of Reflecting Mist's two copies of the mod.</summary>
+    public bool Negative { get; set; }
 }
 
 /// <summary>A gem the gem crafter composed: its level and variant, and the support imbued on it (its id), when one is.</summary>
@@ -39,6 +41,9 @@ sealed class CraftedItem
     public string? QualityType { get; set; }
     public bool Identified { get; set; } = true;
     public List<string> States { get; set; } = [];
+    /// <summary>Reflecting Mist's multiplier in percent (130-160) when the item is the half the Mist keeps; null when it is not
+    /// reflected.</summary>
+    public int? Reflect { get; set; }
     /// <summary>A rare's two Words.dat keys (prefix, suffix); null for a random name.</summary>
     public List<uint>? Name { get; set; }
     /// <summary>As /sockets takes them ("RRG B"); "" for none, null for what the base gets by default.</summary>
@@ -48,12 +53,41 @@ sealed class CraftedItem
     public CraftedGem? Gem { get; set; }
     public DateTime Saved { get; set; }
 
+    /// <summary>Makes the item not reflected, and drops the Negative marks: they mean something only on a reflected item.</summary>
+    public void StopReflecting()
+    {
+        Reflect = null;
+        foreach (var m in Mods) m.Negative = false;
+    }
+
+    /// <summary>The multiplier a newly reflected item starts with.</summary>
+    public const int ReflectDefault = 150;
+
+    /// <summary>Ticks or unticks Reflected: unticking drops the marks too.</summary>
+    public void SetReflected(bool on)
+    {
+        if (on) Reflect ??= ReflectDefault;
+        else StopReflecting();
+    }
+
+    /// <summary>The multiplier as typed, brought into the Mist's range; text that is no number changes nothing. Only a
+    /// reflected item has one.</summary>
+    public void TypeReflect(string? text)
+    {
+        if (Reflect is not null && int.TryParse(text, out int percent)) Reflect = Math.Clamp(percent, CraftedItems.ReflectMin, CraftedItems.ReflectMax);
+    }
+
+    bool MarkSent(CrafterCatalog? catalog, CraftedMod m) =>
+        m.Negative && (catalog is null ? Reflect is not null && m.Section == "explicit"
+            : catalog.EffectiveReflect(this) is not null && catalog.Mods.GetValueOrDefault(m.Id) is { } mod && CrafterCatalog.ReflectScales(mod, m));
+
     public CraftedItem Copy() => JsonSerializer.Deserialize<CraftedItem>(JsonSerializer.Serialize(this, CraftedItems.Json), CraftedItems.Json)!;
 
     static readonly JsonSerializerOptions SpecJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
-    /// <summary>The /item_give argument: one line of JSON.</summary>
-    public string Spec() => Gem is { } gem ? JsonSerializer.Serialize(new
+    /// <summary>The /item_give argument: one line of JSON. With the catalogue, a reflection this Gateway cannot make is left out
+    /// (<see cref="CrafterCatalog.EffectiveReflect"/>) and a Negative mark only goes on a mod the Mist scales.</summary>
+    public string Spec(CrafterCatalog? catalog = null) => Gem is { } gem ? JsonSerializer.Serialize(new
     {
         @base = Base,
         quality = Quality > 0 ? Quality : (int?)null,
@@ -72,7 +106,8 @@ sealed class CraftedItem
         states = States.Count > 0 ? States : null,
         name = Rarity == "rare" && Name is [_, _] ? Name : null,
         sockets = Sockets,
-        mods = Mods.Select(m => new { id = m.Id, section = m.Section, values = m.Values }),
+        reflect = catalog is null ? Reflect : catalog.EffectiveReflect(this),
+        mods = Mods.Select(m => new { id = m.Id, section = m.Section, values = m.Values, negative = MarkSent(catalog, m) ? (bool?)true : null }),
     }, SpecJson);
 }
 
@@ -81,6 +116,9 @@ sealed class CraftedItem
 static class CraftedItems
 {
     internal static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    /// <summary>The multiplier range of Reflecting Mist, in percent.</summary>
+    public const int ReflectMin = 130, ReflectMax = 160;
 
     public const string DefaultFile = "crafted-items.json";
     public const string UniqueFile = "unique-crafted-items.json";
@@ -192,9 +230,14 @@ static class CraftedItems
             item.States = [.. (item.States ?? []).OfType<string>()];
             item.Label ??= "";
             item.Base ??= "";
+            // A hand-edited multiplier the Mist never rolls would be refused by the server.
+            if (item.Reflect is { } reflect) item.Reflect = Math.Clamp(reflect, ReflectMin, ReflectMax);
             // A hand-edited entry without a key, or with another's, would collide with it when saved or deleted.
             if (string.IsNullOrWhiteSpace(item.Key) || !keys.Add(item.Key)) keys.Add(item.Key = Guid.NewGuid().ToString("N"));
             item.Mods = [.. (item.Mods ?? []).OfType<CraftedMod>()];
+            // The Mist scales only explicit modifiers: a mark on any other is cleared (the catalogue clears one on an explicit
+            // mod with nothing to scale).
+            foreach (var m in item.Mods) if (item.Reflect is null || m.Section != "explicit") m.Negative = false;
         }
         return kept;
     }

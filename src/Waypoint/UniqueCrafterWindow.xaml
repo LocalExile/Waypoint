@@ -215,6 +215,10 @@
                             <Slider x:Name="LevelSlider" Minimum="1" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
                                     ValueChanged="LevelChanged" />
                         </DockPanel>
+                        <DockPanel x:Name="LevelRulePanel" Margin="0,4,0,0" Visibility="Collapsed">
+                            <Button x:Name="LevelRuleButton" DockPanel.Dock="Right" Margin="10,0,0,0" VerticalAlignment="Center" Click="SetLevelRule" />
+                            <TextBlock x:Name="LevelRuleText" Style="{StaticResource Shell.Secondary}" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="2" x:Name="QualityPanel">
                         <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'QUALITY'}" />
@@ -233,6 +237,9 @@
                     <TextBlock Style="{StaticResource Shell.Secondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,6"
                                Text="{l:Loc 'Volatile Vaal Orb result: the unique is corrupted and each explicit mod is rolled in its 0.78-1.22 range. The destroyed outcome is not made.'}" />
                 </StackPanel>
+
+                <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'INFLUENCE'}" Margin="0,14,0,0" />
+                <WrapPanel x:Name="InfluenceButtons" />
 
                 <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'FOULBORN'}" Margin="0,14,0,0" />
                 <CheckBox x:Name="FoulbornCheck" Content="{l:Loc 'Foulborn unique'}" Checked="FoulbornChanged" Unchecked="FoulbornChanged"

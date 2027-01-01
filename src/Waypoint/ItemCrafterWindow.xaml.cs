@@ -52,7 +52,11 @@ public partial class ItemCrafterWindow : FormWindow
 
     static readonly string[] Rarities = ["normal", "magic", "rare"];
     static readonly string[] Influences = ["shaper", "elder", "crusader", "redeemer", "hunter", "warlord"];
+    readonly ToggleButton _reflectChip = new();
+    readonly TextBox _reflectBox = new();
     static readonly string[] States = ["corrupted", "mirrored", "split", "synthesised", .. Influences];
+
+    readonly SearchDebounce _typing;
 
     internal ItemCrafterWindow(Shared shared)
     {
@@ -61,6 +65,7 @@ public partial class ItemCrafterWindow : FormWindow
         // The sliders' ranges raise ValueChanged while the window is still being built.
         _updating = true;
         _saved = CraftedItems.Load(CraftedItems.DefaultFile, out _loadProblem);
+        _typing = new(a => Dispatcher.BeginInvoke(a));
         InitializeComponent();
         _updating = false;
         foreach (string rarity in Rarities)
@@ -79,6 +84,19 @@ public partial class ItemCrafterWindow : FormWindow
             StateButtons.Children.Add(chip);
             if (state == "synthesised") StateButtons.Children.Add(new Border { Width = 12 });
         }
+        // Reflecting Mist: the item is the half the Mist keeps; the multiplier is chosen here, the sign on each modifier.
+        StateButtons.Children.Add(new Border { Width = 12 });
+        _reflectChip.Style = (Style)FindResource("Crafter.Chip");
+        _reflectChip.Checked += ReflectClicked;
+        _reflectChip.Unchecked += ReflectClicked;
+        StateButtons.Children.Add(_reflectChip);
+        _reflectBox.Width = 48;
+        _reflectBox.TextAlignment = TextAlignment.Center;
+        _reflectBox.VerticalAlignment = VerticalAlignment.Center;
+        _reflectBox.Margin = new Thickness(6, 0, 0, 0);
+        _reflectBox.LostFocus += (_, _) => ReflectTyped();
+        _reflectBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { ReflectTyped(); e.Handled = true; } };
+        StateButtons.Children.Add(_reflectBox);
         ShowLanguage();
         ShowSaved();
         MinWidth = Math.Min(MinWidth, SystemParameters.WorkArea.Width);
@@ -98,6 +116,7 @@ public partial class ItemCrafterWindow : FormWindow
         Closed += (_, _) =>
         {
             _closed = true;
+            _typing.Dispose();
             L.Current.PropertyChanged -= LanguageChanged;
             Theme.Changed -= ThemeChanged;
         };
@@ -123,6 +142,10 @@ public partial class ItemCrafterWindow : FormWindow
         _rarityButtons["magic"].Content = L.Text("Magic");
         _rarityButtons["rare"].Content = L.Text("Rare");
         foreach (var (state, chip) in _stateButtons) chip.Content = StateName(state);
+        _reflectChip.Content = L.Text("Reflected");
+        _reflectChip.ToolTip = CrafterLanguage.ReflectTip(CrafterCatalog.ReflectRefusal.None);
+        _reflectBox.ToolTip = L.Text("Reflecting Mist's multiplier in percent, {0} to {1}.", CraftedItems.ReflectMin, CraftedItems.ReflectMax);
+        System.Windows.Automation.AutomationProperties.SetName(_reflectBox, L.Text("Reflecting Mist multiplier"));
         ImportTranslationsButton.Visibility = CrafterLanguage.HasBundledCatalog(L.Current.Language) ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -275,7 +298,7 @@ public partial class ItemCrafterWindow : FormWindow
 
     string ClassName(string itemClass) => _display?.ClassName(itemClass) ?? itemClass;
     string BaseName(CraftBase item) => _display?.BaseName(item) ?? item.Name;
-    static bool Matches(string source, string query) => source.Contains(query, StringComparison.OrdinalIgnoreCase);
+    static bool Matches(string source, string query) => CrafterSearch.Matches(source, query);
 
     void ShowClasses()
     {
@@ -311,7 +334,7 @@ public partial class ItemCrafterWindow : FormWindow
         ShowBases();
     }
 
-    void BaseSearchChanged(object sender, TextChangedEventArgs e) => ShowBases();
+    void BaseSearchChanged(object sender, TextChangedEventArgs e) => _typing.Request(ShowBases);
 
     void ShowBases()
     {
@@ -321,7 +344,8 @@ public partial class ItemCrafterWindow : FormWindow
             .Where(b => _class is null || b.Class == _class)
             .Select(b => (Base: b, Name: BaseName(b)))
             .Where(row => search.Length == 0 || Matches(row.Name, search) || Matches(row.Base.Name, search) || Matches(row.Base.Id, search))
-            .OrderBy(row => Array.IndexOf(ClassOrder, row.Base.Class) is int i and >= 0 ? i : 100).ThenBy(row => row.Base.Class, StringComparer.Ordinal)
+            .OrderBy(row => CrafterSearch.Rank(search, row.Name, row.Base.Name, row.Base.Id))
+            .ThenBy(row => Array.IndexOf(ClassOrder, row.Base.Class) is int i and >= 0 ? i : 100).ThenBy(row => row.Base.Class, StringComparer.Ordinal)
             .ThenBy(row => row.Base.DropLevel).ThenBy(row => row.Name, StringComparer.Create(L.Current.Culture, true))
             .Select(row => new BaseRow(row.Base, IconOf(row.Base.Class), row.Name, BaseDetail(row.Base)))
             .ToList();
@@ -351,8 +375,7 @@ public partial class ItemCrafterWindow : FormWindow
     {
         if (_catalog is null) return;
         _base = b;
-        _item.Base = b.Id;
-        _item.Mods = _catalog.ModsOnBase(b, _item.Mods);
+        _catalog.ApplyBase(_item, b);
         if (!_catalog.QualitiesOf(b).Any(q => q.Id == _item.QualityType)) _item.QualityType = null;
         if (!b.Quality && _item.QualityType is null) _item.Quality = 0;
         if (b.Sockets == 0) _item.Sockets = null;
@@ -394,8 +417,11 @@ public partial class ItemCrafterWindow : FormWindow
             kinds.Add(new(method.DisplayName, "enchanting", "enchant", _ => true, "", method, "method:" + method.Pool + ":" + method.Name));
         kinds.Add(new(L.Text("Corruption implicits"), "corrupted", "implicit", _ => true, Key: "corrupted"));
         kinds.Add(new(L.Text("Eldritch implicits"), "eldritch", "implicit", _ => true, Key: "eldritch"));
-        foreach (var source in _catalog.Sources)
-            kinds.Add(new(L.Text(source.Name), "", "", _ => true, source.Id, Key: "source:" + source.Id));
+        // The base's own pools (CrafterCatalog.KindsOf), then the sources only listed.
+        var baseKinds = _catalog.KindsOf(_base);
+        if (baseKinds.Synthesis) kinds.Add(new(L.Text("Synthesis implicits"), "synthesis", "implicit", _ => true, Key: "synthesis"));
+        foreach (var source in baseKinds.PerBase) kinds.Add(new(L.Text(source.Name), source.Id, "explicit", _ => true, Key: source.Id));
+        foreach (var source in baseKinds.Listed) kinds.Add(new(L.Text(source.Name), "", "", _ => true, source.Id, Key: "source:" + source.Id));
         kinds.Add(new(L.Text("Any modifier (no rules)"), "", "", _ => true, Key: "any"));
         ModKind.ItemsSource = kinds;
         // The kind that was chosen stays (by what it is, not by its place or its translated label); a base without it goes to the first.
@@ -403,7 +429,11 @@ public partial class ItemCrafterWindow : FormWindow
         ShowMods();
     }
 
-    void ModFilterChanged(object sender, RoutedEventArgs e) => ShowMods();
+    void ModFilterChanged(object sender, RoutedEventArgs e)
+    {
+        // Typing waits for a pause; a combo box or check box acts at once.
+        if (sender is TextBox) _typing.Request(ShowMods); else ShowMods();
+    }
 
     (CrafterLanguage?, CraftEnchanting, string)? _enchantShown;
 
@@ -463,6 +493,8 @@ public partial class ItemCrafterWindow : FormWindow
             }
             if (rows.Count > 1500) break;
         }
+        // Rows that hold the search as typed come before those found with skipped characters (a stable sort).
+        if (search.Length > 0) rows = [.. rows.OrderBy(r => CrafterSearch.Rank(search, r.Text, r.Detail))];
         ModList.ItemsSource = rows;
         ModHint.Text = rows.Count == 0 ? L.Text("Nothing matches.") : L.Text("{0} shown. The best tier for the item level comes first in each group.", rows.Count);
     }
@@ -501,6 +533,14 @@ public partial class ItemCrafterWindow : FormWindow
         if (row.Method is { } method && _catalog is not null)
             _catalog.AddEnchantment(_item.Mods, method, row.Passive is { } passive
                 ? new CraftedMod { Id = row.Mod.Id, Section = "enchant", Values = [passive.Value] } : NewMod(row.Mod, row.Section));
+        else if (_catalog?.AddToItem(_item, NewMod(row.Mod, row.Section)) is { } result)
+        {
+            if (result != CrafterCatalog.AddResult.Added)
+            {
+                Status(CrafterLanguage.AddRefused(result), error: true);
+                return;
+            }
+        }
         else _item.Mods.Add(NewMod(row.Mod, row.Section));
         ShowItem();
         Status(L.Text("Added {0}", row.Text.Replace('\n', ' ')));
@@ -523,6 +563,22 @@ public partial class ItemCrafterWindow : FormWindow
         if (chip.IsChecked == true) { if (!_item.States.Contains(state)) _item.States.Add(state); }
         else _item.States.Remove(state);
         if (Influences.Contains(state)) ShowModKinds();
+        ShowItem();
+    }
+
+    bool _saidUnsupported;
+
+    void ReflectClicked(object sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        _item.SetReflected(_reflectChip.IsChecked == true);
+        ShowItem();
+    }
+
+    void ReflectTyped()
+    {
+        if (_updating || _item.Reflect is null) return;
+        _item.TypeReflect(_reflectBox.Text);
         ShowItem();
     }
 
@@ -575,8 +631,17 @@ public partial class ItemCrafterWindow : FormWindow
     {
         if (_updating) return;
         string text = SocketBox.Text.Trim();
+        if ((_catalog?.SocketsRefusal(_item, text) ?? CrafterCatalog.ReflectRefusal.None) != CrafterCatalog.ReflectRefusal.None)
+        {
+            _updating = true;
+            SocketBox.Text = _item.Sockets ?? "";
+            _updating = false;
+            Status(CrafterLanguage.SocketsRefused(), error: true);
+            return;
+        }
         _item.Sockets = text.Length == 0 ? null : text;
         ShowSockets();
+        ShowReflectChip();
         ShowPreview();
     }
 
@@ -664,6 +729,27 @@ public partial class ItemCrafterWindow : FormWindow
         ShowItem();
     }
 
+    /// <summary>The multiplier this window reflects the item with: none on an older Gateway that cannot reflect.</summary>
+    int? Reflecting => _catalog is null ? _item.Reflect : _catalog.EffectiveReflect(_item);
+
+    /// <summary>Sets the Reflected chip's state and tip, and the multiplier box's, from the item as it stands (sockets
+    /// and states change whether it can be reflected).</summary>
+    void ShowReflectChip()
+    {
+        bool was = _updating;
+        _updating = true;
+        try
+        {
+            var chipState = _catalog?.ReflectChipOf(_base, _item) ?? CrafterCatalog.ReflectChip.Off;
+            _reflectChip.Visibility = _reflectBox.Visibility = chipState.Visible ? Visibility.Visible : Visibility.Collapsed;
+            _reflectChip.IsChecked = chipState.Checked;
+            _reflectChip.IsEnabled = chipState.Enabled;
+            _reflectChip.ToolTip = CrafterLanguage.ReflectTip(chipState.Why);
+            _reflectBox.IsEnabled = Reflecting is not null;
+        }
+        finally { _updating = was; }
+    }
+
     /// <summary>Everything about the item on screen: the controls, the modifier rows and the preview.</summary>
     void ShowItem()
     {
@@ -685,7 +771,20 @@ public partial class ItemCrafterWindow : FormWindow
                 BaseIcon.Kind = IconOf(_base.Class);
             }
             foreach (var (rarity, button) in _rarityButtons) button.IsChecked = rarity == _item.Rarity;
-            foreach (var (state, chip) in _stateButtons) chip.IsChecked = _item.States.Contains(state);
+            // An item the Mist would refuse (another rarity, a state it refuses, a base it does not take) is not reflected.
+            if (_catalog?.DropReflection(_base, _item) is { } lost and not CrafterCatalog.ReflectRefusal.None)
+                Status(CrafterLanguage.ReflectDropped(lost), error: true);
+            if (_catalog is not null) _catalog.ClearUnscaledMarks(_item);
+            // An older Gateway cannot reflect: the item keeps what is saved but is shown and given as a plain one.
+            if (_catalog?.ReflectUnsupported(_item) == true) { if (!_saidUnsupported) Status(CrafterLanguage.ReflectUnsupported(), error: true); _saidUnsupported = true; }
+            else _saidUnsupported = false;
+            foreach (var (state, chip) in _stateButtons)
+            {
+                chip.IsChecked = _item.States.Contains(state);
+                chip.IsEnabled = Reflecting is null || !CrafterCatalog.BlocksReflect(state);
+            }
+            ShowReflectChip();
+            _reflectBox.Text = (_item.Reflect ?? CraftedItem.ReflectDefault).ToString();
             LevelSlider.Value = _item.ItemLevel;
             LevelBox.Text = _item.ItemLevel.ToString();
             IReadOnlyList<CraftQuality> qualityTypes = _catalog?.QualitiesOf(_base) ?? [];
@@ -789,7 +888,7 @@ public partial class ItemCrafterWindow : FormWindow
         }
         buttons.Children.Add(IconButton(PackIconKind.ChevronUp, L.Text("Move up"), () => Move(-1)));
         buttons.Children.Add(IconButton(PackIconKind.ChevronDown, L.Text("Move down"), () => Move(1)));
-        buttons.Children.Add(IconButton(PackIconKind.Close, L.Text("Remove"), () => { _item.Mods.Remove(m); catalog.RenumberEnchantments(_item.Mods, catalog.Enchantings(_base)); ShowItem(); }));
+        buttons.Children.Add(IconButton(PackIconKind.Close, L.Text("Remove"), () => { catalog.RemoveMod(_item, m); catalog.RenumberEnchantments(_item.Mods, catalog.Enchantings(_base)); ShowItem(); }));
 
         var kind = new Border { Style = (Style)FindResource("Crafter.Tag"), Child = new TextBlock { Text = KindOf(mod, m), FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap } };
         DockPanel.SetDock(kind, Dock.Left);
@@ -810,8 +909,7 @@ public partial class ItemCrafterWindow : FormWindow
             {
                 if (tierBox.SelectedItem is ComboBoxItem { Tag: CraftMod chosen } && chosen.Id != m.Id)
                 {
-                    var replacement = NewMod(chosen, m.Section);
-                    _item.Mods[_item.Mods.IndexOf(m)] = replacement;
+                    CrafterCatalog.ReplaceMod(_item.Mods, m, NewMod(chosen, m.Section));
                     ShowItem();
                 }
             };
@@ -830,7 +928,7 @@ public partial class ItemCrafterWindow : FormWindow
             {
                 if (socketBox.SelectedItem is ComboBoxItem { Tag: CraftMod chosen } && chosen.Id != m.Id)
                 {
-                    _item.Mods[_item.Mods.IndexOf(m)] = new CraftedMod { Id = chosen.Id, Section = m.Section, Values = [.. chosen.Stats.Select(s => Math.Max(s.Min, s.Max))] };
+                    CrafterCatalog.ReplaceMod(_item.Mods, m, new CraftedMod { Id = chosen.Id, Section = m.Section, Values = [.. chosen.Stats.Select(s => Math.Max(s.Min, s.Max))] });
                     ShowItem();
                 }
             };
@@ -838,7 +936,17 @@ public partial class ItemCrafterWindow : FormWindow
             head.Children.Add(socketBox);
         }
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
-        void ShowText() => text.Text = ModLine(m, mod);
+        // The "After the Mist" line (below, when the item is reflected) follows the stat edits too.
+        TextBlock? afterMist = null;
+        void ShowText()
+        {
+            text.Text = ModLine(m, mod);
+            if (afterMist is not null && catalog.EffectiveReflect(_item) is int reflected)
+            {
+                var (shownNow, definitionNow) = catalog.Reflected(m, mod, reflected);
+                afterMist.Text = L.Text("After the Mist: {0}", ModLine(shownNow, definitionNow).Replace("\n", " / "));
+            }
+        }
         ShowText();
         head.Children.Add(text);
 
@@ -921,6 +1029,21 @@ public partial class ItemCrafterWindow : FormWindow
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Typed(); e.Handled = true; } };
             sliders.Children.Add(row);
         }
+        // Reflecting Mist makes two of each scaled modifier, a positive and a negative one: this item keeps one.
+        if (catalog.EffectiveReflect(_item) is int percent && CrafterCatalog.ReflectScales(mod, m))
+        {
+            var negative = new CheckBox { Content = L.Text("Negative one"), IsChecked = m.Negative, Margin = new Thickness(0, 4, 0, 0), FontSize = 12 };
+            negative.Checked += (_, _) => { if (!_updating) { m.Negative = true; ShowItem(); } };
+            negative.Unchecked += (_, _) => { if (!_updating) { m.Negative = false; ShowItem(); } };
+            sliders.Children.Add(negative);
+            afterMist = new TextBlock
+            {
+                FontSize = 11.5, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 2, 6, 0), Foreground = Theme.Brush("Shell.TextSecondary"),
+            };
+            ShowText();
+            sliders.Children.Add(afterMist);
+        }
         return card;
     }
 
@@ -937,7 +1060,7 @@ public partial class ItemCrafterWindow : FormWindow
     {
         if (_base is null || _catalog is null) return -1;
         foreach (string key in _base.Pools.Keys)
-            if ((section == "implicit") == (key is "corrupted" or "eldritch") && _catalog.PoolId(_base, key, _item.Mods) is var id
+            if ((section == "implicit") == CrafterCatalog.IsImplicitPool(key) && _catalog.PoolId(_base, key, _item.Mods) is var id
                 && _catalog.Pools.TryGetValue(id, out var pool) && pool.Any(p => p.Id == mod.Id))
                 return id;
         return -1;
@@ -1052,8 +1175,11 @@ public partial class ItemCrafterWindow : FormWindow
         {
             foreach (var m in list)
                 if (_catalog.Mods.GetValueOrDefault(m.Id) is { } mod)
-                    foreach (string line in ModLine(CrafterCatalog.Raised(m, mod, raisedBy, _item.Quality), mod).Split('\n'))
+                {
+                    var (shown, definition) = _catalog.EffectiveReflect(_item) is int percent ? _catalog.Reflected(m, mod, percent) : (m, mod);
+                    foreach (string line in ModLine(CrafterCatalog.Raised(shown, definition, raisedBy, _item.Quality), definition).Split('\n'))
                         Line(line, GameColour(mod.Domain == 9 ? "crafted" : "mod"));
+                }
         }
         if (enchants.Count > 0)
         {
@@ -1070,7 +1196,7 @@ public partial class ItemCrafterWindow : FormWindow
         foreach (string influence in Influences.Where(_item.States.Contains)) marks.Add((L.Text("{0} Item", StateName(influence)), Theme.Brush("Shell.Text")));
         if (_item.States.Contains("split")) marks.Add((L.Text("Split"), Theme.Brush("Shell.Text")));
         if (_item.States.Contains("synthesised")) marks.Add((L.Text("Synthesised Item"), Theme.Brush("Shell.Text")));
-        if (_item.States.Contains("mirrored")) marks.Add((L.Text("Mirrored"), Theme.Brush("Shell.Text")));
+        if (_item.States.Contains("mirrored") || _catalog.EffectiveReflect(_item) is not null) marks.Add((L.Text("Mirrored"), Theme.Brush("Shell.Text")));
         if (_item.States.Contains("corrupted")) marks.Add((L.Text("Corrupted"), GameColour("corrupted")));
         if (marks.Count > 0)
         {
@@ -1096,7 +1222,8 @@ public partial class ItemCrafterWindow : FormWindow
                 });
                 return new SavedRow(i, b is null ? PackIconKind.Anvil : IconOf(b.Class), name, detail, GameColour(i.Rarity == "normal" ? "normal" : i.Rarity));
             })
-            .Where(r => search.Length == 0 || r.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || r.Detail.Contains(search, StringComparison.OrdinalIgnoreCase))
+            .Where(r => search.Length == 0 || Matches(r.Name, search) || Matches(r.Detail, search))
+            .OrderBy(r => CrafterSearch.Rank(search, r.Name, r.Detail))
             .ToList();
         _updating = true;
         SavedList.ItemsSource = rows;
@@ -1119,7 +1246,7 @@ public partial class ItemCrafterWindow : FormWindow
         _ => L.Text("Normal"),
     };
 
-    void SavedSearchChanged(object sender, TextChangedEventArgs e) => ShowSaved();
+    void SavedSearchChanged(object sender, TextChangedEventArgs e) => _typing.Request(ShowSaved);
 
     void LabelChanged(object sender, TextChangedEventArgs e)
     {
@@ -1183,7 +1310,7 @@ public partial class ItemCrafterWindow : FormWindow
     void ResetCrafter(object sender, RoutedEventArgs e)
     {
         var saved = _saved.FirstOrDefault(i => i.Key == _item.Key);
-        bool unsaved = _base is not null && (saved is null || saved.Spec() != _item.Spec() || saved.Label != _item.Label);
+        bool unsaved = _base is not null && (saved is null || saved.Spec(_catalog) != _item.Spec(_catalog) || saved.Label != _item.Label);
         if (unsaved && !Dialog.Ask(this, DialogKind.Warning, L.Text("Reset the crafter"),
             L.Text("Start over with an empty item? The changes to this one are not saved."), L.Text("Reset"), cancelByDefault: true)) return;
         _class = null;
@@ -1272,7 +1399,7 @@ public partial class ItemCrafterWindow : FormWindow
         }
     }
 
-    string Command() => "/item_give " + _item.Spec();
+    string Command() => "/item_give " + _item.Spec(_catalog);
 
     void CopyCommand(object sender, RoutedEventArgs e)
     {
@@ -1304,7 +1431,7 @@ public partial class ItemCrafterWindow : FormWindow
                 await OfferWaypointTools(root);
                 return;
             }
-            var answer = await WaypointToolsMod.GiveItemAsync(root, _item.Spec(), character: null, TimeSpan.FromSeconds(35));
+            var answer = await WaypointToolsMod.GiveItemAsync(root, _item.Spec(_catalog), character: null, TimeSpan.FromSeconds(35));
             Status(answer.Message, error: !answer.Ok);
             _shared.Logs.Write($"item crafter: {WaypointToolsMod.Id} item_give {_base.Id}: {answer.Message}", answer.Ok ? Severity.Info : Severity.Error);
         }

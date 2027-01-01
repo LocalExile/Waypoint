@@ -142,7 +142,12 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
     public IReadOnlyList<string> ThemeLines(CraftTheme theme) =>
         [.. CrafterCatalog.ThemeStats(theme, Description).Select(line => L.Text("Added Small Passive Skills grant: {0}", line))];
 
-    public IReadOnlyList<string> Lines(CraftMod mod, IReadOnlyList<int>? values = null) => ModText.Lines(mod, Description, values, catalog.PassiveName);
+    // A list shows every modifier of a kind with its roll ranges at each key typed: those lines are worded once.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<CraftMod, IReadOnlyList<string>> _rangeLines = new(ReferenceEqualityComparer.Instance);
+
+    public IReadOnlyList<string> Lines(CraftMod mod, IReadOnlyList<int>? values = null) =>
+        values is not null ? ModText.Lines(mod, Description, values, catalog.PassiveName)
+            : _rangeLines.GetOrAdd(mod, m => ModText.Lines(m, Description, null, catalog.PassiveName));
 
     /// <summary>A passive's stat lines, worded as the game words them, without "Allocates".</summary>
     public IReadOnlyList<string> PassiveLines(CraftPassive passive) => CrafterCatalog.PassiveLines(passive, Description);
@@ -183,7 +188,7 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
         // The names are sorted and worded in the interface language, so a change of it builds the rows again.
         var key = (method, L.Current.Culture.Name);
         if (!_outcomes.TryGetValue(key, out var all)) _outcomes[key] = all = BuildOutcomes(method);
-        return [.. all.Where(a => search.Length == 0 || a.Keys.Any(k => Contains(k, search))).Select(a => a.Row)];
+        return [.. all.Where(a => search.Length == 0 || a.Keys.Any(k => Contains(k, search))).OrderBy(a => CrafterSearch.Rank(search, [.. a.Keys])).Select(a => a.Row)];
     }
 
     List<(EnchantOutcome Row, string[] Keys)> BuildOutcomes(CraftEnchanting method)
@@ -221,7 +226,46 @@ sealed class CrafterLanguage(CrafterCatalog catalog)
         ? L.Text("{0} shown. The item can have one at a time; another replaces it.", shown)
         : L.Text("{0} shown. The item can have {1} at once; another replaces the oldest.", shown, max);
 
-    static bool Contains(string source, string query) => source.Contains(query, StringComparison.OrdinalIgnoreCase);
+    /// <summary>The tooltip of the Reflected chip: what it does, and why it cannot be chosen when the Mist would refuse the item.</summary>
+    public static string ReflectTip(CrafterCatalog.ReflectRefusal refusal)
+    {
+        string tip = L.Text("Reflecting Mist: the item is the mirrored half the Mist keeps, with its modifiers scaled. Choose the multiplier here and which modifiers are negative on their cards.");
+        return ReflectWhy(refusal) is { } why ? tip + "\n" + why : tip;
+    }
+
+    /// <summary>Why the Mist refuses an item; null when it does not.</summary>
+    public static string? ReflectWhy(CrafterCatalog.ReflectRefusal refusal) => refusal switch
+    {
+        CrafterCatalog.ReflectRefusal.Veiled => L.Text("Cannot be reflected: the Mist refuses an item with a veiled modifier."),
+        CrafterCatalog.ReflectRefusal.Base => L.Text("Cannot be reflected: the Mist does not take this base."),
+        CrafterCatalog.ReflectRefusal.Unidentified => L.Text("Cannot be reflected: the Mist takes only an identified item."),
+        CrafterCatalog.ReflectRefusal.State => L.Text("Cannot be reflected: the Mist refuses a corrupted, mirrored, synthesised or influenced item."),
+        CrafterCatalog.ReflectRefusal.Rarity => L.Text("Cannot be reflected: the Mist takes only a rare item."),
+        CrafterCatalog.ReflectRefusal.Sockets => L.Text("Cannot be reflected: the Mist refuses an item with sockets."),
+        _ => null,
+    };
+
+    /// <summary>The status line when a change made the item ineligible and Reflected was removed.</summary>
+    public static string ReflectDropped(CrafterCatalog.ReflectRefusal refusal) =>
+        L.Text("Reflected was removed. {0}", ReflectWhy(refusal) ?? "");
+
+    /// <summary>The status line of a reflected item on a Gateway that cannot reflect.</summary>
+    public static string ReflectUnsupported() =>
+        L.Text("This Gateway does not support reflected items, so the item is shown and given as a plain one.");
+
+    /// <summary>The status line for a mod the crafter refused to add.</summary>
+    public static string AddRefused(CrafterCatalog.AddResult result) => result switch
+    {
+        CrafterCatalog.AddResult.SynthesisReflected => L.Text("A synthesised item cannot be reflected: untick Reflected before adding a synthesis implicit."),
+        CrafterCatalog.AddResult.SynthesisFull => L.Text("An item takes up to three different synthesis implicits."),
+        CrafterCatalog.AddResult.VeiledReflected => L.Text("A reflected item cannot take a veiled modifier: untick Reflected before adding one."),
+        _ => "",
+    };
+
+    /// <summary>The status line for sockets typed on a reflected item.</summary>
+    public static string SocketsRefused() => L.Text("A reflected item cannot have sockets: untick Reflected before adding them.");
+
+    static bool Contains(string source, string query) => CrafterSearch.Matches(source, query);
 
     public IReadOnlyList<string> Lines(CraftBase? item, CraftedMod crafted, CraftMod mod) =>
         item?.Cluster?.Passives == mod.Id && catalog.Theme(item, [crafted]) is { } theme

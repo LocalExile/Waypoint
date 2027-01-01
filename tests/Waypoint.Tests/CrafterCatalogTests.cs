@@ -49,6 +49,32 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_presence_flag_stat_wraps_the_mods_other_lines()
+    {
+        var catalog = CrafterCatalog.Parse("""
+            {"type":"mod","id":"EldritchLife1","name":"","generation":28,"domain":1,"level":75,"families":[3],"tags":[],"stats":[{"id":"base_maximum_life","min":40,"max":50},{"id":"local_influence_mod_requires_unique_monster_presence","min":1,"max":1}]}
+            {"type":"mod","id":"EldritchHybrid1","name":"","generation":28,"domain":1,"level":75,"families":[4],"tags":[],"stats":[{"id":"mana_+%","min":-20,"max":-10},{"id":"base_maximum_life","min":5,"max":6},{"id":"local_influence_mod_requires_celestial_boss_presence","min":1,"max":1}]}
+            {"type":"mod","id":"PlainLife1","name":"","generation":28,"domain":1,"level":75,"families":[5],"tags":[],"stats":[{"id":"base_maximum_life","min":40,"max":50}]}
+            {"type":"desc","stats":["base_maximum_life"],"variants":[{"when":["#"],"text":"{0:+d} to maximum Life","handlers":[]}]}
+            {"type":"desc","stats":["mana_+%"],"variants":[{"when":["1|#"],"text":"{0}% increased maximum Mana","handlers":[]},{"when":["#|-1"],"text":"{0}% reduced maximum Mana","handlers":[["negate",1]]}]}
+            {"type":"desc","stats":["local_influence_mod_requires_unique_monster_presence"],"variants":[],"wrap":"While a Unique Enemy is in your Presence, {0}"}
+            {"type":"desc","stats":["local_influence_mod_requires_celestial_boss_presence"],"variants":[],"wrap":"While a Pinnacle Atlas Boss is in your Presence, {0}"}
+            """);
+
+        Assert.Equal(["While a Unique Enemy is in your Presence, +(40-50) to maximum Life"], catalog.Lines(catalog.Mods["EldritchLife1"]));
+        Assert.Equal(["While a Unique Enemy is in your Presence, +45 to maximum Life"], catalog.Lines(catalog.Mods["EldritchLife1"], [45, 1]));
+        Assert.Equal(["While a Pinnacle Atlas Boss is in your Presence, (10-20)% reduced maximum Mana",
+            "While a Pinnacle Atlas Boss is in your Presence, +(5-6) to maximum Life"], catalog.Lines(catalog.Mods["EldritchHybrid1"]));
+        Assert.Equal(["+(40-50) to maximum Life"], catalog.Lines(catalog.Mods["PlainLife1"]));
+        // An older Gateway sends no wrap: the flag stat is silent and the line stays as it was.
+        var older = CrafterCatalog.Parse("""
+            {"type":"mod","id":"EldritchLife1","name":"","generation":28,"domain":1,"level":75,"families":[3],"tags":[],"stats":[{"id":"base_maximum_life","min":40,"max":50},{"id":"local_influence_mod_requires_unique_monster_presence","min":1,"max":1}]}
+            {"type":"desc","stats":["base_maximum_life"],"variants":[{"when":["#"],"text":"{0:+d} to maximum Life","handlers":[]}]}
+            """);
+        Assert.Equal(["+(40-50) to maximum Life"], older.Lines(older.Mods["EldritchLife1"]));
+    }
+
+    [Fact]
     public void The_bundled_item_catalog_works_without_import_and_fills_gaps_in_local_translations()
     {
         var catalog = CrafterCatalog.Parse(Lines);
@@ -949,6 +975,45 @@ public class CrafterCatalogTests
         """;
 
     [Fact]
+    public void A_base_reads_its_own_pools_of_essence_veiled_and_elevated_modifiers()
+    {
+        const string essence = """
+            {"type":"pool","id":50,"mods":["IncreasedLife6"]}
+            {"type":"base","id":"Metadata/Items/Rings/Ring7","name":"Essence Ring","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"essence":50,"veiled":50,"delve":50,"recombinator":50,"beastcraft":50,"incursion":50,"elevated":50}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + essence);
+        var ring = catalog.Bases.Single(b => b.Id == "Metadata/Items/Rings/Ring7");
+        Assert.Equal(["IncreasedLife6"], catalog.Pool(ring, "essence").Select(m => m.Id));
+        Assert.Equal(["IncreasedLife6"], catalog.Pool(ring, "veiled").Select(m => m.Id));
+        Assert.Equal(["IncreasedLife6"], catalog.Pool(ring, "delve").Select(m => m.Id));
+        Assert.Equal(["IncreasedLife6"], catalog.Pool(ring, "recombinator").Select(m => m.Id));
+        Assert.Equal(["IncreasedLife6"], catalog.Pool(ring, "beastcraft").Select(m => m.Id));
+        Assert.Equal(["IncreasedLife6"], catalog.Pool(ring, "incursion").Select(m => m.Id));
+        Assert.Equal(["IncreasedLife6"], catalog.Pool(ring, "elevated").Select(m => m.Id));
+    }
+
+    [Fact]
+    public void A_base_reads_its_own_pool_of_synthesis_implicits()
+    {
+        const string synthesis = """
+            {"type":"pool","id":40,"mods":["SynthesisImplicitLife1"]}
+            {"type":"pool","id":41,"mods":[]}
+            {"type":"mod","id":"SynthesisImplicitLife1","name":"","generation":3,"domain":1,"level":1,"families":[],"tags":[],"sources":["synthesis"],"stats":[{"id":"base_maximum_life","min":8,"max":10}]}
+            {"type":"base","id":"Metadata/Items/Rings/Ring9","name":"Synth Ring","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"synthesis":40}
+            {"type":"base","id":"Metadata/Items/Flasks/Flask9","name":"Synth Flask","class":"LifeFlask","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"synthesis":41}
+            {"type":"base","id":"Metadata/Items/Rings/Ring8","name":"Old Ring","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0}
+            """;
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + synthesis);
+        var ring = catalog.Bases.Single(b => b.Id == "Metadata/Items/Rings/Ring9");
+        Assert.Equal(["SynthesisImplicitLife1"], catalog.Pool(ring, "synthesis").Select(m => m.Id));
+        // A class with none has the key and an empty pool; a Gateway that does not know the table has no key at all.
+        var flask = catalog.Bases.Single(b => b.Id == "Metadata/Items/Flasks/Flask9");
+        Assert.True(flask.Pools.ContainsKey("synthesis"));
+        Assert.Empty(catalog.Pool(flask, "synthesis"));
+        Assert.False(catalog.Bases.Single(b => b.Id == "Metadata/Items/Rings/Ring8").Pools.ContainsKey("synthesis"));
+    }
+
+    [Fact]
     public void A_smaller_passive_pool_never_numbers_more_enchantments_than_it_has_mods()
     {
         var catalog = CrafterCatalog.Parse(Lines + "\n" + Enchanters + "\n" + SubFull);
@@ -1366,5 +1431,21 @@ public class CrafterCatalogTests
         Assert.Equal((0, 0, 1280, 672), FormWindow.Fit((-20, -84, 1320, 840), (0, 0, 1280, 672)));
         // Already inside, on a monitor to the left of the main one: left alone.
         Assert.Equal((-1800, 100, 1320, 840), FormWindow.Fit((-1800, 100, 1320, 840), (-1920, 0, 1920, 1040)));
+    }
+
+    [Fact]
+    public void Every_pool_key_of_the_table_is_read_from_a_base_and_the_implicit_ones_are_known()
+    {
+        var keys = CrafterCatalog.PoolKeys.Select(k => k.Key).ToList();
+        Assert.Equal(keys.Count, keys.Distinct().Count());
+        string pools = string.Join(",", keys.Select((k, i) => $"\"{k}\":{i}"));
+        string line = "{\"type\":\"base\",\"id\":\"Metadata/Items/Rings/Ring1\",\"name\":\"Iron Ring\",\"class\":\"Ring\",\"width\":1,\"height\":1,"
+            + "\"dropLevel\":1,\"requirements\":[0,0,0],\"sockets\":0,\"quality\":false,\"implicits\":[]," + pools + ",\"influence\":{}}";
+        var read = CrafterCatalog.Parse(line).Bases.Single();
+        for (int i = 0; i < keys.Count; i++) Assert.Equal(i, read.Pools[keys[i]]);
+        Assert.Equal(["corrupted", "eldritch", "synthesis"], keys.Where(CrafterCatalog.IsImplicitPool).Order());
+        Assert.All(new[] { "essence", "veiled", "delve", "recombinator", "beastcraft", "incursion", "elevated", "synthesis" }, k => Assert.True(CrafterCatalog.IsPerBase(k), k));
+        Assert.False(CrafterCatalog.IsPerBase("pool"));
+        Assert.False(CrafterCatalog.IsImplicitPool("shaper"));
     }
 }
