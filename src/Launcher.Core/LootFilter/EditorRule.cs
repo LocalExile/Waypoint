@@ -70,6 +70,13 @@ public sealed record FilterLook(int FontSize, FilterColor? Text, FilterColor? Bo
 /// something else, such as <c>Sockets &gt;= AAAA</c>, is not offered.</summary>
 public sealed record RuleNumber(string Keyword, string Operator, string Number);
 
+/// <summary>An item in a tier list paired with its shown name. Editing always uses <see cref="Original"/>; a Chinese name can
+/// map to several English base types, so the shown text alone is never a safe key.</summary>
+public sealed record ItemChoice(string Original, string Display)
+{
+    public override string ToString() => Display;
+}
+
 /// <summary>
 /// One rule of the filter as the editor shows it: the base filter's state with the player's changes over it. Setting anything
 /// changes the customization, and the bindings of the one row and the open details follow.
@@ -92,10 +99,15 @@ public sealed partial class EditorRule(FilterEditor editor, OptionRule option, F
 
     public OptionRule Option => option;
     public string Id => option.Id;
-    public string Title { get; } = option.Title.TrimEnd(':', ' ');
-    public string? Description => option.Description;
+    /// <summary>FilterBlade's untrimmed English title: the catalog key and the search source.</summary>
+    public string CanonicalTitle => option.Title;
+    /// <summary>The title as shown, in the player's language, without a trailing colon.</summary>
+    public string Title => L.Text(option.Title).TrimEnd(':', '：', ' ', '\u00A0');
+    public string? Description => option.Description is { } d ? L.Text(d) : null;
     /// <summary>Where it is, for the search: chapter › section › subsection.</summary>
     public string Path { get; internal set; } = "";
+    /// <summary>The same path with each segment localized for display.</summary>
+    public string DisplayPath => L.TextPath(Path);
     public bool HasItems => option.TierList is not null;
 
     RuleChange? Change => editor.Custom.Rules.GetValueOrDefault(option.Id);
@@ -105,8 +117,8 @@ public sealed partial class EditorRule(FilterEditor editor, OptionRule option, F
     public string? Line(string keyword) => Change is { } c && c.Lines.TryGetValue(keyword, out string? own) ? own : block.Find(keyword)?.Value;
 
     public FilterLook Look => _look ??= FilterLook.Of(Line);
-    /// <summary>The label a list shows: an item of the rule, else its name.</summary>
-    public string Sample => Items.FirstOrDefault() ?? Title;
+    /// <summary>The label a list shows: an item of the rule, else its name, in the player's language.</summary>
+    public string Sample => Items.FirstOrDefault() is { } first ? L.Text(first) : Title;
     public IReadOnlyList<string> Items => Change?.Items ?? _items;
     public IReadOnlyList<string> BaseItems => _items;
     public string Count => HasItems ? Items.Count.ToString(CultureInfo.CurrentCulture) : "";
