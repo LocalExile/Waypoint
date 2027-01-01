@@ -558,6 +558,10 @@ internal static class CatalystQuality
         }) && (Tags.Count == 0 || row.Tags.Any(Tags.Contains));
     }
 
+    public static bool IsCatalystRow(PobClientRow row, int effectCount) =>
+        row.BoolOrFalse("IsCatalyst")
+        || row.IntOrNull("ModEffectStat") is int effect && effect >= 0 && effect < effectCount;
+
     public static Rule? For(NativeItem item, PobDataContext ctx)
     {
         if (item.Quality == 0 || item.AlternateQualityType is not byte quality) return null;
@@ -572,6 +576,7 @@ internal static class CatalystQuality
             foreach (var row in c.Table("AlternateQualityTypes"))
             {
                 int at = index++;
+                if (at > byte.MaxValue) break;
                 if (row.IntOrNull("ModEffectStat") is not int effect || effect < 0 || effect >= effects.Count) continue;
                 var rule = effects[effect];
                 var ruleTags = rule.Ints("TagsKeys").Where(t => t >= 0 && t < tags.Length).Select(t => tags[t]).ToHashSet(StringComparer.Ordinal);
@@ -1004,7 +1009,7 @@ internal sealed class UniqueCatalog
         var parsed = item.Mods.ToList();
         bool Has(string id) => parsed.Any(m => m.Section == PobModSection.Explicit && mods.ByHash(m.Hash)?.Id == id);
         bool HasOrFoulborn(string id) => Has(id)
-            || unique.FoulbornMods is { } foulborn
+            || item.Foulborn && unique.FoulbornMods is { } foulborn
                 && parsed.Any(m => m.Section == PobModSection.Explicit
                     && mods.ByHash(m.Hash)?.Id is { } modId
                     && foulborn.TryGetValue(modId, out var originals)

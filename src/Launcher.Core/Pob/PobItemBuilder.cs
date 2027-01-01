@@ -747,11 +747,12 @@ internal static class PobItemBuilder
                 if (!c.HasTable("AlternateQualityTypes") || !c.HasTable("BaseItemTypes")) return map;
                 var basesTable = c.Table("BaseItemTypes");
                 var qualTable = c.Table("AlternateQualityTypes");
-                for (int i = 0; i < qualTable.Count; i++)
+                int effectCount = c.TableOrEmpty("ModEffectStats").Count;
+                for (int i = 0; i < qualTable.Count && i <= byte.MaxValue; i++)
                 {
                     var r = qualTable[i];
                     // Sinistral and Dextral Catalysts have IsCatalyst = 0 in PoE 3.29; every jewellery catalyst has a ModEffectStat.
-                    if (!r.BoolOrFalse("IsCatalyst") && r.IntOrNull("ModEffectStat") is null) continue;
+                    if (!CatalystQuality.IsCatalystRow(r, effectCount)) continue;
                     int itemRow = r.IntOrNull("Item") ?? -1;
                     if (itemRow >= 0 && itemRow < basesTable.Count && basesTable[itemRow].TextOrNull("Name") is { Length: > 0 } bName)
                         map.TryAdd(bName, checked((byte)i));
@@ -1502,8 +1503,10 @@ internal static class PobItemBuilder
         }
 
         var types = ctx.TableOrEmpty("AlternateQualityTypes");
+        int effectCount = ctx.TableOrEmpty("ModEffectStats").Count;
         var baseline = Fitting(item);
-        var best = Enumerable.Range(0, types.Count).Where(i => (types[i].BoolOrFalse("IsCatalyst") || types[i].IntOrNull("ModEffectStat") is not null) && i <= byte.MaxValue)
+        var best = Enumerable.Range(0, Math.Min(types.Count, byte.MaxValue + 1))
+            .Where(i => CatalystQuality.IsCatalystRow(types[i], effectCount))
             .Select(i => item with { Quality = checked((byte)quality), AlternateQualityType = (byte)i })
             .Select(candidate => (Item: candidate, Fitting: Fitting(candidate)))
             .OrderByDescending(c => c.Fitting).ThenBy(c => c.Item.AlternateQualityType).FirstOrDefault();
