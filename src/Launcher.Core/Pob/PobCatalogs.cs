@@ -547,16 +547,20 @@ internal sealed class ItemCatalog
 
 internal static class CatalystQuality
 {
-    public sealed record Rule(IReadOnlySet<string> Tags, bool Explicit, bool Implicit, bool Prefix, bool Suffix, bool Enchant)
+    public sealed record Rule(IReadOnlySet<string> Tags, bool Implicit, bool Prefix, bool Suffix, bool OtherExplicit, bool Enchant)
     {
         public bool Matches(ItemMod mod, ModCatalog.Mod row) => (mod.Section switch
         {
             PobModSection.Implicit => Implicit,
-            PobModSection.Explicit => Explicit || Prefix && row.GenerationType == 1 || Suffix && row.GenerationType == 2,
+            PobModSection.Explicit => row.GenerationType switch { 1 => Prefix, 2 => Suffix, _ => OtherExplicit },
             PobModSection.Enchant => Enchant,
             _ => false,
         }) && (Tags.Count == 0 || row.Tags.Any(Tags.Contains));
     }
+
+    public static bool IsCatalystRow(PobClientRow row, int effectCount) =>
+        row.BoolOrFalse("IsCatalyst")
+        || row.IntOrNull("ModEffectStat") is int effect && effect >= 0 && effect < effectCount;
 
     public static Rule? For(NativeItem item, PobDataContext ctx)
     {
@@ -572,15 +576,21 @@ internal static class CatalystQuality
             foreach (var row in c.Table("AlternateQualityTypes"))
             {
                 int at = index++;
+                if (at > byte.MaxValue) break;
                 if (row.IntOrNull("ModEffectStat") is not int effect || effect < 0 || effect >= effects.Count) continue;
                 var rule = effects[effect];
                 var ruleTags = rule.Ints("TagsKeys").Where(t => t >= 0 && t < tags.Length).Select(t => tags[t]).ToHashSet(StringComparer.Ordinal);
+                // ApplyToExplicit is set on every row: a row that also names a side (Sinistral/Dextral) is for that side only.
+                bool isExplicit = rule.BoolOrFalse("ApplyToExplicit");
+                bool prefix = rule.BoolOrFalse("ApplyToPrefix");
+                bool suffix = rule.BoolOrFalse("ApplyToSuffix");
+                bool all = isExplicit && prefix == suffix;
                 next[checked((byte)at)] = new Rule(
                     ruleTags,
-                    rule.BoolOrFalse("ApplyToExplicit"),
                     rule.BoolOrFalse("ApplyToImplicit"),
-                    rule.BoolOrFalse("ApplyToPrefix"),
-                    rule.BoolOrFalse("ApplyToSuffix"),
+                    prefix || all,
+                    suffix || all,
+                    all,
                     rule.BoolOrFalse("ApplyToEnchant"));
             }
             return next;
@@ -766,7 +776,8 @@ internal sealed class UniqueCatalog
         bool OwnImplicits = false,
         string[]? Implicits = null,
         bool Mirrored = false, RadiusDefinition? Jewel = null,
-        IReadOnlySet<string>? RollOptions = null);
+        IReadOnlySet<string>? RollOptions = null,
+        IReadOnlyDictionary<string, HashSet<string>>? FoulbornMods = null);
 
     readonly Dictionary<string, HashSet<string>> _basesByName;
     readonly Dictionary<(string Name, string BaseTypeId), UniqueDefinition> _byKey;
@@ -795,7 +806,7 @@ internal sealed class UniqueCatalog
         {
             using var db = PobDataContext.OpenReadOnly(ctx.WorldDbPath);
             using var check = db.CreateCommand();
-            check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('unique_items', 'catalog_entries', 'radius_jewels', 'radius_jewel_variants', 'unique_item_roll_options')";
+            check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('unique_items', 'catalog_entries', 'radius_jewels', 'radius_jewel_variants', 'unique_item_roll_options', 'unique_item_foulborn_mods')";
             var tables = new HashSet<string>(StringComparer.Ordinal);
             using (var r = check.ExecuteReader())
                 while (r.Read()) tables.Add(r.GetString(0));
@@ -823,6 +834,35 @@ internal sealed class UniqueCatalog
                 {
                     // Older extracts may have only part of the radius catalogue.
                     jewels.Clear();
+                }
+            }
+
+            var foulbornMods = new Dictionary<string, Dictionary<string, HashSet<string>>>(StringComparer.Ordinal);
+            if (tables.Contains("unique_item_foulborn_mods"))
+            {
+                try
+                {
+                    using var fCmd = db.CreateCommand();
+                    fCmd.CommandText = """
+                        SELECT name, original_mod, foulborn_mod FROM unique_item_foulborn_mods
+                        WHERE name IS NOT NULL AND original_mod IS NOT NULL AND foulborn_mod IS NOT NULL
+                        """;
+                    using var fr = fCmd.ExecuteReader();
+                    while (fr.Read())
+                    {
+                        string name = fr.GetString(0);
+                        string original = fr.GetString(1);
+                        string foulborn = fr.GetString(2);
+                        if (!foulbornMods.TryGetValue(name, out var byMod))
+                            foulbornMods[name] = byMod = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+                        if (!byMod.TryGetValue(foulborn, out var originals))
+                            byMod[foulborn] = originals = new HashSet<string>(StringComparer.Ordinal);
+                        originals.Add(original);
+                    }
+                }
+                catch (SqliteException)
+                {
+                    foulbornMods.Clear();
                 }
             }
 
@@ -899,7 +939,8 @@ internal sealed class UniqueCatalog
                         ownImplicits,
                         ownImplicits ? (implicitMods.TryGetValue(key, out var imp) ? [.. imp] : []) : null,
                         ur.GetInt64(5) != 0,
-                        RollOptions: rollOptions.GetValueOrDefault(key));
+                        RollOptions: rollOptions.GetValueOrDefault(key),
+                        FoulbornMods: foulbornMods.GetValueOrDefault(name));
                 }
             }
             else if (tables.Contains("catalog_entries"))
@@ -930,7 +971,8 @@ internal sealed class UniqueCatalog
                         basesByName[name] = set = new HashSet<string>(StringComparer.Ordinal);
                     set.Add(baseType);
                     byKey[(name, baseType)] = new UniqueDefinition(name, baseType, mods, ilvl, corrupted, ownImplicits, implicits,
-                        root.TryGetProperty("Mirrored", out var mirrored) && mirrored.ValueKind == JsonValueKind.True);
+                        root.TryGetProperty("Mirrored", out var mirrored) && mirrored.ValueKind == JsonValueKind.True,
+                        FoulbornMods: foulbornMods.GetValueOrDefault(name));
                 }
             }
         }
@@ -966,9 +1008,15 @@ internal sealed class UniqueCatalog
     {
         var parsed = item.Mods.ToList();
         bool Has(string id) => parsed.Any(m => m.Section == PobModSection.Explicit && mods.ByHash(m.Hash)?.Id == id);
+        bool HasOrFoulborn(string id) => Has(id)
+            || item.Foulborn && unique.FoulbornMods is { } foulborn
+                && parsed.Any(m => m.Section == PobModSection.Explicit
+                    && mods.ByHash(m.Hash)?.Id is { } modId
+                    && foulborn.TryGetValue(modId, out var originals)
+                    && originals.Contains(id));
         var jewel = unique.Jewel;
-        bool variant = jewel?.Variants.Any(Has) == true;
-        bool hasConversion = jewel is not null && (Has(jewel.Conversion) || variant);
+        bool variant = jewel?.Variants.Any(HasOrFoulborn) == true;
+        bool hasConversion = jewel is not null && (HasOrFoulborn(jewel.Conversion) || variant);
 
         // Text resolution already identified the exported roll and section. A standard
         // unique definition can describe a different corruption, mutation or jewel variant.

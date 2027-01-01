@@ -2856,4 +2856,160 @@ public sealed class PobImportTests : IDisposable
         cmd.ExecuteNonQuery();
         return charId;
     }
+
+    [Theory]
+    [InlineData("Dextral", 1, false, true)]
+    [InlineData("Sinistral", 0, true, false)]
+    public void Catalyst_PrefixAndSuffixRows_AreRecognizedAndScaleOnlyMatchingSide(
+        string catalystName, int expectedTypeIndex, bool expectPrefixMatch, bool expectSuffixMatch)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO BaseItemTypes (_row, Id, Name, HASH32, Width, Height, ItemVisualIdentity, ItemClassesKey, ItemStance, DropLevel, Implicit_ModsKeys, TagsKeys, ModDomain)
+            VALUES
+                (6, 'Metadata/Items/Currency/CurrencyJewelleryQualityPrefix', 'Sinistral Catalyst', 3002, 1, 1, 2, 2, 0, 1, '[]', '[]', 1),
+                (7, 'Metadata/Items/Currency/CurrencyJewelleryQualitySuffix', 'Dextral Catalyst', 3003, 1, 1, 2, 2, 0, 1, '[]', '[]', 1);
+            INSERT INTO Mods (_row, Id, HASH16, Name, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max, Families, SpawnWeight_TagsKeys, SpawnWeight_Values, GenerationWeight_TagsKeys, GenerationWeight_Values, IsEssenceOnlyModifier, ModTypeKey, MonsterOnDeath, GrantedEffectsPerLevelKeys, IsUnscalable, TagsKeys, ImplicitTagsKeys)
+            VALUES
+                (8, 'ColdSuffixRing1', 109, 'of the Walrus', 1, 2, 1, 2, 15, 30, '[]', '[3,0]', '[1000,1000]', '[]', '[]', 0, 0, '', '[]', 0, '[]', '[]');
+            DELETE FROM ModEffectStats;
+            INSERT INTO ModEffectStats VALUES
+                (0, '[]', 1, 0, 1, 0, 0),
+                (1, '[]', 1, 0, 0, 1, 0);
+            DELETE FROM AlternateQualityTypes;
+            INSERT INTO AlternateQualityTypes VALUES
+                (0, 'JewelleryPrefixQuality', 'Quality (Prefix Modifiers)', 6, 0, 0),
+                (1, 'JewellerySufffixQuality', 'Quality (Suffix Modifiers)', 7, 1, 0),
+                (2, 'BrokenQuality', 'Quality (Broken)', 7, 99, 0);
+            """);
+
+        var ctx = PobDataContext.ForRepo(repo);
+        var qualTable = ctx.Table("AlternateQualityTypes");
+        int effectCount = ctx.Table("ModEffectStats").Count;
+        Assert.True(CatalystQuality.IsCatalystRow(qualTable[0], effectCount));
+        Assert.True(CatalystQuality.IsCatalystRow(qualTable[1], effectCount));
+        Assert.False(CatalystQuality.IsCatalystRow(qualTable[2], effectCount));
+
+        var probe = new NativeItem(3001, ["Base", "Mods", "Quality"], 30)
+        {
+            Rarity = PobItemRarity.Rare,
+            Quality = 20,
+            AlternateQualityType = (byte)expectedTypeIndex,
+        };
+        var rule = CatalystQuality.For(probe, ctx);
+        Assert.NotNull(rule);
+
+        var prefixMod = ctx.Mods.ById("IncreasedLifeRing1")!;
+        var suffixMod = ctx.Mods.ById("ColdSuffixRing1")!;
+        var uniqueMod = ctx.Mods.ById("DivergentLifeUnique")!;
+        Assert.Equal(expectPrefixMatch, rule.Matches(new ItemMod(PobModSection.Explicit, prefixMod.Hash, [50]), prefixMod));
+        Assert.Equal(expectSuffixMatch, rule.Matches(new ItemMod(PobModSection.Explicit, suffixMod.Hash, [20]), suffixMod));
+        Assert.False(rule.Matches(new ItemMod(PobModSection.Explicit, uniqueMod.Hash, [15]), uniqueMod));
+
+        int shownLife = expectPrefixMatch ? 60 : 50;
+        int shownCold = expectSuffixMatch ? 24 : 20;
+        var ring = PreviewItem(repo, $"""
+            Rarity: RARE
+            Catalysed Band
+            Iron Ring
+            Catalyst: {catalystName}
+            CatalystQuality: 20
+            Implicits: 0
+            +{shownLife} to maximum Life
+            +{shownCold}% to Cold Resistance
+            """, "Ring 1", 6);
+
+        Assert.Equal((byte)20, ring.Quality);
+        Assert.Equal((byte)expectedTypeIndex, ring.AlternateQualityType);
+        Assert.Equal(50, ring.Mods!.Single(m => m.Id == "IncreasedLifeRing1").Values[0]);
+        Assert.Equal(20, ring.Mods!.Single(m => m.Id == "ColdSuffixRing1").Values[0]);
+
+        // When Catalyst: is omitted, WithInferredCatalyst should infer Sinistral/Dextral from out-of-range rolls.
+        int inferredLife = expectPrefixMatch ? 84 : 50;
+        int inferredCold = expectSuffixMatch ? 36 : 20;
+        var inferredRing = PreviewItem(repo, $"""
+            Rarity: RARE
+            Catalysed Band
+            Iron Ring
+            CatalystQuality: 20
+            Implicits: 0
+            +{inferredLife} to maximum Life
+            +{inferredCold}% to Cold Resistance
+            """, "Ring 1", 6);
+
+        Assert.Equal((byte)20, inferredRing.Quality);
+        Assert.Equal((byte)expectedTypeIndex, inferredRing.AlternateQualityType);
+        Assert.Equal(expectPrefixMatch ? 70 : 50, inferredRing.Mods!.Single(m => m.Id == "IncreasedLifeRing1").Values[0]);
+        Assert.Equal(expectSuffixMatch ? 30 : 20, inferredRing.Mods!.Single(m => m.Id == "ColdSuffixRing1").Values[0]);
+    }
+
+    [Fact]
+    public void UniqueCatalog_Completed_AddsRadiusForFoulbornRadiusJewel()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Stats (_row, Id, IsLocal, IsScalable) VALUES
+                (7, 'local_jewel_effect_base_radius', 1, 0),
+                (8, 'local_unique_jewel_cold_resistance_also_grants_spell_suppression_chance_scaled_%', 1, 0),
+                (9, 'local_unique_jewel_cold_resistance_also_grants_cold_damage_to_convert_to_chaos_%', 1, 0);
+            INSERT INTO ItemClasses (_row, Id, ItemStance) VALUES (5, 'Jewel', 0);
+            INSERT INTO BaseItemTypes (_row, Id, Name, HASH32, Width, Height, ItemVisualIdentity, ItemClassesKey, ItemStance, DropLevel, Implicit_ModsKeys, TagsKeys, ModDomain)
+            VALUES (6, 'Metadata/Items/Jewels/JewelDex', 'Viridian Jewel', 6001, 1, 1, 2, 5, 0, 1, '[]', '[]', 10);
+            INSERT INTO item_types (_row, type, components, read, tags)
+            VALUES (6, 'Metadata/Items/Jewels/JewelDex', '["Base","Mods","Jewel"]', 3, '["jewel"]');
+            INSERT INTO Mods (_row, Id, HASH16, Name, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max, Families, SpawnWeight_TagsKeys, SpawnWeight_Values, GenerationWeight_TagsKeys, GenerationWeight_Values, IsEssenceOnlyModifier, ModTypeKey, MonsterOnDeath, GrantedEffectsPerLevelKeys, IsUnscalable, TagsKeys, ImplicitTagsKeys)
+            VALUES
+                (8, 'JewelEffectBaseRadiusUnique__1', 201, '', 10, 3, 1, 7, 1500, 1500, '[]', '[]', '[]', '[]', '[]', 0, 0, '', '[]', 0, '[]', '[]'),
+                (9, 'ColdResistConvertedToDodgeChanceScaledJewelUnique__1', 202, '', 10, 3, 1, 8, 70, 70, '[]', '[]', '[]', '[]', '[]', 0, 0, '', '[]', 0, '[]', '[]'),
+                (10, 'MutatedUniqueJewel88UniqueJewelColdResistAlsoGrantsConvertColdToChaos', 203, '', 10, 3, 1, 9, 100, 100, '[]', '[]', '[]', '[]', '[]', 0, 0, '', '[]', 0, '[]', '[]'),
+                (11, 'MutatedUniqueJewelWithOwnRadius', 204, '', 10, 3, 1, 7, 2400, 2400, '[]', '[]', '[]', '[]', '[]', 0, 0, '', '[]', 0, '[]', '[]');
+            """);
+        AddImportData(repo, "world.db", """
+            CREATE TABLE radius_jewels (kind TEXT, name TEXT, base TEXT, conversion_mod TEXT, radius INTEGER, variant_keeps_conversion_mod INTEGER, enabled INTEGER);
+            INSERT INTO radius_jewels VALUES ('radius', 'The Green Nightmare', 'Viridian Jewel', 'ColdResistConvertedToDodgeChanceScaledJewelUnique__1', 1500, 0, 1);
+            CREATE TABLE radius_jewel_variants (kind TEXT, name TEXT, base TEXT, mod_id TEXT);
+            INSERT INTO unique_items VALUES ('The Green Nightmare', 'Metadata/Items/Jewels/JewelDex', 86, 0, 0, 1);
+            INSERT INTO unique_item_mods VALUES ('The Green Nightmare', 'Metadata/Items/Jewels/JewelDex', 0, 0, 'ColdResistConvertedToDodgeChanceScaledJewelUnique__1');
+            CREATE TABLE unique_item_foulborn_mods (name TEXT, original_mod TEXT, foulborn_mod TEXT);
+            INSERT INTO unique_item_foulborn_mods VALUES
+                ('The Green Nightmare', 'ColdResistConvertedToDodgeChanceScaledJewelUnique__1', 'MutatedUniqueJewel88UniqueJewelColdResistAlsoGrantsConvertColdToChaos'),
+                ('The Green Nightmare', 'ColdResistConvertedToDodgeChanceScaledJewelUnique__1', 'MutatedUniqueJewelWithOwnRadius');
+            """);
+
+        var ctx = PobDataContext.ForRepo(repo);
+        var uniques = UniqueCatalog.Load(ctx);
+        var baseType = ctx.Items.All.Single(b => b.Id == "Metadata/Items/Jewels/JewelDex");
+        var mutatedMod = ctx.Mods.ById("MutatedUniqueJewel88UniqueJewelColdResistAlsoGrantsConvertColdToChaos")!;
+        var mutatedWithRadius = ctx.Mods.ById("MutatedUniqueJewelWithOwnRadius")!;
+        var radiusMod = ctx.Mods.ById("JewelEffectBaseRadiusUnique__1")!;
+
+        var rawFoulborn = new NativeItem(6001, ["Base", "Mods", "Jewel"], 30)
+        {
+            Rarity = PobItemRarity.Unique,
+            ItemLevel = 86,
+            Foulborn = true,
+            Mods = [new ItemMod(PobModSection.Explicit, mutatedMod.Hash, [100])],
+        };
+        var def = uniques.Definition("Foulborn The Green Nightmare", baseType, rawFoulborn);
+        Assert.NotNull(def);
+
+        var completed = UniqueCatalog.Completed(rawFoulborn, baseType, def, ctx.Mods);
+        var addedRadius = Assert.Single(completed.Mods, m => m.Hash == radiusMod.Hash);
+        Assert.Equal([1500], addedRadius.Values);
+
+        // A Foulborn item whose mutated mod already carries local_jewel_effect_base_radius must not duplicate or overwrite it.
+        var withOwnRadius = rawFoulborn with { Mods = [new ItemMod(PobModSection.Explicit, mutatedWithRadius.Hash, [2400])] };
+        var completedOwnRadius = UniqueCatalog.Completed(withOwnRadius, baseType, def, ctx.Mods);
+        Assert.DoesNotContain(completedOwnRadius.Mods, m => m.Hash == radiusMod.Hash);
+        Assert.Equal([2400], Assert.Single(completedOwnRadius.Mods, m => m.Hash == mutatedWithRadius.Hash).Values);
+
+        // When Foulborn is false, the Foulborn mapping must not treat a mutated mod as satisfying hasConversion.
+        var nonFoulborn = rawFoulborn with { Foulborn = false };
+        var completedNonFoulborn = UniqueCatalog.Completed(nonFoulborn, baseType, def, ctx.Mods);
+        Assert.DoesNotContain(completedNonFoulborn.Mods, m => m.Hash == radiusMod.Hash);
+
+        var withoutConversion = rawFoulborn with { Mods = [] };
+        var completedEmpty = UniqueCatalog.Completed(withoutConversion, baseType, def, ctx.Mods);
+        Assert.DoesNotContain(completedEmpty.Mods, m => m.Hash == radiusMod.Hash);
+    }
 }
