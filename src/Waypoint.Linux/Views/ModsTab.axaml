@@ -166,7 +166,7 @@
                         <TextBox x:Name="BrowseSearch" Width="220" Margin="0,0,8,0" VerticalAlignment="Center" PlaceholderText="{l:Loc 'Search mods'}" AutomationProperties.Name="{l:Loc 'Search mods'}" TextChanged="BrowseSearchChanged" />
                         <Button x:Name="RefreshButton" Classes="icon" Click="RefreshBrowse" ToolTip.Tip="{l:Loc 'Refresh repository'}" AutomationProperties.Name="{l:Loc 'Refresh repository'}"><icons:MaterialIcon Kind="Refresh" Width="18" Height="18" /></Button>
                         <Button Classes="icon" ToolTip.Tip="{l:Loc 'More'}" AutomationProperties.Name="{l:Loc 'Repository tools'}"><icons:MaterialIcon Kind="DotsVertical" Width="18" Height="18" />
-                            <Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="{l:Loc 'Add repository…'}" Click="ShowAddRepository" /><MenuItem x:Name="OpenRepositoryItem" Header="{l:Loc 'Open on GitHub'}" Click="OpenRepository" /><MenuItem x:Name="RemoveRepositoryItem" Header="{l:Loc 'Remove repository'}" Click="RemoveRepository" /></MenuFlyout></Button.Flyout>
+                            <Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="{l:Loc 'Add GitHub repository…'}" Click="AddGitHubRepository" /><MenuItem Header="{l:Loc 'Add Gitee repository…'}" Click="AddGiteeRepository" /><MenuItem x:Name="OpenRepositoryItem" Header="{l:Loc 'Open on GitHub'}" Click="OpenRepository" /><MenuItem x:Name="RemoveRepositoryItem" Header="{l:Loc 'Remove repository'}" Click="RemoveRepository" /></MenuFlyout></Button.Flyout>
                         </Button>
                     </StackPanel>
                     <ComboBox x:Name="SourcePicker" MinWidth="230" MaxWidth="300" HorizontalAlignment="Left" VerticalAlignment="Center" SelectionChanged="SourceChanged" AutomationProperties.Name="{l:Loc 'Mod repository'}" />
@@ -174,7 +174,7 @@
                 <TextBlock x:Name="BrowseCount" DockPanel.Dock="Top" Classes="note" FontSize="12" Margin="0,0,0,10" />
                 <DockPanel x:Name="AddRepositoryRow" DockPanel.Dock="Top" Margin="0,0,0,10" IsVisible="False">
                     <Button DockPanel.Dock="Right" Content="{l:Loc 'Cancel'}" Margin="6,0,0,0" Click="HideAddRepository" /><Button DockPanel.Dock="Right" Content="{l:Loc 'Add'}" Classes="accent" Margin="6,0,0,0" Click="AddRepository" />
-                    <TextBox x:Name="RepositoryUrl" PlaceholderText="{l:Loc 'Another mod repository: github.com/owner/name'}" KeyDown="RepositoryUrlKey" />
+                    <TextBox x:Name="RepositoryUrl" PlaceholderText="{l:Loc 'Another mod repository: github.com/owner/name or gitee.com/owner/name'}" KeyDown="RepositoryUrlKey" />
                 </DockPanel>
                 <TextBlock x:Name="BrowseStatus" DockPanel.Dock="Top" Classes="note" TextWrapping="Wrap" Margin="0,0,0,10" IsVisible="False" />
                 <Grid x:Name="BrowseHeadings" DockPanel.Dock="Top" Margin="11,0,13,6"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="130" /><ColumnDefinition Width="156" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>

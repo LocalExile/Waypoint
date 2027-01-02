@@ -12,38 +12,75 @@ using LocalExile.Client.Waypoint;
 
 namespace Launcher.Core;
 
-/// <summary>A GitHub repository of mods laid out as LocalExile-Mods is: <c>mods/&lt;id&gt;/</c> folders and a <c>mods.json</c>
-/// index at its root, and each mod's releases tagged <c>&lt;id&gt;-v&lt;version&gt;</c> with a <c>&lt;id&gt;-&lt;version&gt;.zip</c>.</summary>
+/// <summary>A repository of mods laid out as LocalExile-Mods is: <c>mods/&lt;id&gt;/</c> folders and a <c>mods.json</c>
+/// index at its root, and each mod's releases tagged <c>&lt;id&gt;-v&lt;version&gt;</c> with a <c>&lt;id&gt;-&lt;version&gt;.zip</c>.
+/// It is hosted on GitHub unless <paramref name="text"/> of <see cref="Parse"/> names a gitee.com repository.</summary>
 public sealed record ModSource(string Owner, string Name, string Branch = "main")
 {
+    public const string GitHub = "github.com";
+    public const string Gitee = "gitee.com";
+    /// <summary>Gitee answers a repository archive request from a browser or another agent with a "preparing download"
+    /// page instead of the zip; the user agents it accepts (curl, wget) get the archive at once.</summary>
+    public const string GiteeArchiveUserAgent = "curl/8.5.0";
     public static ModSource Official { get; } = new("LocalExile", "LocalExile-Mods");
     public static ModSource Community { get; } = new("LocalExile", "Archives") { IsCommunityCatalogue = true };
+    /// <summary>Where the repository is hosted: <see cref="GitHub"/> unless parsed from a gitee.com address.</summary>
+    public string Host { get; init; } = GitHub;
+    public bool IsGitee => Host == Gitee;
     public string Key => $"{Owner}/{Name}";
-    public string Page => $"https://github.com/{Owner}/{Name}";
+    public string Page => $"https://{Host}/{Owner}/{Name}";
     public bool SourceOnly { get; init; } = Branch != "main";
     public bool IsCommunityCatalogue { get; init; }
     public string Channel => IsCommunityCatalogue ? "catalogue" : SourceOnly ? $"tree/{Branch}" : "releases";
-    public bool IsOfficial => !IsCommunityCatalogue && !SourceOnly && Key.Equals(Official.Key, StringComparison.OrdinalIgnoreCase);
-    public string Selection => SourceOnly ? $"{Key}/{Channel}" : Key;
-    public string CacheKey => $"{Key.ToLowerInvariant()}/{Channel}";
-    internal string IndexUrl => $"https://raw.githubusercontent.com/{Owner}/{Name}/{Branch}/{ModRepository.IndexName}";
-    internal string ReleaseIndexUrl => $"https://raw.githubusercontent.com/{Owner}/{Name}/{Branch}/{ModRepository.ReleaseIndexName}";
-    internal string ReleasesUrl => $"https://api.github.com/repos/{Owner}/{Name}/releases?per_page=100";
-    internal string SourceZipUrl => $"https://codeload.github.com/{Owner}/{Name}/zip/refs/heads/{Branch}";
-    internal string FileUrl(string path) => $"https://raw.githubusercontent.com/{Owner}/{Name}/{Branch}/{path.TrimStart('/')}";
-    /// <summary>A mod's folder on GitHub.</summary>
+    public bool IsOfficial => !IsCommunityCatalogue && !SourceOnly && Host == GitHub && Key.Equals(Official.Key, StringComparison.OrdinalIgnoreCase);
+    public string Selection => IsGitee
+        ? (SourceOnly ? $"{Host}/{Key}/tree/{Branch}" : $"{Host}/{Key}")
+        : (SourceOnly ? $"{Key}/{Channel}" : Key);
+    public string CacheKey => IsGitee ? $"{Host}/{Key.ToLowerInvariant()}/{Channel}" : $"{Key.ToLowerInvariant()}/{Channel}";
+    /// <summary>The prefix a release download URL of this repository starts with.</summary>
+    public string ReleaseDownloadPrefix => $"https://{Host}/{Key}/releases/download/";
+    internal string IndexUrl => IsGitee
+        ? $"https://{Host}/{Owner}/{Name}/raw/{Branch}/{ModRepository.IndexName}"
+        : $"https://raw.githubusercontent.com/{Owner}/{Name}/{Branch}/{ModRepository.IndexName}";
+    internal string ReleaseIndexUrl => IsGitee
+        ? $"https://{Host}/{Owner}/{Name}/raw/{Branch}/{ModRepository.ReleaseIndexName}"
+        : $"https://raw.githubusercontent.com/{Owner}/{Name}/{Branch}/{ModRepository.ReleaseIndexName}";
+    internal string ReleasesUrl => IsGitee
+        ? $"https://gitee.com/api/v5/repos/{Owner}/{Name}/releases?per_page=100"
+        : $"https://api.github.com/repos/{Owner}/{Name}/releases?per_page=100";
+    internal string SourceZipUrl => IsGitee
+        ? $"https://{Host}/{Owner}/{Name}/repository/archive/{Branch}.zip"
+        : $"https://codeload.github.com/{Owner}/{Name}/zip/refs/heads/{Branch}";
+    internal string FileUrl(string path) => IsGitee
+        ? $"https://{Host}/{Owner}/{Name}/raw/{Branch}/{path.TrimStart('/')}"
+        : $"https://raw.githubusercontent.com/{Owner}/{Name}/{Branch}/{path.TrimStart('/')}";
+    /// <summary>A mod's folder on the repository's page.</summary>
     public string ModPage(ModListing mod) => string.IsNullOrEmpty(mod.Path) ? $"{Page}/tree/{Branch}" : $"{Page}/tree/{Branch}/{mod.Path}";
 
-    /// <summary>"owner/name", or a github.com URL of the repository (a trailing ".git", "/tree/&lt;branch&gt;" or slash is fine);
-    /// null for anything else.</summary>
+    /// <summary>"owner/name", a github.com URL, or a gitee.com URL of the repository (a trailing ".git", "/tree/&lt;branch&gt;"
+    /// or slash is fine); null for anything else.</summary>
     public static ModSource? Parse(string? text)
     {
         var match = Regex.Match(text?.Trim() ?? "",
-            @"\A(?:(?:https?://)?(?:www\.)?github\.com/)?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:/tree/([A-Za-z0-9._/-]{1,100}))?/?\z",
+            @"\A(?:(?:https?://)?(?:www\.)?(?<host>github\.com|gitee\.com)/)?(?<owner>[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/(?<name>[A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:/tree/(?<branch>[A-Za-z0-9._/-]{1,100}))?/?\z",
             RegexOptions.CultureInvariant);
-        if (!match.Success || match.Groups[2].Value is "." or "..") return null;
-        string branch = match.Groups[3].Success ? match.Groups[3].Value.TrimEnd('/') : "main";
-        return branch.Split('/').Any(p => p is "" or "." or "..") ? null : new(match.Groups[1].Value, match.Groups[2].Value, branch) { SourceOnly = match.Groups[3].Success };
+        if (!match.Success || match.Groups["name"].Value is "." or "..") return null;
+        string branch = match.Groups["branch"].Success ? match.Groups["branch"].Value.TrimEnd('/') : "main";
+        if (branch.Length == 0 || branch.Split('/').Any(p => p is "" or "." or "..")) return null;
+        string host = match.Groups["host"].Success ? match.Groups["host"].Value.ToLowerInvariant() : GitHub;
+        return new(match.Groups["owner"].Value, match.Groups["name"].Value, branch) { Host = host, SourceOnly = match.Groups["branch"].Success };
+    }
+
+    /// <summary>Parses for the add row opened from a host's own entry: "owner/name" (and a branch path) is read on that
+    /// host, and an address on another host or anything else is refused (null).</summary>
+    public static ModSource? ParseForHost(string? text, string host)
+    {
+        string required = host == Gitee ? Gitee : GitHub;
+        string trimmed = text?.Trim() ?? "";
+        if (trimmed.Length == 0) return null;
+        bool namesHost = Regex.IsMatch(trimmed, @"\A(?:https?://)?(?:www\.)?(?:github\.com|gitee\.com)(?:/|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var parsed = namesHost ? Parse(trimmed) : Parse($"{required}/{trimmed}");
+        return parsed is { } source && source.Host == required ? source : null;
     }
 }
 
@@ -259,10 +296,69 @@ public static class ModRepository
         };
     }
 
+    /// <summary>Gitee releases of a repository. Gitee's API reports no digest for an uploaded asset, so a release is
+    /// offered only when the repository attaches its <c>&lt;id&gt;-&lt;version&gt;.zip</c> with a <c>.zip.sha256</c>
+    /// beside it; the asset ids come from the release's attach_files list.</summary>
+    static async Task<IReadOnlyList<ModRelease>> ReadGiteeReleasesAsync(HttpClient client, ModSource source, JsonElement page, CancellationToken stop)
+    {
+        var releases = new List<ModRelease>();
+        if (page.ValueKind != JsonValueKind.Array) return releases;
+        foreach (var release in page.EnumerateArray())
+            if (await ReadGiteeReleaseAsync(client, source, release, stop).ConfigureAwait(false) is { } parsed) releases.Add(parsed);
+        return releases;
+    }
+
+    static async Task<ModRelease?> ReadGiteeReleaseAsync(HttpClient client, ModSource source, JsonElement release, CancellationToken stop)
+    {
+        if (release.ValueKind != JsonValueKind.Object) return null;
+        if (release.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True) return null;
+        string tag = release.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
+        var match = Regex.Match(tag, @"\A([a-z0-9][a-z0-9_.-]{0,127})-v(\d+\.\d+\.\d+)\z", RegexOptions.CultureInvariant);
+        if (!match.Success || ReleaseVersion.Parse(match.Groups[2].Value) is not { } version) return null;
+        string id = match.Groups[1].Value, zipName = $"{id}-{match.Groups[2].Value}.zip";
+        JsonElement[] assets = release.TryGetProperty("assets", out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToArray() : [];
+        static string Name(JsonElement a) => a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+        static string? Url(JsonElement a) => a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
+        var zip = assets.FirstOrDefault(a => Name(a) == zipName);
+        var hash = assets.FirstOrDefault(a => Name(a) == zipName + ".sha256");
+        if (zip.ValueKind != JsonValueKind.Object || Url(zip) is not { } zipUrl || hash.ValueKind != JsonValueKind.Object || Url(hash) is not { } hashUrl) return null;
+        long releaseId = Number(release);
+        if (releaseId <= 0) return null;
+        long assetId = 0, hashAssetId = 0, bytes = 0;
+        using (var files = await client.GetAsync($"https://gitee.com/api/v5/repos/{source.Key}/releases/{releaseId}/attach_files",
+            HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false))
+        {
+            if (!files.IsSuccessStatusCode) return null;
+            await files.Content.LoadIntoBufferAsync(MaxReleasePageBytes, stop).ConfigureAwait(false);
+            using var document = JsonDocument.Parse(await files.Content.ReadAsStreamAsync(stop).ConfigureAwait(false));
+            if (document.RootElement.ValueKind != JsonValueKind.Array) return null;
+            foreach (var file in document.RootElement.EnumerateArray())
+            {
+                string name = Name(file);
+                if (name == zipName)
+                {
+                    assetId = Number(file);
+                    if (file.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out long length) && length >= 0) bytes = length;
+                }
+                else if (name == zipName + ".sha256") hashAssetId = Number(file);
+            }
+        }
+        if (assetId <= 0 || hashAssetId <= 0) return null;
+        DateTimeOffset? published = release.TryGetProperty("created_at", out var at) && at.ValueKind == JsonValueKind.String
+            && at.TryGetDateTimeOffset(out var when) ? when : null;
+        return new ModRelease(id, version, tag, $"{source.Page}/releases/tag/{Uri.EscapeDataString(tag)}", zipName, zipUrl, bytes,
+            null, hashUrl, published,
+            release.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() ?? "" : "")
+        {
+            ReleaseId = releaseId, AssetId = assetId, HashAssetId = hashAssetId,
+        };
+    }
+
     /// <summary>Parses a static CI-generated <c>releases.json</c> (v1). Derives download URLs deterministically from the
     /// verified repository name and rejects spoofed official IDs or malformed entries.</summary>
     public static ModReleaseIndex ParseReleaseIndex(string json, ModSource expectedSource)
     {
+        if (expectedSource.IsGitee) throw new InvalidDataException(L.Text("{0} is not a valid version 1 release index", ReleaseIndexName));
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object
@@ -355,22 +451,40 @@ public static class ModRepository
     /// <summary>Fetches a single published release by tag (1 API call instead of paginating all releases). Null on 404.</summary>
     public static async Task<ModRelease?> ReadReleaseByTagAsync(HttpClient client, ModSource source, string tag, CancellationToken stop = default)
     {
-        using var response = await client.GetAsync($"https://api.github.com/repos/{source.Key}/releases/tags/{Uri.EscapeDataString(tag)}",
-            HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
+        string url = source.IsGitee
+            ? $"https://gitee.com/api/v5/repos/{source.Key}/releases/tags/{Uri.EscapeDataString(tag)}"
+            : $"https://api.github.com/repos/{source.Key}/releases/tags/{Uri.EscapeDataString(tag)}";
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
         await response.Content.LoadIntoBufferAsync(MaxIndexBytes, stop).ConfigureAwait(false);
         using var stream = await response.Content.ReadAsStreamAsync(stop).ConfigureAwait(false);
         using var document = JsonDocument.Parse(stream);
-        return ReadRelease(document.RootElement);
+        return source.IsGitee
+            ? await ReadGiteeReleaseAsync(client, source, document.RootElement, stop).ConfigureAwait(false)
+            : ReadRelease(document.RootElement);
     }
 
     static long Number(JsonElement item) => item.ValueKind == JsonValueKind.Object &&
         item.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out long n) && n > 0 ? n : 0;
 
+    static bool TrySplitRepository(string? fullName, out string owner, out string name)
+    {
+        owner = name = "";
+        if (string.IsNullOrEmpty(fullName)) return false;
+        int slash = fullName.IndexOf('/');
+        if (slash <= 0 || slash != fullName.LastIndexOf('/') || slash == fullName.Length - 1) return false;
+        owner = fullName[..slash];
+        name = fullName[(slash + 1)..];
+        return true;
+    }
+
     public static async Task<ModPublisher> PublisherAsync(HttpClient client, ModSource source, CancellationToken stop)
     {
-        using var response = await client.GetAsync($"https://api.github.com/repos/{source.Key}", HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
+        string url = source.IsGitee
+            ? $"https://gitee.com/api/v5/repos/{source.Owner}/{source.Name}"
+            : $"https://api.github.com/repos/{source.Key}";
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         await response.Content.LoadIntoBufferAsync(MaxIndexBytes, stop).ConfigureAwait(false);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(stop).ConfigureAwait(false),
@@ -379,11 +493,25 @@ public static class ModRepository
         if (repo.ValueKind == JsonValueKind.Object && repo.TryGetProperty("owner", out var owner) && Number(owner) > 0 && Number(repo) > 0
             && repo.TryGetProperty("private", out var hidden) && hidden.ValueKind == JsonValueKind.False
             && repo.TryGetProperty("full_name", out var name) && name.ValueKind == JsonValueKind.String
-            && ModSource.Parse(name.GetString()) is { } canonical && canonical.Key == name.GetString()
-            && owner.TryGetProperty("login", out var login) && login.ValueKind == JsonValueKind.String && login.GetString() == canonical.Owner)
+            && owner.TryGetProperty("login", out var login) && login.ValueKind == JsonValueKind.String)
         {
-            var publisher = new ModPublisher(Number(repo), Number(owner), canonical with { Branch = source.Branch, SourceOnly = source.SourceOnly });
-            if (!source.IsOfficial || publisher.Official) return publisher;
+            ModPublisher? publisher = null;
+            if (source.IsGitee)
+            {
+                if (TrySplitRepository(name.GetString(), out string ownerName, out string repoName)
+                    && string.Equals(ownerName, login.GetString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    // As on GitHub, "owner/name" is the release channel on the "main" branch; "/tree/<branch>" selects another branch.
+                    var canonical = new ModSource(ownerName, repoName, source.Branch) { Host = ModSource.Gitee, SourceOnly = source.SourceOnly };
+                    publisher = new ModPublisher(Number(repo), Number(owner), canonical);
+                }
+            }
+            else if (ModSource.Parse(name.GetString()) is { } canonical && canonical.Key == name.GetString()
+                && login.GetString() == canonical.Owner)
+            {
+                publisher = new ModPublisher(Number(repo), Number(owner), canonical with { Branch = source.Branch, SourceOnly = source.SourceOnly });
+            }
+            if (publisher is not null && (!source.IsOfficial || publisher.Official)) return publisher;
         }
         throw new InvalidDataException(L.Text("Cannot verify the repository and publisher. Refresh before installing."));
     }
@@ -536,7 +664,7 @@ public static class ModRepository
         source = publisher.Source;
         var mods = await ReadIndexAsync(client, source, stop).ConfigureAwait(false);
 
-        if (tryStaticReleaseIndex && !source.SourceOnly)
+        if (tryStaticReleaseIndex && !source.SourceOnly && !source.IsGitee)
         {
             var staticIndex = await TryReadStaticReleaseIndexAsync(client, source, expectedPublisher: publisher, stop).ConfigureAwait(false);
             if (staticIndex is not null)
@@ -568,11 +696,13 @@ public static class ModRepository
                 list.EnsureSuccessStatusCode();
                 await list.Content.LoadIntoBufferAsync(MaxReleasePageBytes, deadline.Token).ConfigureAwait(false);
                 using var stream = await list.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
-                using var document = JsonDocument.Parse(stream);
-                if (document.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException();
-                releases.AddRange(ReadReleases(document.RootElement));
+                using var doc = JsonDocument.Parse(stream);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException();
+                releases.AddRange(source.IsGitee
+                    ? await ReadGiteeReleasesAsync(client, source, doc.RootElement, deadline.Token).ConfigureAwait(false)
+                    : ReadReleases(doc.RootElement));
                 if (!list.Headers.TryGetValues("Link", out var links) ||
-                    !links.Any(link => link.Contains("rel=\"next\"", StringComparison.OrdinalIgnoreCase))) break;
+                    !links.Any(link => link.Contains("rel=\"next\"", StringComparison.OrdinalIgnoreCase) || link.Contains("rel='next'", StringComparison.OrdinalIgnoreCase))) break;
                 if (page == MaxReleasePages)
                 {
                     partial = true;
@@ -611,6 +741,7 @@ public static class ModRepository
 
     internal static async Task<ModReleaseIndex?> TryReadStaticReleaseIndexAsync(HttpClient client, ModSource source, ModPublisher? expectedPublisher, CancellationToken stop)
     {
+        if (source.IsGitee) return null; // releases.json is a GitHub CI snapshot; Gitee repositories list releases through its API.
         try
         {
             using var response = await client.GetAsync(source.ReleaseIndexUrl, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
@@ -675,11 +806,12 @@ public static class ModRepository
         try
         {
             string zipPath = Path.Combine(work, "source.zip");
-            await DownloadAsync(client, source.SourceZipUrl, zipPath, progress, stop);
+            await DownloadAsync(client, source.SourceZipUrl, zipPath, progress, stop,
+                source.IsGitee ? ModSource.GiteeArchiveUserAgent : null).ConfigureAwait(false);
             string folder = Path.Combine(work, listing.Id);
             using (var zip = ZipFile.OpenRead(zipPath))
             {
-                // GitHub's archive holds one top folder, "<name>-<branch>/".
+                // The archive holds one top folder, "<name>-<branch>/".
                 string top = zip.Entries.Select(e => e.FullName.Replace('\\', '/')).FirstOrDefault(n => n.Contains('/'))?.Split('/')[0] ?? "";
                 Extract(zip, $"{top}/{listing.Path}/", listing.Id, folder);
             }
@@ -693,6 +825,13 @@ public static class ModRepository
             return new(listing.Id, version, folder, project ? "Source" : "Binaries");
         }
         catch { TryDelete(work); throw; }
+    }
+
+    static async Task<HttpResponseMessage> DownloadWithAgentAsync(HttpClient client, string url, string userAgent, CancellationToken stop)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
+        return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
     }
 
     /// <summary>A mod folder on the player's disk, copied and checked like a download: a project goes to
@@ -747,9 +886,11 @@ public static class ModRepository
         return work;
     }
 
-    static async Task DownloadAsync(HttpClient client, string url, string path, Action<long, long>? progress, CancellationToken stop)
+    static async Task DownloadAsync(HttpClient client, string url, string path, Action<long, long>? progress, CancellationToken stop, string? userAgent = null)
     {
-        using var response = await GitHubDownload.GetAsync(client, url, stop);
+        using var response = userAgent is null
+            ? await GitHubDownload.GetAsync(client, url, stop)
+            : await DownloadWithAgentAsync(client, url, userAgent, stop);
         response.EnsureSuccessStatusCode();
         long total = response.Content.Headers.ContentLength ?? 0;
         if (total > MaxZipBytes) throw new InvalidDataException(L.Text("the download is larger than 64 MB; nothing was installed"));

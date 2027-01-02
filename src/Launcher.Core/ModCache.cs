@@ -49,6 +49,7 @@ public sealed class ModViewCache
             if (stored is null || stored.Schema != SchemaVersion
                 || !string.Equals(stored.CacheKey, source.CacheKey, StringComparison.Ordinal)
                 || stored.Publisher is not { RepositoryId: > 0, OwnerId: > 0, Source: { Owner.Length: > 0, Name.Length: > 0, Branch.Length: > 0 } pubSource }
+                || pubSource.Host is not (ModSource.GitHub or ModSource.Gitee)
                 || pubSource.Channel != source.Channel
                 || stored.Mods is null || stored.History is null)
                 return null;
@@ -76,7 +77,7 @@ public sealed class ModViewCache
                     || !ValidVersions(mod.DependencyVersions))
                     return null;
             }
-            string expectedDownloadPrefix = $"https://github.com/{pubSource.Key}/releases/download/";
+            string expectedDownloadPrefix = pubSource.ReleaseDownloadPrefix;
             var history = new Dictionary<string, IReadOnlyList<ModRelease>>(StringComparer.Ordinal);
             foreach (var (id, list) in stored.History)
             {

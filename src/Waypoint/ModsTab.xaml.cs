@@ -24,6 +24,7 @@ public partial class ModsTab : UserControl
     ModEntry[] _entries = [];
     IReadOnlyDictionary<string, BrowseItem> _offers = new Dictionary<string, BrowseItem>();
     bool _busy, _filling, _gateBusy;
+    string? _addRepositoryHost;
     readonly System.Windows.Media.Effects.BlurEffect _gateBlur = new() { Radius = 10 };
     readonly CancellationTokenSource _gateCts = new();
     bool _compatSubscribed, _compatExpanded;
@@ -490,7 +491,7 @@ public partial class ModsTab : UserControl
         if (entry is not null && Directory.Exists(entry.Folder) && ModCatalog.Physical(entry.Folder)) Add(L.Text("Open folder"), "FolderOpenOutline", () => OpenFolder(entry.Folder));
         if (item is not null)
         {
-            Add(L.Text("Open on GitHub"), "Github", () => OpenLink(item.Canonical.ModPage(item.Listing)));
+            Add(L.Text(item.Canonical.IsGitee ? "Open on Gitee" : "Open on GitHub"), "Github", () => OpenLink(item.Canonical.ModPage(item.Listing)));
             Add(L.Text("Copy mod link"), "LinkVariant", () => Clipboard.SetText(item.Canonical.ModPage(item.Listing)));
         }
         if (entry is not null)
@@ -1353,11 +1354,20 @@ public partial class ModsTab : UserControl
         SourcePicker.SelectedItem = SourcePicker.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag is ModSource s && _browser.ListingKey(s) == key) ?? SourcePicker.Items[0];
         _filling = false;
         UpdateRepositoryActions();
+        UpdateAddRepositoryHint();
+    }
+
+    void UpdateAddRepositoryHint()
+    {
+        MaterialDesignThemes.Wpf.HintAssist.SetHint(RepositoryUrl, L.Text(_addRepositoryHost == ModSource.Gitee ? "Gitee repository: gitee.com/owner/name or owner/name"
+            : _addRepositoryHost == ModSource.GitHub ? "GitHub repository: github.com/owner/name or owner/name"
+            : "Another mod repository: github.com/owner/name or gitee.com/owner/name"));
     }
 
     void UpdateRepositoryActions()
     {
         OpenRepositoryItem.IsEnabled = Source is not null;
+        OpenRepositoryItem.Header = L.Text(Source?.IsGitee == true ? "Open on Gitee" : "Open on GitHub");
         RemoveRepositoryItem.IsEnabled = Source is { IsOfficial: false, IsCommunityCatalogue: false };
     }
 
@@ -1420,23 +1430,34 @@ public partial class ModsTab : UserControl
         if (Source is { } source) OpenLink(source.Page);
     }
 
-    void ShowAddRepository(object sender, RoutedEventArgs e)
+    void AddGitHubRepository(object sender, RoutedEventArgs e) => ShowAddRepository(ModSource.GitHub);
+
+    void AddGiteeRepository(object sender, RoutedEventArgs e) => ShowAddRepository(ModSource.Gitee);
+
+    void ShowAddRepository(string? host)
     {
+        _addRepositoryHost = host;
+        RepositoryUrl.Text = host is null ? "" : $"https://{host}/";
+        RepositoryUrl.CaretIndex = RepositoryUrl.Text.Length;
+        UpdateAddRepositoryHint();
         AddRepositoryRow.Visibility = Visibility.Visible;
         RepositoryUrl.Focus();
     }
 
     void HideAddRepository(object sender, RoutedEventArgs e)
     {
+        _addRepositoryHost = null;
         RepositoryUrl.Clear();
+        UpdateAddRepositoryHint();
         AddRepositoryRow.Visibility = Visibility.Collapsed;
     }
 
     async void AddRepository(object sender, RoutedEventArgs e)
     {
-        if (!_browser.Add(RepositoryUrl.Text, out var source))
+        var host = _addRepositoryHost;
+        if (!_browser.Add(RepositoryUrl.Text, out var source, host))
         {
-            Dialog.Tell(Owner, DialogKind.Info, L.Text("Add repository"), ModsText.AddRefused(source));
+            Dialog.Tell(Owner, DialogKind.Info, L.Text("Add repository"), ModsText.AddRefused(source, host));
             return;
         }
         HideAddRepository(sender, e);

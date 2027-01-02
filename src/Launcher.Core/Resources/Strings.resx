@@ -2837,6 +2837,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_2569a68934c3" xml:space="preserve">
     <value>On: only tiers the item's level allows. Off: any tier.</value>
   </data>
+  <data name="Text_256b980171ce" xml:space="preserve">
+    <value>Add Gitee repository…</value>
+  </data>
   <data name="Text_257afbba53dd" xml:space="preserve">
     <value>Python/frida check timed out</value>
   </data>
@@ -5876,6 +5879,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4f2210bd5b55" xml:space="preserve">
     <value>Empowered modifier</value>
   </data>
+  <data name="Text_4f299d396178" xml:space="preserve">
+    <value>Another mod repository: github.com/owner/name or gitee.com/owner/name</value>
+  </data>
   <data name="Text_4f3a9bd00397" xml:space="preserve">
     <value>Class</value>
   </data>
@@ -8441,9 +8447,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_72fb5006c27d" xml:space="preserve">
     <value>Golden Glory</value>
-  </data>
-  <data name="Text_73035f026e9f" xml:space="preserve">
-    <value>Add repository…</value>
   </data>
   <data name="Text_730840dd1dd4" xml:space="preserve">
     <value>Shared settings: changes affect every league using this module.</value>
@@ -12062,6 +12065,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a4be546fbdc7" xml:space="preserve">
     <value>PULL REQUEST</value>
   </data>
+  <data name="Text_a4bf46f8d05c" xml:space="preserve">
+    <value>Add GitHub repository…</value>
+  </data>
   <data name="Text_a4c03d4f18b4" xml:space="preserve">
     <value>CloseGame completed.</value>
   </data>
@@ -12624,6 +12630,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_ac0cf9c50aca" xml:space="preserve">
     <value>Move Required, Optional / Recommended, Known Incompatibilities, and Feature Overlap from the Compatibility tab to the top of Overview.</value>
+  </data>
+  <data name="Text_ac0f485009f6" xml:space="preserve">
+    <value>Gitee repository: gitee.com/owner/name or owner/name</value>
   </data>
   <data name="Text_ac1488c5ec24" xml:space="preserve">
     <value>Backup &amp; create</value>
@@ -15287,9 +15296,6 @@ Client: {2}</value>
   <data name="Text_d1cbffcbd10b" xml:space="preserve">
     <value>the release's .sha256 holds no SHA-256</value>
   </data>
-  <data name="Text_d1d4e55b2ef0" xml:space="preserve">
-    <value>Another mod repository: github.com/owner/name</value>
-  </data>
   <data name="Text_d1d6dc3249f4" xml:space="preserve">
     <value>In use: your normal Path of Exile settings ({0}). Select or create a profile to give LocalExile its own.</value>
   </data>
@@ -15539,6 +15545,9 @@ Client: {2}</value>
   <data name="Text_d560cfcd35da" xml:space="preserve">
     <value>Simplified Chinese</value>
   </data>
+  <data name="Text_d566e91778b4" xml:space="preserve">
+    <value>That is not a Gitee repository: use gitee.com/owner/name or owner/name.</value>
+  </data>
   <data name="Text_d57d0f96165b" xml:space="preserve">
     <value>Currency Aura</value>
   </data>
@@ -15727,6 +15736,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d7cfab3c32d0" xml:space="preserve">
     <value>Waypoint</value>
+  </data>
+  <data name="Text_d7d918b96816" xml:space="preserve">
+    <value>GitHub repository: github.com/owner/name or owner/name</value>
   </data>
   <data name="Text_d7dcc7b1ae21" xml:space="preserve">
     <value>Used by: {0}</value>
@@ -17864,6 +17876,9 @@ Mods at backup: </value>
   <data name="Text_f4d4065e6f2a" xml:space="preserve">
     <value>Brown / 棕色</value>
   </data>
+  <data name="Text_f4db74f014a6" xml:space="preserve">
+    <value>Open on Gitee</value>
+  </data>
   <data name="Text_f4dedc222ab3" xml:space="preserve">
     <value>Relative weight of Awakened Empower, Enlighten and Enhance compared to a regular Awakened Support Gem (100%: equal odds, 10%: 10x rarer, 0%: excluded).</value>
   </data>
@@ -18052,6 +18067,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f77983cc52d0" xml:space="preserve">
     <value>Maximum required level</value>
+  </data>
+  <data name="Text_f77bfaa29bb3" xml:space="preserve">
+    <value>That is not a GitHub or Gitee repository: use github.com/owner/name, gitee.com/owner/name or owner/name.</value>
   </data>
   <data name="Text_f77c0f976e0d" xml:space="preserve">
     <value>Auto-collect gold (no ground drops)</value>

@@ -2837,6 +2837,9 @@
   <data name="Text_2569a68934c3" xml:space="preserve">
     <value>Если включено, доступны только ранги по уровню предмета. Иначе доступны все.</value>
   </data>
+  <data name="Text_256b980171ce" xml:space="preserve">
+    <value>Добавить репозиторий Gitee…</value>
+  </data>
   <data name="Text_257afbba53dd" xml:space="preserve">
     <value>проверка Python/frida не уложилась во время</value>
   </data>
@@ -5876,6 +5879,9 @@
   <data name="Text_4f2210bd5b55" xml:space="preserve">
     <value>Усиленное свойство</value>
   </data>
+  <data name="Text_4f299d396178" xml:space="preserve">
+    <value>Другой репозиторий модов: github.com/owner/name или gitee.com/owner/name</value>
+  </data>
   <data name="Text_4f3a9bd00397" xml:space="preserve">
     <value>Класс</value>
   </data>
@@ -8441,9 +8447,6 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_72fb5006c27d" xml:space="preserve">
     <value>Золотая слава</value>
-  </data>
-  <data name="Text_73035f026e9f" xml:space="preserve">
-    <value>Добавить репозиторий…</value>
   </data>
   <data name="Text_730840dd1dd4" xml:space="preserve">
     <value>Общие настройки: изменения влияют на все лиги, использующие этот модуль.</value>
@@ -12062,6 +12065,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a4be546fbdc7" xml:space="preserve">
     <value>ЗАПРОС НА СЛИЯНИЕ</value>
   </data>
+  <data name="Text_a4bf46f8d05c" xml:space="preserve">
+    <value>Добавить репозиторий GitHub…</value>
+  </data>
   <data name="Text_a4c03d4f18b4" xml:space="preserve">
     <value>Игра закрыта.</value>
   </data>
@@ -12624,6 +12630,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_ac0cf9c50aca" xml:space="preserve">
     <value>Переносит разделы обязательных, рекомендуемых модов, несовместимостей и пересечений функций со вкладки «Совместимость» в начало «Обзора».</value>
+  </data>
+  <data name="Text_ac0f485009f6" xml:space="preserve">
+    <value>Репозиторий Gitee: gitee.com/owner/name или owner/name</value>
   </data>
   <data name="Text_ac1488c5ec24" xml:space="preserve">
     <value>Копия и создать</value>
@@ -15287,9 +15296,6 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d1cbffcbd10b" xml:space="preserve">
     <value>в файле .sha256 выпуска нет SHA-256</value>
   </data>
-  <data name="Text_d1d4e55b2ef0" xml:space="preserve">
-    <value>Другой репозиторий модов: github.com/owner/name</value>
-  </data>
   <data name="Text_d1d6dc3249f4" xml:space="preserve">
     <value>Используются: ваши обычные настройки Path of Exile ({0}). Выберите или создайте профиль, чтобы у LocalExile были свои.</value>
   </data>
@@ -15539,6 +15545,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d560cfcd35da" xml:space="preserve">
     <value>Упрощённый китайский</value>
   </data>
+  <data name="Text_d566e91778b4" xml:space="preserve">
+    <value>Это не репозиторий Gitee: укажите gitee.com/owner/name или owner/name.</value>
+  </data>
   <data name="Text_d57d0f96165b" xml:space="preserve">
     <value>Аура подбора валюты</value>
   </data>
@@ -15727,6 +15736,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_d7cfab3c32d0" xml:space="preserve">
     <value>Путевая точка</value>
+  </data>
+  <data name="Text_d7d918b96816" xml:space="preserve">
+    <value>Репозиторий GitHub: github.com/owner/name или owner/name</value>
   </data>
   <data name="Text_d7dcc7b1ae21" xml:space="preserve">
     <value>Используют: {0}</value>
@@ -17864,6 +17876,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_f4d4065e6f2a" xml:space="preserve">
     <value>Коричневый</value>
   </data>
+  <data name="Text_f4db74f014a6" xml:space="preserve">
+    <value>Открыть на Gitee</value>
+  </data>
   <data name="Text_f4dedc222ab3" xml:space="preserve">
     <value>Вес пробуждённых Усилителя, Наставника и Улучшителя относительно обычного пробуждённого камня поддержки. 100% — наравне, 10% — в 10 раз реже, 0% — исключить.</value>
   </data>
@@ -18052,6 +18067,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_f77983cc52d0" xml:space="preserve">
     <value>Максимальный требуемый уровень</value>
+  </data>
+  <data name="Text_f77bfaa29bb3" xml:space="preserve">
+    <value>Это не репозиторий GitHub или Gitee: укажите github.com/owner/name, gitee.com/owner/name или owner/name.</value>
   </data>
   <data name="Text_f77c0f976e0d" xml:space="preserve">
     <value>Автосбор золота без выпадения на землю</value>

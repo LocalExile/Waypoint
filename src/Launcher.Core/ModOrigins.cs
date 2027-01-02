@@ -9,9 +9,11 @@ public sealed record ModPublisher(long RepositoryId, long OwnerId, ModSource Sou
     public const long OfficialRepositoryId = 1449354012;
     public const long OfficialOwnerId = 349515513;
 
-    // The built-in shortcut must not confer first-party trust on a successor at the old URL.
-    public bool Official => RepositoryId == OfficialRepositoryId && OwnerId == OfficialOwnerId && !Source.SourceOnly;
-    public string Label => Source.SourceOnly ? $"{Source.Key} @ {Source.Branch}" : L.Text("{0} · stable releases", Source.Key);
+    // The built-in shortcut must not confer first-party trust on a successor at the old URL, nor on another host.
+    public bool Official => Source.Host == ModSource.GitHub && RepositoryId == OfficialRepositoryId && OwnerId == OfficialOwnerId && !Source.SourceOnly;
+    public string Label => Source.IsGitee
+        ? (Source.SourceOnly ? $"{Source.Host}/{Source.Key} @ {Source.Branch}" : L.Text("{0} · stable releases", Source.Selection))
+        : (Source.SourceOnly ? $"{Source.Key} @ {Source.Branch}" : L.Text("{0} · stable releases", Source.Key));
     public string Details => L.Text("{0} · repository #{1} · publisher #{2}", Label, RepositoryId, OwnerId);
 }
 

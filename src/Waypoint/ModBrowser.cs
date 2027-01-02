@@ -520,10 +520,10 @@ sealed class ModBrowser(
     internal static ModSource[] Configured(IEnumerable<string> repositories) =>
         [.. repositories.Select(ModSource.Parse).OfType<ModSource>().Prepend(ModSource.Official).DistinctBy(s => s.CacheKey)];
 
-    // Different URLs may now resolve to the same GitHub repository. Retain the user's configuration for removal.
+    // Different URLs may now resolve to the same repository. Retain the user's configuration for removal.
     public string ListingKey(ModSource s) => s.IsCommunityCatalogue ? s.CacheKey
         : View(s)?.Publisher is { } p && Error(s) is null
-            ? $"{p.RepositoryId}:{p.OwnerId}:{s.Channel}" : s.CacheKey;
+            ? $"{p.Source.Host}:{p.RepositoryId}:{p.OwnerId}:{s.Channel}" : s.CacheKey;
 
     /// <summary>Browse picker entries: Official mods, Community catalogue (LocalExile/Archives), then user-added repositories.</summary>
     public IEnumerable<ModSource> Listings
@@ -561,7 +561,7 @@ sealed class ModBrowser(
             return _community is not null && IsWithinWindow(_communityRead, CacheFreshWindow);
         if (View(source) is not { HistoryComplete: true } view) return false;
         if (IsWithinWindow(view.Read, CacheFreshWindow)) return true;
-        return !view.FromStaticSnapshot && !source.IsOfficial
+        return !source.IsGitee && !view.FromStaticSnapshot && !source.IsOfficial
             && GitHubRateLimit.Shared.IsBlockedFor(GitHubTokenStore.Read() is not null);
     }
 
@@ -619,7 +619,7 @@ sealed class ModBrowser(
         if (!known.HistoryComplete) return null;
         if (IsWithinWindow(known.Read, CacheFreshWindow)) return known;
         // When rate-limited on direct GitHub API repos, serve the cached snapshot instead of burning failing requests.
-        if (!known.FromStaticSnapshot && !source.IsOfficial && GitHubRateLimit.Shared.IsBlockedFor(GitHubTokenStore.Read() is not null))
+        if (!source.IsGitee && !known.FromStaticSnapshot && !source.IsOfficial && GitHubRateLimit.Shared.IsBlockedFor(GitHubTokenStore.Read() is not null))
         {
             var current = GitHubRateLimit.Shared.Current;
             _rateLimitNotices[source.CacheKey] = GitHubRateLimitException.FormatMessage(
@@ -1759,9 +1759,9 @@ sealed class ModBrowser(
     }
 
     /// <summary>Adds a repository by its URL or "owner/name"; false for text that names none, or one already there.</summary>
-    public bool Add(string text, out ModSource? source)
+    public bool Add(string text, out ModSource? source, string? host = null)
     {
-        var parsed = source = ModSource.Parse(text);
+        var parsed = source = host is null ? ModSource.Parse(text) : ModSource.ParseForHost(text, host);
         if (parsed is null || Sources.Any(s => s.CacheKey == parsed.CacheKey)) return false;
         shared.Settings.ModRepositories.Add(parsed.Selection);
         shared.Settings.Save();
@@ -2631,8 +2631,11 @@ static class ModsText
         : view is { HistoryComplete: false } ? L.Text("Only part of the release history is available. Refresh to retry.")
         : null;
 
-    public static string AddRefused(ModSource? source) => source is null
-        ? L.Text("That is not a GitHub repository: use github.com/owner/name or owner/name.") : L.Text("{0} is already in the list.", source.Selection);
+    public static string AddRefused(ModSource? source, string? host = null) => source is not null
+        ? L.Text("{0} is already in the list.", source.Selection)
+        : host == ModSource.Gitee ? L.Text("That is not a Gitee repository: use gitee.com/owner/name or owner/name.")
+        : host == ModSource.GitHub ? L.Text("That is not a GitHub repository: use github.com/owner/name or owner/name.")
+        : L.Text("That is not a GitHub or Gitee repository: use github.com/owner/name, gitee.com/owner/name or owner/name.");
 
     /// <summary>The Mods section's warning when installed mods declare <c>nativeClient</c> while LECE is turned off in Settings,
     /// or when enabled LECE mods are missing their deployed client half.</summary>

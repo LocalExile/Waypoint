@@ -1194,7 +1194,7 @@ affected rows. **Re-check** forces a fresh check and bypasses cached dry-run res
 **Browse** opens on **All mods**. Each row has a small **Official**, **Community** or **Custom** badge.
 The picker can narrow the list to the official repository, the community catalogue or a repository you added.
 When a repository you added also appears in the catalogue, All mods shows its own listing once per mod and channel.
-Different publishers keep separate rows even when their mods share an ID. Select a specific repository to open it on GitHub.
+Different publishers keep separate rows even when their mods share an ID. Select a specific repository to open it on its host (GitHub or Gitee).
 
 The community catalogue v1 reader in Launcher.Core reads the published `LocalExile/Archives` snapshot
 (`https://raw.githubusercontent.com/LocalExile/Archives/catalogue/catalogue.json`) over CDN with zero GitHub API calls
@@ -1221,6 +1221,18 @@ perform targeted single-tag lookups instead of re-paginating full release histor
 verify live), and custom repositories that own no installed mods load when you open All mods or select them in Browse. If GitHub's API rate
 limit is reached, Waypoint records the reset time, preserves previously cached mod lists instead of marking them
 unavailable, and shows when requests will resume.
+
+**Gitee repositories.** A repository on `gitee.com` (`https://gitee.com/owner/name`, or `gitee.com/owner/name/tree/<branch>`)
+can be added from Browse's ⋮ menu like a GitHub one: the menu offers **Add GitHub repository…** and **Add Gitee
+repository…**, each opening the add row with its host filled in, reading a bare `owner/name` on that host, and refusing an
+address on the other host. Waypoint reads its `mods.json`, README and icons through Gitee's raw
+file links, and its repository/owner IDs and releases through Gitee's v5 API; origins, disk cache keys and download URL
+checks include the host, so a Gitee repository and a GitHub repository with the same `owner/name` never share trust.
+Gitee reports no digest for a release asset, so a Gitee release is offered only when the release attaches both
+`<id>-<version>.zip` and `<id>-<version>.zip.sha256` (checked against the sidecar); without them the mod installs from
+source. Repository archives are requested with a `curl` user agent, because Gitee answers other user agents with a
+download-preparation page. Gitee's public API allows 60 requests/hour per IP and Waypoint does not attach the GitHub
+token to it. A branch other than `main` is selected with `/tree/<branch>`, as on GitHub.
 
 **Settings → Advanced → GitHub** accepts an optional GitHub personal access token (public read-only, no repository scopes
 needed) to raise GitHub's REST API limit from 60 requests/hour per IP to 5,000 requests/hour. Waypoint verifies the token
