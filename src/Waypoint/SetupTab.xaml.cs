@@ -21,6 +21,8 @@ public partial class SetupTab : UserControl
 {
     Shared _shared = null!;
     CancellationTokenSource? _installStop;
+    bool _checkingStep;
+    bool _unloaded;
 
     /// <summary>The window opens the Accounts section on its Create dialog.</summary>
     internal event Action? CreateAccountRequested;
@@ -36,11 +38,17 @@ public partial class SetupTab : UserControl
         ServerFolder.Text = Environment.CurrentDirectory;
         ServerFolder.ToolTip = Environment.CurrentDirectory;
         shared.Workspace.Changed += () => Dispatcher.BeginInvoke(Show);
-        shared.LiveRunning += running => Dispatcher.BeginInvoke(() => Toolbar.IsEnabled = PrepareButton.IsEnabled = DependenciesButton.IsEnabled = SettingsButton.IsEnabled = Steps.IsEnabled = !running);
+        shared.LiveRunning += running => Dispatcher.BeginInvoke(() =>
+        {
+            Toolbar.IsEnabled = PrepareButton.IsEnabled = !running;
+            DependenciesButton.IsEnabled = SettingsButton.IsEnabled = !running;
+            Steps.IsEnabled = !running && _installStop is null;
+        });
         Theme.Changed += Show;
         L.Current.PropertyChanged += (_, _) => Show();
         IsVisibleChanged += async (_, e) => { if ((bool)e.NewValue) await shared.Workspace.RefreshAsync(); };
-        Unloaded += (_, _) => _installStop?.Cancel();
+        Loaded += (_, _) => _unloaded = false;
+        Unloaded += (_, _) => { _unloaded = true; _installStop?.Cancel(); };
         Show();
     }
 
@@ -146,15 +154,23 @@ public partial class SetupTab : UserControl
     /// <summary>A step's instructions first; what it then does depends on the step.</summary>
     async Task RunStepAsync(SetupStep step)
     {
-        if (step.Action is "Dotnet" or "Python" or "Node" && await DependencyInstaller.IsWingetAvailableAsync())
+        if (step.Action is "Dotnet" or "Python" or "Node")
         {
-            if (_installStop is not null) return;
-            int pick = Dialog.Show(Window.GetWindow(this), DialogKind.Info, step.DisplayName, step.Instructions,
-                L.Text("Selected checkout: ") + Environment.CurrentDirectory,
-                [L.Text("Install {0}", step.DisplayName), L.Text("Open download page"), L.Text("Close")]);
-            if (pick == 0) await InstallToolAsync(step.Name);
-            else if (pick == 1 && DependencyInstaller.DownloadUrl(step.Name, windows: true) is { } url) Open(url);
-            return;
+            if (_installStop is not null || _checkingStep) return;
+            _checkingStep = true;
+            bool winget;
+            try { winget = await DependencyInstaller.IsWingetAvailableAsync(); }
+            finally { _checkingStep = false; }
+            if (_unloaded || _installStop is not null) return;
+            if (winget)
+            {
+                int pick = Dialog.Show(Window.GetWindow(this), DialogKind.Info, step.DisplayName, step.Instructions,
+                    L.Text("Selected checkout: ") + Environment.CurrentDirectory,
+                    [L.Text("Install {0}", step.DisplayName), L.Text("Open download page"), L.Text("Close")]);
+                if (pick == 0) await InstallToolAsync(step.Name);
+                else if (pick == 1 && DependencyInstaller.DownloadUrl(step.Name, windows: true) is { } url) Open(url);
+                return;
+            }
         }
         string action = step.Action is "Guide" or "ClientFolder" ? L.Text("Open setup guide") : step.ActionLabel;
         int chosen = Dialog.Show(Window.GetWindow(this), DialogKind.Info, step.DisplayName, step.Instructions,
@@ -179,6 +195,8 @@ public partial class SetupTab : UserControl
         CancelInstallButton.IsEnabled = true;
         InstallProgressText.Text = L.Text("Installing {0}…", toolName);
         Steps.IsEnabled = false;
+        string? pendingLine = null;
+        int lineQueued = 0;
         DependencyInstallResult result;
         try
         {
@@ -186,12 +204,15 @@ public partial class SetupTab : UserControl
                 toolName,
                 line =>
                 {
-                    string trimmed = line.Trim();
-                    if (trimmed.Length == 0) return;
+                    if (DependencyInstaller.CleanOutputLine(line) is not { } cleaned) return;
+                    Volatile.Write(ref pendingLine, cleaned);
+                    if (Interlocked.Exchange(ref lineQueued, 1) != 0) return;
                     _ = Dispatcher.BeginInvoke(() =>
                     {
-                        if (ReferenceEquals(_installStop, stop))
-                            InstallProgressText.Text = trimmed;
+                        Interlocked.Exchange(ref lineQueued, 0);
+                        if (!ReferenceEquals(_installStop, stop)) return;
+                        if (Volatile.Read(ref pendingLine) is { } text)
+                            InstallProgressText.Text = text;
                     });
                 },
                 stop.Token);
@@ -203,6 +224,7 @@ public partial class SetupTab : UserControl
             InstallProgressPanel.Visibility = Visibility.Collapsed;
             Steps.IsEnabled = !_shared.IsLiveRunning;
         }
+        if (_unloaded) return;
         if (result.Succeeded)
         {
             await _shared.Workspace.RefreshAsync();
@@ -211,7 +233,13 @@ public partial class SetupTab : UserControl
         var owner = Window.GetWindow(this);
         if (result.DownloadUrl is { } url)
         {
-            if (Dialog.Ask(owner, DialogKind.Warning, L.Text("Install {0}", toolName), result.Message, L.Text("Open download page"), L.Text("Close")))
+            if (Dialog.Ask(
+                owner,
+                DialogKind.Warning,
+                L.Text("Install {0}", toolName),
+                result.Message,
+                L.Text("Open download page"),
+                L.Text("Close")))
                 Open(url);
         }
         else

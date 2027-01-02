@@ -25,7 +25,11 @@ public sealed class DependencyInstallerTests
             return OnAsk(file, arguments);
         }
 
-        public Task<int> RunAsync(string file, IReadOnlyList<string> arguments, Action<string> output, CancellationToken ct)
+        public Task<int> RunAsync(
+            string file,
+            IReadOnlyList<string> arguments,
+            Action<string> output,
+            CancellationToken ct)
         {
             RunCalls++;
             RecordedRuns.Add((file, [.. arguments]));
@@ -99,7 +103,7 @@ public sealed class DependencyInstallerTests
     }
 
     [Fact]
-    public async Task CheckWingetAvailableAsync_CachesSuccessfulAndFailedResults()
+    public async Task CheckWingetAvailableAsync_CachesDefinitiveResultsOnly()
     {
         var okRunner = new FakeRunner
         {
@@ -116,9 +120,19 @@ public sealed class DependencyInstallerTests
         Assert.True(await okInstaller.CheckWingetAvailableAsync());
         Assert.Equal(1, okRunner.AskCalls);
 
-        var missingRunner = new FakeRunner
+        var transientRunner = new FakeRunner
         {
             OnAsk = (_, _) => Task.FromResult<(int, string)?>(null),
+        };
+        var transientInstaller = new DependencyInstaller(transientRunner, isWindows: () => true);
+
+        Assert.False(await transientInstaller.CheckWingetAvailableAsync());
+        Assert.False(await transientInstaller.CheckWingetAvailableAsync());
+        Assert.Equal(2, transientRunner.AskCalls);
+
+        var missingRunner = new FakeRunner
+        {
+            OnAsk = (_, _) => throw new Win32Exception("The system cannot find the file specified."),
         };
         var missingInstaller = new DependencyInstaller(missingRunner, isWindows: () => true);
 
@@ -168,8 +182,12 @@ public sealed class DependencyInstallerTests
     [InlineData(DependencyInstaller.ExitNetworkNoInternet, DependencyInstallOutcome.NetworkError, false)]
     [InlineData(DependencyInstaller.ExitWingetDownloadError, DependencyInstallOutcome.NetworkError, false)]
     [InlineData(DependencyInstaller.ExitWingetSourceFailed, DependencyInstallOutcome.NetworkError, false)]
+    [InlineData(DependencyInstaller.ExitNoApplicableInstaller, DependencyInstallOutcome.Failed, false)]
     [InlineData(12345, DependencyInstallOutcome.Failed, false)]
-    public async Task RunInstallAsync_MapsExitCodesAndRefreshesOnlyOnSuccess(int exitCode, DependencyInstallOutcome expectedOutcome, bool expectRefresh)
+    public async Task RunInstallAsync_MapsExitCodesAndRefreshesOnlyOnSuccess(
+        int exitCode,
+        DependencyInstallOutcome expectedOutcome,
+        bool expectRefresh)
     {
         int refreshCount = 0;
         var runner = new FakeRunner
@@ -191,6 +209,87 @@ public sealed class DependencyInstallerTests
         Assert.Equal(expectRefresh ? 1 : 0, refreshCount);
         Assert.NotNull(result.DownloadUrl);
         Assert.DoesNotContain("--scope", runner.RecordedRuns[0].Args);
+    }
+
+    [Fact]
+    public async Task RunInstallAsync_RetriesWithoutUserScopeOnNoApplicableInstaller()
+    {
+        int refreshCount = 0;
+        var runner = new FakeRunner
+        {
+            OnAsk = (_, _) => Task.FromResult<(int, string)?>((0, "v1.9.25200")),
+            OnRun = (_, args, _, _) => Task.FromResult(
+                args.Contains("--scope") ? DependencyInstaller.ExitNoApplicableInstaller : 0),
+        };
+        var installer = new DependencyInstaller(runner, isWindows: () => true, refreshTools: () =>
+        {
+            refreshCount++;
+            return Task.CompletedTask;
+        });
+
+        var result = await installer.RunInstallAsync("Git", null, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(DependencyInstallOutcome.Installed, result.Outcome);
+        Assert.Equal(2, runner.RunCalls);
+        Assert.Contains("--scope", runner.RecordedRuns[0].Args);
+        Assert.DoesNotContain("--scope", runner.RecordedRuns[1].Args);
+        Assert.Equal(1, refreshCount);
+    }
+
+    [Fact]
+    public async Task RunInstallAsync_MapsRepeatedNoApplicableInstallerWithClearMessage()
+    {
+        var runner = new FakeRunner
+        {
+            OnAsk = (_, _) => Task.FromResult<(int, string)?>((0, "v1.9.25200")),
+            OnRun = (_, _, _, _) => Task.FromResult(DependencyInstaller.ExitNoApplicableInstaller),
+        };
+        var installer = new DependencyInstaller(runner, isWindows: () => true);
+
+        var result = await installer.RunInstallAsync("Node.js", null, CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(DependencyInstallOutcome.Failed, result.Outcome);
+        Assert.Equal(DependencyInstaller.ExitNoApplicableInstaller, result.ExitCode);
+        Assert.Equal(2, runner.RunCalls);
+        Assert.Contains("No applicable winget installer", result.Message);
+        Assert.Equal("https://nodejs.org/en/download", result.DownloadUrl);
+    }
+
+    [Fact]
+    public async Task RunInstallAsync_PreRunCancellationReturnsCancelled()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var runner = new FakeRunner
+        {
+            OnAsk = (_, _) => Task.FromResult<(int, string)?>((0, "v1.9.25200")),
+        };
+        var installer = new DependencyInstaller(runner, isWindows: () => true);
+
+        var result = await installer.RunInstallAsync("Git", null, cts.Token);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(DependencyInstallOutcome.Cancelled, result.Outcome);
+        Assert.Equal(0, runner.AskCalls);
+        Assert.Equal(0, runner.RunCalls);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("-", null)]
+    [InlineData("\\", null)]
+    [InlineData("|", null)]
+    [InlineData("/", null)]
+    [InlineData("\x1B[32mDownloading Git...\x1B[0m", "Downloading Git...")]
+    [InlineData("old\r\x1B[2KInstalling 50%", "Installing 50%")]
+    [InlineData("Downloading...\r/", "Downloading...")]
+    public void CleanOutputLine_StripsAnsiHandlesCrAndSkipsSpinners(string? input, string? expected)
+    {
+        Assert.Equal(expected, DependencyInstaller.CleanOutputLine(input));
     }
 
     [Fact]
@@ -292,10 +391,16 @@ public sealed class DependencyInstallerTests
 
         Assert.Equal("https://git-scm.com/downloads/win", DependencyInstaller.DownloadUrl("Git", windows: true));
         Assert.Equal("https://git-scm.com/downloads/linux", DependencyInstaller.DownloadUrl("Git", windows: false));
-        Assert.Equal("https://www.python.org/downloads/windows/", DependencyInstaller.DownloadUrl("Python", windows: true));
+        Assert.Equal(
+            "https://www.python.org/downloads/windows/",
+            DependencyInstaller.DownloadUrl("Python", windows: true));
         Assert.Equal("https://www.python.org/downloads/", DependencyInstaller.DownloadUrl("Python", windows: false));
-        Assert.Equal("https://github.com/Open-Wine-Components/umu-launcher", DependencyInstaller.DownloadUrl("umu-launcher", windows: false));
-        Assert.Equal("https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-linux", DependencyInstaller.DownloadUrl("PowerShell 7", windows: false));
+        Assert.Equal(
+            "https://github.com/Open-Wine-Components/umu-launcher",
+            DependencyInstaller.DownloadUrl("umu-launcher", windows: false));
+        Assert.Equal(
+            "https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-linux",
+            DependencyInstaller.DownloadUrl("PowerShell 7", windows: false));
     }
 
     [Fact]
@@ -360,6 +465,180 @@ public sealed class DependencyInstallerTests
 
             Assert.True(proc.ExitCode == 0, $"PowerShell exited with {proc.ExitCode}: {stderr}");
             Assert.Equal(fakeReal, stdout.Trim(), ignoreCase: true);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task CaptureBridge_PreservesLastExitCodeWhenOnlyStubExists()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string scriptPath = Path.Combine(repoRoot, "scripts", "CaptureBridge.ps1");
+        Assert.True(File.Exists(scriptPath), $"CaptureBridge.ps1 not found at {scriptPath}");
+
+        string tempDir = Path.Combine(Path.GetTempPath(), "waypoint-cap-exit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string fakeStub = Path.Combine(tempDir, "store-stub.cmd");
+            await File.WriteAllTextAsync(fakeStub, "@echo off\r\nexit /b 9009\r\n");
+
+            string psCommand = """
+                $ErrorActionPreference = 'Stop'
+                . '__SCRIPT__'
+                function Get-Command {
+                    param($Name, [switch]$All, $CommandType, $ErrorAction)
+                    if ($Name -eq 'python.exe') {
+                        return @([pscustomobject]@{ Source = '__STUB__' })
+                    }
+                    return Microsoft.PowerShell.Core\Get-Command @PSBoundParameters
+                }
+                $global:LASTEXITCODE = 0
+                $found = Find-CaptureSystemPython
+                if ($null -ne $found) { throw "Expected null, got $found" }
+                if ($LASTEXITCODE -ne 0) { throw "LASTEXITCODE leaked: $LASTEXITCODE" }
+                Write-Output 'OK'
+                """
+                .Replace("__SCRIPT__", scriptPath.Replace("'", "''"))
+                .Replace("__STUB__", fakeStub.Replace("'", "''"));
+
+            var psi = new ProcessStartInfo("powershell")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("-NoProfile");
+            psi.ArgumentList.Add("-ExecutionPolicy");
+            psi.ArgumentList.Add("Bypass");
+            psi.ArgumentList.Add("-Command");
+            psi.ArgumentList.Add(psCommand);
+
+            using var proc = Process.Start(psi)!;
+            string stdout = await proc.StandardOutput.ReadToEndAsync();
+            string stderr = await proc.StandardError.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+
+            Assert.True(proc.ExitCode == 0, $"PowerShell exited with {proc.ExitCode}: {stderr}");
+            Assert.Equal("OK", stdout.Trim());
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task CaptureBridge_CheckDependenciesSkipsReparsePointStub()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string runtimePath = Path.Combine(repoRoot, "scripts", "RuntimeBridge.ps1");
+        string capturePath = Path.Combine(repoRoot, "scripts", "CaptureBridge.ps1");
+        Assert.True(File.Exists(runtimePath), $"RuntimeBridge.ps1 not found at {runtimePath}");
+        Assert.True(File.Exists(capturePath), $"CaptureBridge.ps1 not found at {capturePath}");
+
+        string tempDir = Path.Combine(Path.GetTempPath(), "waypoint-cap-reparse-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string fakeHome = Path.Combine(tempDir, "home");
+            string realDir = Path.Combine(tempDir, "real");
+            string realTargetDir = Path.Combine(tempDir, "real-target");
+            string junctionDir = Path.Combine(tempDir, "junction-dir");
+            Directory.CreateDirectory(fakeHome);
+            Directory.CreateDirectory(realDir);
+            Directory.CreateDirectory(realTargetDir);
+
+            string fakeReal = Path.Combine(realDir, "python.exe");
+            await File.WriteAllTextAsync(fakeReal, "@echo off\r\nexit /b 0\r\n");
+            string stubTarget = Path.Combine(realTargetDir, "python.exe");
+            await File.WriteAllTextAsync(stubTarget, "@echo off\r\nexit /b 9009\r\n");
+
+            // Use a directory junction (works without admin rights) so the stub path has a ReparsePoint ancestor.
+            var mklinkArgs = $"/c mklink /J \"{junctionDir}\" \"{realTargetDir}\"";
+            var mklink = Process.Start(new ProcessStartInfo("cmd", mklinkArgs)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            })!;
+            await mklink.WaitForExitAsync();
+            Assert.True(mklink.ExitCode == 0, "Failed to create test junction");
+            string fakeStub = Path.Combine(junctionDir, "python.exe");
+
+            string psCommand = """
+                $ErrorActionPreference = 'Stop'
+                function Assert-Physical([string]$path) {
+                    $current = [IO.Path]::GetFullPath($path)
+                    while ($current) {
+                        $item = Get-Item -LiteralPath $current -Force -ErrorAction SilentlyContinue
+                        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                            throw "Refusing a redirected save/backup path: $current"
+                        }
+                        $current = Split-Path -Parent $current
+                    }
+                }
+                function Require($ok, [string]$msg) { if (-not $ok) { throw $msg } }
+                function Test-CaptureSupport { return $true }
+                function Set-Stage([string]$a, [string]$b) {}
+                function Get-CaptureHome { return '__HOME__' }
+                function At([string]$rel) { return Join-Path '__HOME__' $rel }
+                . '__SCRIPT__'
+                function Get-Command {
+                    param($Name, [switch]$All, $CommandType, $ErrorAction)
+                    if ($Name -eq 'python.exe') {
+                        return @(
+                            [pscustomobject]@{ Source = '__STUB__' },
+                            [pscustomobject]@{ Source = '__REAL__' }
+                        )
+                    }
+                    return Microsoft.PowerShell.Core\Get-Command @PSBoundParameters
+                }
+                # Replace cmd.exe invocation with a shell-free probe via a wrapper script isn't possible for .exe,
+                # so verify the reparse-point stub is skipped and Assert-Physical never throws before probing real.
+                $threwRedirect = $false
+                try {
+                    $null = Check-CaptureDependencies
+                } catch {
+                    if ($_.Exception.Message -like '*Refusing a redirected*') { $threwRedirect = $true }
+                }
+                if ($threwRedirect) { throw 'Assert-Physical threw on reparse-point stub' }
+                Write-Output 'SKIPPED'
+                """
+                .Replace("__HOME__", fakeHome.Replace("'", "''"))
+                .Replace("__SCRIPT__", capturePath.Replace("'", "''"))
+                .Replace("__STUB__", fakeStub.Replace("'", "''"))
+                .Replace("__REAL__", fakeReal.Replace("'", "''"));
+
+            var psi = new ProcessStartInfo("powershell")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("-NoProfile");
+            psi.ArgumentList.Add("-ExecutionPolicy");
+            psi.ArgumentList.Add("Bypass");
+            psi.ArgumentList.Add("-Command");
+            psi.ArgumentList.Add(psCommand);
+
+            using var proc = Process.Start(psi)!;
+            string stdout = await proc.StandardOutput.ReadToEndAsync();
+            string stderr = await proc.StandardError.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+
+            Assert.True(proc.ExitCode == 0, $"PowerShell exited with {proc.ExitCode}: {stderr}");
+            Assert.Equal("SKIPPED", stdout.Trim());
         }
         finally
         {

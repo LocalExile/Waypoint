@@ -1829,6 +1829,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_1839753b1003" xml:space="preserve">
     <value>Choose again</value>
   </data>
+  <data name="Text_183d7c8974df" xml:space="preserve">
+    <value>{0} is already installed.</value>
+  </data>
   <data name="Text_1842c8d229bc" xml:space="preserve">
     <value>Gateway began listening again after the previous reload event. Sign in again if the game returned to login.</value>
   </data>
@@ -4904,6 +4907,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_418373617673" xml:space="preserve">
     <value>Rucksack (extra backpack)</value>
   </data>
+  <data name="Text_4183c55f714a" xml:space="preserve">
+    <value>Installing {0} failed (exit 0x{1:X8}). Open the download page to install it manually.</value>
+  </data>
   <data name="Text_4190c0c7ec72" xml:space="preserve">
     <value>Open file</value>
   </data>
@@ -5503,6 +5509,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4a61194ea0e3" xml:space="preserve">
     <value>Magic staff</value>
+  </data>
+  <data name="Text_4a71a2a0656b" xml:space="preserve">
+    <value>{0} was installed.</value>
   </data>
   <data name="Text_4a83511ffe2f" xml:space="preserve">
     <value>pull the server's main branch</value>
@@ -7581,6 +7590,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_66bfcf020fee" xml:space="preserve">
     <value>Setup checks · all passed</value>
   </data>
+  <data name="Text_66c4210e0071" xml:space="preserve">
+    <value>winget is not available on this PC. Open the download page to install {0}.</value>
+  </data>
   <data name="Text_66c9ab177708" xml:space="preserve">
     <value>Maximum</value>
   </data>
@@ -8330,6 +8342,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_717bbef0fc33" xml:space="preserve">
     <value>Everything is in place. Press Play in Waypoint to start the game. Log in with your account: its name goes in the Email field.</value>
+  </data>
+  <data name="Text_717dda8d49c5" xml:space="preserve">
+    <value>Could not download {0} (error 0x{1:X8}). Check your connection or use the download page.</value>
   </data>
   <data name="Text_717f864b6152" xml:space="preserve">
     <value>First character level affected by the extra player-experience penalty.</value>
@@ -10023,6 +10038,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_89eab1f14e3b" xml:space="preserve">
     <value>Legacy of Phrecia's Idols: items with map modifiers that affect every map you open while they lie in the Idol inventory, with an optional LECE 32-cell Idol Board.</value>
   </data>
+  <data name="Text_89f5f8fe204a" xml:space="preserve">
+    <value>No applicable winget installer was found for {0} (exit 0x{1:X8}). Open the download page to install it manually.</value>
+  </data>
   <data name="Text_8a05d3c65b24" xml:space="preserve">
     <value>Double-click a command to put it in the line.</value>
   </data>
@@ -11472,6 +11490,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9ce1ead18ab3" xml:space="preserve">
     <value>Highest tier made</value>
   </data>
+  <data name="Text_9ce5899f0705" xml:space="preserve">
+    <value>Installation of {0} was cancelled.</value>
+  </data>
   <data name="Text_9ce6564e9d7d" xml:space="preserve">
     <value>LECE client half is not built yet. Click Build to compile and install it.</value>
   </data>
@@ -12001,6 +12022,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a3e586be3eff" xml:space="preserve">
     <value>Expand all</value>
+  </data>
+  <data name="Text_a3eb6741c4e9" xml:space="preserve">
+    <value>Unknown tool: {0}.</value>
   </data>
   <data name="Text_a3ffee699add" xml:space="preserve">
     <value>Looking for a game client on this PC…</value>
@@ -14216,6 +14240,9 @@ Only the summary, category, description, environment/area info, PoB code, and re
   <data name="Text_c1c1009d3f37" xml:space="preserve">
     <value>Update</value>
   </data>
+  <data name="Text_c1c304e33661" xml:space="preserve">
+    <value>Open download page</value>
+  </data>
   <data name="Text_c1d2110d1576" xml:space="preserve">
     <value>Maximum grid-cell radius around the player for ground stack merging (server-clamped to 80).</value>
   </data>
@@ -15413,6 +15440,9 @@ Client: {2}</value>
   <data name="Text_d3b65b039981" xml:space="preserve">
     <value>{0} is not built yet: start the servers once (live.ps1 builds it)</value>
   </data>
+  <data name="Text_d3b9bc4c9436" xml:space="preserve">
+    <value>{0} missing. Click Install to install with winget, or open the download page and check again.</value>
+  </data>
   <data name="Text_d3be01662f19" xml:space="preserve">
     <value>The extracted LECE bundle exceeds the 512 MB size limit.</value>
   </data>
@@ -15472,6 +15502,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d469a4cdf5d5" xml:space="preserve">
     <value>Defiled Vaal Orbs drop and work</value>
+  </data>
+  <data name="Text_d46b03ec9e19" xml:space="preserve">
+    <value>Cancelling installation…</value>
   </data>
   <data name="Text_d47d7cb0e4f8" xml:space="preserve">
     <value>More</value>
@@ -17288,6 +17321,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_ec42c86a9adb" xml:space="preserve">
     <value>Magic pack anchor</value>
   </data>
+  <data name="Text_ec7ae4457b97" xml:space="preserve">
+    <value>Copied install command for {0}.</value>
+  </data>
   <data name="Text_ec7d56a01607" xml:space="preserve">
     <value>Blue</value>
   </data>
@@ -18686,38 +18722,5 @@ This replaces the saved choices only. Mod DLLs and saves are not restored. The c
   </data>
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>Atlas sextant modifiers keep their old sextant weights (a Winged Scarab's 50 against a Rusted's 520); the others are as likely as the most common. Off: all as likely.</value>
-  </data>
-  <data name="Text_a3eb6741c4e9" xml:space="preserve">
-    <value>Unknown tool: {0}.</value>
-  </data>
-  <data name="Text_66c4210e0071" xml:space="preserve">
-    <value>winget is not available on this PC. Open the download page to install {0}.</value>
-  </data>
-  <data name="Text_9ce5899f0705" xml:space="preserve">
-    <value>Installation of {0} was cancelled.</value>
-  </data>
-  <data name="Text_4a71a2a0656b" xml:space="preserve">
-    <value>{0} was installed.</value>
-  </data>
-  <data name="Text_183d7c8974df" xml:space="preserve">
-    <value>{0} is already installed.</value>
-  </data>
-  <data name="Text_717dda8d49c5" xml:space="preserve">
-    <value>Could not download {0} (error 0x{1:X8}). Check your connection or use the download page.</value>
-  </data>
-  <data name="Text_4183c55f714a" xml:space="preserve">
-    <value>Installing {0} failed (exit 0x{1:X8}). Open the download page to install it manually.</value>
-  </data>
-  <data name="Text_c1c304e33661" xml:space="preserve">
-    <value>Open download page</value>
-  </data>
-  <data name="Text_d46b03ec9e19" xml:space="preserve">
-    <value>Cancelling installation…</value>
-  </data>
-  <data name="Text_d3b9bc4c9436" xml:space="preserve">
-    <value>{0} missing. Click Install to install with winget, or open the download page and check again.</value>
-  </data>
-  <data name="Text_ec7ae4457b97" xml:space="preserve">
-    <value>Copied install command for {0}.</value>
   </data>
 </root>

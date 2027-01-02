@@ -1829,6 +1829,9 @@
   <data name="Text_1839753b1003" xml:space="preserve">
     <value>重新选择</value>
   </data>
+  <data name="Text_183d7c8974df" xml:space="preserve">
+    <value>{0} 已安装。</value>
+  </data>
   <data name="Text_1842c8d229bc" xml:space="preserve">
     <value>Gateway 在上一次重载事件后重新开始监听。如果游戏回到了登录界面，请重新登录。</value>
   </data>
@@ -4904,6 +4907,9 @@
   <data name="Text_418373617673" xml:space="preserve">
     <value>行囊（额外背包）</value>
   </data>
+  <data name="Text_4183c55f714a" xml:space="preserve">
+    <value>安装 {0} 失败（退出码 0x{1:X8}）。请打开下载页面手动安装。</value>
+  </data>
   <data name="Text_4190c0c7ec72" xml:space="preserve">
     <value>打开文件</value>
   </data>
@@ -5503,6 +5509,9 @@
   </data>
   <data name="Text_4a61194ea0e3" xml:space="preserve">
     <value>法杖</value>
+  </data>
+  <data name="Text_4a71a2a0656b" xml:space="preserve">
+    <value>已安装 {0}。</value>
   </data>
   <data name="Text_4a83511ffe2f" xml:space="preserve">
     <value>拉取服务器的 main 分支</value>
@@ -7581,6 +7590,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_66bfcf020fee" xml:space="preserve">
     <value>安装检查 · 全部通过</value>
   </data>
+  <data name="Text_66c4210e0071" xml:space="preserve">
+    <value>此电脑上无法使用 winget。请打开下载页面安装 {0}。</value>
+  </data>
   <data name="Text_66c9ab177708" xml:space="preserve">
     <value>最大值</value>
   </data>
@@ -8330,6 +8342,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_717bbef0fc33" xml:space="preserve">
     <value>一切就绪。在 Waypoint 中点击“开始游戏”即可启动游戏。使用你的账号登录：将账号名填入“电邮”（Email）字段。</value>
+  </data>
+  <data name="Text_717dda8d49c5" xml:space="preserve">
+    <value>无法下载 {0}（错误 0x{1:X8}）。请检查网络连接或使用下载页面。</value>
   </data>
   <data name="Text_717f864b6152" xml:space="preserve">
     <value>开始对角色经验施加额外惩罚的等级。</value>
@@ -10023,6 +10038,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_89eab1f14e3b" xml:space="preserve">
     <value>弗雷西亚遗产的神像。放在神像背包中的神像可为你开启的每张地图添加地图词缀，并可选用 LECE 提供的 32 格神像面板。</value>
   </data>
+  <data name="Text_89f5f8fe204a" xml:space="preserve">
+    <value>未找到适用于 {0} 的 winget 安装程序（退出代码 0x{1:X8}）。请打开下载页面手动安装。</value>
+  </data>
   <data name="Text_8a05d3c65b24" xml:space="preserve">
     <value>双击命令可将其填入输入行。</value>
   </data>
@@ -11472,6 +11490,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9ce1ead18ab3" xml:space="preserve">
     <value>可合成的最高阶级</value>
   </data>
+  <data name="Text_9ce5899f0705" xml:space="preserve">
+    <value>已取消安装 {0}。</value>
+  </data>
   <data name="Text_9ce6564e9d7d" xml:space="preserve">
     <value>LECE 客户端部分尚未构建。点击“构建”以编译并安装它。</value>
   </data>
@@ -12001,6 +12022,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a3e586be3eff" xml:space="preserve">
     <value>全部展开</value>
+  </data>
+  <data name="Text_a3eb6741c4e9" xml:space="preserve">
+    <value>未知工具：{0}。</value>
   </data>
   <data name="Text_a3ffee699add" xml:space="preserve">
     <value>正在此电脑上查找游戏客户端…</value>
@@ -14216,6 +14240,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_c1c1009d3f37" xml:space="preserve">
     <value>更新</value>
   </data>
+  <data name="Text_c1c304e33661" xml:space="preserve">
+    <value>打开下载页面</value>
+  </data>
   <data name="Text_c1d2110d1576" xml:space="preserve">
     <value>以角色为中心，合并地面堆叠的最大半径。服务器上限为 80 格。</value>
   </data>
@@ -15413,6 +15440,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d3b65b039981" xml:space="preserve">
     <value>{0} 尚未构建：请先启动一次服务器（live.ps1 会构建它）</value>
   </data>
+  <data name="Text_d3b9bc4c9436" xml:space="preserve">
+    <value>缺少 {0} 项。点击“安装”通过 winget 安装，或打开下载页面后重新检查。</value>
+  </data>
   <data name="Text_d3be01662f19" xml:space="preserve">
     <value>解压后的 LECE 套件大小超过 512 MB 限制。</value>
   </data>
@@ -15472,6 +15502,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d469a4cdf5d5" xml:space="preserve">
     <value>允许亵渎瓦尔宝珠掉落和使用</value>
+  </data>
+  <data name="Text_d46b03ec9e19" xml:space="preserve">
+    <value>正在取消安装…</value>
   </data>
   <data name="Text_d47d7cb0e4f8" xml:space="preserve">
     <value>更多</value>
@@ -17288,6 +17321,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ec42c86a9adb" xml:space="preserve">
     <value>魔法怪物群锚点</value>
   </data>
+  <data name="Text_ec7ae4457b97" xml:space="preserve">
+    <value>已复制 {0} 的安装命令。</value>
+  </data>
   <data name="Text_ec7d56a01607" xml:space="preserve">
     <value>蓝色</value>
   </data>
@@ -18686,38 +18722,5 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>异界六分仪词缀沿用旧权重（有翼圣甲虫 50，锈蚀圣甲虫 520），其他词缀按最常见的权重计算。关闭后等概率。</value>
-  </data>
-  <data name="Text_a3eb6741c4e9" xml:space="preserve">
-    <value>未知工具：{0}。</value>
-  </data>
-  <data name="Text_66c4210e0071" xml:space="preserve">
-    <value>此电脑上无法使用 winget。请打开下载页面安装 {0}。</value>
-  </data>
-  <data name="Text_9ce5899f0705" xml:space="preserve">
-    <value>已取消安装 {0}。</value>
-  </data>
-  <data name="Text_4a71a2a0656b" xml:space="preserve">
-    <value>已安装 {0}。</value>
-  </data>
-  <data name="Text_183d7c8974df" xml:space="preserve">
-    <value>{0} 已安装。</value>
-  </data>
-  <data name="Text_717dda8d49c5" xml:space="preserve">
-    <value>无法下载 {0}（错误 0x{1:X8}）。请检查网络连接或使用下载页面。</value>
-  </data>
-  <data name="Text_4183c55f714a" xml:space="preserve">
-    <value>安装 {0} 失败（退出码 0x{1:X8}）。请打开下载页面手动安装。</value>
-  </data>
-  <data name="Text_c1c304e33661" xml:space="preserve">
-    <value>打开下载页面</value>
-  </data>
-  <data name="Text_d46b03ec9e19" xml:space="preserve">
-    <value>正在取消安装…</value>
-  </data>
-  <data name="Text_d3b9bc4c9436" xml:space="preserve">
-    <value>缺少 {0} 项。点击“安装”通过 winget 安装，或打开下载页面后重新检查。</value>
-  </data>
-  <data name="Text_ec7ae4457b97" xml:space="preserve">
-    <value>已复制 {0} 的安装命令。</value>
   </data>
 </root>

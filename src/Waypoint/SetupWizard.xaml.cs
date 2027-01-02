@@ -21,7 +21,8 @@ sealed record RequirementRow(Prerequisite Item, string Url, bool WingetAvailable
     public Visibility InstallShown => CanUseWinget ? Visibility.Visible : Visibility.Collapsed;
     public bool CanStartInstall => CanUseWinget && !InstallingAny;
     public string FallbackAction => CanUseWinget ? L.Text("Open download page") : L.Text("Get {0}", Item.Name);
-    public Visibility FallbackShown => !Item.Ready && (!CanUseWinget || Failed) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FallbackShown =>
+        !Item.Ready && (!CanUseWinget || Failed) ? Visibility.Visible : Visibility.Collapsed;
 }
 
 sealed record CheckoutRow(string Root, string Summary);
@@ -435,16 +436,30 @@ public partial class SetupWizard : FormWindow
 
     async Task CheckRequirementsAsync()
     {
-        if (_installStop is not null) return;
+        if (_installStop is not null || _closing.IsCancellationRequested) return;
         RequirementsStatus.Text = L.Text("Checking…");
-        _wingetAvailable = await DependencyInstaller.IsWingetAvailableAsync(_closing.Token);
-        _lastPrerequisites = await Prerequisites.CheckAsync();
+        try
+        {
+            _wingetAvailable = await DependencyInstaller.IsWingetAvailableAsync(_closing.Token);
+            if (_closing.IsCancellationRequested) return;
+            _lastPrerequisites = await Prerequisites.CheckAsync();
+            if (_closing.IsCancellationRequested) return;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
         BindRequirementRows();
         int missing = _lastPrerequisites.Count(i => !i.Ready);
         RequirementsStatus.Text = missing == 0 ? L.Text("Everything is installed.")
             : _wingetAvailable
-                ? L.Text("{0} missing. Click Install to install with winget, or open the download page and check again.", missing)
-                : L.Text("{0} missing. Install them from their download pages, then check again; there is no need to restart Waypoint.", missing);
+                ? L.Text(
+                    "{0} missing. Click Install to install with winget, or open the download page and check again.",
+                    missing)
+                : L.Text(
+                    "{0} missing. Install them from their download pages, then check again; " +
+                    "there is no need to restart Waypoint.",
+                    missing);
         UpdateButtons();
     }
 
@@ -458,6 +473,8 @@ public partial class SetupWizard : FormWindow
         InstallProgressText.Text = L.Text("Installing {0}…", row.Item.Name);
         RequirementsStatus.Text = L.Text("Installing {0}…", row.Item.Name);
         BindRequirementRows();
+        string? pendingLine = null;
+        int lineQueued = 0;
         DependencyInstallResult result;
         try
         {
@@ -465,12 +482,15 @@ public partial class SetupWizard : FormWindow
                 row.Item.Name,
                 line =>
                 {
-                    string trimmed = line.Trim();
-                    if (trimmed.Length == 0) return;
+                    if (DependencyInstaller.CleanOutputLine(line) is not { } cleaned) return;
+                    Volatile.Write(ref pendingLine, cleaned);
+                    if (Interlocked.Exchange(ref lineQueued, 1) != 0) return;
                     _ = Dispatcher.BeginInvoke(() =>
                     {
-                        if (ReferenceEquals(_installStop, stop))
-                            InstallProgressText.Text = trimmed;
+                        Interlocked.Exchange(ref lineQueued, 0);
+                        if (!ReferenceEquals(_installStop, stop)) return;
+                        if (Volatile.Read(ref pendingLine) is { } text)
+                            InstallProgressText.Text = text;
                     });
                 },
                 stop.Token);

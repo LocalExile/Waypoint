@@ -118,40 +118,81 @@ function Get-CaptureSnapshot($services) {
     } catch { $value.State='Error'; $value.Detail=$_.Exception.Message }
     return $value
 }
+function Test-CapturePathIsReparsePoint([string]$path) {
+    $current = [IO.Path]::GetFullPath($path)
+    while ($current) {
+        $item = Get-Item -LiteralPath $current -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $true }
+        $parent = Split-Path -Parent $current
+        if ($parent -eq $current) { break }
+        $current = $parent
+    }
+    return $false
+}
 function Find-CaptureSystemPython {
     # Skip Microsoft Store's WindowsApps python.exe stub by probing all candidates for Python 3.9+.
-    foreach ($command in @(Get-Command python.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
-        $oldPreference = $ErrorActionPreference
-        try {
-            $ErrorActionPreference = 'Continue'
-            & $command.Source -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>$null | Out-Null
-            if ($LASTEXITCODE -eq 0) { return $command.Source }
-        } catch {} finally { $ErrorActionPreference = $oldPreference }
+    $savedExitCode = if ($null -eq $LASTEXITCODE) { 0 } else { $LASTEXITCODE }
+    try {
+        foreach ($command in @(Get-Command python.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
+            $source = $command.Source
+            if (-not $source -or $source -match '\\WindowsApps\\') { continue }
+            if (Test-CapturePathIsReparsePoint $source) { continue }
+            $oldPreference = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = 'Continue'
+                $global:LASTEXITCODE = 1
+                & $source -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>$null | Out-Null
+                if ($LASTEXITCODE -eq 0) { return $source }
+            } catch {} finally { $ErrorActionPreference = $oldPreference }
+        }
+        return $null
+    } finally {
+        $global:LASTEXITCODE = $savedExitCode
     }
-    return $null
 }
 function Check-CaptureDependencies {
     Require (Test-CaptureSupport) 'This checkout does not provide a supported walk-map recorder.'
     Set-Stage 'Checking capture dependencies' 'Checking Python 3.9+ and Frida without installing packages.'
     $captureHome = Get-CaptureHome
-    $candidates = @((Join-Path $captureHome 'python/Scripts/python.exe'), (At '.venv/Scripts/python.exe'))
+    $localCandidates = @((Join-Path $captureHome 'python/Scripts/python.exe'), (At '.venv/Scripts/python.exe'))
+    $candidates = @()
+    foreach ($python in $localCandidates) {
+        $candidates += [pscustomobject]@{ Path=$python; IsLocal=$true }
+    }
     # Skip Microsoft Store's WindowsApps python.exe stub by collecting all python.exe applications on PATH.
     foreach ($command in @(Get-Command python.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
-        $candidates += $command.Source
+        $candidates += [pscustomobject]@{ Path=$command.Source; IsLocal=$false }
     }
-    foreach ($python in $candidates) {
-        if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { continue }
-        Assert-Physical $python
-        $oldPreference = $ErrorActionPreference
-        try {
-            $ErrorActionPreference = 'Continue'
-            $probe = & $python -c 'import sys; assert sys.version_info >= (3,9); import frida; assert callable(frida.attach)' 2>&1
-            $probeCode = $LASTEXITCODE
-        } finally { $ErrorActionPreference = $oldPreference }
-        if ($probeCode -eq 0) {
-            Write-CaptureJson (Join-Path $captureHome 'dependencies.json') @{ Ready=$true; Python=$python; PythonStamp=(Get-Item -LiteralPath $python).LastWriteTimeUtc.Ticks }
-            return $python
+    $savedExitCode = if ($null -eq $LASTEXITCODE) { 0 } else { $LASTEXITCODE }
+    try {
+        foreach ($entry in $candidates) {
+            $python = $entry.Path
+            if (-not $python -or -not (Test-Path -LiteralPath $python -PathType Leaf)) { continue }
+            if (-not $entry.IsLocal) {
+                if ($python -match '\\WindowsApps\\' -or (Test-CapturePathIsReparsePoint $python)) { continue }
+            }
+            Assert-Physical $python
+            $oldPreference = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = 'Continue'
+                $global:LASTEXITCODE = 1
+                $probeCmd = 'import sys; assert sys.version_info >= (3,9); ' +
+                    'import frida; assert callable(frida.attach)'
+                $probe = & $python -c $probeCmd 2>&1
+                $probeCode = $LASTEXITCODE
+            } finally { $ErrorActionPreference = $oldPreference }
+            if ($probeCode -eq 0) {
+                $depInfo = @{
+                    Ready=$true
+                    Python=$python
+                    PythonStamp=(Get-Item -LiteralPath $python).LastWriteTimeUtc.Ticks
+                }
+                Write-CaptureJson (Join-Path $captureHome 'dependencies.json') $depInfo
+                return $python
+            }
         }
+    } finally {
+        $global:LASTEXITCODE = $savedExitCode
     }
     Write-CaptureJson (Join-Path $captureHome 'dependencies.json') @{ Ready=$false; Python=''; PythonStamp=0 }
     throw 'Python 3.9+ with Frida is required. Choose Set up capture to install Frida in a private Waypoint environment.'

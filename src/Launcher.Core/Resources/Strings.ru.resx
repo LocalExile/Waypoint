@@ -1829,6 +1829,9 @@
   <data name="Text_1839753b1003" xml:space="preserve">
     <value>Выбрать снова</value>
   </data>
+  <data name="Text_183d7c8974df" xml:space="preserve">
+    <value>{0} уже установлен.</value>
+  </data>
   <data name="Text_1842c8d229bc" xml:space="preserve">
     <value>Gateway снова принимает подключения после перезагрузки. Войдите повторно, если игра вернулась на экран входа.</value>
   </data>
@@ -4904,6 +4907,9 @@
   <data name="Text_418373617673" xml:space="preserve">
     <value>Рюкзак (дополнительный инвентарь)</value>
   </data>
+  <data name="Text_4183c55f714a" xml:space="preserve">
+    <value>Ошибка установки {0} (код 0x{1:X8}). Откройте страницу загрузки для ручной установки.</value>
+  </data>
   <data name="Text_4190c0c7ec72" xml:space="preserve">
     <value>Открыть файл</value>
   </data>
@@ -5503,6 +5509,9 @@
   </data>
   <data name="Text_4a61194ea0e3" xml:space="preserve">
     <value>Волшебный посох</value>
+  </data>
+  <data name="Text_4a71a2a0656b" xml:space="preserve">
+    <value>{0} установлен.</value>
   </data>
   <data name="Text_4a83511ffe2f" xml:space="preserve">
     <value>обновите ветку main сервера</value>
@@ -7581,6 +7590,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_66bfcf020fee" xml:space="preserve">
     <value>Проверки подготовки · всё в порядке</value>
   </data>
+  <data name="Text_66c4210e0071" xml:space="preserve">
+    <value>winget недоступен на этом ПК. Откройте страницу загрузки, чтобы установить {0}.</value>
+  </data>
   <data name="Text_66c9ab177708" xml:space="preserve">
     <value>Максимум</value>
   </data>
@@ -8330,6 +8342,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_717bbef0fc33" xml:space="preserve">
     <value>Всё готово. Нажмите «Играть» в Waypoint, чтобы запустить игру. Войдите с учётной записью: её имя вводится в поле «Эл. почта» (Email).</value>
+  </data>
+  <data name="Text_717dda8d49c5" xml:space="preserve">
+    <value>Не удалось скачать {0} (ошибка 0x{1:X8}). Проверьте подключение или используйте страницу загрузки.</value>
   </data>
   <data name="Text_717f864b6152" xml:space="preserve">
     <value>Первый уровень персонажа, на котором действует дополнительный штраф к опыту.</value>
@@ -10023,6 +10038,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_89eab1f14e3b" xml:space="preserve">
     <value>Идолы Наследия Фрекии. Пока идолы лежат в инвентаре идолов, их свойства действуют на каждую открываемую карту. Можно использовать панель идолов LECE на 32 ячейки.</value>
   </data>
+  <data name="Text_89f5f8fe204a" xml:space="preserve">
+    <value>Подходящий установщик winget для {0} не найден (код выхода 0x{1:X8}). Откройте страницу загрузки для ручной установки.</value>
+  </data>
   <data name="Text_8a05d3c65b24" xml:space="preserve">
     <value>Дважды щёлкните команду, чтобы подставить её в строку.</value>
   </data>
@@ -11472,6 +11490,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9ce1ead18ab3" xml:space="preserve">
     <value>Максимальный ранг результата</value>
   </data>
+  <data name="Text_9ce5899f0705" xml:space="preserve">
+    <value>Установка {0} отменена.</value>
+  </data>
   <data name="Text_9ce6564e9d7d" xml:space="preserve">
     <value>Клиентская часть LECE ещё не собрана. Нажмите «Сборка», чтобы скомпилировать и установить её.</value>
   </data>
@@ -12001,6 +12022,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a3e586be3eff" xml:space="preserve">
     <value>Развернуть все</value>
+  </data>
+  <data name="Text_a3eb6741c4e9" xml:space="preserve">
+    <value>Неизвестный инструмент: {0}.</value>
   </data>
   <data name="Text_a3ffee699add" xml:space="preserve">
     <value>Поиск игрового клиента на этом ПК…</value>
@@ -14216,6 +14240,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_c1c1009d3f37" xml:space="preserve">
     <value>Обновить</value>
   </data>
+  <data name="Text_c1c304e33661" xml:space="preserve">
+    <value>Открыть страницу загрузки</value>
+  </data>
   <data name="Text_c1d2110d1576" xml:space="preserve">
     <value>Максимальный радиус объединения стопок на земле вокруг персонажа. Сервер ограничивает его 80 ячейками.</value>
   </data>
@@ -15413,6 +15440,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d3b65b039981" xml:space="preserve">
     <value>{0} ещё не собран: запустите серверы хотя бы раз (live.ps1 соберёт его)</value>
   </data>
+  <data name="Text_d3b9bc4c9436" xml:space="preserve">
+    <value>Отсутствует: {0}. Нажмите «Установить», чтобы установить через winget, или откройте страницу загрузки и проверьте снова.</value>
+  </data>
   <data name="Text_d3be01662f19" xml:space="preserve">
     <value>Распакованный пакет LECE превышает ограничение размера в 512 МБ.</value>
   </data>
@@ -15472,6 +15502,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_d469a4cdf5d5" xml:space="preserve">
     <value>Выпадение и применение осквернённых сфер ваал</value>
+  </data>
+  <data name="Text_d46b03ec9e19" xml:space="preserve">
+    <value>Отмена установки…</value>
   </data>
   <data name="Text_d47d7cb0e4f8" xml:space="preserve">
     <value>Ещё</value>
@@ -17288,6 +17321,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_ec42c86a9adb" xml:space="preserve">
     <value>Точка магической группы</value>
   </data>
+  <data name="Text_ec7ae4457b97" xml:space="preserve">
+    <value>Команда установки для {0} скопирована.</value>
+  </data>
   <data name="Text_ec7d56a01607" xml:space="preserve">
     <value>Синий</value>
   </data>
@@ -18686,38 +18722,5 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>Свойства секстантов Атласа сохраняют прежние веса (50 у крылатого скарабея против 520 у ржавого). Остальные имеют вес самых частых. При отключении шансы равны.</value>
-  </data>
-  <data name="Text_a3eb6741c4e9" xml:space="preserve">
-    <value>Неизвестный инструмент: {0}.</value>
-  </data>
-  <data name="Text_66c4210e0071" xml:space="preserve">
-    <value>winget недоступен на этом ПК. Откройте страницу загрузки, чтобы установить {0}.</value>
-  </data>
-  <data name="Text_9ce5899f0705" xml:space="preserve">
-    <value>Установка {0} отменена.</value>
-  </data>
-  <data name="Text_4a71a2a0656b" xml:space="preserve">
-    <value>{0} установлен.</value>
-  </data>
-  <data name="Text_183d7c8974df" xml:space="preserve">
-    <value>{0} уже установлен.</value>
-  </data>
-  <data name="Text_717dda8d49c5" xml:space="preserve">
-    <value>Не удалось скачать {0} (ошибка 0x{1:X8}). Проверьте подключение или используйте страницу загрузки.</value>
-  </data>
-  <data name="Text_4183c55f714a" xml:space="preserve">
-    <value>Ошибка установки {0} (код 0x{1:X8}). Откройте страницу загрузки для ручной установки.</value>
-  </data>
-  <data name="Text_c1c304e33661" xml:space="preserve">
-    <value>Открыть страницу загрузки</value>
-  </data>
-  <data name="Text_d46b03ec9e19" xml:space="preserve">
-    <value>Отмена установки…</value>
-  </data>
-  <data name="Text_d3b9bc4c9436" xml:space="preserve">
-    <value>Отсутствует: {0}. Нажмите «Установить», чтобы установить через winget, или откройте страницу загрузки и проверьте снова.</value>
-  </data>
-  <data name="Text_ec7ae4457b97" xml:space="preserve">
-    <value>Команда установки для {0} скопирована.</value>
   </data>
 </root>
