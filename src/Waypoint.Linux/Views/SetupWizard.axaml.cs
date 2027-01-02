@@ -12,7 +12,7 @@ using Material.Icons;
 
 namespace Waypoint;
 
-sealed record RequirementRow(Prerequisite Item, string Url)
+sealed record RequirementRow(Prerequisite Item, string Url, string? Command)
 {
     public string Name => L.Text(Item.Name);
     public string Detail => L.Text(Item.Detail);
@@ -20,6 +20,8 @@ sealed record RequirementRow(Prerequisite Item, string Url)
     public IBrush Brush => App.Brush(Item.Ready ? "Shell.Good" : "Shell.Warning");
     public string Action => L.Text("Get {0}", Item.Name);
     public bool ActionShown => !Item.Ready;
+    public string CopyAction => L.Text("Copy command");
+    public bool CopyShown => !Item.Ready && Command is { Length: > 0 };
 }
 
 sealed record CheckoutRow(string Root, string Summary);
@@ -501,19 +503,22 @@ public partial class SetupWizard : Window
             : [.. await Prerequisites.CheckAsync(), new("PowerShell 7", await ToolProcess.AskAsync(Platform.PowerShell, "--version") is { Code: 0 }, "PowerShell 7 runs LocalExile's build and setup scripts")];
         // The route changed while the tools answered: the page that shows now has its own check.
         if (release != UsingRelease) return;
-        RequirementList.ItemsSource = items.Select(i => new RequirementRow(i, i.Name switch
-        {
-            ".NET 10 SDK" => "https://dotnet.microsoft.com/en-us/download/dotnet/10.0",
-            "Git" => "https://git-scm.com/downloads/linux",
-            "Python" => "https://www.python.org/downloads/",
-            "PowerShell 7" => "https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-linux",
-            "umu-launcher" => "https://github.com/Open-Wine-Components/umu-launcher",
-            _ => "https://nodejs.org/en/download",
-        })).ToList();
+        RequirementList.ItemsSource = items.Select(i => new RequirementRow(
+            i,
+            DependencyInstaller.DownloadUrl(i.Name, windows: false) ?? "https://nodejs.org/en/download",
+            DependencyInstaller.LinuxInstallCommand(i.Name))).ToList();
         int missing = items.Count(i => !i.Ready);
         RequirementsStatus.Text = missing == 0 ? L.Text("Everything is installed.")
             : L.Text("{0} missing. Install them from their download pages, then check again; there is no need to restart Waypoint.", missing);
         UpdateButtons();
+    }
+
+    async void CopyRequirementCommand(object? sender, RoutedEventArgs e)
+    {
+        if (((Control)sender!).DataContext is not RequirementRow { Command: { Length: > 0 } command } row) return;
+        RequirementsStatus.Text = await ViewTools.Copy(this, command)
+            ? L.Text("Copied install command for {0}.", row.Name)
+            : L.Text("Clipboard busy — try again");
     }
 
     void GetRequirement(object? sender, RoutedEventArgs e)

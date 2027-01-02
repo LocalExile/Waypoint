@@ -734,8 +734,7 @@ does it; only with Developer Mode on does the page offer to link the chosen fold
 ([A client linked to the user's game](#a-client-linked-to-the-users-game)). A stop waits out a step that writes the client or the keys. A `needs-input` answer returns to the page that gives
 that option, and the run starts again from where it was. **The source code** is everything below.
 
-Until **Start setup** it only looks. It checks .NET 10, Git, Python and Node (a missing one has a button for its download page,
-and **Check again** reads the PATH again, what an installer added in front, so Waypoint need not restart). Python is looked for on
+Until **Start setup** it only looks. It checks .NET 10, Git, Python and Node: on Windows when `winget` is available, each missing tool offers an explicit **Install <Tool>** button (`DependencyInstaller`) that runs `winget install --id <id> -e --source winget --accept-package-agreements --accept-source-agreements` (with `--scope user` for Git, Python and Node.js; system scope for the .NET 10 SDK), streams live output with a **Cancel** button, maps common exit codes, refreshes PATH via `Prerequisites.RefreshToolsAsync()`, and re-runs the check automatically without restarting Waypoint. When `winget` is unavailable or an install fails, the download page button opens as a fallback. The installer is strictly user-triggered and never runs during startup or inspection. **Check again** reads the PATH again, what an installer added in front, so Waypoint need not restart. Python is looked for on
 PATH first and then, on Windows, through the py launcher, the installers' registry entries and python.org's default folders:
 python.org's installer leaves its PATH option unticked, and `python` then answers with the Microsoft Store's shortcut, which is no
 Python. A Python found that way goes first on Waypoint's own PATH, for itself and the scripts it runs (`PythonLookup`; the
@@ -902,6 +901,7 @@ data gets a temporary folder of its own: on Linux its start would otherwise dele
 On Linux (`src/Waypoint.Linux/Views/SetupWizard.axaml`) the guide is the same, with what running there takes. The release route
 also passes through the Tools page, which lists umu-launcher (or a runner named in `Game_CLIENT_RUNNER`): `LocalExile.exe` runs
 under Proton, and Next waits until it is found. The source route's tools include PowerShell 7, which runs the checkout's scripts.
+For missing `.NET 10 SDK`, `Git`, `Python` and `Node.js`, the Linux guide and Setup tab show a copyable package-manager command alongside the download page link.
 The client's folder goes to `LocalExile.exe` as a `Z:\` path: Proton gives the install a drive letter of its own, so an
 unqualified Unix path would land on that drive, while `Z:` is the root in every prefix.
 
@@ -2232,7 +2232,7 @@ stock `Client/Game.exe`, `Client/Content.ggpk` or `Client/Bundles2/`.
 | `src/Launcher.Core/LocalExileBuilds.cs` | the client builds a LocalExile folder runs, asked of that LocalExile (`builds`, or a checkout's `ClientBuilds.cs`) |
 | `ClientVersionsWindow.cs`, `SteamSignInWindow.cs`, `src/Launcher.Core/SteamDownload.cs`, `ClientVersions.cs`, `ClientArchiveImport.cs`, `CheckoutIgnores.cs` | a folder's game client from Steam or a local `.zip` archive: the window, the QR sign-in, the tool and its lines, archive verification/extraction, the versions a folder holds and the switch |
 | `src/Launcher.Core/OwnClient.cs` | a release whose client is a link to the user's game folder: LocalExile's warning, and the copy on the user's word |
-| `src/Launcher.Core/SetupGuide.cs`, `ClientLocator.cs`, `ClientCopy.cs` | the guide's engine: tools that can be stopped, the prerequisites, the steps, finding a client, the resumable copy |
+| `src/Launcher.Core/SetupGuide.cs`, `DependencyInstaller.cs`, `ClientLocator.cs`, `ClientCopy.cs` | the guide's engine: tools that can be stopped, the prerequisites, the opt-in `winget` installer and Linux command hints, the steps, finding a client, the resumable copy |
 | `src/Launcher.Core/SwitchToSource.cs` | moving from a release to a source copy: what the choices will do, the older version (`TestedCommit`), Frida, removing the release |
 | `Tray.cs` | the tray icon (Windows Forms' NotifyIcon; on Linux Avalonia's TrayIcon, `src/Waypoint.Linux/Tray.cs`) |
 | `branding\` | the emblem: `waypoint-master.png`, the reviewed source and how it was made (`waypoint-artwork.json`); `app.ico` of the exe, the window and the tray (16 to 256 px) and the 192 px image of the sidebar, both from `scripts\New-Icon.ps1` |

@@ -164,6 +164,17 @@ public partial class SetupTab : UserControl
     /// <summary>A step's instructions first; what it then does depends on the step.</summary>
     async Task RunStepAsync(SetupStep step)
     {
+        if (step.Action is "Dotnet" or "Python" or "Node" &&
+            DependencyInstaller.LinuxInstallCommand(step.Name) is { } command)
+        {
+            int pick = Dialog.Show(
+                Ui.Owner(this), DialogKind.Info, step.DisplayName, step.Instructions + "\n\n" + command,
+                L.Text("Selected checkout: ") + Environment.CurrentDirectory,
+                [L.Text("Copy command"), L.Text("Open download page"), L.Text("Close")]);
+            if (pick == 0) await ViewTools.Copy(this, command);
+            else if (pick == 1 && DependencyInstaller.DownloadUrl(step.Name, windows: false) is { } url) Ui.Open(url);
+            return;
+        }
         string action = step.Action is "Guide" or "ClientFolder" ? L.Text("Open setup guide") : step.ActionLabel;
         int chosen = Dialog.Show(Ui.Owner(this), DialogKind.Info, step.DisplayName, step.Instructions,
             L.Text("Selected checkout: ") + Environment.CurrentDirectory, [action, L.Text("Close")]);

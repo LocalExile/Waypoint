@@ -70,17 +70,46 @@
                 <!-- Requirements -->
                 <DockPanel x:Name="RequirementsPage" Visibility="Collapsed">
                     <TextBlock DockPanel.Dock="Top" Text="{l:Loc 'Tools LocalExile needs'}" FontSize="{DynamicResource Font18}" FontWeight="SemiBold" />
-                    <TextBlock DockPanel.Dock="Top" x:Name="RequirementsStatus" Margin="0,6,0,10" />
-                    <Button DockPanel.Dock="Bottom" Content="{l:Loc 'Check again'}" Click="CheckRequirements" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                    <TextBlock DockPanel.Dock="Top" x:Name="RequirementsStatus" TextWrapping="Wrap" Margin="0,6,0,10" />
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Border x:Name="InstallProgressPanel" Visibility="Collapsed" Margin="0,0,0,8"
+                                Padding="10,8" CornerRadius="4"
+                                Background="{DynamicResource Shell.Panel}"
+                                BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" x:Name="CancelInstallButton"
+                                        Content="{l:Loc 'Cancel'}" Click="CancelInstall"
+                                        Margin="10,0,0,0" VerticalAlignment="Center" />
+                                <StackPanel>
+                                    <TextBlock x:Name="InstallProgressText" Style="{StaticResource Caption}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <ProgressBar IsIndeterminate="True" Height="4" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Button x:Name="CheckAgainButton" Content="{l:Loc 'Check again'}"
+                                Click="CheckRequirements" HorizontalAlignment="Left" />
+                    </StackPanel>
                     <ItemsControl x:Name="RequirementList">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <DockPanel Margin="0,0,0,10">
                                     <md:PackIcon DockPanel.Dock="Left" Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="18" Height="18" Margin="0,2,10,0" />
-                                    <Button DockPanel.Dock="Right" Content="{Binding Action}" Visibility="{Binding ActionShown}" Click="GetRequirement" Margin="10,0,0,0" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                                VerticalAlignment="Center" Margin="10,0,0,0">
+                                        <Button Content="{Binding InstallAction}"
+                                                Visibility="{Binding InstallShown}"
+                                                IsEnabled="{Binding CanStartInstall}"
+                                                Style="{StaticResource Shell.PrimaryButton}"
+                                                Click="InstallRequirement" Margin="0,0,6,0" />
+                                        <Button Content="{Binding FallbackAction}"
+                                                Visibility="{Binding FallbackShown}"
+                                                Click="GetRequirement" Margin="0" />
+                                    </StackPanel>
                                     <StackPanel>
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" />
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}"
+                                                   TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DockPanel>
                             </DataTemplate>

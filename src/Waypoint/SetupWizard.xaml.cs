@@ -10,14 +10,19 @@ using Microsoft.Win32;
 
 namespace Waypoint;
 
-sealed record RequirementRow(Prerequisite Item, string Url)
+sealed record RequirementRow(Prerequisite Item, string Url, bool WingetAvailable, bool InstallingAny, bool Failed)
 {
     public string Name => L.Text(Item.Name);
     public string Detail => L.Text(Item.Detail);
     public PackIconKind Icon => Item.Ready ? PackIconKind.CheckCircleOutline : PackIconKind.AlertCircleOutline;
     public Brush Brush => Theme.Brush(Item.Ready ? "Shell.Good" : "Shell.Warning");
-    public string Action => L.Text("Get {0}", Item.Name);
-    public Visibility ActionShown => Item.Ready ? Visibility.Collapsed : Visibility.Visible;
+    bool CanUseWinget => !Item.Ready && WingetAvailable && DependencyInstaller.Find(Item.Name) is not null;
+    public string InstallAction => L.Text("Install {0}", Item.Name);
+    public Visibility InstallShown => CanUseWinget ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanStartInstall => CanUseWinget && !InstallingAny;
+    public string FallbackAction => CanUseWinget ? L.Text("Open download page") : L.Text("Get {0}", Item.Name);
+    public Visibility FallbackShown =>
+        !Item.Ready && (!CanUseWinget || Failed) ? Visibility.Visible : Visibility.Collapsed;
 }
 
 sealed record CheckoutRow(string Root, string Summary);
@@ -89,6 +94,10 @@ public partial class SetupWizard : FormWindow
     long _lastLogFlush;
     readonly CancellationTokenSource _closing = new();
     CancellationTokenSource? _inspectArchiveStop;
+    CancellationTokenSource? _installStop;
+    Prerequisite[] _lastPrerequisites = [];
+    readonly HashSet<string> _failedInstalls = new(StringComparer.OrdinalIgnoreCase);
+    bool _wingetAvailable;
     Page _page = Page.Install;
     CancellationTokenSource? _stop;
     Task? _running;
@@ -411,21 +420,104 @@ public partial class SetupWizard : FormWindow
 
     async void CheckRequirements(object sender, RoutedEventArgs e) => await CheckRequirementsAsync();
 
+    void BindRequirementRows()
+    {
+        bool installing = _installStop is not null;
+        RequirementList.ItemsSource = _lastPrerequisites.Select(i => new RequirementRow(
+            i,
+            DependencyInstaller.DownloadUrl(i.Name, windows: true) ?? "https://nodejs.org/en/download",
+            _wingetAvailable,
+            installing,
+            _failedInstalls.Contains(i.Name))).ToList();
+        CheckAgainButton.IsEnabled = !installing;
+        InstallProgressPanel.Visibility = installing ? Visibility.Visible : Visibility.Collapsed;
+        UpdateButtons();
+    }
+
     async Task CheckRequirementsAsync()
     {
+        if (_installStop is not null || _closing.IsCancellationRequested) return;
         RequirementsStatus.Text = L.Text("Checking…");
-        var items = await Prerequisites.CheckAsync();
-        RequirementList.ItemsSource = items.Select(i => new RequirementRow(i, i.Name switch
+        try
         {
-            ".NET 10 SDK" => "https://dotnet.microsoft.com/en-us/download/dotnet/10.0",
-            "Git" => "https://git-scm.com/downloads/win",
-            "Python" => "https://www.python.org/downloads/windows/",
-            _ => "https://nodejs.org/en/download",
-        })).ToList();
-        int missing = items.Count(i => !i.Ready);
+            _wingetAvailable = await DependencyInstaller.IsWingetAvailableAsync(_closing.Token);
+            if (_closing.IsCancellationRequested) return;
+            _lastPrerequisites = await Prerequisites.CheckAsync();
+            if (_closing.IsCancellationRequested) return;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        BindRequirementRows();
+        int missing = _lastPrerequisites.Count(i => !i.Ready);
         RequirementsStatus.Text = missing == 0 ? L.Text("Everything is installed.")
-            : L.Text("{0} missing. Install them from their download pages, then check again; there is no need to restart Waypoint.", missing);
+            : _wingetAvailable
+                ? L.Text(
+                    "{0} missing. Click Install to install with winget, or open the download page and check again.",
+                    missing)
+                : L.Text(
+                    "{0} missing. Install them from their download pages, then check again; " +
+                    "there is no need to restart Waypoint.",
+                    missing);
         UpdateButtons();
+    }
+
+    async void InstallRequirement(object sender, RoutedEventArgs e)
+    {
+        if (_installStop is not null) return;
+        if (((FrameworkElement)sender).DataContext is not RequirementRow row) return;
+        using var stop = _installStop = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        _failedInstalls.Remove(row.Item.Name);
+        CancelInstallButton.IsEnabled = true;
+        InstallProgressText.Text = L.Text("Installing {0}…", row.Item.Name);
+        RequirementsStatus.Text = L.Text("Installing {0}…", row.Item.Name);
+        BindRequirementRows();
+        string? pendingLine = null;
+        int lineQueued = 0;
+        DependencyInstallResult result;
+        try
+        {
+            result = await DependencyInstaller.InstallAsync(
+                row.Item.Name,
+                line =>
+                {
+                    if (DependencyInstaller.CleanOutputLine(line) is not { } cleaned) return;
+                    Volatile.Write(ref pendingLine, cleaned);
+                    if (Interlocked.Exchange(ref lineQueued, 1) != 0) return;
+                    _ = Dispatcher.BeginInvoke(() =>
+                    {
+                        Interlocked.Exchange(ref lineQueued, 0);
+                        if (!ReferenceEquals(_installStop, stop)) return;
+                        if (Volatile.Read(ref pendingLine) is { } text)
+                            InstallProgressText.Text = text;
+                    });
+                },
+                stop.Token);
+        }
+        finally
+        {
+            if (ReferenceEquals(_installStop, stop))
+                _installStop = null;
+        }
+        if (_closing.IsCancellationRequested) return;
+        if (result.Succeeded)
+        {
+            RequirementsStatus.Text = result.Message;
+            await CheckRequirementsAsync();
+            return;
+        }
+        _failedInstalls.Add(row.Item.Name);
+        BindRequirementRows();
+        RequirementsStatus.Text = result.Message;
+    }
+
+    void CancelInstall(object sender, RoutedEventArgs e)
+    {
+        if (_installStop is null) return;
+        CancelInstallButton.IsEnabled = false;
+        InstallProgressText.Text = L.Text("Cancelling installation…");
+        _installStop.Cancel();
     }
 
     void GetRequirement(object sender, RoutedEventArgs e)
