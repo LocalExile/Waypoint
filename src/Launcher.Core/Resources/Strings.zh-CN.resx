@@ -18687,4 +18687,37 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>异界六分仪词缀沿用旧权重（有翼圣甲虫 50，锈蚀圣甲虫 520），其他词缀按最常见的权重计算。关闭后等概率。</value>
   </data>
+  <data name="Text_a3eb6741c4e9" xml:space="preserve">
+    <value>未知工具：{0}。</value>
+  </data>
+  <data name="Text_66c4210e0071" xml:space="preserve">
+    <value>此电脑上无法使用 winget。请打开下载页面安装 {0}。</value>
+  </data>
+  <data name="Text_9ce5899f0705" xml:space="preserve">
+    <value>已取消安装 {0}。</value>
+  </data>
+  <data name="Text_4a71a2a0656b" xml:space="preserve">
+    <value>已安装 {0}。</value>
+  </data>
+  <data name="Text_183d7c8974df" xml:space="preserve">
+    <value>{0} 已安装。</value>
+  </data>
+  <data name="Text_717dda8d49c5" xml:space="preserve">
+    <value>无法下载 {0}（错误 0x{1:X8}）。请检查网络连接或使用下载页面。</value>
+  </data>
+  <data name="Text_4183c55f714a" xml:space="preserve">
+    <value>安装 {0} 失败（退出码 0x{1:X8}）。请打开下载页面手动安装。</value>
+  </data>
+  <data name="Text_c1c304e33661" xml:space="preserve">
+    <value>打开下载页面</value>
+  </data>
+  <data name="Text_d46b03ec9e19" xml:space="preserve">
+    <value>正在取消安装…</value>
+  </data>
+  <data name="Text_d3b9bc4c9436" xml:space="preserve">
+    <value>缺少 {0} 项。点击“安装”通过 winget 安装，或打开下载页面后重新检查。</value>
+  </data>
+  <data name="Text_ec7ae4457b97" xml:space="preserve">
+    <value>已复制 {0} 的安装命令。</value>
+  </data>
 </root>

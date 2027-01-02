@@ -118,13 +118,27 @@ function Get-CaptureSnapshot($services) {
     } catch { $value.State='Error'; $value.Detail=$_.Exception.Message }
     return $value
 }
+function Find-CaptureSystemPython {
+    # Skip Microsoft Store's WindowsApps python.exe stub by probing all candidates for Python 3.9+.
+    foreach ($command in @(Get-Command python.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
+        $oldPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            & $command.Source -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { return $command.Source }
+        } catch {} finally { $ErrorActionPreference = $oldPreference }
+    }
+    return $null
+}
 function Check-CaptureDependencies {
     Require (Test-CaptureSupport) 'This checkout does not provide a supported walk-map recorder.'
     Set-Stage 'Checking capture dependencies' 'Checking Python 3.9+ and Frida without installing packages.'
     $captureHome = Get-CaptureHome
     $candidates = @((Join-Path $captureHome 'python/Scripts/python.exe'), (At '.venv/Scripts/python.exe'))
-    $systemPython = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($systemPython) { $candidates += $systemPython.Source }
+    # Skip Microsoft Store's WindowsApps python.exe stub by collecting all python.exe applications on PATH.
+    foreach ($command in @(Get-Command python.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
+        $candidates += $command.Source
+    }
     foreach ($python in $candidates) {
         if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { continue }
         Assert-Physical $python
@@ -146,14 +160,14 @@ function Setup-CaptureDependencies {
     Require (Test-CaptureSupport) 'This checkout does not provide a supported walk-map recorder.'
     $active = Get-ActiveCapture
     Require (-not $active -or -not $active.Running) 'Stop capture before changing its Python environment.'
-    $command = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    Require ([bool]$command) 'Install Python 3.9+ first, then reopen Waypoint and choose Set up capture.'
+    $systemPython = Find-CaptureSystemPython
+    Require ([bool]$systemPython) 'Install Python 3.9+ first, then reopen Waypoint and choose Set up capture.'
     $environment = Join-Path (Get-CaptureHome) 'python'
     Assert-Physical $environment
     $python = Join-Path $environment 'Scripts/python.exe'
     if (-not (Test-Path -LiteralPath $python)) {
         Set-Stage 'Setting up capture' 'Creating a private Python environment for this checkout.'
-        & $command.Source -m venv $environment
+        & $systemPython -m venv $environment
         Require ($LASTEXITCODE -eq 0) 'Could not create the private capture environment. Check your Python installation.'
     }
     Assert-Physical $python

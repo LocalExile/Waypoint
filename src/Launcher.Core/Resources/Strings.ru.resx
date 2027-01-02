@@ -18687,4 +18687,37 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>Свойства секстантов Атласа сохраняют прежние веса (50 у крылатого скарабея против 520 у ржавого). Остальные имеют вес самых частых. При отключении шансы равны.</value>
   </data>
+  <data name="Text_a3eb6741c4e9" xml:space="preserve">
+    <value>Неизвестный инструмент: {0}.</value>
+  </data>
+  <data name="Text_66c4210e0071" xml:space="preserve">
+    <value>winget недоступен на этом ПК. Откройте страницу загрузки, чтобы установить {0}.</value>
+  </data>
+  <data name="Text_9ce5899f0705" xml:space="preserve">
+    <value>Установка {0} отменена.</value>
+  </data>
+  <data name="Text_4a71a2a0656b" xml:space="preserve">
+    <value>{0} установлен.</value>
+  </data>
+  <data name="Text_183d7c8974df" xml:space="preserve">
+    <value>{0} уже установлен.</value>
+  </data>
+  <data name="Text_717dda8d49c5" xml:space="preserve">
+    <value>Не удалось скачать {0} (ошибка 0x{1:X8}). Проверьте подключение или используйте страницу загрузки.</value>
+  </data>
+  <data name="Text_4183c55f714a" xml:space="preserve">
+    <value>Ошибка установки {0} (код 0x{1:X8}). Откройте страницу загрузки для ручной установки.</value>
+  </data>
+  <data name="Text_c1c304e33661" xml:space="preserve">
+    <value>Открыть страницу загрузки</value>
+  </data>
+  <data name="Text_d46b03ec9e19" xml:space="preserve">
+    <value>Отмена установки…</value>
+  </data>
+  <data name="Text_d3b9bc4c9436" xml:space="preserve">
+    <value>Отсутствует: {0}. Нажмите «Установить», чтобы установить через winget, или откройте страницу загрузки и проверьте снова.</value>
+  </data>
+  <data name="Text_ec7ae4457b97" xml:space="preserve">
+    <value>Команда установки для {0} скопирована.</value>
+  </data>
 </root>

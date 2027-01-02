@@ -20,6 +20,7 @@ sealed record SetupRow(SetupStep Step)
 public partial class SetupTab : UserControl
 {
     Shared _shared = null!;
+    CancellationTokenSource? _installStop;
 
     /// <summary>The window opens the Accounts section on its Create dialog.</summary>
     internal event Action? CreateAccountRequested;
@@ -39,6 +40,7 @@ public partial class SetupTab : UserControl
         Theme.Changed += Show;
         L.Current.PropertyChanged += (_, _) => Show();
         IsVisibleChanged += async (_, e) => { if ((bool)e.NewValue) await shared.Workspace.RefreshAsync(); };
+        Unloaded += (_, _) => _installStop?.Cancel();
         Show();
     }
 
@@ -144,6 +146,16 @@ public partial class SetupTab : UserControl
     /// <summary>A step's instructions first; what it then does depends on the step.</summary>
     async Task RunStepAsync(SetupStep step)
     {
+        if (step.Action is "Dotnet" or "Python" or "Node" && await DependencyInstaller.IsWingetAvailableAsync())
+        {
+            if (_installStop is not null) return;
+            int pick = Dialog.Show(Window.GetWindow(this), DialogKind.Info, step.DisplayName, step.Instructions,
+                L.Text("Selected checkout: ") + Environment.CurrentDirectory,
+                [L.Text("Install {0}", step.DisplayName), L.Text("Open download page"), L.Text("Close")]);
+            if (pick == 0) await InstallToolAsync(step.Name);
+            else if (pick == 1 && DependencyInstaller.DownloadUrl(step.Name, windows: true) is { } url) Open(url);
+            return;
+        }
         string action = step.Action is "Guide" or "ClientFolder" ? L.Text("Open setup guide") : step.ActionLabel;
         int chosen = Dialog.Show(Window.GetWindow(this), DialogKind.Info, step.DisplayName, step.Instructions,
             L.Text("Selected checkout: ") + Environment.CurrentDirectory, [action, L.Text("Close")]);
@@ -157,6 +169,63 @@ public partial class SetupTab : UserControl
             case "Node": Open("https://nodejs.org/en/download"); break;
             default: OpenGuide(this, new RoutedEventArgs()); break;
         }
+    }
+
+    async Task InstallToolAsync(string toolName)
+    {
+        if (_installStop is not null) return;
+        using var stop = _installStop = new CancellationTokenSource();
+        InstallProgressPanel.Visibility = Visibility.Visible;
+        CancelInstallButton.IsEnabled = true;
+        InstallProgressText.Text = L.Text("Installing {0}…", toolName);
+        Steps.IsEnabled = false;
+        DependencyInstallResult result;
+        try
+        {
+            result = await DependencyInstaller.InstallAsync(
+                toolName,
+                line =>
+                {
+                    string trimmed = line.Trim();
+                    if (trimmed.Length == 0) return;
+                    _ = Dispatcher.BeginInvoke(() =>
+                    {
+                        if (ReferenceEquals(_installStop, stop))
+                            InstallProgressText.Text = trimmed;
+                    });
+                },
+                stop.Token);
+        }
+        finally
+        {
+            if (ReferenceEquals(_installStop, stop))
+                _installStop = null;
+            InstallProgressPanel.Visibility = Visibility.Collapsed;
+            Steps.IsEnabled = !_shared.IsLiveRunning;
+        }
+        if (result.Succeeded)
+        {
+            await _shared.Workspace.RefreshAsync();
+            return;
+        }
+        var owner = Window.GetWindow(this);
+        if (result.DownloadUrl is { } url)
+        {
+            if (Dialog.Ask(owner, DialogKind.Warning, L.Text("Install {0}", toolName), result.Message, L.Text("Open download page"), L.Text("Close")))
+                Open(url);
+        }
+        else
+        {
+            Dialog.Tell(owner, DialogKind.Warning, L.Text("Install {0}", toolName), result.Message);
+        }
+    }
+
+    void CancelInstall(object sender, RoutedEventArgs e)
+    {
+        if (_installStop is null) return;
+        CancelInstallButton.IsEnabled = false;
+        InstallProgressText.Text = L.Text("Cancelling installation…");
+        _installStop.Cancel();
     }
 
     /// <summary>An existing setup changes only when the player asks: a new one gets this from the guide.</summary>

@@ -18687,4 +18687,37 @@ This replaces the saved choices only. Mod DLLs and saves are not restored. The c
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>Atlas sextant modifiers keep their old sextant weights (a Winged Scarab's 50 against a Rusted's 520); the others are as likely as the most common. Off: all as likely.</value>
   </data>
+  <data name="Text_a3eb6741c4e9" xml:space="preserve">
+    <value>Unknown tool: {0}.</value>
+  </data>
+  <data name="Text_66c4210e0071" xml:space="preserve">
+    <value>winget is not available on this PC. Open the download page to install {0}.</value>
+  </data>
+  <data name="Text_9ce5899f0705" xml:space="preserve">
+    <value>Installation of {0} was cancelled.</value>
+  </data>
+  <data name="Text_4a71a2a0656b" xml:space="preserve">
+    <value>{0} was installed.</value>
+  </data>
+  <data name="Text_183d7c8974df" xml:space="preserve">
+    <value>{0} is already installed.</value>
+  </data>
+  <data name="Text_717dda8d49c5" xml:space="preserve">
+    <value>Could not download {0} (error 0x{1:X8}). Check your connection or use the download page.</value>
+  </data>
+  <data name="Text_4183c55f714a" xml:space="preserve">
+    <value>Installing {0} failed (exit 0x{1:X8}). Open the download page to install it manually.</value>
+  </data>
+  <data name="Text_c1c304e33661" xml:space="preserve">
+    <value>Open download page</value>
+  </data>
+  <data name="Text_d46b03ec9e19" xml:space="preserve">
+    <value>Cancelling installation…</value>
+  </data>
+  <data name="Text_d3b9bc4c9436" xml:space="preserve">
+    <value>{0} missing. Click Install to install with winget, or open the download page and check again.</value>
+  </data>
+  <data name="Text_ec7ae4457b97" xml:space="preserve">
+    <value>Copied install command for {0}.</value>
+  </data>
 </root>

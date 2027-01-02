@@ -27,6 +27,17 @@
 
         <l:OutputPanel x:Name="OutputView" DockPanel.Dock="Bottom" Height="170" Margin="20,8,20,12" />
 
+        <Border x:Name="InstallProgressPanel" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="20,6,20,0" Padding="10,8" CornerRadius="4"
+                Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="CancelInstallButton" Content="{l:Loc 'Cancel'}" Click="CancelInstall" Margin="10,0,0,0" VerticalAlignment="Center" />
+                <StackPanel>
+                    <TextBlock x:Name="InstallProgressText" Style="{StaticResource Shell.Secondary}" TextTrimming="CharacterEllipsis" />
+                    <ProgressBar IsIndeterminate="True" Height="4" Margin="0,6,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
         <WrapPanel DockPanel.Dock="Bottom" Margin="20,8,20,0">
             <Button x:Name="PrepareButton" Content="{l:Loc 'Prepare client'}" Click="Prepare"
                     ToolTip="{l:Loc 'Checks your client copy and repairs stale executables from a verified original; keeps login keys and backs up replaced files'}" />
