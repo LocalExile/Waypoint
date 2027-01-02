@@ -10212,6 +10212,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_8c767879fec5" xml:space="preserve">
     <value>Обновить кэш LECE</value>
   </data>
+  <data name="Text_8c82d0b4ad78" xml:space="preserve">
+    <value>скачанный текст больше {0} байт</value>
+  </data>
   <data name="Text_8c9e70a32535" xml:space="preserve">
     <value>Открыть карту лабиринта</value>
   </data>

@@ -10212,6 +10212,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8c767879fec5" xml:space="preserve">
     <value>Update LECE cache</value>
   </data>
+  <data name="Text_8c82d0b4ad78" xml:space="preserve">
+    <value>the downloaded text is larger than {0} bytes</value>
+  </data>
   <data name="Text_8c9e70a32535" xml:space="preserve">
     <value>Open lab layout</value>
   </data>

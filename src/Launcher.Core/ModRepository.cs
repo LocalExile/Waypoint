@@ -62,9 +62,9 @@ public sealed record ModSource(string Owner, string Name, string Branch = "main"
     public static ModSource? Parse(string? text)
     {
         var match = Regex.Match(text?.Trim() ?? "",
-            @"\A(?:(?:https?://)?(?:www\.)?(?<host>github\.com|gitee\.com)/)?(?<owner>[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/(?<name>[A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:/tree/(?<branch>[A-Za-z0-9._/-]{1,100}))?/?\z",
+            @"\A(?:(?i:https?://)?(?i:www\.)?(?<host>(?i:github\.com|gitee\.com))/)?(?<owner>[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/(?<name>[A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:/tree/(?<branch>[A-Za-z0-9._/-]{1,100}))?/?\z",
             RegexOptions.CultureInvariant);
-        if (!match.Success || match.Groups["name"].Value is "." or "..") return null;
+        if (!match.Success || match.Groups["name"].Value is "." or ".." || match.Groups["name"].Value.Equals(".git", StringComparison.OrdinalIgnoreCase)) return null;
         string branch = match.Groups["branch"].Success ? match.Groups["branch"].Value.TrimEnd('/') : "main";
         if (branch.Length == 0 || branch.Split('/').Any(p => p is "" or "." or "..")) return null;
         string host = match.Groups["host"].Success ? match.Groups["host"].Value.ToLowerInvariant() : GitHub;
@@ -75,7 +75,8 @@ public sealed record ModSource(string Owner, string Name, string Branch = "main"
     /// host, and an address on another host or anything else is refused (null).</summary>
     public static ModSource? ParseForHost(string? text, string host)
     {
-        string required = host == Gitee ? Gitee : GitHub;
+        string required = (host ?? "").Trim().ToLowerInvariant();
+        if (required is not (GitHub or Gitee)) return null;
         string trimmed = text?.Trim() ?? "";
         if (trimmed.Length == 0) return null;
         bool namesHost = Regex.IsMatch(trimmed, @"\A(?:https?://)?(?:www\.)?(?:github\.com|gitee\.com)(?:/|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -200,6 +201,8 @@ public static class ModRepository
     const long MaxReleaseIndexBytes = 10L * 1024 * 1024;
     const long MaxReleasePageBytes = 8L * 1024 * 1024;
     const int MaxReleasePages = 50; // 5,000 releases per refresh, including for third-party mod repositories.
+    const int AttachFilesPerPage = 100;
+    const int MaxAttachFilesPages = 10; // 1,000 attached files per release.
     const long MaxZipBytes = 64L * 1024 * 1024;
     const long MaxModBytes = 64L * 1024 * 1024;
     const int MaxFiles = 2000;
@@ -272,21 +275,19 @@ public static class ModRepository
         if (release.ValueKind != JsonValueKind.Object) return null;
         if (release.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) return null;
         if (release.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True) return null;
-        string tag = release.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
+        string tag = release.TryGetProperty("tag_name", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? "" : "";
         var match = Regex.Match(tag, @"\A([a-z0-9][a-z0-9_.-]{0,127})-v(\d+\.\d+\.\d+)\z", RegexOptions.CultureInvariant);
         if (!match.Success || ReleaseVersion.Parse(match.Groups[2].Value) is not { } version) return null;
         string id = match.Groups[1].Value, zipName = $"{id}-{match.Groups[2].Value}.zip";
         JsonElement[] assets = release.TryGetProperty("assets", out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToArray() : [];
-        static string Name(JsonElement a) => a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-        static string? Url(JsonElement a) => a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
-        var zip = assets.FirstOrDefault(a => Name(a) == zipName);
-        if (zip.ValueKind != JsonValueKind.Object || Url(zip) is not { } zipUrl) return null;
-        string? digest = zip.TryGetProperty("digest", out var dg) && dg.GetString() is { } text && text.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
+        var zip = assets.FirstOrDefault(a => AssetName(a) == zipName);
+        if (zip.ValueKind != JsonValueKind.Object || AssetUrl(zip) is not { } zipUrl) return null;
+        string? digest = zip.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String && dg.GetString() is { } text && text.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
             && text.Length == 71 && text[7..].All(Uri.IsHexDigit) ? text[7..].ToLowerInvariant() : null;
-        var hash = assets.FirstOrDefault(a => Name(a) == zipName + ".sha256");
-        return new ModRelease(id, version, tag, release.TryGetProperty("html_url", out var url) ? url.GetString() ?? "" : "",
-            zipName, zipUrl, zip.TryGetProperty("size", out var size) && size.TryGetInt64(out long bytes) ? bytes : 0,
-            digest, hash.ValueKind == JsonValueKind.Object ? Url(hash) : null,
+        var hash = assets.FirstOrDefault(a => AssetName(a) == zipName + ".sha256");
+        return new ModRelease(id, version, tag, release.TryGetProperty("html_url", out var url) && url.ValueKind == JsonValueKind.String ? url.GetString() ?? "" : "",
+            zipName, zipUrl, zip.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out long bytes) ? bytes : 0,
+            digest, hash.ValueKind == JsonValueKind.Object ? AssetUrl(hash) : null,
             release.TryGetProperty("published_at", out var at) && at.ValueKind == JsonValueKind.String && at.TryGetDateTimeOffset(out var when) ? when : null,
             release.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() ?? "" : "",
             zip.TryGetProperty("download_count", out var count) && count.ValueKind == JsonValueKind.Number &&
@@ -294,6 +295,32 @@ public static class ModRepository
         {
             ReleaseId = Number(release), AssetId = Number(zip), HashAssetId = Number(hash),
         };
+    }
+
+    static string AssetName(JsonElement asset) =>
+        asset.ValueKind == JsonValueKind.Object && asset.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+            ? name.GetString() ?? "" : "";
+
+    static string? AssetUrl(JsonElement asset) =>
+        asset.ValueKind == JsonValueKind.Object && asset.TryGetProperty("browser_download_url", out var url) && url.ValueKind == JsonValueKind.String
+            ? url.GetString() : null;
+
+    /// <summary>A Gitee release download URL must stay on this repository's own HTTPS download path for its own tag and
+    /// file name: a release response must not be able to point a download (or the GitHub token) at another host.</summary>
+    internal static bool ValidReleaseDownloadUrl(ModSource source, string? url, string tag, string fileName)
+    {
+        if (!source.IsGitee || string.IsNullOrEmpty(url) || string.IsNullOrEmpty(tag) || string.IsNullOrEmpty(fileName)) return false;
+        string suffix = $"{tag}/{fileName}";
+        if (!url.StartsWith(source.ReleaseDownloadPrefix, StringComparison.OrdinalIgnoreCase)
+            || url.Length != source.ReleaseDownloadPrefix.Length + suffix.Length
+            || !url.EndsWith("/" + suffix, StringComparison.Ordinal)) return false;
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttps
+            && uri.Host.Equals(ModSource.Gitee, StringComparison.OrdinalIgnoreCase)
+            && uri.IsDefaultPort
+            && string.IsNullOrEmpty(uri.UserInfo)
+            && string.IsNullOrEmpty(uri.Query)
+            && string.IsNullOrEmpty(uri.Fragment);
     }
 
     /// <summary>Gitee releases of a repository. Gitee's API reports no digest for an uploaded asset, so a release is
@@ -304,7 +331,8 @@ public static class ModRepository
         var releases = new List<ModRelease>();
         if (page.ValueKind != JsonValueKind.Array) return releases;
         foreach (var release in page.EnumerateArray())
-            if (await ReadGiteeReleaseAsync(client, source, release, stop).ConfigureAwait(false) is { } parsed) releases.Add(parsed);
+            if (release.ValueKind == JsonValueKind.Object && await ReadGiteeReleaseAsync(client, source, release, stop).ConfigureAwait(false) is { } parsed)
+                releases.Add(parsed);
         return releases;
     }
 
@@ -312,36 +340,52 @@ public static class ModRepository
     {
         if (release.ValueKind != JsonValueKind.Object) return null;
         if (release.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True) return null;
-        string tag = release.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
+        string tag = release.TryGetProperty("tag_name", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? "" : "";
         var match = Regex.Match(tag, @"\A([a-z0-9][a-z0-9_.-]{0,127})-v(\d+\.\d+\.\d+)\z", RegexOptions.CultureInvariant);
         if (!match.Success || ReleaseVersion.Parse(match.Groups[2].Value) is not { } version) return null;
         string id = match.Groups[1].Value, zipName = $"{id}-{match.Groups[2].Value}.zip";
         JsonElement[] assets = release.TryGetProperty("assets", out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToArray() : [];
-        static string Name(JsonElement a) => a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-        static string? Url(JsonElement a) => a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
-        var zip = assets.FirstOrDefault(a => Name(a) == zipName);
-        var hash = assets.FirstOrDefault(a => Name(a) == zipName + ".sha256");
-        if (zip.ValueKind != JsonValueKind.Object || Url(zip) is not { } zipUrl || hash.ValueKind != JsonValueKind.Object || Url(hash) is not { } hashUrl) return null;
+        var zip = assets.FirstOrDefault(a => AssetName(a) == zipName);
+        var hash = assets.FirstOrDefault(a => AssetName(a) == zipName + ".sha256");
+        if (zip.ValueKind != JsonValueKind.Object || AssetUrl(zip) is not { } zipUrl
+            || hash.ValueKind != JsonValueKind.Object || AssetUrl(hash) is not { } hashUrl) return null;
+        if (!ValidReleaseDownloadUrl(source, zipUrl, tag, zipName)
+            || !ValidReleaseDownloadUrl(source, hashUrl, tag, zipName + ".sha256")) return null;
         long releaseId = Number(release);
         if (releaseId <= 0) return null;
         long assetId = 0, hashAssetId = 0, bytes = 0;
-        using (var files = await client.GetAsync($"https://gitee.com/api/v5/repos/{source.Key}/releases/{releaseId}/attach_files",
-            HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false))
+        bool sawZip = false, sawHash = false;
+        for (int page = 1; ; page++)
         {
-            if (!files.IsSuccessStatusCode) return null;
+            string attachUrl = $"https://gitee.com/api/v5/repos/{source.Key}/releases/{releaseId}/attach_files?per_page={AttachFilesPerPage}"
+                + (page == 1 ? "" : $"&page={page}");
+            using var files = await client.GetAsync(attachUrl, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
+            if (files.StatusCode == HttpStatusCode.NotFound) return null;
+            files.EnsureSuccessStatusCode();
             await files.Content.LoadIntoBufferAsync(MaxReleasePageBytes, stop).ConfigureAwait(false);
-            using var document = JsonDocument.Parse(await files.Content.ReadAsStreamAsync(stop).ConfigureAwait(false));
+            using var document = JsonDocument.Parse(await files.Content.ReadAsStreamAsync(stop).ConfigureAwait(false),
+                new JsonDocumentOptions { AllowDuplicateProperties = false });
             if (document.RootElement.ValueKind != JsonValueKind.Array) return null;
             foreach (var file in document.RootElement.EnumerateArray())
             {
-                string name = Name(file);
+                if (file.ValueKind != JsonValueKind.Object) continue;
+                string name = AssetName(file);
                 if (name == zipName)
                 {
+                    if (sawZip) return null;
+                    sawZip = true;
                     assetId = Number(file);
                     if (file.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out long length) && length >= 0) bytes = length;
                 }
-                else if (name == zipName + ".sha256") hashAssetId = Number(file);
+                else if (name == zipName + ".sha256")
+                {
+                    if (sawHash) return null;
+                    sawHash = true;
+                    hashAssetId = Number(file);
+                }
             }
+            if (!HasNextPage(files, page, AttachFilesPerPage)) break;
+            if (page == MaxAttachFilesPages) return null;
         }
         if (assetId <= 0 || hashAssetId <= 0) return null;
         DateTimeOffset? published = release.TryGetProperty("created_at", out var at) && at.ValueKind == JsonValueKind.String
@@ -353,6 +397,21 @@ public static class ModRepository
             ReleaseId = releaseId, AssetId = assetId, HashAssetId = hashAssetId,
         };
     }
+
+    static bool TryHeaderLong(HttpResponseMessage response, string name, out long value)
+    {
+        value = 0;
+        if (!response.Headers.TryGetValues(name, out var values)) return false;
+        foreach (var raw in values)
+            if (long.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value)) return true;
+        return false;
+    }
+
+    static bool HasNextPage(HttpResponseMessage response, int page, int perPage) =>
+        TryHeaderLong(response, "total_page", out long totalPage) ? page < totalPage
+        : TryHeaderLong(response, "total_count", out long totalCount) ? (long)page * perPage < totalCount
+        : response.Headers.TryGetValues("Link", out var links)
+          && links.Any(link => link.Contains("rel=\"next\"", StringComparison.OrdinalIgnoreCase) || link.Contains("rel='next'", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Parses a static CI-generated <c>releases.json</c> (v1). Derives download URLs deterministically from the
     /// verified repository name and rejects spoofed official IDs or malformed entries.</summary>
@@ -459,7 +518,8 @@ public static class ModRepository
         response.EnsureSuccessStatusCode();
         await response.Content.LoadIntoBufferAsync(MaxIndexBytes, stop).ConfigureAwait(false);
         using var stream = await response.Content.ReadAsStreamAsync(stop).ConfigureAwait(false);
-        using var document = JsonDocument.Parse(stream);
+        using var document = JsonDocument.Parse(stream,
+            source.IsGitee ? new JsonDocumentOptions { AllowDuplicateProperties = false } : default);
         return source.IsGitee
             ? await ReadGiteeReleaseAsync(client, source, document.RootElement, stop).ConfigureAwait(false)
             : ReadRelease(document.RootElement);
@@ -467,17 +527,6 @@ public static class ModRepository
 
     static long Number(JsonElement item) => item.ValueKind == JsonValueKind.Object &&
         item.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out long n) && n > 0 ? n : 0;
-
-    static bool TrySplitRepository(string? fullName, out string owner, out string name)
-    {
-        owner = name = "";
-        if (string.IsNullOrEmpty(fullName)) return false;
-        int slash = fullName.IndexOf('/');
-        if (slash <= 0 || slash != fullName.LastIndexOf('/') || slash == fullName.Length - 1) return false;
-        owner = fullName[..slash];
-        name = fullName[(slash + 1)..];
-        return true;
-    }
 
     public static async Task<ModPublisher> PublisherAsync(HttpClient client, ModSource source, CancellationToken stop)
     {
@@ -498,11 +547,13 @@ public static class ModRepository
             ModPublisher? publisher = null;
             if (source.IsGitee)
             {
-                if (TrySplitRepository(name.GetString(), out string ownerName, out string repoName)
-                    && string.Equals(ownerName, login.GetString(), StringComparison.OrdinalIgnoreCase))
+                if (ModSource.ParseForHost(name.GetString(), ModSource.Gitee) is { } parsed
+                    && parsed.Key.Equals(name.GetString(), StringComparison.OrdinalIgnoreCase)
+                    && parsed.Key.Equals(source.Key, StringComparison.OrdinalIgnoreCase)
+                    && parsed.Owner.Equals(login.GetString(), StringComparison.OrdinalIgnoreCase))
                 {
                     // As on GitHub, "owner/name" is the release channel on the "main" branch; "/tree/<branch>" selects another branch.
-                    var canonical = new ModSource(ownerName, repoName, source.Branch) { Host = ModSource.Gitee, SourceOnly = source.SourceOnly };
+                    var canonical = parsed with { Branch = source.Branch, SourceOnly = source.SourceOnly };
                     publisher = new ModPublisher(Number(repo), Number(owner), canonical);
                 }
             }
@@ -562,7 +613,14 @@ public static class ModRepository
     const int MaxIconSide = 1024;
 
     /// <summary>Where Waypoint keeps a repository's icon for a mod, so it shows before the repository is read again.</summary>
-    public static string IconFile(ModSource source, string id) => Path.Combine(SettingsStore.DataDirectory, "mod-icons", source.Owner, source.Name, source.Branch == "main" ? "" : Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source.Branch))), id + ".png");
+    public static string IconFile(ModSource source, string id)
+    {
+        string root = source.IsGitee
+            ? Path.Combine(SettingsStore.DataDirectory, "mod-icons", source.Host)
+            : Path.Combine(SettingsStore.DataDirectory, "mod-icons");
+        return Path.Combine(root, source.Owner, source.Name,
+            source.Branch == "main" ? "" : Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source.Branch))), id + ".png");
+    }
 
     /// <summary>A PNG of a size Waypoint will decode. Any repository can name a file here, and a small PNG can claim to be
     /// enormous, so the header's size is checked before a decoder sees it.</summary>
@@ -696,13 +754,13 @@ public static class ModRepository
                 list.EnsureSuccessStatusCode();
                 await list.Content.LoadIntoBufferAsync(MaxReleasePageBytes, deadline.Token).ConfigureAwait(false);
                 using var stream = await list.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
-                using var doc = JsonDocument.Parse(stream);
+                using var doc = JsonDocument.Parse(stream,
+                    source.IsGitee ? new JsonDocumentOptions { AllowDuplicateProperties = false } : default);
                 if (doc.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException();
                 releases.AddRange(source.IsGitee
                     ? await ReadGiteeReleasesAsync(client, source, doc.RootElement, deadline.Token).ConfigureAwait(false)
                     : ReadReleases(doc.RootElement));
-                if (!list.Headers.TryGetValues("Link", out var links) ||
-                    !links.Any(link => link.Contains("rel=\"next\"", StringComparison.OrdinalIgnoreCase) || link.Contains("rel='next'", StringComparison.OrdinalIgnoreCase))) break;
+                if (!HasNextPage(list, page, 100)) break;
                 if (page == MaxReleasePages)
                 {
                     partial = true;

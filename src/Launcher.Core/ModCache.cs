@@ -50,6 +50,8 @@ public sealed class ModViewCache
                 || !string.Equals(stored.CacheKey, source.CacheKey, StringComparison.Ordinal)
                 || stored.Publisher is not { RepositoryId: > 0, OwnerId: > 0, Source: { Owner.Length: > 0, Name.Length: > 0, Branch.Length: > 0 } pubSource }
                 || pubSource.Host is not (ModSource.GitHub or ModSource.Gitee)
+                || pubSource.Host != source.Host
+                || !pubSource.Key.Equals(source.Key, StringComparison.OrdinalIgnoreCase)
                 || pubSource.Channel != source.Channel
                 || stored.Mods is null || stored.History is null)
                 return null;
@@ -88,9 +90,12 @@ public sealed class ModViewCache
                         || release.Tag != $"{id}-v{release.Version}"
                         || release.ZipName != $"{id}-{release.Version}.zip"
                         || string.IsNullOrEmpty(release.ZipUrl)
-                        || !release.ZipUrl.StartsWith(expectedDownloadPrefix, StringComparison.OrdinalIgnoreCase)
-                        || !release.ZipUrl.EndsWith("/" + release.ZipName, StringComparison.Ordinal)
-                        || (release.HashUrl is not null && !release.HashUrl.StartsWith(expectedDownloadPrefix, StringComparison.OrdinalIgnoreCase))
+                        || (pubSource.IsGitee
+                            ? !ModRepository.ValidReleaseDownloadUrl(pubSource, release.ZipUrl, release.Tag, release.ZipName)
+                              || (release.HashUrl is not null && !ModRepository.ValidReleaseDownloadUrl(pubSource, release.HashUrl, release.Tag, release.ZipName + ".sha256"))
+                            : !release.ZipUrl.StartsWith(expectedDownloadPrefix, StringComparison.OrdinalIgnoreCase)
+                              || !release.ZipUrl.EndsWith("/" + release.ZipName, StringComparison.Ordinal))
+                        || (!pubSource.IsGitee && release.HashUrl is not null && !release.HashUrl.StartsWith(expectedDownloadPrefix, StringComparison.OrdinalIgnoreCase))
                         || release.Page is null || release.Notes is null)
                         return null;
                 }

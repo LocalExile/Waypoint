@@ -1124,7 +1124,7 @@ partial class ModsTab : UserControl
         {
             string repoLabel = item.Publisher?.Label ?? item.Source.Selection;
             string repoKey = item.Publisher is { } pub
-                ? $"{pub.RepositoryId}:{pub.OwnerId}:{pub.Source.Channel}"
+                ? $"{pub.Source.Host}:{pub.RepositoryId}:{pub.OwnerId}:{pub.Source.Channel}"
                 : item.Source.CacheKey;
             if (approvedRepos is null || !approvedRepos.Contains(repoKey))
             {

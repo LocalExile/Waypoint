@@ -167,6 +167,7 @@ public static class ModOrigins
         if (entry is null) return ModTrust.Ready;
         if (InstalledRelease(view, entry) is { Identified: false }) return ModTrust.Unavailable;
         if (entry.Origin?.Publisher is not { } saved) return ModTrust.Choose;
+        if (saved.Source.Host != publisher.Source.Host) return ModTrust.Conflict;
         if (saved.Source.Channel != publisher.Source.Channel) return ModTrust.Conflict;
         if (saved.RepositoryId != publisher.RepositoryId)
             return saved.Source.Key.Equals(publisher.Source.Key, StringComparison.OrdinalIgnoreCase) ? ModTrust.PublisherChanged : ModTrust.Conflict;
@@ -256,8 +257,8 @@ public static class ModOrigins
             if (bp[1] != "-" || sp[0] == "-" || bp[0] != sp[0])
                 throw new InvalidDataException(L.Text("Another publisher or branch already uses this mod ID."));
         }
-        if (!choose && installed?.Origin?.Publisher is { } prior && (prior.RepositoryId != next.Publisher?.RepositoryId ||
-            prior.OwnerId != next.Publisher.OwnerId || prior.Source.Channel != next.Publisher.Source.Channel))
+        if (!choose && installed?.Origin?.Publisher is { } prior && (prior.Source.Host != next.Publisher?.Source.Host || prior.RepositoryId != next.Publisher?.RepositoryId ||
+            prior.OwnerId != next.Publisher?.OwnerId || prior.Source.Channel != next.Publisher?.Source.Channel))
             throw new InvalidDataException(L.Text("Another publisher or branch already uses this mod ID."));
         if (choose != next.Selected || choose && (next.Version != installed!.Version ||
             next.Target != TargetOf(root, installed)))

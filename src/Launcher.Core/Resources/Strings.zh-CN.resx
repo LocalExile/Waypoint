@@ -10212,6 +10212,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8c767879fec5" xml:space="preserve">
     <value>更新 LECE 缓存</value>
   </data>
+  <data name="Text_8c82d0b4ad78" xml:space="preserve">
+    <value>下载的文本超过 {0} 字节</value>
+  </data>
   <data name="Text_8c9e70a32535" xml:space="preserve">
     <value>打开迷宫布局</value>
   </data>

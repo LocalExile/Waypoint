@@ -40,7 +40,12 @@ public sealed class GiteeModRepositoryTests : IDisposable
 
     static ModSource GiteeSource() => ModSource.Parse("https://gitee.com/tutu-5456/LocalExile-GM-Bridge")!;
 
-    static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    static HttpResponseMessage Json(string json, params (string Name, string Value)[] headers)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        foreach (var (name, value) in headers) response.Headers.TryAddWithoutValidation(name, value);
+        return response;
+    }
 
     static byte[] ZipOf(params (string Name, string Content)[] files)
     {
@@ -116,7 +121,7 @@ public sealed class GiteeModRepositoryTests : IDisposable
             "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge" => Json(RepoMeta),
             "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/raw/main/mods.json" => new(HttpStatusCode.OK) { Content = new StringContent(IndexJson) },
             "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases?per_page=100" => Json(releases),
-            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/123001/attach_files" => Json(attach),
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/123001/attach_files?per_page=100" => Json(attach),
             _ => new(HttpStatusCode.NotFound),
         });
         using var client = new HttpClient(stub);
@@ -147,7 +152,7 @@ public sealed class GiteeModRepositoryTests : IDisposable
         Assert.Equal("https://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/tag/zoom-v1.0.0", release.Page);
         Assert.DoesNotContain(stub.Requests, r => r.Url.Contains("github", StringComparison.OrdinalIgnoreCase));
         // Only the release with both the zip and its .sha256 sidecar asks for its attach ids.
-        Assert.Equal(1, stub.Requests.Count(r => r.Url.EndsWith("/attach_files", StringComparison.Ordinal)));
+        Assert.Equal(1, stub.Requests.Count(r => r.Url.Contains("/attach_files", StringComparison.Ordinal)));
 
         // The disk cache keeps a Gitee view, and refuses one whose download URL was rewritten to another host.
         var cache = new ModViewCache(Path.Combine(Data, "mod-cache"));
@@ -183,7 +188,7 @@ public sealed class GiteeModRepositoryTests : IDisposable
         {
             "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/tags/zoom-v1.0.0" => Json(releaseJson),
             "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/tags/zoom-v0.9.0" => Json("""{"id":123000,"tag_name":"zoom-v0.9.0","prerelease":false,"assets":[{"name":"zoom-0.9.0.zip","browser_download_url":"https://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/zoom-v0.9.0/zoom-0.9.0.zip"}]}"""),
-            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/123001/attach_files" => Json(attach),
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/123001/attach_files?per_page=100" => Json(attach),
             zip => new(HttpStatusCode.OK) { Content = new ByteArrayContent(zipBytes) },
             hash => new(HttpStatusCode.OK) { Content = new StringContent($"{sha}  zoom-1.0.0.zip\n") },
             _ => new(HttpStatusCode.NotFound),
@@ -268,5 +273,222 @@ public sealed class GiteeModRepositoryTests : IDisposable
         Assert.Equal("tutu-5456/LocalExile-GM-Bridge", github.Selection);
         Assert.Null(ModSource.ParseForHost("https://gitee.com/tutu-5456/LocalExile-GM-Bridge", ModSource.GitHub));
         Assert.Null(ModSource.ParseForHost("https://gitlab.com/tutu-5456/LocalExile-GM-Bridge", ModSource.GitHub));
+    }
+
+    [Fact]
+    public async Task Gitee_release_download_urls_must_stay_on_its_own_download_path()
+    {
+        const string prefix = "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/";
+        const string path = "zoom-v1.0.0/zoom-1.0.0.zip";
+        string[] badPairs =
+        [
+            """{"name":"zoom-1.0.0.zip","browser_download_url":"https://api.github.com/repos/tutu-5456/LocalExile-GM-Bridge/releases/download/zoom-v1.0.0/zoom-1.0.0.zip"},{"name":"zoom-1.0.0.zip.sha256","browser_download_url":"https://api.github.com/x.sha256"}""",
+            $$"""{"name":"zoom-1.0.0.zip","browser_download_url":"http://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/{{path}}"},{"name":"zoom-1.0.0.zip.sha256","browser_download_url":"http://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/{{path}}.sha256"}""",
+            $$"""{"name":"zoom-1.0.0.zip","browser_download_url":"{{prefix}}{{path}}?download=1"},{"name":"zoom-1.0.0.zip.sha256","browser_download_url":"{{prefix}}{{path}}.sha256"}""",
+            $$"""{"name":"zoom-1.0.0.zip","browser_download_url":"https://gitee.com/other/LocalExile-GM-Bridge/releases/download/{{path}}"},{"name":"zoom-1.0.0.zip.sha256","browser_download_url":"https://gitee.com/other/LocalExile-GM-Bridge/releases/download/{{path}}.sha256"}""",
+            $$"""{"name":"zoom-1.0.0.zip","browser_download_url":"{{prefix}}zoom-v0.1.0/zoom-1.0.0.zip"},{"name":"zoom-1.0.0.zip.sha256","browser_download_url":"{{prefix}}zoom-v0.1.0/zoom-1.0.0.zip.sha256"}""",
+            $$"""{"name":"zoom-1.0.0.zip","browser_download_url":"{{prefix}}{{path}}"},{"name":"zoom-1.0.0.zip.sha256","browser_download_url":"{{prefix}}{{path}}.sha256?token=1"}""",
+        ];
+        string releases = "[" + string.Join(",", badPairs.Select((assets, index) =>
+            $$"""{"id":{{1000 + index}},"tag_name":"zoom-v1.0.0","assets":[{{assets}}]}""")) + "]";
+        var stub = new Stub(request => request.RequestUri!.AbsoluteUri switch
+        {
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge" => Json(RepoMeta),
+            "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/raw/main/mods.json" => new(HttpStatusCode.OK) { Content = new StringContent(IndexJson) },
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases?per_page=100" => Json(releases),
+            _ => new(HttpStatusCode.NotFound),
+        });
+        using var client = new HttpClient(stub);
+
+        var view = await ModRepository.ReadAsync(client, GiteeSource());
+        Assert.True(view.HistoryComplete);
+        Assert.Empty(view.History);
+        Assert.DoesNotContain(stub.Requests, r => r.Url.Contains("/attach_files", StringComparison.Ordinal) || r.Url.Contains("api.github.com", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Gitee_release_and_attach_file_pages_follow_total_page()
+    {
+        const string zip1 = "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/zoom-v1.0.0/zoom-1.0.0.zip";
+        const string zip2 = "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/zoom-v2.0.0/zoom-2.0.0.zip";
+        string page1 = $$"""[{"id":111,"tag_name":"zoom-v1.0.0","assets":[{"name":"zoom-1.0.0.zip","browser_download_url":"{{zip1}}"},{"name":"zoom-1.0.0.zip.sha256","browser_download_url":"{{zip1}}.sha256"}]}]""";
+        string page2 = $$"""[{"id":222,"tag_name":"zoom-v2.0.0","assets":[{"name":"zoom-2.0.0.zip","browser_download_url":"{{zip2}}"},{"name":"zoom-2.0.0.zip.sha256","browser_download_url":"{{zip2}}.sha256"}]}]""";
+        var stub = new Stub(request => request.RequestUri!.AbsoluteUri switch
+        {
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge" => Json(RepoMeta),
+            "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/raw/main/mods.json" => new(HttpStatusCode.OK) { Content = new StringContent(IndexJson) },
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases?per_page=100" => Json(page1, ("total_page", "2")),
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases?per_page=100&page=2" => Json(page2, ("total_page", "2")),
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/111/attach_files?per_page=100" => Json("""[{"id":1,"name":"notes.txt"}]""", ("total_page", "2")),
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/111/attach_files?per_page=100&page=2" => Json($$"""[{"id":8801,"name":"zoom-1.0.0.zip","size":10},{"id":8802,"name":"zoom-1.0.0.zip.sha256","size":64}]""", ("total_page", "2")),
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/222/attach_files?per_page=100" => Json("""[{"id":9901,"name":"zoom-2.0.0.zip","size":20},{"id":9902,"name":"zoom-2.0.0.zip.sha256","size":64}]""", ("total_page", "1")),
+            _ => new(HttpStatusCode.NotFound),
+        });
+        using var client = new HttpClient(stub);
+
+        var view = await ModRepository.ReadAsync(client, GiteeSource());
+        Assert.True(view.HistoryComplete);
+        var history = Assert.Single(view.History).Value;
+        Assert.Equal(["2.0.0", "1.0.0"], history.Select(r => r.Version.ToString()).ToArray());
+        Assert.Contains(stub.Requests, r => r.Url.EndsWith("/releases?per_page=100&page=2", StringComparison.Ordinal));
+        Assert.Contains(stub.Requests, r => r.Url.EndsWith("/releases/111/attach_files?per_page=100&page=2", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task Gitee_attach_file_errors_are_surfaced_not_cached_as_complete(HttpStatusCode status)
+    {
+        const string zip = "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/zoom-v1.0.0/zoom-1.0.0.zip";
+        string releases = $$"""[{"id":111,"tag_name":"zoom-v1.0.0","assets":[{"name":"zoom-1.0.0.zip","browser_download_url":"{{zip}}"},{"name":"zoom-1.0.0.zip.sha256","browser_download_url":"{{zip}}.sha256"}]}]""";
+        var stub = new Stub(request => request.RequestUri!.AbsoluteUri switch
+        {
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge" => Json(RepoMeta),
+            "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/raw/main/mods.json" => new(HttpStatusCode.OK) { Content = new StringContent(IndexJson) },
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases?per_page=100" => Json(releases),
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/111/attach_files?per_page=100" => new(status),
+            _ => new(HttpStatusCode.NotFound),
+        });
+        using var client = new HttpClient(stub);
+
+        var view = await ModRepository.ReadAsync(client, GiteeSource());
+        Assert.NotNull(view.ReleasesError);
+        Assert.False(view.HistoryComplete);
+        Assert.Empty(view.History);
+        var cache = new ModViewCache(Path.Combine(Data, "mod-cache"));
+        cache.SaveView(view.Source, view);
+        string cacheFolder = Path.Combine(Data, "mod-cache");
+        Assert.True(!Directory.Exists(cacheFolder) || Directory.GetFiles(cacheFolder).Length == 0);
+    }
+
+    [Fact]
+    public async Task Gitee_attach_files_404_is_absent_not_an_error()
+    {
+        const string zip = "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/zoom-v1.0.0/zoom-1.0.0.zip";
+        string releases = $$"""[{"id":111,"tag_name":"zoom-v1.0.0","assets":[{"name":"zoom-1.0.0.zip","browser_download_url":"{{zip}}"},{"name":"zoom-1.0.0.zip.sha256","browser_download_url":"{{zip}}.sha256"}]}]""";
+        var stub = new Stub(request => request.RequestUri!.AbsoluteUri switch
+        {
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge" => Json(RepoMeta),
+            "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/raw/main/mods.json" => new(HttpStatusCode.OK) { Content = new StringContent(IndexJson) },
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases?per_page=100" => Json(releases),
+            _ => new(HttpStatusCode.NotFound),
+        });
+        using var client = new HttpClient(stub);
+
+        var view = await ModRepository.ReadAsync(client, GiteeSource());
+        Assert.Null(view.ReleasesError);
+        Assert.True(view.HistoryComplete);
+        Assert.Empty(view.History);
+    }
+
+    [Fact]
+    public async Task Gitee_refresh_skips_malformed_entries_and_duplicate_attach_names()
+    {
+        const string dupZip = "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/dup-v1.0.0/dup-1.0.0.zip";
+        const string goodZip = "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/good-v1.0.0/good-1.0.0.zip";
+        string releases = $$"""
+            [null, 7, "text",
+             {"id":101,"tag_name":"dup-v1.0.0","assets":[42,{"name":123},{"name":"other.zip","browser_download_url":[]},
+               {"name":"dup-1.0.0.zip","browser_download_url":"{{dupZip}}"},{"name":"dup-1.0.0.zip.sha256","browser_download_url":"{{dupZip}}.sha256"}]},
+             {"id":102,"tag_name":"good-v1.0.0","assets":[{"name":"good-1.0.0.zip","browser_download_url":"{{goodZip}}"},
+               {"name":"good-1.0.0.zip.sha256","browser_download_url":"{{goodZip}}.sha256"}]},
+             {"id":103,"tag_name":5,"assets":"not-an-array"}]
+            """;
+        var stub = new Stub(request => request.RequestUri!.AbsoluteUri switch
+        {
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge" => Json(RepoMeta),
+            "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/raw/main/mods.json" => new(HttpStatusCode.OK) { Content = new StringContent(IndexJson) },
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases?per_page=100" => Json(releases),
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/101/attach_files?per_page=100" => Json("""[{"id":1,"name":"dup-1.0.0.zip"},{"id":2,"name":"dup-1.0.0.zip"},{"id":3,"name":"dup-1.0.0.zip.sha256"}]"""),
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases/102/attach_files?per_page=100" => Json("""[{"id":8801,"name":"good-1.0.0.zip","size":10},{"id":8802,"name":"good-1.0.0.zip.sha256","size":64}]"""),
+            _ => new(HttpStatusCode.NotFound),
+        });
+        using var client = new HttpClient(stub);
+
+        var view = await ModRepository.ReadAsync(client, GiteeSource());
+        Assert.Null(view.ReleasesError);
+        Assert.True(view.HistoryComplete);
+        var release = Assert.Single(Assert.Single(view.History).Value);
+        Assert.Equal("good", release.Id);
+    }
+
+    [Fact]
+    public async Task Gitee_duplicate_json_properties_are_refused()
+    {
+        var stub = new Stub(request => request.RequestUri!.AbsoluteUri switch
+        {
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge" => Json(RepoMeta),
+            "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/raw/main/mods.json" => new(HttpStatusCode.OK) { Content = new StringContent(IndexJson) },
+            "https://gitee.com/api/v5/repos/tutu-5456/LocalExile-GM-Bridge/releases?per_page=100" => Json("""[{"id":1,"id":2,"tag_name":"zoom-v1.0.0","assets":[]}]"""),
+            _ => new(HttpStatusCode.NotFound),
+        });
+        using var client = new HttpClient(stub);
+
+        var view = await ModRepository.ReadAsync(client, GiteeSource());
+        Assert.NotNull(view.ReleasesError);
+        Assert.False(view.HistoryComplete);
+    }
+
+    [Theory]
+    [InlineData("tutu-5456/..")]
+    [InlineData("tutu-5456/.")]
+    [InlineData("tutu-5456/.git")]
+    [InlineData("tutu-5456/LocalExile-GM-Bridge.git")]
+    [InlineData("tutu-5456/LocalExile-GM-Bridge?x=1")]
+    [InlineData("tutu-5456/LocalExile-GM-Bridge#tag")]
+    [InlineData("tutu-5456/LocalExile-GM-Bridge ")]
+    [InlineData("tutu-5456/Other")]
+    [InlineData("other/LocalExile-GM-Bridge")]
+    [InlineData("tutu-5456/LocalExile-GM-Bridge/extra")]
+    public async Task Gitee_publisher_rejects_malformed_full_names(string fullName)
+    {
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            id = 52460112,
+            full_name = fullName,
+            @private = false,
+            owner = new { id = 18064321, login = "tutu-5456" },
+        });
+        var stub = new Stub(_ => Json(json));
+        using var client = new HttpClient(stub);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ModRepository.PublisherAsync(client, GiteeSource(), default));
+    }
+
+    [Fact]
+    public void Parse_normalizes_uppercase_host_and_ParseForHost_rejects_unknown_hosts()
+    {
+        var upper = ModSource.Parse("HTTPS://WWW.GITEE.COM/OwnerRepo/MyMod");
+        Assert.NotNull(upper);
+        Assert.Equal(ModSource.Gitee, upper.Host);
+        Assert.Equal("OwnerRepo", upper.Owner);
+        Assert.Equal("MyMod", upper.Name);
+        Assert.Equal("gitee.com/OwnerRepo/MyMod", upper.Selection);
+        Assert.Null(ModSource.Parse("https://github.com/owner/.git"));
+        Assert.Null(ModSource.ParseForHost("owner/name", "gitlab.com"));
+        Assert.Null(ModSource.ParseForHost("owner/name", ""));
+        Assert.Equal("gitee.com/owner/name", ModSource.ParseForHost("owner/name", "GITEE.COM")!.Selection);
+    }
+
+    [Fact]
+    public void Gitee_and_GitHub_origins_do_not_share_trust_or_icons()
+    {
+        var gitee = GiteeSource();
+        var github = ModSource.Parse("https://github.com/tutu-5456/LocalExile-GM-Bridge")!;
+        Assert.NotEqual(ModRepository.IconFile(github, "zoom"), ModRepository.IconFile(gitee, "zoom"));
+        const string zip = "https://gitee.com/tutu-5456/LocalExile-GM-Bridge/releases/download/zoom-v1.0.0/zoom-1.0.0.zip";
+        var release = new ModRelease("zoom", ReleaseVersion.Parse("1.0.0")!, "zoom-v1.0.0", gitee.Page + "/releases/tag/zoom-v1.0.0",
+            "zoom-1.0.0.zip", zip, 10, new string('a', 64), null) { ReleaseId = 123001, AssetId = 8801 };
+        var listing = new ModListing("zoom", "Zoom", "", "a", "1.0.0", "feature", true, "mods/zoom", [], false);
+        var view = new ModRepositoryView(gitee, [listing],
+            new Dictionary<string, IReadOnlyList<ModRelease>> { ["zoom"] = [release] }, DateTimeOffset.Now)
+        {
+            Publisher = new ModPublisher(52460112, 18064321, gitee),
+        };
+        var origin = new ModOrigin(1, ModOrigins.ServerKey(_root), "zoom", "1.0.0", "Binaries", "manual",
+            new ModPublisher(52460112, 18064321, github), ReleaseEvidence.From(release));
+        var entry = new ModEntry("zoom", "1.0.0", "feature", [], true, "", "",
+            Path.Combine(_root, "Mods", "Binaries", "zoom"), "", "fp") { Origin = origin };
+        Assert.Equal(ModTrust.Conflict, ModOrigins.Evaluate(view, entry, release));
     }
 }

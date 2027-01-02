@@ -32,12 +32,30 @@ public static partial class GitHubDownload
         return await ThroughApiAsync(client, url, stop);
     }
 
-    /// <summary>A small file (a .sha256) as text, as <see cref="GetAsync"/> fetches it.</summary>
-    public static async Task<string> GetStringAsync(HttpClient client, string url, CancellationToken stop = default)
+    /// <summary>A small file (a .sha256) as text, as <see cref="GetAsync"/> fetches it, limited to 64 KB.</summary>
+    public static Task<string> GetStringAsync(HttpClient client, string url, CancellationToken stop = default) =>
+        GetStringAsync(client, url, 64 * 1024, stop);
+
+    /// <summary>As <see cref="GetStringAsync(HttpClient, string, CancellationToken)"/>, refusing a response larger than
+    /// <paramref name="maxBytes"/> instead of reading it all into memory.</summary>
+    public static async Task<string> GetStringAsync(HttpClient client, string url, int maxBytes, CancellationToken stop = default)
     {
+        if (maxBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxBytes));
         using var response = await GetAsync(client, url, stop);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(stop);
+        if (response.Content.Headers.ContentLength > maxBytes)
+            throw new InvalidDataException(L.Text("the downloaded text is larger than {0} bytes", maxBytes));
+        await using var input = await response.Content.ReadAsStreamAsync(stop);
+        using var bytes = new MemoryStream();
+        var buffer = new byte[4096];
+        int read;
+        while ((read = await input.ReadAsync(buffer, stop)) > 0)
+        {
+            if (bytes.Length + read > maxBytes)
+                throw new InvalidDataException(L.Text("the downloaded text is larger than {0} bytes", maxBytes));
+            bytes.Write(buffer, 0, read);
+        }
+        return System.Text.Encoding.UTF8.GetString(bytes.GetBuffer(), 0, (int)bytes.Length);
     }
 
     /// <summary>The same file through the API: the release by its tag, the asset by its name, then the asset itself.</summary>

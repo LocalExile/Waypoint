@@ -120,7 +120,7 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
             string repository = Text(row, "repository"), id = Text(row, "id"), layout = Text(row, "layout");
             var source = ModSource.Parse(repository);
             long repo = Number(row, "repositoryId"), owner = Number(row, "ownerId");
-            if (source is null || source.Key != repository || source.IsOfficial || repo == ModPublisher.OfficialRepositoryId
+            if (source is null || source.Host != ModSource.GitHub || source.Key != repository || source.IsOfficial || repo == ModPublisher.OfficialRepositoryId
                 || repository.EndsWith(".git", StringComparison.OrdinalIgnoreCase)
                 || id.EndsWith('.') || Regex.IsMatch(id, @"\A(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|\z)")
                 || id == "mod-state.txt" || id.Contains("..", StringComparison.Ordinal)

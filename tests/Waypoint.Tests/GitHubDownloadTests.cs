@@ -52,6 +52,14 @@ public class GitHubDownloadTests
     }
 
     [Fact]
+    public async Task A_text_file_larger_than_the_limit_is_refused()
+    {
+        var huge = new FakeGitHub(_ => Text(HttpStatusCode.OK, new string('a', 200)));
+        using var client = new HttpClient(huge);
+        await Assert.ThrowsAsync<InvalidDataException>(() => GitHubDownload.GetStringAsync(client, "https://gitee.com/owner/name/releases/download/tag/a.sha256", 100));
+    }
+
+    [Fact]
     public async Task Other_addresses_are_never_retried()
     {
         var failing = new FakeGitHub(_ => Text(HttpStatusCode.BadGateway));

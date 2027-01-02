@@ -901,8 +901,8 @@ sealed class ModBrowser(
     // Prefer the configured repository's full history when Archives also lists that publisher.
     internal static IEnumerable<BrowseItem> CombinedItems(IEnumerable<BrowseItem> rows) =>
         rows.OrderBy(row => row.FromCommunityCatalogue)
-            .DistinctBy(row => (row.Listing.Id, row.Publisher?.RepositoryId, row.Publisher?.OwnerId,
-                row.Publisher is null ? row.Source.CacheKey : row.Canonical.Channel));
+            .DistinctBy(row => (row.Listing.Id, row.Publisher?.Source.Host, row.Publisher?.RepositoryId, row.Publisher?.OwnerId,
+                row.Publisher is null ? row.Source.CacheKey : row.Canonical.Channel, row.Canonical.Host));
 
     public string? BrowseProblem(ModSource? selected) => CombineBrowseProblems(selected,
         BrowseSources(selected).Select(source => (source, ModsText.BrowseProblem(this, source))),
@@ -1187,7 +1187,7 @@ sealed class ModBrowser(
                 _views[source.CacheKey] = disk;
             bool ownedByInstalled = neededRepos is null || neededRepos.Any(p =>
                 p.Source.CacheKey == source.CacheKey
-                || (View(source)?.Publisher is { } vp && vp.RepositoryId == p.RepositoryId && vp.OwnerId == p.OwnerId));
+                || (View(source)?.Publisher is { } vp && vp.RepositoryId == p.RepositoryId && vp.OwnerId == p.OwnerId && vp.Source.Host == p.Source.Host));
             if (ownedByInstalled)
                 await ReadAsync(source, again: false);
         }
@@ -1244,12 +1244,13 @@ sealed class ModBrowser(
     {
         foreach (var view in configuredViews)
         {
-            if (view.Publisher is not { } pub) continue;
+            if (view.Publisher is not { } pub || pub.Source.Host != ModSource.GitHub) continue;
             if (!view.Mods.Any(m => m.Id == modId)) continue;
             var trust = ModOrigins.Evaluate(view, entry, view.Releases.GetValueOrDefault(modId));
             if (trust is not (ModTrust.ReleaseChanged or ModTrust.PublisherChanged)) continue;
             if (pub.RepositoryId == communityRepoId
-                || (trust == ModTrust.PublisherChanged && entry.Origin?.Publisher?.RepositoryId == communityRepoId))
+                || (trust == ModTrust.PublisherChanged && entry.Origin?.Publisher is { } originPub
+                    && originPub.Source.Host == ModSource.GitHub && originPub.RepositoryId == communityRepoId))
                 return trust;
         }
         return null;
@@ -1271,7 +1272,7 @@ sealed class ModBrowser(
     {
         var list = items.ToList();
         var blockedCommunityIds = new HashSet<string>(StringComparer.Ordinal);
-        var configuredNonReady = new HashSet<(long, string)>();
+        var configuredNonReady = new HashSet<(string Host, long RepositoryId, string Id)>();
         foreach (var item in list)
         {
             if (item.Trust is ModTrust.ReleaseChanged or ModTrust.PublisherChanged)
@@ -1280,12 +1281,12 @@ sealed class ModBrowser(
                 if (!item.FromCommunityCatalogue) blockedCommunityIds.Add(item.Listing.Id);
             }
             if (!item.FromCommunityCatalogue && item.Installed is not null && item.Trust != ModTrust.Ready && item.Publisher is { } pub)
-                configuredNonReady.Add((pub.RepositoryId, item.Listing.Id));
+                configuredNonReady.Add((pub.Source.Host, pub.RepositoryId, item.Listing.Id));
         }
         return UpdatesFor(list.Where(i =>
             !i.FromCommunityCatalogue
             || (!blockedCommunityIds.Contains(i.Listing.Id)
-                && (i.Publisher is not { } p || !configuredNonReady.Contains((p.RepositoryId, i.Listing.Id))))));
+                && (i.Publisher is not { } p || !configuredNonReady.Contains((p.Source.Host, p.RepositoryId, i.Listing.Id))))));
     }
 
     internal static IReadOnlyDictionary<string, BrowseItem> UpdatesFor(IEnumerable<BrowseItem> items) =>
@@ -1851,7 +1852,8 @@ sealed class ModBrowser(
         if (!item.FromCommunityCatalogue) return View(item.Source);
         if (_community is null || item.Publisher is null) return null;
         var match = _community.Mods.FirstOrDefault(m =>
-            m.RepositoryId == item.Publisher.RepositoryId
+            m.Source.Host == item.Publisher.Source.Host
+            && m.RepositoryId == item.Publisher.RepositoryId
             && m.OwnerId == item.Publisher.OwnerId
             && m.Listing.Id == item.Listing.Id);
         return match is null ? null : CommunityViewFor(match, _communityRead);
